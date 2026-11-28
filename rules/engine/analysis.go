@@ -194,10 +194,7 @@ type analysis struct {
 
 	lits    map[string][]Token // values written in the code, kept for argument conditions (context.go)
 	extLits map[string]bool    // a name every value written in the code gives is an extension ('.png'): fixedExtEnd
-	wrote   map[string]bool    // names the file writes some way recordLit does not follow (writtenOtherwise)
-	setsAny *bool              // the file calls extract() or one-argument parse_str() (setsAnyName)
 	arrRef  map[string]bool    // names whose arr mark cannot be believed (arrUnsure)
-	arrDyn  *bool              // the file writes variables by a computed name or through $GLOBALS (arrDynamic)
 	atsDefs map[string][]Token // $r = shortcode_atts(<array>, ...): the array, for extract($r) (context.go)
 	arrs    map[string][]Token // x = <value with no input> in the function being analysed, for litArray (context.go)
 	locals  map[string]bool    // names of the file's own functions and methods (context.go)
@@ -209,6 +206,7 @@ type analysis struct {
 	types map[string]string // variable → class of the object assigned to it ($x = new Foo)
 
 	ftoks  []Token              // the file's tokens, for the receiver condition (receiver.go)
+	fflags *fileFlags           // what ftoks says of the file, shared by every analysis of it (fileFlags)
 	rdefs  map[string][][]Token // what names of the file are assigned or annotated with, built on first use
 	hprops *handleProps         // the file's property table for the handle condition, built on first use (handle.go)
 	rcls   map[string][]string  // PHP: variables the file binds only to new objects, and their classes (recvClasses), built on first use

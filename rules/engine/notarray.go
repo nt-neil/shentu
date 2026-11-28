@@ -95,7 +95,8 @@ func (a *analysis) litKeysSure(iter []Token) bool {
 // or through $GLOBALS: $$k, ${'x'}, $GLOBALS['x'], parse_str($s) with no
 // array to fill (PHP 7 makes variables of it).
 func (a *analysis) arrDynamic() bool {
-	if a.arrDyn == nil {
+	fl := a.flags()
+	if fl.arrDyn == nil {
 		d := false
 		t := a.ftoks
 		for i := 0; i < len(t) && !d; i++ {
@@ -106,9 +107,9 @@ func (a *analysis) arrDynamic() bool {
 				d = len(splitTop(inside(t, i+1, closeOf(t, i+1)), isComma)) < 2
 			}
 		}
-		a.arrDyn = &d
+		fl.arrDyn = &d
 	}
-	return *a.arrDyn
+	return *fl.arrDyn
 }
 
 // globalScoped reports whether the file names the variable name outside every
