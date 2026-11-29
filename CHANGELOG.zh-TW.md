@@ -3,6 +3,10 @@
 CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本與日期必須一致，
 每個版本都要有內容（`go test ./cmd/sitegen` 會檢查）。
 
+## v0.5.9 (unreleased)
+
+- PHP：`extract()` 帶 `EXTR_SKIP` 時，已經定義的變數會保留原值。函式的參數，以及 closure 裡用 `use (...)` 帶進來的變數（外層沒設過時是 null），都算已經定義，所以 `extract($atts, EXTR_SKIP)` 不會再把這些變數當成輸入。Code Snippets 3.9.2 對 CVE-2025-13035 的修正（closure 裡 extract shortcode 的屬性，再 include 它帶進來的路徑）不再被報，3.9.1 仍然會報。`EXTR_IF_EXISTS` 會照 PHP 的行為覆寫帶進來的變數，所以照報。
+
 ## v0.5.8 — 2026-11-29
 
 - 新增 `reference` 等級，給只看呼叫寫法、不看輸入的規則用（只有 `sources = []` 的規則可以用）。app_code_audit 和聊天會把這類發現排在其他發現之後，另外標示出來；每日報告只用一行寫出筆數。這類發現不會主動送出通知，也不交給攻擊偵測。`info` 和 `alert` 兩個等級不變。

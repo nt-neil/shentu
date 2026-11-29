@@ -6,6 +6,15 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
+## v0.5.9 (unreleased)
+
+- PHP: `extract()` with `EXTR_SKIP` keeps a variable already defined. A function's parameter, and in a
+  closure a variable its `use (...)` captures (null if the enclosing scope never set it), count as
+  defined, so `extract($atts, EXTR_SKIP)` no longer makes them input: Code Snippets 3.9.2's fix of
+  CVE-2025-13035 (a shortcode's attributes extracted in a closure that includes the path it
+  captures) is not reported any more, and 3.9.1 still is. `EXTR_IF_EXISTS` replaces a captured
+  variable, as PHP does, and is reported.
+
 ## v0.5.8 — 2026-11-29
 
 - A new rule tier, `reference`, for a rule about how a call is made rather than about input reaching
