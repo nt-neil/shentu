@@ -107,6 +107,12 @@ Chinese for the zh-TW pages; keep the two in step.
   `url_has_allowed_host_and_scheme` no longer stops the input, and findings are over-reported;
   `safe_join` is over-reported on some call paths too. An application that imports them from the
   installed package is not affected.
+- When the project has a file of the same name as a package a sanitizer is imported from
+  (`util/flask.py` beside `from flask import url_for`), that sanitizer is read as bound to something
+  else (engine-sanitizer-shadowing), and the input it stops is reported.
+- In Python, a member of the same name as a sanitizer in the same file (`n = cfg.secure_filename`), read
+  or written, makes that sanitizer read as bound to something else (engine-sanitizer-shadowing), and
+  the input it stops is reported.
 
 - Serendipity 2.6.0, the fixed release of CVE-2026-39971, is still reported
   (`php-crlf-mail-header`): its headers have their line breaks removed, but they are then passed by

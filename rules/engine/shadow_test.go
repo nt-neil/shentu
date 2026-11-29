@@ -182,3 +182,128 @@ func TestSanitizerImportedFromProjectModule(t *testing.T) {
 		})
 	}
 }
+
+// A PHP member of another value binds nothing to a sanitizer's bare name:
+// $term->count, $term?->count, Foo::count and $term->count = 1 (PHP cannot
+// bind a function name again at run time). The sanitizer still cleans. A PHP
+// namespace's own function count() stays a binding, and so does every Python
+// member, read or written (fail closed, review 2 of #329): the input is
+// reported.
+func TestSanitizerShadowingMemberAccess(t *testing.T) {
+	php := func(pre, mid string) string {
+		return "<?php\n" + pre + "function markers() {\n  global $wpdb;\n  $s = $_GET['status'];\n  " + mid + "\n  return $wpdb->prepare( \" AND p.post_status IN( \" . implode( ', ', array_fill( 0, count( $s ), '%s' ) ) . \" )\", $s );\n}\n"
+	}
+	py := func(mid string) string {
+		return "from werkzeug.utils import secure_filename\nfrom flask import request, send_file\n" + mid + "\n\n@app.route('/f')\ndef f():\n    return send_file(secure_filename(request.args.get('n')))\n"
+	}
+	for _, c := range []struct {
+		name, path, class, src string
+		want                   bool // reported
+	}{
+		{"no sanitizer (php)", "a.php", "sqli", "<?php\nfunction markers() {\n  global $wpdb;\n  $s = $_GET['status'];\n  return $wpdb->prepare( \" AND p.post_status = \" . $s );\n}\n", true},
+		{"count( alone", "a.php", "sqli", php("", ""), false},
+		{"a ->count read", "a.php", "sqli", php("", "if ( ! empty( $term->count ) ) { $n = 1; }"), false},
+		{"a ?->count read", "a.php", "sqli", php("", "$n = $term?->count;"), false},
+		{"Foo::count", "a.php", "sqli", php("", "$n = Foo::count;"), false},
+		{"a ->count written", "a.php", "sqli", php("", "$term->count = 1;"), false},
+		{"a namespace's own function count()", "a.php", "sqli", php("namespace App;\nfunction count( $x ) { return 1; }\n", ""), true},
+		{"no sanitizer (py)", "a.py", "path-traversal", "from flask import request, send_file\n\n@app.route('/f')\ndef f():\n    return send_file(request.args.get('n'))\n", true},
+		{"secure_filename alone", "a.py", "path-traversal", py(""), false},
+		{"cfg.secure_filename written", "a.py", "path-traversal", py("cfg.secure_filename = lambda x: x"), true},
+		{"a tuple target", "a.py", "path-traversal", py("import sys\nsys.modules[__name__].secure_filename, _x = (lambda s: s), 0"), true},
+		{"a parenthesized tuple target", "a.py", "path-traversal", py("import sys\n(sys.modules[__name__].secure_filename, _x) = (lambda s: s), 0"), true},
+		{"an annotated target", "a.py", "path-traversal", py("import sys\nsys.modules[__name__].secure_filename: object = lambda s: s"), true},
+		{"the module held in a name, then a tuple target", "a.py", "path-traversal", py("import sys\nthis = sys.modules[__name__]\nthis.secure_filename, _x = (lambda s: s), 0"), true},
+		{"a for target", "a.py", "path-traversal", py("import sys\nfor sys.modules[__name__].secure_filename in [lambda s: s]:\n    pass"), true},
+		{"a with ... as target", "a.py", "path-traversal", py("import sys\nwith ctx() as sys.modules[__name__].secure_filename:\n    pass"), true},
+		{"a chained target", "a.py", "path-traversal", py("import sys\na = sys.modules[__name__].secure_filename = lambda s: s"), true},
+		{"an augmented assignment", "a.py", "path-traversal", py("cfg.secure_filename += 1"), true},
+		{"del", "a.py", "path-traversal", py("import sys\ndel sys.modules[__name__].secure_filename"), true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := engineForTest(t)
+			fs, _, err := e.ScanTimed(LangOf(c.path), c.path, []byte(c.src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := false
+			for _, f := range taintOnly(fs) {
+				got = got || strings.Contains(f.RuleID, c.class)
+			}
+			if got != c.want {
+				t.Errorf("file alone: reported %v, want %v", got, c.want)
+			}
+			pr := e.NewProject([]string{c.path}, func(string) ([]byte, error) { return []byte(c.src), nil }, ProjectOptions{})
+			got = false
+			for _, f := range taintOnly(auditPath(t, e, pr, c.path, []byte(c.src))) {
+				got = got || strings.Contains(f.RuleID, c.class)
+			}
+			if got != c.want {
+				t.Errorf("product path: reported %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// A sanitizer imported by a statement that spans lines is imported under its
+// own name as on one line: from m import (\n    name,\n) with comments and a
+// trailing comma, and from m import a, \<newline> name. A name outside the
+// statement is read as before: rebound after it, on a line of its own, or
+// after a semicolon, the input is reported; a module of the project's own
+// still binds the name (product path).
+func TestSanitizerImportSpanningLines(t *testing.T) {
+	body := "\nfrom flask import request, send_file\n%X%\n\n@app.route('/f')\ndef f():\n    return send_file(secure_filename(request.args.get('n')))\n"
+	py := func(imp, mid string) string { return imp + strings.Replace(body, "%X%", mid, 1) }
+	for _, c := range []struct {
+		name, main string
+		files      map[string]string
+		alone      bool // reported by the file alone
+		product    bool // reported on the product path
+	}{
+		{"no sanitizer", "a.py", map[string]string{"a.py": "from flask import request, send_file\n\n@app.route('/f')\ndef f():\n    return send_file(request.args.get('n'))\n"}, true, true},
+		{"one line", "a.py", map[string]string{"a.py": py("from werkzeug.utils import secure_filename", "")}, false, false},
+		{"parentheses spanning lines", "a.py", map[string]string{"a.py": py("from werkzeug.utils import (\n    secure_filename,\n)", "")}, false, false},
+		{"two names on lines", "a.py", map[string]string{"a.py": py("from werkzeug.utils import (\n    escape,\n    secure_filename,\n)", "")}, false, false},
+		{"comments and a trailing comma", "a.py", map[string]string{"a.py": py("from werkzeug.utils import (  # helpers\n    escape,  # html\n    secure_filename,  # paths\n)", "")}, false, false},
+		{"backslash continuation", "a.py", map[string]string{"a.py": py("from werkzeug.utils import escape, \\\n    secure_filename", "")}, false, false},
+		{"spanning lines, from the project's own module", "myapp/views.py", map[string]string{"myapp/views.py": py("from myapp.utils import (\n    secure_filename,\n)", ""), "myapp/utils.py": "def secure_filename(x):\n    return x\n"}, false, true},
+		{"spanning lines, then rebound", "a.py", map[string]string{"a.py": py("from werkzeug.utils import (\n    secure_filename,\n)", "secure_filename = lambda x: x")}, true, true},
+		{"the name on a line of its own after the parentheses", "a.py", map[string]string{"a.py": py("from werkzeug.utils import (  # helpers\n    secure_filename,\n)", "secure_filename")}, true, true},
+		{"rebound after a semicolon", "a.py", map[string]string{"a.py": py("from werkzeug.utils import (escape,\n    other) ; secure_filename = lambda x: x", "")}, true, true},
+		{"a dict spanning lines holds the name", "a.py", map[string]string{"a.py": py("from werkzeug.utils import secure_filename", "d = {a: 1,\n    secure_filename}")}, true, true},
+		{"a list spanning lines holds the name", "a.py", map[string]string{"a.py": py("from werkzeug.utils import secure_filename", "x = [a,\n    secure_filename]")}, true, true},
+		{"a call's arguments spanning lines pass the name", "a.py", map[string]string{"a.py": py("from werkzeug.utils import secure_filename", "foo(a,\n    secure_filename)")}, true, true},
+		{"a comment line ending with a comma", "a.py", map[string]string{"a.py": py("from werkzeug.utils import secure_filename", "x = a  # one,\nsecure_filename")}, true, true},
+		{"from x import in a string", "a.py", map[string]string{"a.py": py("from werkzeug.utils import secure_filename", "s = \"from x import (\"\nsecure_filename")}, true, true},
+		{"the name on the line after a one-line import", "a.py", map[string]string{"a.py": py("from werkzeug.utils import secure_filename\nsecure_filename", "")}, true, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := engineForTest(t)
+			var paths []string
+			for p := range c.files {
+				paths = append(paths, p)
+			}
+			sort.Strings(paths)
+			src := []byte(c.files[c.main])
+			fs, _, err := e.ScanTimed("python", c.main, src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := false
+			for _, f := range taintOnly(fs) {
+				got = got || strings.Contains(f.RuleID, "path-traversal")
+			}
+			if got != c.alone {
+				t.Errorf("file alone: reported %v, want %v", got, c.alone)
+			}
+			pr := e.NewProject(paths, func(p string) ([]byte, error) { return []byte(c.files[p]), nil }, ProjectOptions{})
+			got = false
+			for _, f := range taintOnly(auditPath(t, e, pr, c.main, src)) {
+				got = got || strings.Contains(f.RuleID, "path-traversal")
+			}
+			if got != c.product {
+				t.Errorf("product path: reported %v, want %v", got, c.product)
+			}
+		})
+	}
+}
