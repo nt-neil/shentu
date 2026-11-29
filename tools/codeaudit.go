@@ -966,6 +966,9 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		// file on its own at those lines are marked, at the end, once every
 		// pass has added its findings.
 		checked := map[string]map[string]engine.Stop{}
+		// across: every line some file's calls pass reports (in any file): a
+		// line reported there, by another file's flow too, is marked by none.
+		across := map[string]bool{}
 		addNew := func(found []engine.Finding, gen bool) {
 			var fresh []engine.Finding
 			for _, f := range found {
@@ -1148,6 +1151,9 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 				if by := engine.CheckedStops(engine.CallsPart{Found: k.Found, Evidence: k.Evidence}); len(by) > 0 {
 					checked[p] = by
 				}
+				for _, f := range k.Found {
+					across[engine.CheckedKey(f.RuleID, f.Path, f.Line)] = true
+				}
 				addOver(p, k.Over, k.Ref, k.Gen)
 				covered++
 				if k.Reason != "calls" {
@@ -1173,10 +1179,17 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 			reason = "no time was left for it"
 		}
 		marked := 0
+		if len(waiting) > 0 || covered < len(files) {
+			checked = nil // a file whose calls were not all followed may report any of these lines: none is marked
+		}
 		for i := range res.Findings {
 			f := &res.Findings[i]
 			if by := checked[f.Path]; f.Kind == "injection" && by != nil {
-				if s, ok := by[engine.CheckedKey(f.Rule, f.Path, f.Line)]; ok && f.CheckedBy == nil {
+				if k := engine.CheckedKey(f.Rule, f.Path, f.Line); !across[k] && f.CheckedBy == nil {
+					s, ok := by[k]
+					if !ok {
+						continue
+					}
 					f.CheckedBy = checkedBy(s)
 					marked++
 				}

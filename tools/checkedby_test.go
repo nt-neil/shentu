@@ -148,3 +148,17 @@ func TestAppCodeAuditCheckedAfterOthers(t *testing.T) {
 		t.Errorf("order (marked?) %v, want the unmarked one first", order)
 	}
 }
+
+// A line another file's flow reaches unchecked is marked by none (N-SD-9):
+// a.php's show() is called with a checked value from a.php and with raw
+// input from c.php; the finding at its sink is listed, unmarked.
+func TestAppCodeAuditNotCheckedWhenAnotherFileReachesRaw(t *testing.T) {
+	k := newKeptAudit(t, map[string]string{
+		"a.php": "<?php\nrequire 'b.php';\nfunction show($p) {\n\treadfile($p);\n}\nshow(h($_GET['f']));\n",
+		"b.php": "<?php\nfunction h($x) { return basename($x); }\n",
+		"c.php": "<?php\nrequire 'a.php';\nshow($_GET['raw']);\n",
+	})
+	if _, listed, checked, _ := checkRun(t, k, phpRead); listed == 0 || checked != 0 {
+		t.Errorf("listed %d checked %d: want listed, not marked", listed, checked)
+	}
+}

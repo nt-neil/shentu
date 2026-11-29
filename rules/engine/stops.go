@@ -153,10 +153,18 @@ func (a *analysis) checkStop(cond []Token) int32 {
 	}
 	var b strings.Builder
 	for j, tk := range cond {
-		if j > 0 {
+		if j > 0 && !tight(cond[j-1], tk) {
 			b.WriteByte(' ')
 		}
-		b.WriteString(tk.Text)
+		text := tk.Text
+		if tk.Kind == Str {
+			q := "\""
+			if tk.Flags&flagPHPSingle != 0 {
+				q = "'"
+			}
+			text = q + text + q
+		}
+		b.WriteString(text)
 		if b.Len() > 80 {
 			break
 		}
@@ -166,6 +174,18 @@ func (a *analysis) checkStop(cond []Token) int32 {
 		what = what[:80] + "..."
 	}
 	return a.stopAt(cond[0].Line, "check", what)
+}
+
+// tight reports whether no space goes between two tokens of a check's text:
+// around ., ->, ::, after ( [ ! and before ) ] , (path.relative(b, x).startsWith("..")).
+func tight(prev, tk Token) bool {
+	switch {
+	case tk.op(".") || tk.op("->") || tk.op("::") || tk.op("?.") || tk.op(")") || tk.op("]") || tk.op(",") || tk.op("("):
+		return true
+	case prev.op(".") || prev.op("->") || prev.op("::") || prev.op("?.") || prev.op("(") || prev.op("[") || prev.op("!"):
+		return true
+	}
+	return false
 }
 
 // sanitizerShadowed reports whether the sanitizer matched at t[i] may not be

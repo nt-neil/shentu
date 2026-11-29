@@ -18,9 +18,17 @@ Chinese for the zh-TW pages; keep the two in step.
   target checked in another file ... is still reported" stands: such a finding is now marked, and still
   listed. A sanitizer whose name, or the object it is called on, appears in its file other than in
   calls and plain imports, or that some file of the project writes as a member
-  (`String.prototype.startsWith = ...`), marks nothing. cvebench's `-scanpath product` marks findings
+  (`String.prototype.startsWith = ...`), marks nothing; nor does a line some other file's flow reaches
+  unchecked, and an audit that could not follow every file's calls marks none. cvebench's
+  `-scanpath product` marks findings
   the same way and counts the fixed FP whose findings at the fix all carry `checked_by` apart; the fixed
   FP count itself is unchanged.
+
+### Known issues
+
+- A `checked_by` mark of JavaScript or Python may name the sanitizer or check a function had before
+  the project bound its name to another one in a way the audit does not read (a rebinding in another
+  file, a decorator spanning lines): the finding is still listed, and the note asks to confirm.
 
 ## v0.5.8 — 2026-11-29
 

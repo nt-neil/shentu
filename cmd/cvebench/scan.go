@@ -117,6 +117,7 @@ func scan(eng *engine.Engine, root string, scanPath string) scanResult {
 		}
 	}
 	seen := map[string]bool{} // a finding once per release, whichever file's scan found it
+	across, allWhole := map[string]bool{}, true
 	for _, rel := range files {
 		if engine.LangOf(rel) == "" {
 			continue
@@ -124,9 +125,14 @@ func scan(eng *engine.Engine, root string, scanPath string) scanResult {
 		src, err := read(rel)
 		if err != nil {
 			r.Unfinished++
+			allWhole = false
 			continue
 		}
 		sc := scanOne(rel, src)
+		allWhole = allWhole && sc.whole
+		for _, f := range sc.across {
+			across[engine.CheckedKey(f.RuleID, f.Path, f.Line)] = true
+		}
 		err = errors.Join(sc.errs...)
 		switch {
 		case errors.Is(err, engine.ErrLimit) || errors.Is(err, engine.ErrPartial):
@@ -152,6 +158,18 @@ func scan(eng *engine.Engine, root string, scanPath string) scanResult {
 				seen[k] = true
 				r.Findings = append(r.Findings, f)
 			}
+		}
+	}
+	// As app_code_audit: no CheckedBy on a line some file's calls pass reports,
+	// and none at all once a file's calls were not all followed.
+	if !allWhole {
+		for i := range r.Findings {
+			r.Findings[i].CheckedBy = nil
+		}
+	}
+	for i, f := range r.Findings {
+		if across[engine.CheckedKey(f.RuleID, f.Path, f.Line)] {
+			r.Findings[i].CheckedBy = nil
 		}
 	}
 	r.NamesIncomplete = namesIncomplete()
