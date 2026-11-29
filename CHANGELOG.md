@@ -87,6 +87,10 @@ Chinese for the zh-TW pages; keep the two in step.
     Two new bench cases: Serendipity (CVE-2026-39971) and ci4ms (CVE-2026-39394), both caught.
     A third, Element Pack Addons for Elementor (CVE-2026-0673), was found by measuring the rules
     on the existing cases after they were written; it is caught, and the rules were not changed for it.
+- Python: an empty string literal (`''`, `b''`) in a file no longer turns off the sanitizers called
+  through their module there (`werkzeug.utils.secure_filename(x)` after `import werkzeug.utils`): the
+  check that the module's name is not bound to anything else read any empty string as that name. A
+  module name bound again (`werkzeug = fake`, `import evil as werkzeug`) is still no sanitizer.
 
 ### Known issues
 

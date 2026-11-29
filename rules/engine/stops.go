@@ -454,7 +454,7 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 		return true
 	}
 	for j := range t {
-		if t[j].Kind == Str && (t[j].Text == name || recv != "" && t[j].Text == recv) && fi.Lang != "php" && !moduleSpec(t, j) {
+		if t[j].Kind == Str && (name != "" && t[j].Text == name || recv != "" && t[j].Text == recv) && fi.Lang != "php" && !moduleSpec(t, j) {
 			return true // globals()['name'], { "name": ... }
 		}
 		if t[j].Kind != Ident {
