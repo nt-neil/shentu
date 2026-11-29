@@ -31,6 +31,7 @@ var (
 		"hardcoded-secret": {"CWE-798", "CWE-259", "CWE-321"},
 
 		"prototype-pollution": {"CWE-1321"},
+		"verify-off":          {"CWE-347"},
 	}
 	contexts   = map[string]bool{"html": true, "attr": true, "url": true, "js": true}
 	severities = map[string]bool{"critical": true, "high": true, "medium": true, "low": true}
