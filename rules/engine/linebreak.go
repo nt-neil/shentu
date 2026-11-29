@@ -267,6 +267,46 @@ func phpLiteral(t []Token) (string, bool) {
 	return b.String(), true
 }
 
+// classHasBoth reads a character class's inside one element at a time (an
+// escape is a backslash and the character after it, so \\r is a backslash
+// and an r): it holds \r and \n, a raw CR and LF, or \s or \v. A negated
+// class, a range, a nested class or an escape other than a plain character's
+// is not read.
+func classHasBoth(inner string) bool {
+	if inner == "" || inner[0] == '^' {
+		return false
+	}
+	cr, lf := false, false
+	for i := 0; i < len(inner); i++ {
+		c := inner[i]
+		switch {
+		case c == '\\':
+			if i+1 >= len(inner) {
+				return false
+			}
+			i++
+			switch inner[i] {
+			case 'r':
+				cr = true
+			case 'n':
+				lf = true
+			case 's', 'v':
+				cr, lf = true, true
+			case '\\', '/', '-', '.', '"', '\'', ' ', '\t', '<', '>', '#', '@', '!':
+			default:
+				return false // \d, \x0a, \p{...}...: not read
+			}
+		case c == '\r':
+			cr = true
+		case c == '\n':
+			lf = true
+		case c == '-' || c == '[' || c == ']':
+			return false // a range or a nested class: not read
+		}
+	}
+	return cr && lf
+}
+
 // matchesEveryBreak reports whether a PCRE pattern (delimiters and
 // modifiers included) is one of the plain forms that match every \r and
 // every \n.
@@ -294,8 +334,8 @@ func matchesEveryBreak(p string) bool {
 		return false
 	}
 	body, mods := p[1:end], p[end+1:]
-	if strings.ContainsAny(mods, "e") || strings.Trim(mods, "imsxuUDAJS") != "" {
-		return false // e evaluates the replacement; an unknown modifier: not read
+	if strings.Trim(mods, "imsuUDSJ") != "" {
+		return false // e evaluates the replacement, x reads whitespace (a raw line break) as nothing, A anchors: only modifiers that change no match
 	}
 	if strings.HasSuffix(body, "+") || strings.HasSuffix(body, "*") {
 		body = body[:len(body)-1]
@@ -304,15 +344,8 @@ func matchesEveryBreak(p string) bool {
 	case `\R`, `\s`, `\v`:
 		return true
 	}
-	cr := func(s string) bool { return strings.Contains(s, "\r") || strings.Contains(s, `\r`) }
-	lf := func(s string) bool { return strings.Contains(s, "\n") || strings.Contains(s, `\n`) }
 	if len(body) >= 2 && body[0] == '[' && body[len(body)-1] == ']' {
-		inner := body[1 : len(body)-1]
-		if strings.HasPrefix(inner, "^") || strings.ContainsAny(inner, "[]") {
-			return false
-		}
-		all := strings.Contains(inner, `\s`) || strings.Contains(inner, `\v`)
-		return all || cr(inner) && lf(inner)
+		return classHasBoth(body[1 : len(body)-1])
 	}
 	hasCR, hasLF := false, false
 	for _, br := range strings.Split(body, "|") {

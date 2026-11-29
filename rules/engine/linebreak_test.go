@@ -63,6 +63,12 @@ func TestLineBreakStrip(t *testing.T) {
 		{"preg_replace replacement with LF", `preg_replace('/\r/', "\n", $_POST['v'])`, true},
 		{"preg_replace pattern not literal", `preg_replace($p, '', $_POST['v'])`, true},
 		{"preg_replace with a pattern list", `preg_replace(['/\r/', '/\n/'], '', $_POST['v'])`, true},
+		{"preg_replace x modifier with raw breaks", "preg_replace(\"/\r|\n/x\", '', $_POST['v'])", true},
+		{"preg_replace A modifier", `preg_replace('/[\r\n]/A', '', $_POST['v'])`, true},
+		{"preg_replace escaped backslashes in a class", `preg_replace('/[\\\\r\\\\n]/', '', $_POST['v'])`, true},
+		{"preg_replace a range in a class", `preg_replace('/[\r-\n]/', '', $_POST['v'])`, true},
+		{"preg_replace a hex escape in a class", `preg_replace('/[\x0d\x0a]/', '', $_POST['v'])`, true},
+		{"preg_replace with i and u", `preg_replace('/[\r\n]+/iu', '', $_POST['v'])`, false},
 		{"two calls, one break each (known limit)", `str_replace("\r", '', str_replace("\n", '', $_POST['v']))`, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {

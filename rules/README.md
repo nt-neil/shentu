@@ -144,8 +144,10 @@ How the engine reads them:
     `"\n"` in `from` at places `to` reaches and neither in `to`;
   - `preg_replace` with one literal pattern matching every `\r` and `\n` (a
     class holding both, `\R`, `\s`, `\v`, or an alternation of `\r`, `\n` and
-    `\r\n`), no `e` modifier, one literal replacement with neither character
-    nor a back reference, and no limit but `-1`.
+    `\r\n`; a class read element by element, with no range and no escape but
+    `\r`, `\n`, `\s`, `\v` and plain punctuation), modifiers only among
+    `imsuUDSJ` (not `e`, `x` or `A`), one literal replacement with neither
+    character nor a back reference, and no limit but `-1`.
   Removing one of the two (`"\n"` alone, `"\r\n"` as one element), a
   single-quoted `'\r'` (a backslash and r), a value that is not a literal or is
   interpolated, a keyed list, `preg_replace_callback`, and two calls each
