@@ -106,6 +106,9 @@ Chinese for the zh-TW pages; keep the two in step.
 - Serendipity 2.6.0, the fixed release of CVE-2026-39971, is still reported
   (`php-crlf-mail-header`): its headers have their line breaks removed, but they are then passed by
   reference through a plugin hook and joined with `implode()`, and either one makes them input again.
+- ci4ms 0.31.4.0, the fixed release of CVE-2026-39394, is still reported (`php-crlf-env-write`): the
+  value has its line breaks removed, but it then goes into the file through `preg_replace`, and any
+  function makes it input again.
 
 ## v0.5.8 — 2026-11-29
 
