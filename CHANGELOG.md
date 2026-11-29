@@ -6,6 +6,23 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
+## v0.5.9 (unreleased)
+
+- A call's value is now what the call returns. Since v0.2.5 the engine read, after a call, what the
+  callee's name held, so a source returned by an arrow or a function expression assigned to a name, or
+  by a function a destructured `require` binds, was lost
+  (`const get = (r) => r.query.x; res.send(get(req))`). Such findings are now reported, in every
+  language.
+
+### Known issues
+
+- A sanitizer kept in a variable (`const clean = escapeHtml; res.send(clean(req.query.x))`) no longer
+  cleans, and a name given a clean function after holding a source (`let f = <source>; f = () => ...`)
+  is read as both: the input is reported.
+- A function imported from another file, a destructured `require` too, gives its call the taint of its
+  arguments; its body is not read, so a helper that checks or rewrites the input is still reported.
+  A destructured `require` is now read as `h.pick(x)` already was.
+
 ## v0.5.8 — 2026-11-29
 
 - A new rule tier, `reference`, for a rule about how a call is made rather than about input reaching
