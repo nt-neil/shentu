@@ -58,8 +58,13 @@ func scanPathNote(path string) string {
 // makes the result depend on how busy the machine was.
 type scanned struct {
 	found []engine.Finding
-	errs  []error
-	timed bool
+	// across: what the calls pass reported (in any file), and whether it ran
+	// to the end: a line some file's calls pass reports keeps no CheckedBy,
+	// nor does any once a pass was cut.
+	across []engine.Finding
+	whole  bool
+	errs   []error
+	timed  bool
 }
 
 // projectScanner returns the scan of one file for the path, following calls
@@ -124,6 +129,8 @@ func productScan(own func(string, []byte) ([]engine.Finding, bool, error), calls
 		part, err := calls(rel, src)
 		s.errs = append(s.errs, callsErr(part, err))
 		s.timed = s.timed || part.Timed
+		fs = engine.AnnotateChecked(fs, part) // checked_by, as app_code_audit marks them; none is left out
+		s.across, s.whole = part.Found, err == nil && !part.Timed && !part.Cut
 		// merged as app_code_audit does: once per rule, path and line
 		seen := map[string]bool{}
 		for _, f := range append(fs, part.Found...) {
