@@ -5,7 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.5.9 (unreleased)
 
-- PHP：key 全是字面值的 array（`['db.host' => $_POST['h']]`）傳給函式，或傳給子類別無法覆寫的方法時（private 或 final 方法、final 類別裡的 `$this->m($u)`，以及沒有繼承任何類別時的 `self::m($u)`；寫在 closure 或 arrow function 裡的呼叫不算，因為它們的 `$this` 和 scope 可以被換掉），key 仍然算字面值：在被呼叫的函式裡對參數跑 `foreach`，取到的 key 不算輸入，和呼叫端一樣；值仍然算輸入。只有在呼叫端看得到這個 array 的每一次寫入時才成立（沒有 `extract()`、沒有在這之前以 reference（`&`）傳進別的函式、沒有 `global`）。另外，函式自己的參數不再被當成 global scope 的變數。
+- PHP：key 全是字面值的 array（`['db.host' => $_POST['h']]`）傳給函式，或傳給子類別無法覆寫的方法時（private 或 final 方法、final 類別裡的 `$this->m($u)`，以及沒有繼承任何類別時的 `self::m($u)`；寫在 closure 或 arrow function 裡的呼叫不算，因為 closure 的 `$this` 和 scope 可以被換掉），key 仍然算字面值：在被呼叫的函式裡對參數跑 `foreach`，取到的 key 不算輸入，和呼叫端一樣；值仍然算輸入。只有在呼叫端看得到這個 array 的每一次寫入時才成立（沒有 `extract()`、沒有在這之前以 reference（`&`）傳進別的函式、沒有 `global`）。另外，函式自己的參數不再被當成 global scope 的變數。
 
 ## v0.5.8 — 2026-11-29
 
