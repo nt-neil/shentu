@@ -123,10 +123,12 @@ Chinese for the zh-TW pages; keep the two in step.
   value has its line breaks removed, but it then goes into the file through `preg_replace`, and any
   function makes it input again.
 - Element Pack Addons for Elementor 8.3.16, the fixed release of CVE-2026-0673, is still reported
-  (`php-crlf-mail-header`) for two reasons. The file declares a namespace, so its unqualified
-  `str_replace(` removing the line breaks is not read, as the line-break entry above says. And with
-  the namespace taken out it is still reported: headers built in a variable and then given to
-  `wp_mail` lose the mark (given to `mail`, or passed straight as the argument, they keep it).
+  (`php-crlf-mail-header`) for three reasons, each enough on its own. The file declares a
+  namespace, so its unqualified `str_replace(` removing the line breaks is not read, as the
+  line-break entry above says. Headers built in a variable and then given to `wp_mail` lose the
+  mark, since `wp_mail` is not known to take its arguments by value (given to `mail`, or passed
+  straight as the argument, they keep it). And the email in the header is checked by `is_email`
+  only through an error flag set before the mail is sent, which is not read as a check.
 
 ## v0.5.8 — 2026-11-29
 
