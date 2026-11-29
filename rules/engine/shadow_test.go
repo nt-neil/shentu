@@ -10,7 +10,7 @@ import (
 
 // assignedCallFollowed: a call of a name an arrow was assigned to returns the
 // arrow's value (call-path); before it, the name's own.
-const assignedCallFollowed = false
+const assignedCallFollowed = true
 
 // A sanitizer the file binds to something else of the same name is no
 // sanitizer, in a file scanned on its own as in a project

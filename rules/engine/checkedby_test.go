@@ -61,7 +61,7 @@ func sendFileLinesWith(t *testing.T, e *Engine, files map[string]string) (listed
 
 // destructuredRequireFollowed: a value returned through const { f } =
 // require("./h") reaches the caller (call-path).
-const destructuredRequireFollowed = false
+const destructuredRequireFollowed = true
 
 // A helper in another file that checks the path: the route's finding is
 // listed, marked CheckedBy; one that does not check it: listed, unmarked.

@@ -13,6 +13,11 @@ Chinese for the zh-TW pages; keep the two in step.
   by a function a destructured `require` binds, was lost
   (`const get = (r) => r.query.x; res.send(get(req))`). Such findings are now reported, in every
   language.
+- A function taken from a module the file imports whole is now followed into that module, as a call
+  through an import already was: `const headerOf = utils.headerOf`, `const { headerOf } = utils` (also
+  renamed) and `const headerOf = require('./utils').headerOf`, after `const utils = require('./utils')`.
+  Only where the file cannot bind the name to anything else: a top-level `const` the file only calls, of
+  a module the file names once and only reads. Otherwise the call is not followed, as before.
 - A sanitizer the code binds to something else of the same name no longer hides the input: a local
   `def secure_filename(x): return x`, `const path = { basename: (x) => x }`, a PHP namespace's own
   `function basename($x)`, `from os.path import normpath as secure_filename`, a parameter of that name,
@@ -58,6 +63,10 @@ Chinese for the zh-TW pages; keep the two in step.
   arguments; its body is not read, so a helper that checks or rewrites the input is still reported.
   A destructured `require` is now read as `h.pick(x)` already was. Code whose fix is such a helper goes
   from not reported to reported, and carries no `checked_by`, as the check in the other file is not seen.
+- A module named two ways (`require('./b')` and `require('./b.js')`), or one whose member another file
+  rewrites (`require('./b').f = ...`), still has its members followed: the `checked_by` annotation can
+  point to the member as it was before it was rewritten. This affects only the `checked_by` annotation;
+  findings are not affected.
 - A `checked_by` mark of JavaScript or Python may name the sanitizer or check a function had before
   the project bound its name to another one in a way the audit does not read (a rebinding in another
   file, a decorator spanning lines): the finding is still listed, and the note asks to confirm.

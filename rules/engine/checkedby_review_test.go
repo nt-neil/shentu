@@ -40,9 +40,6 @@ func checkCheckedRows(t *testing.T, fx []struct {
 					t.Skip("a destructured require: the file on its own reports nothing before call-path")
 				}
 			}
-			if f.name == "TP-py-monkeypatch" {
-				t.Skip("reported by neither pass before this change: b.clean = lambda in the caller's own file, whose call the file reads as the name's value (the call-path fix)")
-			}
 			listed, checked := checkedRows(t, f.files)
 			if listed == 0 {
 				t.Errorf("listed %d: a finding was left out", listed)
