@@ -3,6 +3,10 @@
 CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本與日期必須一致，
 每個版本都要有內容（`go test ./cmd/sitegen` 會檢查）。
 
+## v0.5.9 (unreleased)
+
+- `python-open-redirect-redirect`：Tornado 的 `self.reverse_url(...)` 算 sanitizer。它用 route 名稱組出站內路徑，每個引數都會先 escape 才放進路徑（`/` 也會 escape），所以就算引數來自請求，轉址也只會留在站內（taguette 1.5.2 的 `views.py:468`）。對 Tornado 來說，v0.5.8 的已知問題「值交給路由產生器、產生站內路徑時，轉址仍然會回報」已修正；PSR-7 和 Flarum 的路由產生器仍然會回報。如果它只是請求自己目標的預設值（`self.get_argument('next') or self.reverse_url('index')`），或是在別的物件上呼叫，仍然照報。
+
 ## v0.5.8 — 2026-11-29
 
 - 新增 `reference` 等級，給只看呼叫寫法、不看輸入的規則用（只有 `sources = []` 的規則可以用）。app_code_audit 和聊天會把這類發現排在其他發現之後，另外標示出來；每日報告只用一行寫出筆數。這類發現不會主動送出通知，也不交給攻擊偵測。`info` 和 `alert` 兩個等級不變。

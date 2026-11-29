@@ -6,6 +6,16 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
+## v0.5.9 (unreleased)
+
+- `python-open-redirect-redirect`: Tornado's `self.reverse_url(...)` is a sanitizer: it builds a path of the
+  site from a route's name, each argument escaped into the path (`/` too), so a redirect to it stays on
+  the site even when an argument came from the request (taguette 1.5.2 `views.py:468`). For Tornado,
+  this fixes the v0.5.8 known issue "Input handed to a route generator that builds a path on the site
+  is still reported in a redirect"; the PSR-7 and Flarum route generators are still reported. Given as
+  the default of the request's own target (`self.get_argument('next') or self.reverse_url('index')`),
+  or called on another object, it still is.
+
 ## v0.5.8 — 2026-11-29
 
 - A new rule tier, `reference`, for a rule about how a call is made rather than about input reaching

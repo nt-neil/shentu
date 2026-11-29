@@ -8,7 +8,7 @@ title = "Redirect to a URL taken from the request"
 frameworks = ["django", "flask"]
 sources = ["request.args", "request.form", "request.values", "request.GET", "request.POST", "request.query_params", "self.get_argument(", "self.get_query_argument(", "self.get_body_argument("]
 sinks = ["redirect(", "flask.redirect(", "HttpResponseRedirect(", "HttpResponsePermanentRedirect(", "RedirectResponse(", "self.redirect("]
-sanitizers = ["url_has_allowed_host_and_scheme(", "is_safe_url(", "url_for(", "reverse(", ".startswith("]
+sanitizers = ["url_has_allowed_host_and_scheme(", "is_safe_url(", "url_for(", "reverse(", "self.reverse_url(", ".startswith("]
 fix = "Check the target with url_has_allowed_host_and_scheme() (Django) before redirecting, or redirect to url_for() or a fixed page; a prefix check (startswith('/') without '//' or '/\\\\') can be bypassed with a tab or newline ('/\\t/evil.example'), so it does not make the target safe."
 refs = ["CVE-2022-0697", "CVE-2024-41955", "CVE-2025-67502"]
 
@@ -98,6 +98,24 @@ class LoginHandler(tornado.web.RequestHandler):
         if not url_has_allowed_host_and_scheme(next_, allowed_hosts={self.request.host}):
             next_ = self.reverse_url('index')
         return self.redirect(next_)
+'''
+
+[[samples]]
+kind = "safe"
+note = "Tornado: a route of the site; reverse_url escapes each argument into the route's path (/ too), so the request cannot make it another site"
+code = '''
+class ProjectView(tornado.web.RequestHandler):
+    def post(self):
+        return self.redirect(self.reverse_url('project', self.get_body_argument('id')))
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "Tornado: the request's target where it is given, a route only as the default"
+code = '''
+class LoginHandler(tornado.web.RequestHandler):
+    def post(self):
+        return self.redirect(self.get_argument('next', '') or self.reverse_url('index'))
 '''
 
 [[samples]]
