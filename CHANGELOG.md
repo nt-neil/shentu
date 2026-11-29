@@ -21,7 +21,8 @@ Chinese for the zh-TW pages; keep the two in step.
   is read as both: the input is reported.
 - A function imported from another file, a destructured `require` too, gives its call the taint of its
   arguments; its body is not read, so a helper that checks or rewrites the input is still reported.
-  A destructured `require` is now read as `h.pick(x)` already was.
+  A destructured `require` is now read as `h.pick(x)` already was. Code whose fix is such a helper goes
+  from not reported to reported, and carries no `checked_by`, as the check in the other file is not seen.
 
 ## v0.5.8 — 2026-11-29
 

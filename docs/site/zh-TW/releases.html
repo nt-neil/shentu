@@ -339,7 +339,7 @@
 
 <div class="newest" id="rv-0.5.9" data-groups="2">
   <div class="newest-head"><p class="word">籌備中</p><span class="ver">v0.5.9</span><b class="badge">即將發布</b></div>
-  <div class="grp grp-reach"><h4><i aria-hidden="true"></i>看得更遠</h4><ul><li>呼叫的值現在是呼叫的回傳值。從 v0.2.5 起，引擎在呼叫之後讀的是被呼叫函式名稱裡存的值，所以指定給名稱的 arrow 或函式運算式，或是解構 <code>require</code> 取得的函式，回傳的輸入會被漏掉（<code>const get = (r) =&gt; r.query.x; res.send(get(req))</code>）。現在所有語言的這類 finding 都會照報。</li></ul></div><div class="grp grp-known"><h4><i aria-hidden="true"></i>已知問題</h4><ul><li>存在變數裡的 sanitizer（<code>const clean = escapeHtml; res.send(clean(req.query.x))</code>）不再算已經處理過；名稱先存了輸入、之後再指定成不含輸入的函式（<code>let f = &lt;source&gt;; f = () =&gt; ...</code>），兩者會被當成同一個：輸入照報。</li><li>從另一個檔案 import 的函式（解構的 <code>require</code> 也一樣），呼叫結果會帶著參數的 taint，不讀函式本體，所以 helper 就算檢查或改寫了輸入，也會多報。解構的 <code>require</code> 現在和 <code>h.pick(x)</code> 用同一套處理。</li></ul></div>
+  <div class="grp grp-reach"><h4><i aria-hidden="true"></i>看得更遠</h4><ul><li>呼叫的值現在是呼叫的回傳值。從 v0.2.5 起，引擎在呼叫之後讀的是被呼叫函式名稱裡存的值，所以指定給名稱的 arrow 或函式運算式，或是解構 <code>require</code> 取得的函式，回傳的輸入會被漏掉（<code>const get = (r) =&gt; r.query.x; res.send(get(req))</code>）。現在所有語言的這類 finding 都會照報。</li></ul></div><div class="grp grp-known"><h4><i aria-hidden="true"></i>已知問題</h4><ul><li>存在變數裡的 sanitizer（<code>const clean = escapeHtml; res.send(clean(req.query.x))</code>）不再算已經處理過；名稱先存了輸入、之後再指定成不含輸入的函式（<code>let f = &lt;source&gt;; f = () =&gt; ...</code>），兩者會被當成同一個：輸入照報。</li><li>從另一個檔案 import 的函式（解構的 <code>require</code> 也一樣），呼叫結果會帶著參數的 taint，不讀函式本體，所以 helper 就算檢查或改寫了輸入，也會多報。解構的 <code>require</code> 現在和 <code>h.pick(x)</code> 用同一套處理。受影響的修正版會從不報變成仍報，而且因為看不到跨檔的檢查，不會帶 <code>checked_by</code>。</li></ul></div>
 </div>
 
 
@@ -737,7 +737,7 @@
       <h2><span class="word">籌備中</span> <span class="ver">v0.5.9</span></h2>
     </div>
     <div class="body">
-      <ul class="items"><li>呼叫的值現在是呼叫的回傳值。從 v0.2.5 起，引擎在呼叫之後讀的是被呼叫函式名稱裡存的值，所以指定給名稱的 arrow 或函式運算式，或是解構 <code>require</code> 取得的函式，回傳的輸入會被漏掉（<code>const get = (r) =&gt; r.query.x; res.send(get(req))</code>）。現在所有語言的這類 finding 都會照報。</li><li>存在變數裡的 sanitizer（<code>const clean = escapeHtml; res.send(clean(req.query.x))</code>）不再算已經處理過；名稱先存了輸入、之後再指定成不含輸入的函式（<code>let f = &lt;source&gt;; f = () =&gt; ...</code>），兩者會被當成同一個：輸入照報。</li><li>從另一個檔案 import 的函式（解構的 <code>require</code> 也一樣），呼叫結果會帶著參數的 taint，不讀函式本體，所以 helper 就算檢查或改寫了輸入，也會多報。解構的 <code>require</code> 現在和 <code>h.pick(x)</code> 用同一套處理。</li></ul>
+      <ul class="items"><li>呼叫的值現在是呼叫的回傳值。從 v0.2.5 起，引擎在呼叫之後讀的是被呼叫函式名稱裡存的值，所以指定給名稱的 arrow 或函式運算式，或是解構 <code>require</code> 取得的函式，回傳的輸入會被漏掉（<code>const get = (r) =&gt; r.query.x; res.send(get(req))</code>）。現在所有語言的這類 finding 都會照報。</li><li>存在變數裡的 sanitizer（<code>const clean = escapeHtml; res.send(clean(req.query.x))</code>）不再算已經處理過；名稱先存了輸入、之後再指定成不含輸入的函式（<code>let f = &lt;source&gt;; f = () =&gt; ...</code>），兩者會被當成同一個：輸入照報。</li><li>從另一個檔案 import 的函式（解構的 <code>require</code> 也一樣），呼叫結果會帶著參數的 taint，不讀函式本體，所以 helper 就算檢查或改寫了輸入，也會多報。解構的 <code>require</code> 現在和 <code>h.pick(x)</code> 用同一套處理。受影響的修正版會從不報變成仍報，而且因為看不到跨檔的檢查，不會帶 <code>checked_by</code>。</li></ul>
       
       <div class="grow">
         <p><span class="bar" style="--w: 100.0%"></span><b>132</b> 條規則</p>

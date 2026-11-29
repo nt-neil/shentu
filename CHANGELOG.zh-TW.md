@@ -10,7 +10,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 ### 已知問題
 
 - 存在變數裡的 sanitizer（`const clean = escapeHtml; res.send(clean(req.query.x))`）不再算已經處理過；名稱先存了輸入、之後再指定成不含輸入的函式（`let f = <source>; f = () => ...`），兩者會被當成同一個：輸入照報。
-- 從另一個檔案 import 的函式（解構的 `require` 也一樣），呼叫結果會帶著參數的 taint，不讀函式本體，所以 helper 就算檢查或改寫了輸入，也會多報。解構的 `require` 現在和 `h.pick(x)` 用同一套處理。
+- 從另一個檔案 import 的函式（解構的 `require` 也一樣），呼叫結果會帶著參數的 taint，不讀函式本體，所以 helper 就算檢查或改寫了輸入，也會多報。解構的 `require` 現在和 `h.pick(x)` 用同一套處理。受影響的修正版會從不報變成仍報，而且因為看不到跨檔的檢查，不會帶 `checked_by`。
 
 ## v0.5.8 — 2026-11-29
 
