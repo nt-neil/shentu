@@ -2015,7 +2015,7 @@ func (a *analysis) strVal(st state, tk Token) val {
 		if pv := a.expr(st, p.Toks, false); pv.taint {
 			v.weak = weakOf(v.taint, v.weak, true, pv.weak)
 			v.lb = weakOf(v.taint, v.lb, true, pv.lb) // "KEY={$clean}": still only line-break free input, as concatenation
-			v.taint, v.emb = true, true // "WHERE id = $id", f"...{x}", `...${x}`
+			v.taint, v.emb = true, true               // "WHERE id = $id", f"...{x}", `...${x}`
 		}
 	}
 	return v
