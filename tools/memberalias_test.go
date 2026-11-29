@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 )
 
@@ -21,7 +22,7 @@ func TestMemberAliasReboundReported(t *testing.T) {
 			k := newKeptAudit(t, map[string]string{"a.js": r.a, "b.js": b})
 			n := 0
 			for _, f := range AppCodeAudit(context.Background(), []string{k.dir}, nil).Findings {
-				if f.Rule == rule && f.Path == k.dir+"/a.js" {
+				if f.Rule == rule && filepath.Base(f.Path) == "a.js" {
 					n++
 				}
 			}

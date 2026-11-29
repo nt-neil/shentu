@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 )
 
@@ -20,7 +21,7 @@ func TestMemberAliasReboundNotChecked(t *testing.T) {
 			k := newKeptAudit(t, map[string]string{"a.js": r.a, "b.js": b})
 			n, checked := 0, 0
 			for _, f := range AppCodeAudit(context.Background(), []string{k.dir}, nil).Findings {
-				if f.Rule == rule && f.Path == k.dir+"/a.js" {
+				if f.Rule == rule && filepath.Base(f.Path) == "a.js" {
 					n++
 					if f.CheckedBy != nil {
 						checked++
