@@ -94,6 +94,9 @@ func TestLitKeysParam(t *testing.T) {
 		{"the caller writes keys by reference before the call", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  fill($u);\n  g($u);\n}\nfunction fill(&$a) {\n  $a[$_GET['k']] = 1;\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, true},
 		{"extract() in the caller", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  extract($_POST);\n  g($u);\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, true},
 		{"a global of the same name", map[string]string{"a.php": "<?php\nfunction f() {\n  global $u;\n  " + lit + "  g($u);\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, true},
+		{"a static method given the array", map[string]string{"a.php": "<?php\nclass C {\n  public function index() {\n    " + lit + "    self::lit($u);\n  }\n  private static function lit($u) {\n  " + keyLoop + "\n  }\n}\n"}, false},
+		{"a method of the file taking it by reference first", map[string]string{"a.php": "<?php\nclass C {\n  public function index() {\n    " + lit + "    $this->fill($u);\n    $this->lit($u);\n  }\n  private function fill(&$a) {\n    $a[$_GET['k']] = 1;\n  }\n  private function lit($u) {\n  " + keyLoop + "\n  }\n}\n"}, true},
+		{"a method of another object given the array first", map[string]string{"a.php": "<?php\nclass C {\n  public function index($o) {\n    " + lit + "    $o->fill($u);\n    $this->lit($u);\n  }\n  private function lit($u) {\n  " + keyLoop + "\n  }\n}\n"}, true},
 		{"one caller literal keys, another $_POST", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  g($u);\n  g($_POST);\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {

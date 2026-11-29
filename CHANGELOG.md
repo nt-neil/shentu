@@ -6,6 +6,15 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
+## v0.5.9 (unreleased)
+
+- PHP: an array every key of which is a literal (`['db.host' => $_POST['h']]`) keeps its keys literal
+  when it is given to a function or to a method of the file (`$this->m($u)`, `self::m($u)`): a
+  `foreach` over the parameter reads its keys as no input there, as it does in the caller; its values
+  are still input. This holds only where the caller shows every write of the array (no `extract()`,
+  no reference parameter of a call before it, no `global`), and a function's own parameter is no
+  longer read as a variable of the global scope.
+
 ## v0.5.8 — 2026-11-29
 
 - A new rule tier, `reference`, for a rule about how a call is made rather than about input reaching

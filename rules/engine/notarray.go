@@ -206,6 +206,8 @@ func (a *analysis) arrCallUnsure(t []Token, open, k int) bool {
 		return true // $f($a), $o->{$m}($a), $fs[0]($a): a callee the analysis does not know
 	case c.Kind != Ident:
 		return false // ($a): parentheses, no call
+	case open >= 3 && memberOp(true, t[open-2]) && (t[open-3].Kind == Var && t[open-3].Text == "$this" || t[open-3].word("self") || t[open-3].word("static")) && declaredHere(t, c.Text):
+		return a.mayTakeRef(t, open-1, k) // $this->lit($a), self::lit($a): a method of the file, whose parameters it shows
 	case open >= 2 && (memberOp(true, t[open-2]) || t[open-2].word("new") || t[open-2].op(`\`) && open >= 3 && t[open-3].word("new")):
 		return true // $o->put($a), Helper::fill($a), new Box($a)
 	case open >= 2 && t[open-2].word("function"), notCalls[strings.ToLower(c.Text)]:
@@ -322,4 +324,15 @@ func (a *analysis) mayTakeRef(t []Token, n, k int) bool {
 		}
 	}
 	return !declared // declared nowhere in the project: not known
+}
+
+// declaredHere reports whether the file declares a function or method of
+// that name (PHP names ignore case).
+func declaredHere(t []Token, name string) bool {
+	for i := 0; i+2 < len(t); i++ {
+		if t[i].word("function") && strings.EqualFold(t[i+1].Text, name) && t[i+2].op("(") {
+			return true
+		}
+	}
+	return false
 }
