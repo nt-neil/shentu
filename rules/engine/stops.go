@@ -300,6 +300,9 @@ func (a *analysis) importedModuleCall(t []Token, i int) (string, bool) {
 	if a.proj != nil && a.proj.module(a.file, fi.Lang, m.Module, "") != "" {
 		return "", false // a module of the project
 	}
+	if a.nameShadowedAs("", t[h].Text) {
+		return "", false // the head bound again (html = mylib, a parameter html): not surely the import
+	}
 	mod := m.Module
 	if m.Name != "" {
 		mod += "." + m.Name // from werkzeug import utils
