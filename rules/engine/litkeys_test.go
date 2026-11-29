@@ -112,6 +112,7 @@ func TestLitKeysParam(t *testing.T) {
 		{"an arrow function", map[string]string{"a.php": "<?php\nclass C {\n  public function index() {\n    " + lit + "    $g = fn () => $this->fill($u);\n    $g();\n    $this->lit($u);\n  }\n  private function fill($a) {}\n  private function lit($u) {\n  " + keyLoop + "\n  }\n}\n"}, true},
 		{"a closure that ended before the call", map[string]string{"a.php": "<?php\nclass C {\n  public function index() {\n    $g = function () { return 1; };\n    " + lit + "    $this->fill($u);\n    $this->lit($u);\n  }\n  private function fill($a) {}\n  private function lit($u) {\n  " + keyLoop + "\n  }\n}\n"}, false},
 		{"a closure passed to array_map, bound to another class", map[string]string{"a.php": "<?php\nclass E {\n  public function fill(&$a) {\n    $a[$_GET['k']] = 1;\n  }\n}\nclass C {\n  public function index() {\n    array_map(\\Closure::bind(function ($x) {\n      " + lit + "      $this->fill($u);\n      foreach ($u as $k => $v) {\n        mail('a@example.org', 'S', 'B', \"X-Key: {$k}\");\n      }\n    }, new E(), E::class), [1]);\n  }\n  private function fill($a) {}\n}\n"}, true},
+		{"another function has a parameter of the same name", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  " + keyLoop + "\n}\nfunction other($u) {\n  return $u;\n}\n"}, false},
 		{"one caller literal keys, another $_POST", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  g($u);\n  g($_POST);\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
