@@ -19,6 +19,11 @@ Chinese for the zh-TW pages; keep the two in step.
   no limit. Only these written-out forms count, and for that class only; removing one of the two,
   a single-quoted `'\r'`, a heredoc, or anything not written as a literal leaves the input reported, as
   does an unqualified `str_replace(` in a file that declares a namespace or a `use function` of it.
+- PHP: in the `crlf` rules, a value with its line breaks removed stays so when it is interpolated
+  (`"KEY={$v}"`, `"KEY=$v"`) or appended with `.=`, as it already did through concatenation; the
+  string is free of line breaks only if every part holding input is, so `"{$clean}\r\n{$_GET['x']}"`
+  and `$h = $clean; $h .= $_GET['x'];` are reported. A property interpolated (`{$this->v}`) is
+  reported as before.
 - PHP: an array every key of which is a literal (`['db.host' => $_POST['h']]`) keeps its keys literal
   when it is given to a function, or to a method of the class no subclass can override (`$this->m($u)`
   of a private or final method or in a final class, `self::m($u)` in a class that extends nothing; not
@@ -73,6 +78,14 @@ Chinese for the zh-TW pages; keep the two in step.
   `github` case without `lang` is `ts`, as every one was before, so the existing cases load and score
   the same.
 
+- Rules: a new class, `crlf` (CWE-93, CWE-77), for a line break written into a line-based format,
+  with two PHP rules, both tier `info` until measured:
+  - `php-crlf-mail-header`: request input, the `Host` header included, in the extra headers of
+    `mail()` or `wp_mail()` (their 4th argument).
+  - `php-crlf-env-write`: request input in what `file_put_contents` writes to a `.env` file.
+  - A value whose line breaks are removed first is not reported, as the line-break entry above says.
+    Two new bench cases: Serendipity (CVE-2026-39971) and ci4ms (CVE-2026-39394), both caught.
+
 ### Known issues
 
 - A sanitizer kept in a variable (`const clean = escapeHtml; res.send(clean(req.query.x))`) no longer
@@ -100,6 +113,13 @@ Chinese for the zh-TW pages; keep the two in step.
 - In Python, a member of the same name as a sanitizer in the same file (`n = cfg.secure_filename`), read
   or written, makes that sanitizer read as bound to something else (engine-sanitizer-shadowing), and
   the input it stops is reported.
+
+- Serendipity 2.6.0, the fixed release of CVE-2026-39971, is still reported
+  (`php-crlf-mail-header`): its headers have their line breaks removed, but they are then passed by
+  reference through a plugin hook and joined with `implode()`, and either one makes them input again.
+- ci4ms 0.31.4.0, the fixed release of CVE-2026-39394, is still reported (`php-crlf-env-write`): the
+  value has its line breaks removed, but it then goes into the file through `preg_replace`, and any
+  function makes it input again.
 
 ## v0.5.8 — 2026-11-29
 

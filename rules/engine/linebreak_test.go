@@ -13,7 +13,7 @@ func TestLineBreakStrip(t *testing.T) {
 	arg4 := 4
 	e, err := New([]rules.Rule{
 		{ID: "hdr", Lang: "php", Class: "crlf", CWE: "CWE-93", Severity: "medium", Title: "t",
-			Sources: []string{"$_POST", "$_SERVER['HTTP_HOST']"}, Sinks: []string{"mail("}, Sanitizers: []string{},
+			Sources: []string{"$_POST", "$_GET", "$_SERVER['HTTP_HOST']"}, Sinks: []string{"mail("}, Sanitizers: []string{},
 			Args: []rules.Args{{Sinks: []string{"mail("}, Arg: &arg4}}},
 		{ID: "out", Lang: "php", Class: "xss", CWE: "CWE-79", Severity: "high", Title: "t",
 			Sources: []string{"$_POST"}, Sinks: []string{"echo "}, Sanitizers: []string{}},
@@ -119,6 +119,19 @@ func TestLineBreakStrip(t *testing.T) {
 		{"a property another method rewrites", "<?php\nclass C {\n  public $h;\n  public function f() {\n    $this->h = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n    $this->dec();\n    mail('a@example.org', 'S', 'B', 'X-Ref: ' . $this->h);\n  }\n  private function dec() {\n    $this->h = urldecode($this->h);\n  }\n}\n", true},
 		{"a static property", "<?php\nclass C {\n  public static $h;\n  public static function f() {\n    self::$h = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n    mail('a@example.org', 'S', 'B', 'X-Ref: ' . self::$h);\n  }\n}\n", true},
 		{"a property of another object", "<?php\nfunction f($o) {\n  $o->h = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  mail('a@example.org', 'S', 'B', 'X-Ref: ' . $o->h);\n}\nadd_action('wp_ajax_x', 'f');\n", true},
+		// review 1 of #328: interpolation keeps the mark, as concatenation does
+		{"interpolated with braces", "<?php\nfunction f() {\n  $v = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  mail('a@example.org', 'S', 'B', \"X-Ref: {$v}\");\n}\nadd_action('wp_ajax_x', 'f');\n", false},
+		{"interpolated plain", "<?php\nfunction f() {\n  $v = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  mail('a@example.org', 'S', 'B', \"X-Ref: $v\");\n}\nadd_action('wp_ajax_x', 'f');\n", false},
+		{"interpolated beside a raw value", "<?php\nfunction f() {\n  $v = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  mail('a@example.org', 'S', 'B', \"X-Ref: {$v} {$_POST['raw']}\");\n}\nadd_action('wp_ajax_x', 'f');\n", true},
+		{"interpolated, then decoded", "<?php\nfunction f() {\n  $v = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  mail('a@example.org', 'S', 'B', urldecode(\"X-Ref: {$v}\"));\n}\nadd_action('wp_ajax_x', 'f');\n", true},
+		{"appended with .= after concatenation", "<?php\nfunction f() {\n  $c = 'A=1';\n  $v = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  $c .= 'K=' . $v;\n  mail('a@example.org', 'S', 'B', $c);\n}\nadd_action('wp_ajax_x', 'f');\n", false},
+		{"appended with .= after interpolation", "<?php\nfunction f() {\n  $c = 'A=1';\n  $v = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  $c .= PHP_EOL . \"K={$v}\";\n  mail('a@example.org', 'S', 'B', $c);\n}\nadd_action('wp_ajax_x', 'f');\n", false},
+		{"appended with .= to a value that held input", "<?php\nfunction f() {\n  $c = $_POST['raw'];\n  $v = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  $c .= $v;\n  mail('a@example.org', 'S', 'B', $c);\n}\nadd_action('wp_ajax_x', 'f');\n", true},
+		{"a raw value appended with .= to a cleaned one", "<?php\nfunction f() {\n  $c = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  $c .= $_POST['raw'];\n  mail('a@example.org', 'S', 'B', $c);\n}\nadd_action('wp_ajax_x', 'f');\n", true},
+		{"a cleaned property interpolated", "<?php\nclass C {\n  public $v;\n  public function f() {\n    $this->v = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n    mail('a@example.org', 'S', 'B', \"X-Ref: {$this->v}\");\n  }\n}\n", true},
+		{"interpolated: a cleaned part, CRLF, a raw part", "<?php\nfunction f() {\n  $clean = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  mail('a@example.org', 'S', 'B', \"{$clean}\\r\\n{$_GET['x']}\");\n}\nadd_action('wp_ajax_x', 'f');\n", true},
+		{"a cleaned value copied, then a raw one appended with .=", "<?php\nfunction f() {\n  $clean = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  $h = $clean;\n  $h .= $_GET['x'];\n  mail('a@example.org', 'S', 'B', $h);\n}\nadd_action('wp_ajax_x', 'f');\n", true},
+		{"given to preg_replace as its replacement (any function: known limit)", "<?php\nfunction f() {\n  $v = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  $c = preg_replace('/^K=.*/m', \"K={$v}\", 'K=1');\n  mail('a@example.org', 'S', 'B', $c);\n}\nadd_action('wp_ajax_x', 'f');\n", true},
 		{"one header raw beside a cleaned one", "<?php\nfunction f() {\n  $n = str_replace([\"\\r\", \"\\n\"], '', $_POST['name']);\n  $h = array();\n  $h[] = 'From: ' . $n;\n  $h[] = 'X-Raw: ' . $_POST['raw'];\n  mail('a@example.org', 'S', 'B', implode(\"\\r\\n\", $h));\n}\nadd_action('wp_ajax_x', 'f');\n", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
