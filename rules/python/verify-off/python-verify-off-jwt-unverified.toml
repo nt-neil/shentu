@@ -1,0 +1,74 @@
+id = "python-verify-off-jwt-unverified"
+lang = "python"
+class = "verify-off"
+cwe = "CWE-347"
+severity = "high"
+tier = "info"
+title = "A JWT decoded with its signature check turned off (its claims can be anything the sender wrote)"
+sources = []
+sinks = ["jwt.decode(", "jwt.get_unverified_claims("]
+sanitizers = []
+fix = "Decode the token with the key and a fixed list of algorithms (jwt.decode(token, key, algorithms=['RS256'])); read the unverified header only to choose the key, never the claims."
+refs = ["CVE-2026-44720", "CVE-2026-87004", "CVE-2025-15598"]
+
+# PyJWT 2: options={"verify_signature": False}; PyJWT 1: verify=False.
+[[args]]
+sinks = ["jwt.decode("]
+when = ['"verify_signature": False', "'verify_signature': False", "verify=False"]
+
+# python-jose: the claims of a token whose signature was never checked.
+[[args]]
+sinks = ["jwt.get_unverified_claims("]
+arg = 1
+
+[[samples]]
+kind = "vulnerable"
+note = "the dashboard reads the user from a token it does not verify"
+code = '''
+def current_user(request):
+    token = request.headers.get("Authorization", "").replace("Bearer ", "")
+    decoded = jwt.decode(token, options={"verify_signature": False}, algorithms=["HS256"])
+    return decoded.get("user_id")
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "PyJWT 1 style"
+code = '''
+def current_user(token):
+    return jwt.decode(token, verify=False)["sub"]
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "python-jose claims of an identity token taken as the login"
+code = '''
+def login(token):
+    claims = jwt.get_unverified_claims(token["id_token"])
+    return claims["email"]
+'''
+
+[[samples]]
+kind = "safe"
+note = "decoded with the key and a fixed algorithm"
+code = '''
+def current_user(token, secret):
+    return jwt.decode(token, secret, algorithms=["HS256"])["sub"]
+'''
+
+[[samples]]
+kind = "safe"
+note = "the unverified header only picks the key"
+code = '''
+def login(token, keys):
+    kid = jwt.get_unverified_header(token)["kid"]
+    return jwt.decode(token, keys[kid], algorithms=["RS256"])["sub"]
+'''
+
+[[samples]]
+kind = "safe"
+note = "another check turned off, the signature still verified"
+code = '''
+def current_user(token, secret):
+    return jwt.decode(token, secret, algorithms=["HS256"], options={"verify_aud": False})["sub"]
+'''
