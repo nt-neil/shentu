@@ -207,8 +207,8 @@ func (a *analysis) arrCallUnsure(t []Token, open, k int) bool {
 	case c.Kind != Ident:
 		return false // ($a): parentheses, no call
 	case open >= 3 && memberOp(true, t[open-2]) && (t[open-3].Kind == Var && t[open-3].Text == "$this" || t[open-3].word("self")):
-		if params, ok := ownMethod(t, open, c.Text); ok {
-			return takesRef(params, k) // $this->lit($a), self::lit($a): a method of this class, whose parameters it shows
+		if m, ok := ownMethod(t, open, c.Text); ok && (t[open-3].word("self") && m.plain || t[open-3].Text == "$this" && (m.private || m.final || m.classFinal)) {
+			return takesRef(m.params, k) // a method of this class no other can take the place of: its parameters show
 		}
 		return true
 	case open >= 2 && (memberOp(true, t[open-2]) || t[open-2].word("new") || t[open-2].op(`\`) && open >= 3 && t[open-3].word("new")):
@@ -329,31 +329,41 @@ func (a *analysis) mayTakeRef(t []Token, n, k int) bool {
 	return !declared // declared nowhere in the project: not known
 }
 
-// ownMethod returns the parameter list of the method name that the class
-// around t[at] declares itself, when that is surely the one $this->name() and
-// self::name() call: a class that extends no other and uses no trait, so no
-// parent or trait method of another file takes its place (static:: is not
-// read: a subclass may). ok is false otherwise.
-func ownMethod(t []Token, at int, name string) ([]Token, bool) {
+// method is what ownMethod reads of a method the class around a call
+// declares.
+type method struct {
+	params         []Token
+	private, final bool // its modifiers
+	classFinal     bool // the class is final
+	plain          bool // the class extends and implements nothing and uses no trait
+}
+
+// ownMethod reads the method name that the class around t[at] declares once
+// itself (ok false otherwise: no class, none or several of that name).
+// $this->name() surely calls it when it is private or final, or the class is
+// final: no subclass, in this file, another, or an anonymous class extending
+// it, can take its place. self::name() surely calls it in a plain class, as no
+// parent or trait method can.
+func ownMethod(t []Token, at int, name string) (method, bool) {
 	for i := at; i >= 1; i-- {
 		if !t[i-1].word("class") || t[i].Kind != Ident {
 			continue
 		}
+		m := method{plain: true, classFinal: i >= 2 && t[i-2].word("final")}
 		j := i + 1
 		for j < len(t) && !t[j].op("{") {
 			if t[j].word("extends") || t[j].word("implements") {
-				return nil, false
+				m.plain = false
 			}
 			j++
 		}
 		if j >= len(t) {
-			return nil, false
+			return method{}, false
 		}
 		end := closeOf(t, j)
 		if end < at {
 			continue // a class before this one, closed already
 		}
-		var params []Token
 		found := 0
 		depth := 0
 		for q := j + 1; q < end; q++ {
@@ -363,15 +373,19 @@ func ownMethod(t []Token, at int, name string) ([]Token, bool) {
 			case t[q].op("}"):
 				depth--
 			case depth == 0 && t[q].word("use"):
-				return nil, false // a trait
+				m.plain = false // a trait
 			case depth == 0 && t[q].word("function") && q+2 < end && strings.EqualFold(t[q+1].Text, name) && t[q+2].op("("):
 				found++
-				params = inside(t, q+2, closeOf(t, q+2))
+				m.params = inside(t, q+2, closeOf(t, q+2))
+				for p := q - 1; p > j && (t[p].word("public") || t[p].word("protected") || t[p].word("private") || t[p].word("static") || t[p].word("final") || t[p].word("abstract")); p-- {
+					m.private = m.private || t[p].word("private")
+					m.final = m.final || t[p].word("final")
+				}
 			}
 		}
-		return params, found == 1
+		return m, found == 1
 	}
-	return nil, false
+	return method{}, false
 }
 
 // takesRef reports whether parameter k of a list takes its argument by
