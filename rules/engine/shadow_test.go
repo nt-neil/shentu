@@ -106,3 +106,27 @@ func TestModuleSanitizerKnownModules(t *testing.T) {
 		})
 	}
 }
+
+// The review's N-321-1 rows, with the real rules: a function of an outside
+// module that only shares a sanitizer's name is no sanitizer (re.escape and
+// glob.escape leave < and > as they are; sqlstring's escape is for SQL).
+func TestModuleSanitizerOtherModules(t *testing.T) {
+	e := engineForTest(t)
+	for _, c := range []struct{ name, path, src string }{
+		{"re.escape into HttpResponse", "a.py", "import re\nfrom django.http import HttpResponse\n\ndef view(request):\n    return HttpResponse(re.escape(request.GET['q']))\n"},
+		{"glob.escape into HttpResponse", "a.py", "import glob\nfrom django.http import HttpResponse\n\ndef view(request):\n    return HttpResponse(glob.escape(request.GET['q']))\n"},
+		{"sqlstring's escape into res.send", "a.js", "module.exports = function (app) {\n  app.get(\"/f\", (req, res) => {\n    res.send(require(\"sqlstring\").escape(req.query.q));\n  });\n};\n"},
+		{"sqlstring's escape through a name", "a.js", "const sqlstring = require(\"sqlstring\");\nmodule.exports = function (app) {\n  app.get(\"/f\", (req, res) => {\n    res.send(sqlstring.escape(req.query.q));\n  });\n};\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			pr := e.NewProject([]string{c.path}, func(string) ([]byte, error) { return []byte(c.src), nil }, ProjectOptions{})
+			got := false
+			for _, f := range taintOnly(auditPath(t, e, pr, c.path, []byte(c.src))) {
+				got = got || strings.Contains(f.RuleID, "xss")
+			}
+			if !got {
+				t.Error("not reported")
+			}
+		})
+	}
+}
