@@ -6,9 +6,12 @@ import (
 	"github.com/nt-neil/shentu/rules"
 )
 
-// A name bound to a known escaper (escaperAlias, S-323-1): const esc =
-// require("escape-html"), require("he").encode, PHP $esc = 'htmlspecialchars'.
-// want is the count on the product path and for the file alone.
+// A name bound to a known escaper (S-323-1): const esc = require("escape-html"),
+// require("he").encode, PHP $esc = 'htmlspecialchars'. Reading such a name as
+// the escaper was withdrawn after review 1 of #336 (N-336-1: require bound
+// again, another scope, eval; N-336-2: an included file rewrites the
+// variable): all are reported, a known issue. want is the count on the
+// product path and for the file alone.
 func TestEscaperAlias(t *testing.T) {
 	all, err := rules.Load()
 	if err != nil {
@@ -25,14 +28,14 @@ func TestEscaperAlias(t *testing.T) {
 		name, rule, src string
 		want            int
 	}{
-		// an escaper through its alias: not reported (1 on base)
-		{"escape-html", jx, js("const esc = require(\"escape-html\");", "esc(req.query.x)"), 0},
-		{"he encode", jx, js("const enc = require(\"he\").encode;", "enc(req.query.x)"), 0},
-		{"he escape", jx, js("const esc = require(\"he\").escape;", "esc(req.query.x)"), 0},
-		{"sanitize-html", jx, js("const clean = require(\"sanitize-html\");", "clean(req.query.x)"), 0},
-		{"xss", jx, js("const filter = require(\"xss\");", "filter(req.query.x)"), 0},
-		{"php htmlspecialchars", px, php("$esc = 'htmlspecialchars';\n"), 0},
-		{"php esc_html, double quotes", px, php("$esc = \"esc_html\";\n"), 0},
+		// an escaper through its alias: reported, a known issue (as on base)
+		{"escape-html", jx, js("const esc = require(\"escape-html\");", "esc(req.query.x)"), 1},
+		{"he encode", jx, js("const enc = require(\"he\").encode;", "enc(req.query.x)"), 1},
+		{"he escape", jx, js("const esc = require(\"he\").escape;", "esc(req.query.x)"), 1},
+		{"sanitize-html", jx, js("const clean = require(\"sanitize-html\");", "clean(req.query.x)"), 1},
+		{"xss", jx, js("const filter = require(\"xss\");", "filter(req.query.x)"), 1},
+		{"php htmlspecialchars", px, php("$esc = 'htmlspecialchars';\n"), 1},
+		{"php esc_html, double quotes", px, php("$esc = \"esc_html\";\n"), 1},
 		// no alias: reported, as on base
 		{"let", jx, js("let esc = require(\"escape-html\");", "esc(req.query.x)"), 1},
 		{"var", jx, js("var esc = require(\"escape-html\");", "esc(req.query.x)"), 1},
@@ -83,16 +86,6 @@ func TestEscaperAlias(t *testing.T) {
 		alone := len(taintOnly(fs))
 		if got != r.want || alone != r.want {
 			t.Errorf("%s: product %d alone %d, want %d\n%s", r.name, got, alone, r.want, r.src)
-		}
-	}
-}
-
-// Every package jsEscaperPackages names stands for an escaper that exists: the
-// table only maps a package to a key of escapers, and adds none.
-func TestEscaperAliasPackagesKnown(t *testing.T) {
-	for pkg, key := range jsEscaperPackages {
-		if _, ok := escapers[key]; !ok {
-			t.Errorf("jsEscaperPackages[%q] = %q, which is no key of escapers", pkg, key)
 		}
 	}
 }

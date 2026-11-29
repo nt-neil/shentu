@@ -421,95 +421,6 @@ var escapers = map[string]uint16{
 	"encodeURIComponent": uriComp, "serialize": ctxBits(ctxJS, ctxJSStr), "jsesc": ctxBits(ctxJSStr),
 }
 
-// jsEscaperPackages maps an npm package, or a package and the member read of
-// it, to the escapers key a name bound to it stands for (escaperAlias): what
-// require() returns there, checked against each package's source (the PR records which):
-// escape-html, sanitize-html and xss export the function itself; he exports
-// encode and escape. No escaper is added here, only the name bound to one.
-// dompurify is left out: in Node its export is a factory taking a window.
-var jsEscaperPackages = map[string]string{
-	"escape-html":   "escapeHtml",
-	"sanitize-html": "sanitizeHtml",
-	"xss":           "xss",
-	"he.encode":     "he.encode",
-	"he.escape":     "he.escape",
-}
-
-// escaperAlias returns the escapers key that the callee op[:open], a single
-// name, is bound to, or "" (S-323-1, plan t11):
-//   - JavaScript: const name = require("pkg") or require("pkg").member, the
-//     package written exactly as jsEscaperPackages names it (no relative
-//     path, scope or sub path), once in the file;
-//   - PHP: $name = 'function'; (a plain string literal) at the start of a
-//     statement, once in the file, naming a PHP escaper, a name nothing in a
-//     namespace binds (nameShadowedAs).
-//
-// Every other occurrence of the name in the file must be a call of it
-// (name(...)): a parameter, another assignment, a reference, a member, a key,
-// anything else, or a file that binds names dynamically, and it is no alias
-// (fail closed). let, var, a destructuring, .bind(), a condition: none.
-func (a *analysis) escaperAlias(op []Token, open int) string {
-	if open != 1 || a.py {
-		return ""
-	}
-	c, t := op[0], a.ftoks
-	if len(t) == 0 {
-		return ""
-	}
-	key := ""
-	if a.php {
-		if c.Kind != Var || a.arrDynamic() || a.setsAnyName() {
-			return ""
-		}
-		for j := range t {
-			if t[j].Kind != Var || t[j].Text != c.Text {
-				continue
-			}
-			if at(t, j+1).op("(") && !at(t, j-1).op("&") && !at(t, j-1).op("->") && !at(t, j-1).op("::") {
-				continue // $esc(...)
-			}
-			lit := at(t, j+2)
-			if key == "" && (j == 0 || t[j-1].op(";") || t[j-1].op("{") || t[j-1].op("}")) && at(t, j+1).op("=") &&
-				lit.Kind == Str && len(lit.Parts) == 0 && at(t, j+3).op(";") {
-				key = lit.Text
-				continue
-			}
-			return ""
-		}
-		if _, ok := escapers[key]; !ok || a.nameShadowedAs(key, "") == isShadowed {
-			return ""
-		}
-		return key
-	}
-	if c.Kind != Ident || dynamicBinds(t, a.lang()) {
-		return ""
-	}
-	for j := range t {
-		if t[j].Kind != Ident || t[j].Text != c.Text {
-			continue
-		}
-		if at(t, j+1).op("(") && !memberOp(false, at(t, j-1)) && !at(t, j-1).word("function") && !at(t, j-1).word("new") {
-			continue // esc(...)
-		}
-		if key == "" && at(t, j-1).word("const") && at(t, j+1).op("=") && at(t, j+2).word("require") && at(t, j+3).op("(") &&
-			at(t, j+4).Kind == Str && len(at(t, j+4).Parts) == 0 && at(t, j+5).op(")") {
-			pkg, k := at(t, j+4).Text, j+6
-			if at(t, k).op(".") && at(t, k+1).Kind == Ident {
-				pkg, k = pkg+"."+at(t, k+1).Text, k+2
-			}
-			if at(t, k).op(".") || at(t, k).op("(") || at(t, k).op("[") || at(t, k).op(",") {
-				return "" // require("he").encode.call, require("x")(...), const a = ..., b
-			}
-			if key = jsEscaperPackages[pkg]; key == "" {
-				return ""
-			}
-			continue
-		}
-		return ""
-	}
-	return key
-}
-
 // escaperCall reads op as one call of an escaper and returns the contexts it is
 // safe in and the value it escapes. The callee is looked up by its full name
 // (html.escape, he.encode) and, for the names that only escape, by its own name.
@@ -519,22 +430,18 @@ func (a *analysis) escaperCall(op []Token) (safe uint16, arg []Token, ok bool) {
 		return 0, nil, false
 	}
 	open := openOf(op, n-1)
-	if open < 1 || op[open-1].Kind != Ident && !(a.php && open == 1 && op[0].Kind == Var) {
-		return 0, nil, false // $esc(...): only through escaperAlias
+	if open < 1 || op[open-1].Kind != Ident {
+		return 0, nil, false
 	}
 	var full strings.Builder
-	if alias := a.escaperAlias(op, open); alias != "" {
-		full.WriteString(alias) // const esc = require("escape-html"), $esc = 'htmlspecialchars'
-	} else {
-		for _, t := range op[:open] {
-			switch {
-			case t.Kind == Ident:
-				full.WriteString(t.Text)
-			case memberOp(a.php, t):
-				full.WriteByte('.')
-			default:
-				return 0, nil, false
-			}
+	for _, t := range op[:open] {
+		switch {
+		case t.Kind == Ident:
+			full.WriteString(t.Text)
+		case memberOp(a.php, t):
+			full.WriteByte('.')
+		default:
+			return 0, nil, false
 		}
 	}
 	if safe, ok = escapers[full.String()]; !ok {
