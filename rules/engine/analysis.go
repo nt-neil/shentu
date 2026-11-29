@@ -1902,12 +1902,17 @@ var arrayFuncs = words("array explode str_split mb_str_split preg_split str_getc
 
 // passFuncs return their input reshaped but whole (decoded, trimmed, case or
 // slashes changed): input through them is still the input, not a guess, so a
-// webshell's system(base64_decode($c)) is followed into other functions.
+// webshell's system(base64_decode($c)) is followed into other functions. The
+// PHP array functions among them return their arguments' own values and keys,
+// regrouped (array_flip($u): its values as keys); which arguments count is
+// argsTaint's (array_diff, array_intersect: the first only).
 var passFuncs = map[string]map[string]bool{
 	"php": words("trim ltrim rtrim base64_decode urldecode rawurldecode stripslashes stripcslashes strtolower strtoupper " +
 		"ucfirst ucwords lcfirst str_replace str_ireplace substr strrev str_pad hex2bin html_entity_decode " +
 		"htmlspecialchars_decode wp_unslash gzinflate gzuncompress gzdecode str_rot13 convert_uudecode strval " +
-		"array"), // array(...): the values themselves, as [...] holds them
+		"array " + // array(...): the values themselves, as [...] holds them
+		"array_flip array_combine array_merge array_slice array_values array_keys array_unique array_reverse " +
+		"array_chunk array_column array_replace array_diff array_intersect array_fill_keys"),
 	"python": words("unquote unquote_plus b64decode urlsafe_b64decode decode str bytes"),
 	"js":     words("decodeURIComponent decodeURI unescape atob String trim from"),
 }

@@ -85,6 +85,14 @@ Chinese for the zh-TW pages; keep the two in step.
   - `php-crlf-env-write`: request input in what `file_put_contents` writes to a `.env` file.
   - A value whose line breaks are removed first is not reported, as the line-break entry above says.
     Two new bench cases: Serendipity (CVE-2026-39971) and ci4ms (CVE-2026-39394), both caught.
+- PHP: input that goes through an array function inside a function it is given to (`array_merge`,
+  `array_values`, `array_slice`, `array_keys`, `array_flip`, `array_combine`, `array_unique`,
+  `array_reverse`, `array_chunk`, `array_column`, `array_replace`, `array_fill_keys`, and the first
+  argument of `array_diff` and `array_intersect`) is now followed there, as it already was in the
+  function that reads the input: `g($_POST)` with `function g($u) { foreach (array_flip($u) as $k => $v)`
+  putting `$k` into a mail header is reported. `parse_str($q, $out)` now fills `$out` with the input of
+  `$q`, its fields and keys, line breaks that `%0d%0a` decodes to included; the one-argument form is not
+  followed, as before.
 
 ### Known issues
 
