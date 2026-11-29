@@ -645,6 +645,7 @@ func (a *analysis) loop(s *stmt, st state) state {
 		for k, t := range tl {
 			v := iv
 			v.arr = false // a key or one value of the collection, of any kind
+			v.lb = false  // a key, or an element of a nested array, str_replace did not strip
 			switch {
 			case k == 0 && keyed && a.keysTainted(x, iter):
 				v = val{taint: true} // the keys of a cleaned array are still the input's (context.go)
@@ -1600,9 +1601,14 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 		if key != "" {
 			if e, ok := st[key]; ok {
 				v = val{taint: e.taint || a.raw && e.raw, san: e.san, emb: e.emb, weak: e.weak, arr: e.arr && arrPath(key) && !a.arrUnsure(t[start].Text),
-					litKeys: e.litKeys && key == t[start].Text && !a.arrUnsure(t[start].Text), lb: e.lb} // $b = $u after fill($u): $b holds no more than $u
+					litKeys: e.litKeys && key == t[start].Text && !a.arrUnsure(t[start].Text), lb: e.lb && !a.arrUnsure(t[start].Text)} // $b = $u after fill($u): $b holds no more than $u; lb: no reference, call, extract() or global may rewrite it
 				byKeys = e.keys && e.taint
 				ext = e.ext && e.taint
+			} else if v.lb {
+				v.lb = false // an index the state does not hold, of a value its line breaks were removed from: a nested array str_replace left as it was
+				if byKeys && litIdx {
+					v, byKeys = val{}, false
+				}
 			} else if byKeys && litIdx {
 				v, byKeys = val{}, false // a literal key an array tainted only under other literal keys does not hold
 			} else if x, ok := extractEntry(st, key); ok && a.php && pos == baseEnd {
@@ -1689,7 +1695,6 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 					// A function of this file left without a summary holds no sanitizer: what goes
 					// through it is the input, not a guess.
 					weak: !(t[start].Kind == Str || formatFuncs[name] || a.passes(t, start, j-1) || key != "" && !a.returnsUnknown(key))}
-				v.lb = a.php && j-1 == start && (strings.EqualFold(name, "implode") || strings.EqualFold(name, "join")) && a.joinsLineBreakFree(st, inside(t, j, c))
 			}
 			v.arr = v.taint && sum == nil && fn != "" && arrayFuncs[strings.ToLower(fn)] // explode($s): an array whatever it is given
 			v.litKeys = a.php && sum == nil && strings.EqualFold(fn, "array") && allLitKeys(inside(t, j, c))

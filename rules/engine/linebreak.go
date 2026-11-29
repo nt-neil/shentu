@@ -53,18 +53,18 @@ func (a *analysis) lineBreakStripAt(t []Token, i int) (end int, subject []Token,
 			if tk.word("namespace") && k+1 < len(a.ftoks) && (a.ftoks[k+1].Kind == Ident || a.ftoks[k+1].op("{")) {
 				ns = true
 			}
-			if tk.word("use") && k+1 < len(a.ftoks) && a.ftoks[k+1].word("function") {
-				for q := k + 2; q < len(a.ftoks) && !a.ftoks[q].op(";"); q++ {
-					if a.ftoks[q].Kind == Ident {
-						uses[strings.ToLower(a.ftoks[q].Text)] = true
+			if tk.word("use") {
+				for q := k + 1; q < len(a.ftoks) && !a.ftoks[q].op(";"); q++ {
+					if a.ftoks[q].word("function") {
+						uses["*"] = true // use function A\b, use A\{function b}: any function may be the namespace's
 					}
 				}
 			}
 		}
 		fl.lbNS, fl.lbUses = &ns, uses
 	}
-	if fl.lbUses[strings.ToLower(t[i].Text)] {
-		return 0, nil, false
+	if fl.lbUses["*"] {
+		return 0, nil, false // a use function clause: none is read in the file
 	}
 	if *fl.lbNS && !(i > 0 && t[i-1].op(`\`) && !(i > 1 && t[i-2].Kind == Ident)) {
 		return 0, nil, false // an unqualified name in a namespace: maybe its own function
@@ -397,26 +397,4 @@ func matchesEveryBreak(p string) bool {
 		}
 	}
 	return hasCR && hasLF
-}
-
-// joinsLineBreakFree reports whether implode()'s or join()'s arguments are a
-// literal glue and a variable whose every tainted part had its line breaks
-// removed (lb): the joined string keeps the mark, as a concatenation does.
-func (a *analysis) joinsLineBreakFree(st state, args []Token) bool {
-	parts := splitTop(args, isComma)
-	if len(parts) != 2 {
-		return false
-	}
-	glue, arr := parts[0], parts[1]
-	if _, ok := phpLiteral(glue); !ok {
-		glue, arr = parts[1], parts[0] // the old argument order
-		if _, ok := phpLiteral(glue); !ok {
-			return false
-		}
-	}
-	if len(arr) != 1 || arr[0].Kind != Var {
-		return false // read from the state, not worked out again
-	}
-	e, ok := st[arr[0].Text]
-	return ok && e.taint && e.lb
 }

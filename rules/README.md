@@ -135,11 +135,12 @@ How the engine reads them:
 - Line breaks: in a rule of class `crlf` (PHP), a call that removes both
   line-break characters marks its result as the input with its line breaks
   removed, which the rule's sinks do not count; for any other class it is
-  nothing. The mark holds through assignment, concatenation, interpolation, an
-  array element and `implode()` or `join()` of such a variable with a literal
-  glue; through any other function (a decoder such as `urldecode`,
-  `base64_decode`, `stripcslashes`, or `trim`, or a function of the project)
-  the value is the input again. In a file that declares a namespace only
+  nothing. The mark holds through assignment, concatenation and
+  interpolation, on a variable no reference, call taking one, `extract()`,
+  `parse_str()`, `$$`, `$GLOBALS` or `global` may rewrite; through any
+  function (`implode()` too, a decoder such as `urldecode`, `base64_decode`,
+  `stripcslashes`, or `trim`, or a function of the project), an index the
+  state does not hold or a `foreach` over it, the value is the input again. In a file that declares a namespace only
   `\str_replace(` and the like count, and in a file with a `use function` of
   the name none. Only the plainest written forms count:
   - `str_replace` or `str_ireplace` with a search list of string literals
