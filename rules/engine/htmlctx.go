@@ -447,6 +447,12 @@ func (a *analysis) escaperCall(op []Token) (safe uint16, arg []Token, ok bool) {
 	if safe, ok = escapers[full.String()]; !ok {
 		return 0, nil, false
 	}
+	if a.php && open == 1 && a.nameShadowed(op, 0, op[0].Text, "") == isShadowed {
+		// namespace App; function esc_html($x) {...} or use function Lib\esc_html:
+		// an unqualified esc_html( there may be that one, no escaper (stops.go). In a
+		// file of no namespace a function of that name is WordPress's own (S-321-2)
+		return 0, nil, false
+	}
 	args := splitTop(inside(op, open, n-1), isComma)
 	if name := op[open-1].Text; name == "htmlspecialchars" || name == "htmlentities" {
 		for _, x := range args[min(1, len(args)):] {

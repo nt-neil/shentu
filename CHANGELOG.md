@@ -87,6 +87,12 @@ Chinese for the zh-TW pages; keep the two in step.
     Two new bench cases: Serendipity (CVE-2026-39971) and ci4ms (CVE-2026-39394), both caught.
     A third, Element Pack Addons for Elementor (CVE-2026-0673), was found by measuring the rules
     on the existing cases after they were written; it is caught, and the rules were not changed for it.
+- PHP: in the XSS output rules (`php-xss-echo-html`, `php-xss-echo-attribute`, `php-xss-echo-url`), an
+  escape function the code may bind to something else no longer hides the input, as in the other rules:
+  in a file that declares a namespace, an unqualified `esc_html(`, `esc_attr(`, `esc_url(` or another
+  escape function is reported when the project declares a function of that name in a namespace, or a
+  `use function` brings in another one. `\esc_html(` is the global one, and in a file of no namespace a
+  function of that name is WordPress's own, as before.
 
 ### Known issues
 
