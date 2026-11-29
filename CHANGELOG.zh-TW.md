@@ -19,7 +19,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
   - `php-crlf-mail-header`：請求的輸入（包含 `Host` header）放進 `mail()` 或 `wp_mail()` 的額外 header（第 4 個參數）。
   - `php-crlf-env-write`：請求的輸入出現在 `file_put_contents` 寫進 `.env` 檔案的內容裡。
   - 先拿掉換行字元的值不回報，條件見上面換行字元那一項。新增 3 個 bench 案例：Serendipity（CVE-2026-39971）和 ci4ms（CVE-2026-39394），以及 Element Pack Addons for Elementor（CVE-2026-0673），都抓得到。第三個是規則完成之後，用原本的案例量測時找到的，規則沒有為它調整。
-- PHP：XSS 輸出規則（`php-xss-echo-html`、`php-xss-echo-attribute`、`php-xss-echo-url`）裡，escape 函式的名稱可能指向別的函式時，輸入不會再被當成已經處理過，和其他規則一樣：在宣告了 namespace 的檔案裡，專案在某個 namespace 定義了同名函式，或用 `use function` 引入了別的函式時，前面沒有 `\` 的 `esc_html(`、`esc_attr(`、`esc_url(` 這類 escape 函式照報。`\esc_html(` 指的就是 WordPress 的函式；沒有 namespace 的檔案裡，同名的函式就是 WordPress 自己的，都和以前一樣。
+- PHP：XSS 輸出規則（`php-xss-echo-html`、`php-xss-echo-attribute`、`php-xss-echo-url`）裡，escape 函式的名稱可能指向別的函式時，輸入不會再被當成已經處理過，和其他規則一樣：在宣告了 namespace 的檔案裡，專案在某個 namespace 定義了同名函式，或用 `use function` 引入了別的函式時，前面沒有 `\` 的 `esc_html(`、`esc_attr(`、`esc_url(` 這類 escape 函式照報。`\esc_html(` 指的就是 WordPress 的函式；沒有 namespace 的檔案裡，同名的函式就是 WordPress 自己的，都和以前一樣。這些規則和其他 PHP 規則的 sanitizer，現在都不會再因為 class 的 method（`class C { static function basename($x) {...} }`），或別的 namespace 裡的同名函式，就把名稱當成指向別的函式：專案裡有這兩種定義時，`namespace App` 裡的 `readfile(basename($_GET['f']))` 不再報；`App` 自己的同名函式，不論在哪個檔案，仍然照報。
 
 ### 已知問題
 
