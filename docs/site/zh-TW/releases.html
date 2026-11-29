@@ -339,7 +339,7 @@
 
 <div class="newest" id="rv-0.5.9" data-groups="1">
   <div class="newest-head"><p class="word">籌備中</p><span class="ver">v0.5.9</span><b class="badge">即將發布</b></div>
-  <div class="grp grp-reach"><h4><i aria-hidden="true"></i>看得更遠</h4><ul><li>PHP：<code>extract()</code> 帶 <code>EXTR_SKIP</code> 時，已經定義的變數會保留原值。函式的參數，以及 closure 裡用 <code>use (...)</code> 帶進來的變數（外層沒設過時是 null），都算已經定義，所以 <code>extract($atts, EXTR_SKIP)</code> 不會再把這些變數當成輸入。Code Snippets 3.9.2 對 CVE-2025-13035 的修正（closure 裡 extract shortcode 的屬性，再 include 它帶進來的路徑）不再被報，3.9.1 仍然會報。<code>EXTR_IF_EXISTS</code> 會照 PHP 的行為覆寫帶進來的變數，所以照報。</li></ul></div>
+  <div class="grp grp-reach"><h4><i aria-hidden="true"></i>看得更遠</h4><ul><li>PHP：<code>extract()</code> 帶 <code>EXTR_SKIP</code> 時，已經定義的變數會保留原值。函式的參數，以及 closure 裡用 <code>use (...)</code> 帶進來的變數（外層沒設過時是 null），都算已經定義，所以 <code>extract($atts, EXTR_SKIP)</code> 不會再把這些變數當成輸入。Code Snippets 3.9.2 對 CVE-2025-13035 的修正（closure 裡 extract shortcode 的屬性，再 include 它帶進來的路徑）不再被報，3.9.1 仍然會報。<code>EXTR_IF_EXISTS</code> 會照 PHP 的行為覆寫帶進來的變數，所以照報。</li><li>cvebench：<code>github</code> 案例（原始碼取自 git tag）除了 TypeScript，現在也可以是 JavaScript 或 Python，用 <code>lang</code> 寫明是哪一種（<code>ts</code>、<code>js</code> 或 <code>python</code>，要和修正檔案的語言相同；<code>.jsx</code> 檔案算 <code>js</code>，和 <code>.tsx</code> 算 <code>ts</code> 一樣）。沒寫 <code>lang</code> 的 <code>github</code> 案例當成 <code>ts</code>，和以前一樣，所以原來的案例讀取和計分都不變。</li></ul></div>
 </div>
 
 
@@ -737,7 +737,7 @@
       <h2><span class="word">籌備中</span> <span class="ver">v0.5.9</span></h2>
     </div>
     <div class="body">
-      <ul class="items"><li>PHP：<code>extract()</code> 帶 <code>EXTR_SKIP</code> 時，已經定義的變數會保留原值。函式的參數，以及 closure 裡用 <code>use (...)</code> 帶進來的變數（外層沒設過時是 null），都算已經定義，所以 <code>extract($atts, EXTR_SKIP)</code> 不會再把這些變數當成輸入。Code Snippets 3.9.2 對 CVE-2025-13035 的修正（closure 裡 extract shortcode 的屬性，再 include 它帶進來的路徑）不再被報，3.9.1 仍然會報。<code>EXTR_IF_EXISTS</code> 會照 PHP 的行為覆寫帶進來的變數，所以照報。</li></ul>
+      <ul class="items"><li>PHP：<code>extract()</code> 帶 <code>EXTR_SKIP</code> 時，已經定義的變數會保留原值。函式的參數，以及 closure 裡用 <code>use (...)</code> 帶進來的變數（外層沒設過時是 null），都算已經定義，所以 <code>extract($atts, EXTR_SKIP)</code> 不會再把這些變數當成輸入。Code Snippets 3.9.2 對 CVE-2025-13035 的修正（closure 裡 extract shortcode 的屬性，再 include 它帶進來的路徑）不再被報，3.9.1 仍然會報。<code>EXTR_IF_EXISTS</code> 會照 PHP 的行為覆寫帶進來的變數，所以照報。</li><li>cvebench：<code>github</code> 案例（原始碼取自 git tag）除了 TypeScript，現在也可以是 JavaScript 或 Python，用 <code>lang</code> 寫明是哪一種（<code>ts</code>、<code>js</code> 或 <code>python</code>，要和修正檔案的語言相同；<code>.jsx</code> 檔案算 <code>js</code>，和 <code>.tsx</code> 算 <code>ts</code> 一樣）。沒寫 <code>lang</code> 的 <code>github</code> 案例當成 <code>ts</code>，和以前一樣，所以原來的案例讀取和計分都不變。</li></ul>
       
       <div class="grow">
         <p><span class="bar" style="--w: 100.0%"></span><b>132</b> 條規則</p>

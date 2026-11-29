@@ -14,6 +14,11 @@ Chinese for the zh-TW pages; keep the two in step.
   CVE-2025-13035 (a shortcode's attributes extracted in a closure that includes the path it
   captures) is not reported any more, and 3.9.1 still is. `EXTR_IF_EXISTS` replaces a captured
   variable, as PHP does, and is reported.
+- cvebench: a `github` case (source from the git tag) may be JavaScript or Python as well as
+  TypeScript, and says which with `lang` (`ts`, `js` or `python`, the language of its fix files; a
+  `.jsx` file fits `js` as a `.tsx` file fits `ts`). A
+  `github` case without `lang` is `ts`, as every one was before, so the existing cases load and score
+  the same.
 
 ## v0.5.8 — 2026-11-29
 

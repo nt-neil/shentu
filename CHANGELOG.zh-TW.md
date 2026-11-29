@@ -6,6 +6,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 ## v0.5.9 (unreleased)
 
 - PHP：`extract()` 帶 `EXTR_SKIP` 時，已經定義的變數會保留原值。函式的參數，以及 closure 裡用 `use (...)` 帶進來的變數（外層沒設過時是 null），都算已經定義，所以 `extract($atts, EXTR_SKIP)` 不會再把這些變數當成輸入。Code Snippets 3.9.2 對 CVE-2025-13035 的修正（closure 裡 extract shortcode 的屬性，再 include 它帶進來的路徑）不再被報，3.9.1 仍然會報。`EXTR_IF_EXISTS` 會照 PHP 的行為覆寫帶進來的變數，所以照報。
+- cvebench：`github` 案例（原始碼取自 git tag）除了 TypeScript，現在也可以是 JavaScript 或 Python，用 `lang` 寫明是哪一種（`ts`、`js` 或 `python`，要和修正檔案的語言相同；`.jsx` 檔案算 `js`，和 `.tsx` 算 `ts` 一樣）。沒寫 `lang` 的 `github` 案例當成 `ts`，和以前一樣，所以原來的案例讀取和計分都不變。
 
 ## v0.5.8 — 2026-11-29
 
