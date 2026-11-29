@@ -136,7 +136,13 @@ How the engine reads them:
   `String.prototype.startsWith = ...`), an import of another function under
   it, a dynamic binding (`import *`, `globals()`, `Object.assign()`), or in a
   PHP file that declares a namespace a function of that name in some
-  namespace (`\basename()` is always PHP's own). Called through a module the
+  namespace (`\basename()` is always PHP's own). In a PHP file of no
+  namespace, a definition of the name (`function esc_html(...)`) is no
+  shadow: a built-in (`basename`, `htmlspecialchars`) cannot be declared
+  again (PHP stops with "Cannot redeclare"), and a userland sanitizer's
+  definition in the project is the sanitizer itself (WordPress core defines
+  `esc_html` so). A definition that does not sanitize is a bug of the code,
+  not a shadow, and is not what this reads. Called through a module the
   file imports from outside the project that the name is known to come from
   (`werkzeug.utils.secure_filename(x)`, `html.escape(x)`; the engine's
   `sanitizerModules`), it is that module's own and cleans, so a project's
