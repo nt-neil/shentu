@@ -1650,10 +1650,10 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 				fn = t[start].Text
 			}
 			var sum *summary
-			key := ""
+			ck := ""
 			if j-1 == start || j-3 == start && j-2 > start && memberOp(a.php, t[j-2]) {
-				key = a.calleeKey(t, j-1)
-				sum = a.callSummary(t, j-1, key)
+				ck = a.calleeKey(t, j-1)
+				sum = a.callSummary(t, j-1, ck)
 			}
 			if a.r.output {
 				// output rules (htmlctx.go): a call returns its input changed only when one
@@ -1670,7 +1670,7 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 				default:
 					name := t[j-1].Text
 					v = val{taint: true, emb: t[start].Kind == Str || formatFuncs[name],
-						weak: !(t[start].Kind == Str || formatFuncs[name] || a.passes(t, start, j-1) || key != "" && !a.returnsUnknown(key))}
+						weak: !(t[start].Kind == Str || formatFuncs[name] || a.passes(t, start, j-1) || ck != "" && !a.returnsUnknown(ck))}
 				}
 			} else if sum != nil && !a.raw {
 				v = a.callVal(st, sum, callArgs(t, j))
@@ -1680,7 +1680,7 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 				v = val{taint: true, emb: t[start].Kind == Str || formatFuncs[name] || a.lib && a.argsEmb(st, inside(t, j, c)),
 					// A function of this file left without a summary holds no sanitizer: what goes
 					// through it is the input, not a guess.
-					weak: !(t[start].Kind == Str || formatFuncs[name] || a.passes(t, start, j-1) || key != "" && !a.returnsUnknown(key))}
+					weak: !(t[start].Kind == Str || formatFuncs[name] || a.passes(t, start, j-1) || ck != "" && !a.returnsUnknown(ck))}
 			}
 			v.arr = v.taint && sum == nil && fn != "" && arrayFuncs[strings.ToLower(fn)] // explode($s): an array whatever it is given
 			v.litKeys = a.php && sum == nil && strings.EqualFold(fn, "array") && allLitKeys(inside(t, j, c))

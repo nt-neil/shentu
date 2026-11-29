@@ -1,0 +1,103 @@
+package engine
+
+import (
+	"os"
+	"testing"
+
+	"github.com/nt-neil/shentu/rules"
+)
+
+// A call's value is what the call returns. The name called may hold something
+// in the state (a function expression or arrow assigned to it, a name a
+// require() destructuring binds): that is the callee, not the value of the
+// call, so it must not stand for the call's result after it.
+func callPathEngine(t *testing.T) *Engine {
+	t.Helper()
+	three := 3
+	e, err := New([]rules.Rule{
+		{ID: "jwt-alg", Lang: "js", Class: "weak-crypto", CWE: "CWE-347", Severity: "high", Title: "t",
+			Sources: []string{"jwt.decode("}, Sinks: []string{"jwt.verify("}, Sanitizers: []string{},
+			Args: []rules.Args{{Sinks: []string{"jwt.verify("}, Arg: &three, Key: "algorithms"}}},
+		{ID: "js-send", Lang: "js", Class: "xss", CWE: "CWE-79", Severity: "high", Title: "t",
+			Sources: []string{"req.query"}, Sinks: []string{"res.send("}, Sanitizers: []string{"escapeHtml("}},
+		{ID: "php-inc", Lang: "php", Class: "path-traversal", CWE: "CWE-22", Severity: "high", Title: "t",
+			Sources: []string{"$_GET"}, Sinks: []string{"include "}, Sanitizers: []string{"basename("}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+type callPathCase struct {
+	name  string
+	files map[string]string
+	want  bool
+}
+
+func callPathReported(t *testing.T, e *Engine, files map[string]string) bool {
+	var paths []string
+	for p := range files {
+		paths = append(paths, p)
+	}
+	pr := e.NewProject(paths, func(p string) ([]byte, error) { return []byte(files[p]), nil }, ProjectOptions{})
+	for _, p := range paths {
+		if len(taintOnly(auditPath(t, e, pr, p, []byte(files[p])))) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+const jwtHead = "const jwt = require('jsonwebtoken');\n"
+const jwtUse = "function login(req, key) {\n  const token = req.body.id_token;\n  const { alg } = headerOf(token);\n  return jwt.verify(token, key, { algorithms: alg }).sub;\n}\n"
+const jwtLib = "function headerOf(token) {\n  return jwt.decode(token, { complete: true }).header;\n}\nmodule.exports = { headerOf };\n"
+
+func callPathCases() []callPathCase {
+	same := func(def string) map[string]string { return map[string]string{"auth.js": jwtHead + def + jwtUse} }
+	other := func(lib, imp, use string) map[string]string {
+		return map[string]string{"utils.js": jwtHead + lib, "auth.js": jwtHead + imp + "\n" + use}
+	}
+	return []callPathCase{
+		// helpers in the same file
+		{"a function declaration", same("function headerOf(token) {\n  return jwt.decode(token, { complete: true }).header;\n}\n"), true},
+		{"an arrow with braces", same("const headerOf = token => {\n  return jwt.decode(token, { complete: true }).header;\n};\n"), true},
+		{"an arrow with an expression body", same("const headerOf = token => jwt.decode(token, { complete: true }).header;\n"), true},
+		{"an async arrow", same("const headerOf = async token => {\n  return jwt.decode(token, { complete: true }).header;\n};\n"), true},
+		{"an arrow with a default parameter", same("const headerOf = (token = '') => {\n  return jwt.decode(token, { complete: true }).header;\n};\n"), true},
+		{"a function expression", same("const headerOf = function (token) {\n  return jwt.decode(token, { complete: true }).header;\n};\n"), true},
+		{"an arrow through a variable", same("const headerOf = token => {\n  const d = jwt.decode(token, { complete: true });\n  return d.header;\n};\n"), true},
+		// require() destructurings
+		{"a destructured require", other(jwtLib, "const { headerOf } = require('./utils');", jwtUse), true},
+		{"a renamed destructured require", other(jwtLib, "const { headerOf: h } = require('./utils');", "function login(req, key) {\n  const token = req.body.id_token;\n  const { alg } = h(token);\n  return jwt.verify(token, key, { algorithms: alg }).sub;\n}\n"), true},
+		{"a nested destructured require (known limit: a method of an exported object)", other("const auth = {\n  headerOf(token) {\n    return jwt.decode(token, { complete: true }).header;\n  },\n};\nmodule.exports = { auth };\n", "const { auth: { headerOf } } = require('./utils');", jwtUse), false},
+		{"a require destructured after it (known limit: a module's member taken by another name)", other(jwtLib, "const utils = require('./utils');\nconst { headerOf } = utils;", jwtUse), false},
+		// counter-examples
+		{"the name given a clean function again (known limit: both functions are read as one)", same("let headerOf = token => jwt.decode(token, { complete: true }).header;\nheaderOf = token => ({ alg: 'RS256' });\n"), true},
+		{"an arrow that returns no input", same("const headerOf = token => ({ alg: 'RS256' });\n"), false},
+		{"a sanitizer kept in a variable (known limit: not read as the sanitizer)", map[string]string{"a.js": "const clean = escapeHtml;\nfunction h(req, res) {\n  res.send(clean(req.query.x));\n}\n"}, true},
+		{"a sanitizer called by its name", map[string]string{"a.js": "function h(req, res) {\n  res.send(escapeHtml(req.query.x));\n}\n"}, false},
+		{"a callback passed to map", map[string]string{"a.js": "const fn = s => s.trim();\nfunction h(req, res) {\n  res.send([req.query.x].map(fn).join(''));\n}\n"}, true},
+		{"array_map with a builtin", map[string]string{"a.php": "<?php\n$p = array_map('trim', $_GET['p']);\ninclude $p[0];\n"}, true},
+		{"array_map with basename (as before this change)", map[string]string{"a.php": "<?php\n$p = array_map('basename', $_GET['p']);\ninclude $p[0];\n"}, true},
+		{"a method of an object holding input (as before this change)", map[string]string{"a.php": "<?php\nclass R { function get($k) { return $this->v[$k]; } }\n$req = new R();\n$req->v = $_GET;\ninclude $req->get('p');\n"}, false},
+		{"a method of the request object", map[string]string{"a.js": "function h(req, res) {\n  res.send(req.query.get('x'));\n}\n"}, true},
+	}
+}
+
+func TestCallPathKeepsTheCallValue(t *testing.T) {
+	e := callPathEngine(t)
+	report := os.Getenv("ZZ_CALLPATH_REPORT") != ""
+	for _, c := range callPathCases() {
+		t.Run(c.name, func(t *testing.T) {
+			got := callPathReported(t, e, c.files)
+			if report {
+				t.Logf("RESULT %-55s %v", c.name, got)
+				return
+			}
+			if got != c.want {
+				t.Errorf("reported %v, want %v", got, c.want)
+			}
+		})
+	}
+}
