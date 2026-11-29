@@ -87,6 +87,14 @@ Chinese for the zh-TW pages; keep the two in step.
     Two new bench cases: Serendipity (CVE-2026-39971) and ci4ms (CVE-2026-39394), both caught.
     A third, Element Pack Addons for Elementor (CVE-2026-0673), was found by measuring the rules
     on the existing cases after they were written; it is caught, and the rules were not changed for it.
+- JavaScript and PHP, in the XSS output rules: a name bound to an escape function the rules already
+  know counts as that function. `const esc = require("escape-html")`, `require("sanitize-html")` or
+  `require("xss")`, and `const enc = require("he").encode` (or `.escape`), the package written exactly
+  so; PHP `$esc = 'htmlspecialchars';` (any PHP escape function, as a plain string). Only where the
+  name is bound once in the file and every other use of it is a call: `let`, `var`, a destructuring,
+  a second assignment, a parameter or member of that name, a relative path, a scoped or sub-path
+  package, `extract()` or a reference, a condition or a value from the request leave the input
+  reported, as before.
 
 ### Known issues
 
@@ -131,6 +139,8 @@ Chinese for the zh-TW pages; keep the two in step.
   only in a condition (here, one that sets an error flag): a condition is not read as a check, in any
   form (`if (!is_email($m)) { return; }` neither); only `is_email`'s value used in place of the input
   is.
+- JavaScript: an escape function bound through `.bind(null)` (`const esc = escapeHtml.bind(null)`)
+  is no escape function, and the input is reported.
 
 ## v0.5.8 — 2026-11-29
 

@@ -19,6 +19,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
   - `php-crlf-mail-header`：請求的輸入（包含 `Host` header）放進 `mail()` 或 `wp_mail()` 的額外 header（第 4 個參數）。
   - `php-crlf-env-write`：請求的輸入出現在 `file_put_contents` 寫進 `.env` 檔案的內容裡。
   - 先拿掉換行字元的值不回報，條件見上面換行字元那一項。新增 3 個 bench 案例：Serendipity（CVE-2026-39971）和 ci4ms（CVE-2026-39394），以及 Element Pack Addons for Elementor（CVE-2026-0673），都抓得到。第三個是規則完成之後，用原本的案例量測時找到的，規則沒有為它調整。
+- JavaScript 和 PHP 的 XSS 輸出規則：名稱綁定到規則已知的 escape 函式時，現在算是那個函式。例如 `const esc = require("escape-html")`、`require("sanitize-html")`、`require("xss")`，以及 `const enc = require("he").encode`（或 `.escape`），套件名稱必須完全相同；PHP 的 `$esc = 'htmlspecialchars';`（任何 PHP escape 函式，寫成一般字串）。只限名稱在檔案裡只綁定一次、其他用到它的地方都是呼叫：`let`、`var`、解構、第二次指派、同名的參數或成員、相對路徑、有 scope 或子路徑的套件、`extract()` 或 `&`、條件式，或來自請求的值，都和以前一樣照報。
 
 ### 已知問題
 
@@ -33,6 +34,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - CVE-2026-39971 的修正版 Serendipity 2.6.0 仍然會被回報（`php-crlf-mail-header`）：它的 header 先拿掉了換行字元，但之後以 reference（`&`）傳進外掛的 hook，再用 `implode()` 接起來，這兩者都會讓值再次算輸入。
 - CVE-2026-39394 的修正版 ci4ms 0.31.4.0 仍然會被回報（`php-crlf-env-write`）：值先拿掉了換行字元，但之後經過 `preg_replace` 才寫進檔案，經過任何函式都會讓值再次算輸入。
 - CVE-2026-0673 的修正版 Element Pack Addons for Elementor 8.3.16 仍然會被回報（`php-crlf-mail-header`），原因有三個，每一個單獨存在都會讓它被回報：檔案有 namespace 宣告，所以沒有加 `\` 的 `str_replace(` 不會被當成拿掉換行字元，見上面換行字元那一項；header 先組在變數裡、再傳給 `wp_mail` 時，標記沒有保留，因為引擎不知道 `wp_mail` 不會改寫參數（傳給 `mail`，或直接放在參數裡，就會保留）；header 裡的 email 只在條件裡用 `is_email` 檢查（這裡是設定一個表示錯誤的變數）：任何形式的條件都不算檢查（`if (!is_email($m)) { return; }` 也一樣），只有把 `is_email` 的回傳值當成新的值來用，才算。
+- JavaScript：透過 `.bind(null)` 綁定的 escape 函式（`const esc = escapeHtml.bind(null)`）不算 escape 函式，輸入照報。
 
 ## v0.5.8 — 2026-11-29
 
