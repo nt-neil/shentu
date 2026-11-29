@@ -97,7 +97,8 @@ Chinese for the zh-TW pages; keep the two in step.
   `import html`, `import os` or `from os import path` then `path.basename(x)`, `from urllib import
   parse` then `parse.quote(x)`. A project's own `html.py`, `import re as html`, `import html.parser as
   html`, `html = re`, a parameter named `html`, the function rewritten (`markupsafe.escape = ...`,
-  `setattr`) or no import at all leave the input reported, as does a method of an object
+  `setattr`), a name imported from two different modules, or no import at all leave the input
+  reported, as does a method of an object
   (`self.escape(x)`). A module imported under another name (`import markupsafe as m`) is reported as
   before.
 
@@ -145,6 +146,8 @@ Chinese for the zh-TW pages; keep the two in step.
   only in a condition (here, one that sets an error flag): a condition is not read as a check, in any
   form (`if (!is_email($m)) { return; }` neither); only `is_email`'s value used in place of the input
   is.
+- Python: in a file that calls `Markup(...)` after `from markupsafe import Markup`, `Markup.escape(x)` is
+  no escape function there (the call reads as the name bound again), and the input is reported.
 
 ## v0.5.8 — 2026-11-29
 

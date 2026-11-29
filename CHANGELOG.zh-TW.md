@@ -20,7 +20,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
   - `php-crlf-env-write`：請求的輸入出現在 `file_put_contents` 寫進 `.env` 檔案的內容裡。
   - 先拿掉換行字元的值不回報，條件見上面換行字元那一項。新增 3 個 bench 案例：Serendipity（CVE-2026-39971）和 ci4ms（CVE-2026-39394），以及 Element Pack Addons for Elementor（CVE-2026-0673），都抓得到。第三個是規則完成之後，用原本的案例量測時找到的，規則沒有為它調整。
 - Python：檔案裡有空字串（`''`、`b''`）時，透過模組呼叫的 sanitizer（`import werkzeug.utils` 之後的 `werkzeug.utils.secure_filename(x)`）不會再失效。原因是檢查模組名稱有沒有被改綁定時，任何空字串都被當成那個名稱。模組名稱真的被改綁定時（`werkzeug = fake`、`import evil as werkzeug`），仍然不算 sanitizer。
-- Python：規則寫成帶模組名稱的 sanitizer（`html.escape(`、`markupsafe.escape(`、`os.path.basename(`、`tornado.escape.xhtml_escape(`），以及輸出類規則這樣判斷的 escape 函式，現在只有在呼叫的確實是檔案從專案外 import 的那個模組時才算：例如 `import html`、`import os` 或 `from os import path` 之後的 `path.basename(x)`、`from urllib import parse` 之後的 `parse.quote(x)`。專案自己的 `html.py`、`import re as html`、`import html.parser as html`、`html = re`、名為 `html` 的參數、函式被改寫（`markupsafe.escape = ...`、`setattr`），或完全沒有 import，輸入都照報；物件的方法（`self.escape(x)`）也照報。用別的名稱 import 的模組（`import markupsafe as m`）和以前一樣照報。
+- Python：規則寫成帶模組名稱的 sanitizer（`html.escape(`、`markupsafe.escape(`、`os.path.basename(`、`tornado.escape.xhtml_escape(`），以及輸出類規則這樣判斷的 escape 函式，現在只有在呼叫的確實是檔案從專案外 import 的那個模組時才算：例如 `import html`、`import os` 或 `from os import path` 之後的 `path.basename(x)`、`from urllib import parse` 之後的 `parse.quote(x)`。專案自己的 `html.py`、`import re as html`、`import html.parser as html`、`html = re`、名為 `html` 的參數、函式被改寫（`markupsafe.escape = ...`、`setattr`）、同一個名稱從兩個不同的模組 import，或完全沒有 import，輸入都照報；物件的方法（`self.escape(x)`）也照報。用別的名稱 import 的模組（`import markupsafe as m`）和以前一樣照報。
 
 ### 已知問題
 
@@ -35,6 +35,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - CVE-2026-39971 的修正版 Serendipity 2.6.0 仍然會被回報（`php-crlf-mail-header`）：它的 header 先拿掉了換行字元，但之後以 reference（`&`）傳進外掛的 hook，再用 `implode()` 接起來，這兩者都會讓值再次算輸入。
 - CVE-2026-39394 的修正版 ci4ms 0.31.4.0 仍然會被回報（`php-crlf-env-write`）：值先拿掉了換行字元，但之後經過 `preg_replace` 才寫進檔案，經過任何函式都會讓值再次算輸入。
 - CVE-2026-0673 的修正版 Element Pack Addons for Elementor 8.3.16 仍然會被回報（`php-crlf-mail-header`），原因有三個，每一個單獨存在都會讓它被回報：檔案有 namespace 宣告，所以沒有加 `\` 的 `str_replace(` 不會被當成拿掉換行字元，見上面換行字元那一項；header 先組在變數裡、再傳給 `wp_mail` 時，標記沒有保留，因為引擎不知道 `wp_mail` 不會改寫參數（傳給 `mail`，或直接放在參數裡，就會保留）；header 裡的 email 只在條件裡用 `is_email` 檢查（這裡是設定一個表示錯誤的變數）：任何形式的條件都不算檢查（`if (!is_email($m)) { return; }` 也一樣），只有把 `is_email` 的回傳值當成新的值來用，才算。
+- Python：檔案在 `from markupsafe import Markup` 之後呼叫了 `Markup(...)` 時，`Markup.escape(x)` 在這個檔案裡不算 escape 函式（這個呼叫被當成名稱已經改成指向別的函式），輸入照報。
 
 ## v0.5.8 — 2026-11-29
 

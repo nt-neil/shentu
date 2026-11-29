@@ -360,6 +360,9 @@ func (a *analysis) importedModuleCall(t []Token, i int) (string, bool) {
 	if !ok || m.Module == "" || strings.HasPrefix(m.Module, ".") {
 		return "", false
 	}
+	if fi.Lang == "python" && a.pyImportBinds(t[h].Text) > 1 {
+		return "", false // from evil import html in a function, import html below: which one binds it here is not read
+	}
 	if a.proj != nil && a.proj.module(a.file, fi.Lang, m.Module, "") != "" {
 		return "", false // a module of the project
 	}
@@ -374,6 +377,37 @@ func (a *analysis) importedModuleCall(t []Token, i int) (string, bool) {
 		mod += "." + t[k].Text // werkzeug . utils
 	}
 	return mod, true
+}
+
+// pyImportBinds returns how many different modules the import statements of
+// the Python file bind name to (import m, import a.b as m, from p import m):
+// fileIndex.Imports keeps the last one only, while the one a call reads at run
+// time depends on where it runs (review 1 of #334, N-334-2).
+func (a *analysis) pyImportBinds(name string) int {
+	fl := a.flags()
+	if fl.pyBinds == nil {
+		fl.pyBinds = map[string]map[string]bool{}
+		t := a.ftoks
+		for i := 0; i < len(t); i++ {
+			if i > 0 && t[i-1].Kind != Newline && t[i-1].Kind != Indent && t[i-1].Kind != Dedent || !t[i].word("import") && !t[i].word("from") {
+				continue
+			}
+			j := i
+			for j < len(t) && t[j].Kind != Newline {
+				j++
+			}
+			fi := &fileIndex{Lang: "python"}
+			indexPython(t[i:j], fi)
+			for _, local := range slices.Sorted(maps.Keys(fi.Imports)) {
+				m := fi.Imports[local]
+				if fl.pyBinds[local] == nil {
+					fl.pyBinds[local] = map[string]bool{}
+				}
+				fl.pyBinds[local][m.Module+"\x00"+m.Name] = true
+			}
+		}
+	}
+	return len(fl.pyBinds[name])
 }
 
 // predicateShadowed is nameShadowed for a check's built-in predicate
@@ -529,9 +563,8 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 				return true // function name() in a file whose calls are A::name(): not the class's, but a local one
 			}
 		case recv != "" && t[j].Text == recv:
-			if !at(t, j+1).op(".") && !at(t, j-1).op(".") && !at(t, j+1).op("::") && !at(t, j+1).op("->") && !importedModule(t, j) &&
-				!(fi.Lang == "python" && called(t, j) && fi.Imports[recv].Name == recv) {
-				return true // Markup(x) after from markupsafe import Markup: a call of the class binds nothing
+			if !at(t, j+1).op(".") && !at(t, j-1).op(".") && !at(t, j+1).op("::") && !at(t, j+1).op("->") && !importedModule(t, j) {
+				return true
 			}
 		}
 	}

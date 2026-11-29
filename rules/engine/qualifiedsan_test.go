@@ -52,7 +52,9 @@ func TestQualifiedSanitizerImported(t *testing.T) {
 		{"OK import markupsafe", "python-xss-response", dj("import markupsafe", "markupsafe.escape("+q+")"), 0},
 		{"alias import markupsafe as m (as on base)", "python-xss-response", dj("import markupsafe as m", "m.escape("+q+")"), 1},
 		{"TP from markupsafe import Markup, then Markup bound again", "python-xss-mark-safe", map[string]string{"a.py": "from markupsafe import Markup\nimport fake\nMarkup = fake\nfrom flask import request\n\n@app.route('/m')\ndef m():\n    return Markup(Markup.escape(request.args['q']))\n"}, 1},
-		{"OK from markupsafe import Markup", "python-xss-mark-safe", map[string]string{"a.py": "from markupsafe import Markup\nfrom flask import request\n\n@app.route('/m')\ndef m():\n    return Markup(Markup.escape(request.args['q']))\n"}, 0},
+		// a call of the receiver reads as binding it again (the allowance for
+		// Markup(x) was withdrawn after review 1 of #334, N-334-1): reported
+		{"known issue: from markupsafe import Markup, Markup(x) in the file", "python-xss-mark-safe", map[string]string{"a.py": "from markupsafe import Markup\nfrom flask import request\n\n@app.route('/m')\ndef m():\n    return Markup(Markup.escape(request.args['q']))\n"}, 1},
 		{"OK import os", "python-path-traversal-upload-filename", up("import os", "os.path.basename(file.filename)"), 0},
 		{"OK import os.path", "python-path-traversal-upload-filename", up("import os.path", "os.path.basename(file.filename)"), 0},
 		{"OK from os import path", "python-path-traversal-upload-filename", up("from os import path", "path.basename(file.filename)"), 0},
@@ -76,6 +78,12 @@ func TestQualifiedSanitizerImported(t *testing.T) {
 		{"OK import tornado.escape, html", "python-xss-tornado-write-html", tw("import tornado.escape", "tornado.escape.url_escape(self.get_argument('q'))"), 0},
 		// a known issue (the same as #329's): a project file named like the module
 		{"known issue: util/html.py beside import html", "python-xss-response", map[string]string{"a.py": dj("import html", "html.escape("+q+")")["a.py"], "util/html.py": "def escape(x):\n    return x\n"}, 1},
+		// review 1 of #334: a name two imports bind to different modules (N-334-1, N-334-2)
+		{"TP from evil import Markup in the view, markupsafe below", "python-xss-mark-safe", map[string]string{"a.py": "from flask import request\n\n@app.route('/m')\ndef m():\n    from evil import Markup\n    return Markup(Markup.escape(request.args['q']))\n\nfrom markupsafe import Markup\n"}, 1},
+		{"TP from evil import Markup in the view, mark_safe sink, markupsafe below", "python-xss-mark-safe", map[string]string{"a.py": "from flask import request\nfrom django.utils.safestring import mark_safe\n\n@app.route('/m')\ndef m():\n    from evil import Markup\n    return mark_safe(Markup.escape(request.args['q']))\n\nfrom markupsafe import Markup\n"}, 1},
+		{"TP from evil import html in the view, import html below", "python-xss-response", map[string]string{"a.py": "from django.http import HttpResponse\n\ndef view(request):\n    from evil import html\n    return HttpResponse(html.escape(request.GET['q']))\n\nimport html\n"}, 1},
+		{"TP import html, then from evil import html in the view", "python-xss-response", map[string]string{"a.py": "import html\nfrom django.http import HttpResponse\n\ndef view(request):\n    from evil import html\n    return HttpResponse(html.escape(request.GET['q']))\n"}, 1},
+		{"OK import html twice", "python-xss-response", dj("import html\nimport html", "html.escape("+q+")"), 0},
 		// controls: the same without the sanitizer
 		{"control no sanitizer", "python-xss-response", dj("import html", q), 1},
 		{"control upload no sanitizer", "python-path-traversal-upload-filename", up("import os", "file.filename"), 1},
