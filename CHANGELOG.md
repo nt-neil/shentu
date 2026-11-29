@@ -8,6 +8,15 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.5.9 (unreleased)
 
+- A sanitizer the code binds to something else of the same name no longer hides the input: a local
+  `def secure_filename(x): return x`, `const path = { basename: (x) => x }`, a PHP namespace's own
+  `function basename($x)`, `from os.path import normpath as secure_filename`, a parameter of that name,
+  or `use function` of another one, in the file itself and, in a project, in any file. A project's
+  function of the sanitizer's name that calls the real one through its module
+  (`def secure_filename(x): return werkzeug.utils.secure_filename(x)`) still cleans, as does a call of a
+  bare-name sanitizer through a module it is known to come from (`werkzeug.utils`, `html`, `markupsafe`,
+  `os.path`), which was reported before; through any other module (`re.escape`, `urllib.parse.quote`)
+  the input stays reported.
 - app_code_audit marks a finding with `checked_by` (cross-file check annotation) when following the
   calls of its file into the project's other files reaches that sink only with the input stopped at a
   sanitizer or check there (a path helper in another file that refuses `..` and absolute paths, a
@@ -40,6 +49,11 @@ Chinese for the zh-TW pages; keep the two in step.
 - A `checked_by` mark of JavaScript or Python may name the sanitizer or check a function had before
   the project bound its name to another one in a way the audit does not read (a rebinding in another
   file, a decorator spanning lines): the finding is still listed, and the note asks to confirm.
+- When a framework's own source is scanned, a sanitizer or check it imports from one of its own
+  modules is read as bound to something else (engine-sanitizer-shadowing): an `if` check such as
+  `url_has_allowed_host_and_scheme` no longer stops the input, and findings are over-reported;
+  `safe_join` is over-reported on some call paths too. An application that imports them from the
+  installed package is not affected.
 
 ## v0.5.8 — 2026-11-29
 
