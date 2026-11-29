@@ -960,7 +960,7 @@ func (a *analysis) setTarget(st state, tg []Token, v val, op string, sep bool) {
 	}
 	e, _ := st.get(key)
 	st[key] = entry{taint: e.taint || v.taint, sep: sep, pre: e.pre, raw: e.raw || v.raw, emb: e.emb || v.taint,
-		weak: weakOf(e.taint, e.weak, v.taint, v.weak)} // appending keeps the start
+		weak: weakOf(e.taint, e.weak, v.taint, v.weak), lb: weakOf(e.taint, e.lb, v.taint, v.lb)} // appending keeps the start; $c .= $clean: still only line-break free input, as concatenation
 }
 
 // pathKey returns the key of a plain path ($x, $x->a, x.y, x["k"]). When the path
@@ -1974,6 +1974,7 @@ func (a *analysis) strVal(st state, tk Token) val {
 	for _, p := range tk.Parts {
 		if pv := a.expr(st, p.Toks, false); pv.taint {
 			v.weak = weakOf(v.taint, v.weak, true, pv.weak)
+			v.lb = weakOf(v.taint, v.lb, true, pv.lb) // "KEY={$clean}": still only line-break free input, as concatenation
 			v.taint, v.emb = true, true // "WHERE id = $id", f"...{x}", `...${x}`
 		}
 	}
