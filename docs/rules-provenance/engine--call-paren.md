@@ -65,7 +65,10 @@ Kind: precision
 | x24, base 6d845c74 | CVE-2026-88023 | php-nosqli-mongo-query | - / - | 0 / 0 |
 | x24, head bb8c8ab0 | CVE-2026-88023 | php-nosqli-mongo-query | - / - | 0 / 0 |
 
-No line of any case changed: the wider source span finds what it found before.
+No line of any case changed. This case reports nothing on either side, so it
+shows no change, not the wider span at work: the mongo row of
+`TestCallParenSanitizerAndSource` shows that the source spanning the whole
+`json_decode(...)` is still reported.
 
 ## Holdout check
 - x24 ran the hold-out set on base and head: the same report on both sides (141 lines with the timing cells removed, 269 finding lines).

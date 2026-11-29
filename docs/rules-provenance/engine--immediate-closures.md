@@ -106,5 +106,5 @@ or uses one-argument `parse_str`.
 | cves-ts (18) | 1 → 1 | 0 / 0 |
 | E7 (six frameworks, two runs) | — | 0 / 0 |
 
-- E7 CPU went 213 / 212 → 249 / 250 user seconds on this change (+17%), found at
+- E7 CPU went 214 / 212 → 249 / 250 user seconds on this change (+17%), found at
   the release measurement; `engine--file-flags.md` records the fix.
