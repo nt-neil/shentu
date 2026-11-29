@@ -11,6 +11,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +48,50 @@ func TestCases(t *testing.T) {
 	}
 }
 
+// TestGithubLang: a github case names its language (python, js or ts) and its
+// fix files must be of it; one written without lang is read as ts, as before.
+func TestGithubLang(t *testing.T) {
+	for _, tc := range []struct{ lang, path string }{{"python", "app/auth.py"}, {"js", "lib/a.js"}, {"ts", "src/a.ts"}, {"ts", "src/a.tsx"}} {
+		c := Case{ID: "CVE-2024-12345", Ecosystem: "github", Package: "o/r", Vulnerable: "v1.0.0", Fixed: "v1.0.1",
+			Class: "sqli", Lang: tc.lang, SourceURL: "https://github.com/advisories/GHSA-xxxx", Note: "A plain sentence.",
+			FixFiles: []FixFile{{Path: tc.path, Vulnerable: [][]int{{3, 4}}, Fixed: [][]int{{3, 5}}}}, file: "x/CVE-2024-12345.toml"}
+		if err := c.check(); err != nil {
+			t.Errorf("%s %s: %v", tc.lang, tc.path, err)
+		}
+	}
+	// An existing ts case read again without its lang line gives the same case.
+	src, err := os.ReadFile("../../bench/cves-ts/CVE-2023-3224.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	without := regexp.MustCompile(`(?m)^lang = "ts"\n`).ReplaceAll(src, nil)
+	if bytes.Equal(without, src) {
+		t.Fatal("the ts case has no lang line to drop")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "CVE-2023-3224.toml"), without, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := loadCases(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := loadCases("../../bench/cves-ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range want {
+		if w.ID == "CVE-2023-3224" {
+			w.file, got[0].file = "", ""
+			if !reflect.DeepEqual(w, got[0]) {
+				t.Errorf("without lang: %+v, want %+v", got[0], w)
+			}
+			return
+		}
+	}
+	t.Fatal("CVE-2023-3224 not in cves-ts")
+}
+
 func TestCaseChecks(t *testing.T) {
 	good := Case{ID: "CVE-2024-12345", Ecosystem: "npm", Package: "@scope/pkg", Vulnerable: "1.0.0", Fixed: "1.0.1",
 		Class: "sqli", Lang: "js", SourceURL: "https://github.com/advisories/GHSA-xxxx", Note: "A plain sentence.",
@@ -73,6 +119,9 @@ func TestCaseChecks(t *testing.T) {
 		"no fixed range":    func(c *Case) { c.FixFiles[0].Fixed = nil },
 		"no fix files":      func(c *Case) { c.FixFiles = nil },
 		"wordpress package": func(c *Case) { c.Ecosystem, c.Lang, c.FixFiles[0].Path = "wordpress-plugin", "php", "a.php" },
+		"github php":        func(c *Case) { c.Ecosystem, c.Package, c.Lang, c.FixFiles[0].Path = "github", "o/r", "php", "a.php" },
+		"github no lang":    func(c *Case) { c.Ecosystem, c.Package, c.Lang = "github", "o/r", "" },
+		"github python .js": func(c *Case) { c.Ecosystem, c.Package, c.Lang = "github", "o/r", "python" },
 	} {
 		c := good
 		c.FixFiles = []FixFile{good.FixFiles[0]}
