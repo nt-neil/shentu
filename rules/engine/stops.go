@@ -462,8 +462,8 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 		}
 		switch {
 		case t[j].Text == name && memberOfValue(t, j, fi.Lang):
-			// $term->count, Foo::count, cfg.secure_filename (read): a member of
-			// another value, which binds nothing to the bare name
+			// $term->count, Foo::count: a member of another value, which binds
+			// nothing to the bare name
 		case fi.Lang == "js" && objectKey(t, j):
 			// { path: "/docs" }, { escape: true }: a key of an object literal binds no name
 		case t[j].Text == name && fi.Lang == "php" && fi.Namespace == "" && at(t, j-1).word("function"):
@@ -495,88 +495,14 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 	return false
 }
 
-// memberOfValue reports a name at t[j] that is a member of some other value:
-// in PHP after ->, ?-> or :: (read or written: PHP cannot bind a function
-// name again at run time, so $term->count = 1 leaves count( as it is); in
-// Python after a dot, read only (cfg.secure_filename = f writes a member, and
-// that stays a binding the file shows, as memberWrites reads it). JavaScript
-// is left as it was: reading opts.escapeHtml was never taken for a binding.
+// memberOfValue reports a name at t[j] that is a member of some other value
+// in PHP: after ->, ?-> or :: (read or written: PHP cannot bind a function
+// name again at run time, so $term->count = 1 leaves count( as it is).
+// Python and JavaScript members are read as before (a Python member read was
+// withdrawn after review 2 of #329: the forms that write one are too many to
+// tell apart from a read; fail closed).
 func memberOfValue(t []Token, j int, lang string) bool {
-	switch lang {
-	case "php":
-		return at(t, j-1).op("->") || at(t, j-1).op("?->") || at(t, j-1).op("::")
-	case "python":
-		return at(t, j-1).op(".") && pyMemberRead(t, j)
-	}
-	return false
-}
-
-// pyMemberRead reports a Python member at t[j] that only a read can be: its
-// statement assigns nothing after it at its depth (no =, augmented
-// assignment or :=, so no tuple or chained target: m.f, _x = ... and
-// a = m.f = ... bind), it is no annotated target (m.f: T = ... at the head of
-// a statement), no for target (for m.f in ..., in a comprehension too), no
-// with or except ... as target and nothing del removes. Anything else is read
-// as a binding, as before members were read (fail closed, review N-329-1).
-func pyMemberRead(t []Token, j int) bool {
-	// the statement holding t[j]: from the first token at depth 0 after a line
-	// break that no bracket or ending comma continues, or after a ";"
-	depth, start := 0, 0
-	for i := 0; i < j; i++ {
-		if depth == 0 && i > 0 && (t[i-1].op(";") || t[i].Line != t[i-1].Line && !t[i-1].op(",")) {
-			start = i
-		}
-		switch {
-		case t[i].op("(") || t[i].op("[") || t[i].op("{"):
-			depth++
-		case (t[i].op(")") || t[i].op("]") || t[i].op("}")) && depth > 0:
-			depth--
-		}
-	}
-	at0 := depth // the depth t[j] is at
-	for i := start; i < j; i++ {
-		if t[i].word("for") || t[i].word("as") || t[i].word("del") {
-			return false // for m.f in, with x as m.f, except E as m.f, del m.f (before it in the statement: fail closed)
-		}
-	}
-	d := at0 // depth from the statement's start; only depth 0 assigns
-	for i := j + 1; i < len(t); i++ {
-		if d == 0 && (t[i-1].op(";") || t[i].Line != t[i-1].Line && !t[i-1].op(",")) {
-			break // the statement ends
-		}
-		tk := t[i]
-		switch {
-		case tk.op("(") || tk.op("[") || tk.op("{"):
-			d++
-			continue
-		case tk.op(")") || tk.op("]") || tk.op("}"):
-			if d > 0 {
-				d--
-			}
-			continue // (m.f, x) = ...: the brackets close, and an = after them still binds
-		}
-		if d > 0 {
-			continue // f(k=m.f), {a: m.f}, x[m.f:]: inside brackets, nothing is assigned to m.f
-		}
-		switch {
-		case tk.op("="), tk.op("+="), tk.op("-="), tk.op("*="), tk.op("/="), tk.op("//="), tk.op("%="), tk.op("**="),
-			tk.op("|="), tk.op("&="), tk.op("^="), tk.op(">>="), tk.op("<<="), tk.op("@="), tk.op(":="):
-			return false // m.f = ..., m.f, _x = ..., a = m.f = ..., m.f += ...
-		case tk.op(":") && at0 == 0 && !pyCompoundHead(t[start]):
-			return false // m.f: T = ... (an annotated target)
-		}
-	}
-	return true
-}
-
-// pyCompoundHead reports a keyword that opens a Python statement whose ":"
-// ends its header rather than annotating a target.
-func pyCompoundHead(tk Token) bool {
-	switch tk.Text {
-	case "if", "elif", "else", "while", "for", "with", "def", "class", "try", "except", "finally", "lambda", "match", "case", "async", "return", "yield", "assert", "print":
-		return tk.Kind == Ident
-	}
-	return false
+	return lang == "php" && (at(t, j-1).op("->") || at(t, j-1).op("?->") || at(t, j-1).op("::"))
 }
 
 // objectKey reports a key of a JavaScript object literal at t[j]: { name: v }

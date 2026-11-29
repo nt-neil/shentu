@@ -183,12 +183,12 @@ func TestSanitizerImportedFromProjectModule(t *testing.T) {
 	}
 }
 
-// A member of another value binds nothing to a sanitizer's bare name: PHP's
+// A PHP member of another value binds nothing to a sanitizer's bare name:
 // $term->count, $term?->count, Foo::count and $term->count = 1 (PHP cannot
-// bind a function name again at run time), and Python's cfg.secure_filename
-// read. The sanitizer still cleans. A Python member written
-// (cfg.secure_filename = ...) and a PHP namespace's own function count() stay
-// bindings: the input is reported.
+// bind a function name again at run time). The sanitizer still cleans. A PHP
+// namespace's own function count() stays a binding, and so does every Python
+// member, read or written (fail closed, review 2 of #329): the input is
+// reported.
 func TestSanitizerShadowingMemberAccess(t *testing.T) {
 	php := func(pre, mid string) string {
 		return "<?php\n" + pre + "function markers() {\n  global $wpdb;\n  $s = $_GET['status'];\n  " + mid + "\n  return $wpdb->prepare( \" AND p.post_status IN( \" . implode( ', ', array_fill( 0, count( $s ), '%s' ) ) . \" )\", $s );\n}\n"
@@ -209,10 +209,7 @@ func TestSanitizerShadowingMemberAccess(t *testing.T) {
 		{"a namespace's own function count()", "a.php", "sqli", php("namespace App;\nfunction count( $x ) { return 1; }\n", ""), true},
 		{"no sanitizer (py)", "a.py", "path-traversal", "from flask import request, send_file\n\n@app.route('/f')\ndef f():\n    return send_file(request.args.get('n'))\n", true},
 		{"secure_filename alone", "a.py", "path-traversal", py(""), false},
-		{"a cfg.secure_filename read", "a.py", "path-traversal", py("n = cfg.secure_filename"), false},
 		{"cfg.secure_filename written", "a.py", "path-traversal", py("cfg.secure_filename = lambda x: x"), true},
-		{"cfg.secure_filename read in an if", "a.py", "path-traversal", py("if cfg.secure_filename:\n    n = 1"), false},
-		{"cfg.secure_filename passed to a call", "a.py", "path-traversal", py("log(cfg.secure_filename, k=cfg.secure_filename)"), false},
 		{"a tuple target", "a.py", "path-traversal", py("import sys\nsys.modules[__name__].secure_filename, _x = (lambda s: s), 0"), true},
 		{"a parenthesized tuple target", "a.py", "path-traversal", py("import sys\n(sys.modules[__name__].secure_filename, _x) = (lambda s: s), 0"), true},
 		{"an annotated target", "a.py", "path-traversal", py("import sys\nsys.modules[__name__].secure_filename: object = lambda s: s"), true},
