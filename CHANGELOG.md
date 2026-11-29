@@ -8,6 +8,11 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.5.9 (unreleased)
 
+- A call's value is now what the call returns. Since v0.2.5 the engine read, after a call, what the
+  callee's name held, so a source returned by an arrow or a function expression assigned to a name, or
+  by a function a destructured `require` binds, was lost
+  (`const get = (r) => r.query.x; res.send(get(req))`). Such findings are now reported, in every
+  language.
 - A sanitizer the code binds to something else of the same name no longer hides the input: a local
   `def secure_filename(x): return x`, `const path = { basename: (x) => x }`, a PHP namespace's own
   `function basename($x)`, `from os.path import normpath as secure_filename`, a parameter of that name,
@@ -46,6 +51,13 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- A sanitizer kept in a variable (`const clean = escapeHtml; res.send(clean(req.query.x))`) no longer
+  cleans, and a name given a clean function after holding a source (`let f = <source>; f = () => ...`)
+  is read as both: the input is reported.
+- A function imported from another file, a destructured `require` too, gives its call the taint of its
+  arguments; its body is not read, so a helper that checks or rewrites the input is still reported.
+  A destructured `require` is now read as `h.pick(x)` already was. Code whose fix is such a helper goes
+  from not reported to reported, and carries no `checked_by`, as the check in the other file is not seen.
 - A `checked_by` mark of JavaScript or Python may name the sanitizer or check a function had before
   the project bound its name to another one in a way the audit does not read (a rebinding in another
   file, a decorator spanning lines): the finding is still listed, and the note asks to confirm.
