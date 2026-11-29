@@ -139,6 +139,10 @@ Chinese for the zh-TW pages; keep the two in step.
   only in a condition (here, one that sets an error flag): a condition is not read as a check, in any
   form (`if (!is_email($m)) { return; }` neither); only `is_email`'s value used in place of the input
   is.
+- PHP: a field of `parse_str($q, $out)` that a project's own helper then makes clean is still reported:
+  `urlencode` applied to each value while a helper builds a query string, `esc_sql` inside a query
+  builder's method, or a table name checked against the real tables. The engine does not read the
+  cleaning inside such helpers.
 
 ## v0.5.8 — 2026-11-29
 
