@@ -229,7 +229,7 @@ func (s *scanner) heredoc() bool {
 	}
 	line := s.line
 	s.advance(bodyStart - s.pos)
-	t := Token{Kind: Str, Line: line, Text: strings.TrimSuffix(s.src[bodyStart:bodyEnd], "\r")}
+	t := Token{Kind: Str, Flags: flagPHPHeredoc, Line: line, Text: strings.TrimSuffix(s.src[bodyStart:bodyEnd], "\r")}
 	if quote != '\'' {
 		t.Parts = s.phpParts(bodyStart, bodyEnd, 0)
 	} else {

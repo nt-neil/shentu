@@ -625,11 +625,47 @@ func (a *analysis) unsetStmt(st state, t []Token) {
 	}
 }
 
+// parseStrScope reports whether t[i] starts parse_str($q) or mb_parse_str($q)
+// with one argument: no result array, so the keys become variables of the
+// scope (PHP before 8).
+func parseStrScope(t []Token, i int) bool {
+	return i+1 < len(t) && (wordFold(t[i], "parse_str") || wordFold(t[i], "mb_parse_str")) && t[i+1].op("(") &&
+		(i == 0 || !memberOp(true, t[i-1]) && !t[i-1].op("::")) &&
+		len(splitTop(inside(t, i+1, closeOf(t, i+1)), isComma)) == 1
+}
+
+// callStmt returns the call a statement makes, past what comes before its
+// name and changes nothing: $r = (one assignment to a plain variable), @ and a
+// leading \ (the global namespace).
+func callStmt(t []Token) []Token {
+	if len(t) > 2 && t[0].Kind == Var && t[1].op("=") {
+		t = t[2:]
+	}
+	for len(t) > 0 && (t[0].op("@") || t[0].op(`\`)) {
+		t = t[1:]
+	}
+	return t
+}
+
+// wordFold reports whether tk is the name w in any case: PHP function names
+// are case-insensitive.
+func wordFold(tk Token, w string) bool { return tk.Kind == Ident && strings.EqualFold(tk.Text, w) }
+
 // extractStmt follows extract(shortcode_atts(array('id' => 0, ...), $atts)) and
 // extract(array(...)): each literal key becomes a variable holding what the
 // array holds.
 func (a *analysis) extractStmt(st state, t []Token) {
-	if !a.php || len(t) < 4 || !t[0].word("extract") || !t[1].op("(") {
+	if !a.php {
+		return
+	}
+	t = callStmt(t)
+	if parseStrScope(t, 0) {
+		// parse_str($q) with no result array (before PHP 8) sets a variable of
+		// the scope for each key of the query: extract() with no flags
+		a.extractAny(st, extractMode{overwrite: true, create: true}, a.expr(st, inside(t, 1, closeOf(t, 1)), false), "")
+		return
+	}
+	if len(t) < 4 || !wordFold(t[0], "extract") || !t[1].op("(") {
 		return
 	}
 	c := closeOf(t, 1)
@@ -805,6 +841,13 @@ const extractKey = "\x00extract"
 func (a *analysis) extractAny(st state, m extractMode, v val, keep string) {
 	if !v.taint {
 		return
+	}
+	// A parameter is defined, input or not: EXTR_SKIP keeps it, EXTR_IF_EXISTS
+	// and the overwriting flags replace it.
+	for _, p := range a.curParams {
+		if _, ok := st[p]; !ok && extractable(p) && p != keep {
+			st[p] = entry{}
+		}
 	}
 	add := entry{taint: true, raw: v.raw, emb: v.emb, weak: v.weak, ext: true}
 	join := func(e entry) entry {
@@ -1045,25 +1088,60 @@ func (a *analysis) fixedExtEnd(st state, arg []Token) bool {
 // does not follow: a foreach target, a reference, a destructuring, or any
 // extract() (which may set it). Worked out once per name.
 func (a *analysis) writtenOtherwise(name string) bool {
-	if v, ok := a.wrote[name]; ok {
+	fl := a.flags()
+	if v, ok := fl.wrote[name]; ok {
 		return v
 	}
-	if a.wrote == nil {
-		a.wrote = map[string]bool{}
-	}
 	t := a.ftoks
-	w := false
+	w := a.setsAnyName()
 	for i := 0; i < len(t) && !w; i++ {
-		switch {
-		case t[i].word("extract") && i+1 < len(t) && t[i+1].op("("):
-			w = true
-		case t[i].Text == name && (t[i].Kind == Var || t[i].Kind == Ident) && i > 0:
+		if t[i].Text == name && (t[i].Kind == Var || t[i].Kind == Ident) && i > 0 {
 			p := t[i-1]
 			w = p.op("&") || p.word("as") || (p.op("[") || p.op(",") || p.op("(")) && destructuredAt(t, i)
 		}
 	}
-	a.wrote[name] = w
+	fl.wrote[name] = w
 	return w
+}
+
+// setsAnyName reports whether the file calls extract() or parse_str() with
+// one argument, which may set any variable: worked out once per file, not
+// once per name (writtenOtherwise).
+//
+// fileFlags holds what only the file's tokens decide (writtenOtherwise,
+// setsAnyName, arrDynamic): one per scanned file, shared by the analysis of
+// every rule and every summary of it, as they read the same ftoks.
+type fileFlags struct {
+	wrote   map[string]bool        // names the file writes some way recordLit does not follow
+	setsAny *bool                  // the file calls extract() or one-argument parse_str()
+	arrDyn  *bool                  // the file writes variables by a computed name or through $GLOBALS
+	shadow  map[string]shadowState // nameShadowed of a file scanned on its own, by name and receiver
+	index   *fileIndex             // localIndex: the file's own imports
+	lbNS    *bool                  // the file declares a namespace (lineBreakStripAt)
+	lbUses  map[string]bool        // ... and the functions its use function clauses name, lower case
+}
+
+// flags returns the analysis's fileFlags, made for it alone when the file's
+// scan gave none.
+func (a *analysis) flags() *fileFlags {
+	if a.fflags == nil {
+		a.fflags = &fileFlags{}
+	}
+	if a.fflags.wrote == nil {
+		a.fflags.wrote = map[string]bool{}
+	}
+	return a.fflags
+}
+func (a *analysis) setsAnyName() bool {
+	fl := a.flags()
+	if fl.setsAny == nil {
+		t, w := a.ftoks, false
+		for i := 0; i < len(t) && !w; i++ {
+			w = wordFold(t[i], "extract") && i+1 < len(t) && t[i+1].op("(") || parseStrScope(t, i)
+		}
+		fl.setsAny = &w
+	}
+	return *fl.setsAny
 }
 
 // destructuredAt reports whether the name at t[i] is an item of a [...] or

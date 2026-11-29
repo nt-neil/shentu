@@ -6,7 +6,96 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
-## v0.5.8 (unreleased)
+## v0.5.9 (unreleased)
+
+- PHP: in the `crlf` rules, a call that removes both line-break characters makes its result no input
+  for their sinks, as long as it only goes through assignment, concatenation and interpolation, on a
+  local variable (not a property) no reference, `extract()` or `global` may rewrite (through any function, `implode()` and a
+  decoder such as `urldecode` included, it is the input again):
+  `str_replace` or `str_ireplace` with a literal search list holding `"\r"` and `"\n"` in any order
+  and among other elements, and literal replacements none of which holds either character; `strtr`
+  with literal keys and values, or literal `from` and `to`, on the same terms; `preg_replace` with
+  one literal pattern that matches every `\r` and `\n`, no `e` modifier, a literal replacement and
+  no limit. Only these written-out forms count, and for that class only; removing one of the two,
+  a single-quoted `'\r'`, a heredoc, or anything not written as a literal leaves the input reported, as
+  does an unqualified `str_replace(` in a file that declares a namespace or a `use function` of it.
+- PHP: an array every key of which is a literal (`['db.host' => $_POST['h']]`) keeps its keys literal
+  when it is given to a function, or to a method of the class no subclass can override (`$this->m($u)`
+  of a private or final method or in a final class, `self::m($u)` in a class that extends nothing; not
+  from inside a closure or arrow function, whose `$this` and scope can be rebound): a
+  `foreach` over the parameter reads its keys as no input there, as it does in the caller; its values
+  are still input. This holds only where the caller shows every write of the array (no `extract()`,
+  no reference parameter of a call before it, no `global`), and a function's own parameter is no
+  longer read as a variable of the global scope.
+- A call's value is now what the call returns. Since v0.2.5 the engine read, after a call, what the
+  callee's name held, so a source returned by an arrow or a function expression assigned to a name, or
+  by a function a destructured `require` binds, was lost
+  (`const get = (r) => r.query.x; res.send(get(req))`). Such findings are now reported, in every
+  language.
+- A function taken from a module the file imports whole is now followed into that module, as a call
+  through an import already was: `const headerOf = utils.headerOf`, `const { headerOf } = utils` (also
+  renamed) and `const headerOf = require('./utils').headerOf`, after `const utils = require('./utils')`.
+  Only where the file cannot bind the name to anything else: a top-level `const` the file only calls, of
+  a module the file names once and only reads. Otherwise the call is not followed, as before.
+- A sanitizer the code binds to something else of the same name no longer hides the input: a local
+  `def secure_filename(x): return x`, `const path = { basename: (x) => x }`, a PHP namespace's own
+  `function basename($x)`, `from os.path import normpath as secure_filename`, a parameter of that name,
+  or `use function` of another one, in the file itself and, in a project, in any file. A project's
+  function of the sanitizer's name that calls the real one through its module
+  (`def secure_filename(x): return werkzeug.utils.secure_filename(x)`) still cleans, as does a call of a
+  bare-name sanitizer through a module it is known to come from (`werkzeug.utils`, `html`, `markupsafe`,
+  `os.path`), which was reported before; through any other module (`re.escape`, `urllib.parse.quote`)
+  the input stays reported.
+- app_code_audit marks a finding with `checked_by` (cross-file check annotation) when following the
+  calls of its file into the project's other files reaches that sink only with the input stopped at a
+  sanitizer or check there (a path helper in another file that refuses `..` and absolute paths, a
+  Tornado base class's `self.sanitize_next_url()`). The finding is still listed and pushed, with its
+  severity unchanged; `checked_by` gives the file, line and kind of that sanitizer or check, its note
+  says a check was seen and asks to confirm it covers the flow, and in a file such findings come after
+  the others of the same severity. No finding is left out for it. The v0.5.8 known issue "A redirect
+  target checked in another file ... is still reported" stands: such a finding is now marked, and still
+  listed. A sanitizer whose name, or the object it is called on, appears in its file other than in
+  calls and plain imports, or that some file of the project writes as a member
+  (`String.prototype.startsWith = ...`), marks nothing; nor does a line some other file's flow reaches
+  unchecked, and an audit that could not follow every file's calls marks none. cvebench's
+  `-scanpath product` marks findings
+  the same way and counts the fixed FP whose findings at the fix all carry `checked_by` apart; the fixed
+  FP count itself is unchanged.
+- PHP: `extract()` with `EXTR_SKIP` keeps a variable already defined. A function's parameter, and in a
+  closure a variable its `use (...)` captures (null if the enclosing scope never set it), count as
+  defined, so `extract($atts, EXTR_SKIP)` no longer makes them input: Code Snippets 3.9.2's fix of
+  CVE-2025-13035 (a shortcode's attributes extracted in a closure that includes the path it
+  captures) is not reported any more, and 3.9.1 still is. `EXTR_IF_EXISTS` replaces a captured
+  variable, as PHP does, and is reported.
+- cvebench: a `github` case (source from the git tag) may be JavaScript or Python as well as
+  TypeScript, and says which with `lang` (`ts`, `js` or `python`, the language of its fix files; a
+  `.jsx` file fits `js` as a `.tsx` file fits `ts`). A
+  `github` case without `lang` is `ts`, as every one was before, so the existing cases load and score
+  the same.
+
+### Known issues
+
+- A sanitizer kept in a variable (`const clean = escapeHtml; res.send(clean(req.query.x))`) no longer
+  cleans, and a name given a clean function after holding a source (`let f = <source>; f = () => ...`)
+  is read as both: the input is reported.
+- A function imported from another file, a destructured `require` too, gives its call the taint of its
+  arguments; its body is not read, so a helper that checks or rewrites the input is still reported.
+  A destructured `require` is now read as `h.pick(x)` already was. Code whose fix is such a helper goes
+  from not reported to reported, and carries no `checked_by`, as the check in the other file is not seen.
+- A module named two ways (`require('./b')` and `require('./b.js')`), or one whose member another file
+  rewrites (`require('./b').f = ...`), still has its members followed: the `checked_by` annotation can
+  point to the member as it was before it was rewritten. This affects only the `checked_by` annotation;
+  findings are not affected.
+- A `checked_by` mark of JavaScript or Python may name the sanitizer or check a function had before
+  the project bound its name to another one in a way the audit does not read (a rebinding in another
+  file, a decorator spanning lines): the finding is still listed, and the note asks to confirm.
+- When a framework's own source is scanned, a sanitizer or check it imports from one of its own
+  modules is read as bound to something else (engine-sanitizer-shadowing): an `if` check such as
+  `url_has_allowed_host_and_scheme` no longer stops the input, and findings are over-reported;
+  `safe_join` is over-reported on some call paths too. An application that imports them from the
+  installed package is not affected.
+
+## v0.5.8 — 2026-11-29
 
 - A new rule tier, `reference`, for a rule about how a call is made rather than about input reaching
   it (only a rule with `sources = []` may have it). app_code_audit and chat list its findings after
@@ -288,6 +377,23 @@ Chinese for the zh-TW pages; keep the two in step.
   static property set in another method, an array element or a `foreach` variable). A file with
   more than 4096 property assignments is given up for this (its scan records the cut
   `handle-table`). Nothing is kept unless a rule uses it, and no shipped rule uses it yet.
+- PHP: a `foreach ($a as $k => $v)` over an array whose every key is written in the code
+  (`['db.host' => $_POST['h']]`, `array('a' => ...)`, a list, later writes by literal key only) gives
+  `$k` no input: only the values are input. A key header (`"X-Key: {$k}"`) or query part built from
+  such a `$k` was reported. The key is still input when the array is written under a computed key,
+  given input whole (`$a = $_POST`), redefined by `extract()`, passed by reference to a function that
+  may write it, not a literal on one path, or holds a computed key or a spread (`...$a`).
+- PHP: a closure called where it is written (`(function ($atts) use ($path) { ... })($atts)`, also
+  `static function` and more parentheses around) gets each argument in the parameter of its place,
+  as a helper function does: input passed there that reaches a sink, or an `extract()` of it inside,
+  is reported. The parameter was not tied to the argument, so nothing passed in was input. A closure
+  returned by another and then called (`(function () { return function ($a) { ... }; })()($x)`) is
+  not followed yet.
+- PHP: `parse_str($q)` and `mb_parse_str($q)` with no result array (before PHP 8 they set a variable
+  of the scope for each key) are followed as `extract()` with no flags: a variable defined before is
+  input after it. A result array, a method of that name or a string with no input sets none. Both
+  calls and `extract()` are read in any case, after `@`, a leading `\` or `$r =`.
+
 ### Known issues
 
 - A recording (`hostfacts -record`) holds what the facts and site_profile read through the host
@@ -362,12 +468,15 @@ Chinese for the zh-TW pages; keep the two in step.
   `elementor/editor/after_save` callback written in another file than its `add_action()` (the hook in
   the main plugin file, the function in an include) is not read as one, so a fetch there is not
   reported. The other route models share the limit.
-- PHP: a `foreach ($a as $k => $v)` over an array whose every key is written in the code
-  (`['db.host' => $_POST['h']]`, `array('a' => ...)`, a list, later writes by literal key only) gives
-  `$k` no input: only the values are input. A key header (`"X-Key: {$k}"`) or query part built from
-  such a `$k` was reported. The key is still input when the array is written under a computed key,
-  given input whole (`$a = $_POST`), redefined by `extract()`, passed by reference to a function that
-  may write it, not a literal on one path, or holds a computed key or a spread (`...$a`).
+- Code scanning takes more CPU than in v0.5.7. On the E7 corpora (six frameworks, each file on its
+  own and then the calls across files, the same way in both versions) it is about 10% more (bench VM,
+  180-183 to 199 user seconds), with about the same memory (1.24-1.30 GB at most). Two costs make
+  most of it: the larger per-variable state the newer checks keep (allocating and clearing it, about
+  7%) and the record of how a literal is built (`rawInput`, about 1%). Each is spread over many calls,
+  with no one cheap fix; both are planned for v0.5.9. The CVE bench's cves suite takes 24% more CPU
+  than v0.5.7's (1280 to 1583 user seconds), but that is not all a slowdown: v0.5.8's bench scans as
+  app_code_audit does, each file on its own and then the calls across files, one more pass than
+  v0.5.7's bench made.
 
 ## v0.5.7 — 2026-11-26
 
