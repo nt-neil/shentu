@@ -77,7 +77,6 @@ Chinese for the zh-TW pages; keep the two in step.
   `.jsx` file fits `js` as a `.tsx` file fits `ts`). A
   `github` case without `lang` is `ts`, as every one was before, so the existing cases load and score
   the same.
-
 - Rules: a new class, `crlf` (CWE-93, CWE-77), for a line break written into a line-based format,
   with two PHP rules, both tier `info` until measured:
   - `php-crlf-mail-header`: request input, the `Host` header included, in the extra headers of
@@ -85,6 +84,8 @@ Chinese for the zh-TW pages; keep the two in step.
   - `php-crlf-env-write`: request input in what `file_put_contents` writes to a `.env` file.
   - A value whose line breaks are removed first is not reported, as the line-break entry above says.
     Two new bench cases: Serendipity (CVE-2026-39971) and ci4ms (CVE-2026-39394), both caught.
+    A third, Element Pack Addons for Elementor (CVE-2026-0673), was found by measuring the rules
+    on the existing cases after they were written; it is caught, and the rules were not changed for it.
 - PHP: input that goes through an array function inside a function it is given to (`array_merge`,
   `array_values`, `array_slice`, `array_keys`, `array_flip`, `array_combine`, `array_unique`,
   `array_reverse`, `array_chunk`, `array_column`, `array_replace`, `array_fill_keys`, and the first
@@ -121,13 +122,21 @@ Chinese for the zh-TW pages; keep the two in step.
 - In Python, a member of the same name as a sanitizer in the same file (`n = cfg.secure_filename`), read
   or written, makes that sanitizer read as bound to something else (engine-sanitizer-shadowing), and
   the input it stops is reported.
-
 - Serendipity 2.6.0, the fixed release of CVE-2026-39971, is still reported
   (`php-crlf-mail-header`): its headers have their line breaks removed, but they are then passed by
   reference through a plugin hook and joined with `implode()`, and either one makes them input again.
 - ci4ms 0.31.4.0, the fixed release of CVE-2026-39394, is still reported (`php-crlf-env-write`): the
   value has its line breaks removed, but it then goes into the file through `preg_replace`, and any
   function makes it input again.
+- Element Pack Addons for Elementor 8.3.16, the fixed release of CVE-2026-0673, is still reported
+  (`php-crlf-mail-header`) for three reasons, each enough on its own. The file declares a
+  namespace, so its unqualified `str_replace(` removing the line breaks is not read, as the
+  line-break entry above says. Headers built in a variable and then given to `wp_mail` lose the
+  mark, since `wp_mail` is not known to take its arguments by value (given to `mail`, or passed
+  straight as the argument, they keep it). And the email in the header is checked with `is_email`
+  only in a condition (here, one that sets an error flag): a condition is not read as a check, in any
+  form (`if (!is_email($m)) { return; }` neither); only `is_email`'s value used in place of the input
+  is.
 
 ## v0.5.8 — 2026-11-29
 
