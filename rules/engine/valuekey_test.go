@@ -152,3 +152,62 @@ func TestValueKeyNotArrayUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// A callee that reads input itself and returns it through an array function
+// (review 1 of #333, N-333-1): the result holds input only when the input is
+// in an argument its values or keys come from. An offset, a length, a flag, a
+// search value or a column name from the request leaves only the code's own
+// values in it, and stays a guess as before: not reported in the caller.
+func TestValueKeyCalleeOwnInput(t *testing.T) {
+	all, err := rules.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := func(ret, use string) string {
+		return "<?php\nfunction g() {\n  return " + ret + ";\n}\nfunction f() {\n  $w = g();\n  " + use + "\n}\nadd_action('wp_ajax_x', 'f');\n"
+	}
+	mail := "mail('a@example.org', 'S', 'B', \"X: \" . $w[0]);"
+	echo := "echo $w[0];"
+	for _, r := range []struct {
+		name, rule, src string
+		want            int
+	}{
+		{"array_slice offset", "php-crlf-mail-header", own("array_slice([1, 2], $_GET['o'])", mail), 0},
+		{"array_slice length", "php-crlf-mail-header", own("array_slice([1, 2], 0, $_GET['o'])", mail), 0},
+		{"array_chunk size", "php-crlf-mail-header", own("array_chunk([1, 2], $_GET['o'])[0]", mail), 0},
+		{"array_keys search value", "php-crlf-mail-header", own("array_keys(['a' => 1], $_GET['o'])", mail), 0},
+		{"array_column column", "php-crlf-mail-header", own("array_column([['n' => 1]], $_GET['o'])", mail), 0},
+		{"array_column index", "php-crlf-mail-header", own("array_column([['n' => 1]], 'n', $_GET['o'])", mail), 0},
+		{"array_unique flag", "php-crlf-mail-header", own("array_unique([1, 2], $_GET['o'])", mail), 0},
+		{"array_reverse preserve_keys", "php-crlf-mail-header", own("array_reverse([1, 2], $_GET['o'])", mail), 0},
+		{"array_slice, input and an input offset (as before)", "php-crlf-mail-header", own("array_slice($_GET, $_GET['o'])", mail), 0},
+		{"array_slice, named arguments (as before)", "php-crlf-mail-header", own("array_slice(array: $_GET, offset: 0)", mail), 0},
+		{"array_slice offset, echo", "php-xss-echo-html", own("array_slice([1, 2], $_GET['o'])", echo), 0},
+		// the input itself among the values or keys
+		{"array_slice of input", "php-crlf-mail-header", own("array_slice($_GET, 0)", mail), 1},
+		{"array_fill_keys, input values", "php-crlf-mail-header", own("array_fill_keys(['a'], $_GET['o'])", "mail('a@example.org', 'S', 'B', \"X: \" . $w['a']);"), 1},
+		{"array_merge of input", "php-crlf-mail-header", own("array_merge([], $_GET)", "mail('a@example.org', 'S', 'B', \"X: \" . $w['a']);"), 1},
+		{"array_values of input, echo", "php-xss-echo-html", own("array_values($_GET)", echo), 1},
+	} {
+		var only []rules.Rule
+		for _, x := range all {
+			if x.ID == r.rule {
+				only = append(only, x)
+			}
+		}
+		e, err := New(only)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pr := e.NewProject([]string{"a.php"}, func(p string) ([]byte, error) { return []byte(r.src), nil }, ProjectOptions{})
+		n := 0
+		for _, f := range taintOnly(auditPath(t, e, pr, "a.php", []byte(r.src))) {
+			if f.RuleID == r.rule {
+				n++
+			}
+		}
+		if n != r.want {
+			t.Errorf("%s: %d, want %d\n%s", r.name, n, r.want, r.src)
+		}
+	}
+}

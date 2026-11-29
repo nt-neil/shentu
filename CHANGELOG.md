@@ -91,7 +91,9 @@ Chinese for the zh-TW pages; keep the two in step.
   `array_reverse`, `array_chunk`, `array_column`, `array_replace`, `array_fill_keys`, and the first
   argument of `array_diff` and `array_intersect`) is now followed there, as it already was in the
   function that reads the input: `g($_POST)` with `function g($u) { foreach (array_flip($u) as $k => $v)`
-  putting `$k` into a mail header is reported. `parse_str($q, $out)` now fills `$out` with the input of
+  putting `$k` into a mail header is reported. So is a function that reads input itself and returns it
+  through one of them, when the input is among the values or keys (input only in an offset, a length, a
+  flag, a search value or a column name is not reported, as before). `parse_str($q, $out)` now fills `$out` with the input of
   `$q`, its fields and keys, line breaks that `%0d%0a` decodes to included; the one-argument form is not
   followed, as before.
 

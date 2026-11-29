@@ -18,7 +18,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
   - `php-crlf-mail-header`：請求的輸入（包含 `Host` header）放進 `mail()` 或 `wp_mail()` 的額外 header（第 4 個參數）。
   - `php-crlf-env-write`：請求的輸入出現在 `file_put_contents` 寫進 `.env` 檔案的內容裡。
   - 先拿掉換行字元的值不回報，條件見上面換行字元那一項。新增 3 個 bench 案例：Serendipity（CVE-2026-39971）和 ci4ms（CVE-2026-39394），以及 Element Pack Addons for Elementor（CVE-2026-0673），都抓得到。第三個是規則完成之後，用原本的案例量測時找到的，規則沒有為它調整。
-- PHP：輸入在被呼叫的函式裡經過 array 函式（`array_merge`、`array_values`、`array_slice`、`array_keys`、`array_flip`、`array_combine`、`array_unique`、`array_reverse`、`array_chunk`、`array_column`、`array_replace`、`array_fill_keys`，以及 `array_diff`、`array_intersect` 的第一個參數）時，現在會繼續追蹤，和在讀取輸入的函式本身裡一樣：`g($_POST)` 呼叫 `function g($u) { foreach (array_flip($u) as $k => $v)`，再把 `$k` 放進信件 header，會照報。`parse_str($q, $out)` 現在會把 `$q` 的輸入放進 `$out`，欄位和 key 都算，`%0d%0a` 解碼出的換行也算；只有一個參數的寫法和以前一樣不追蹤。
+- PHP：輸入在被呼叫的函式裡經過 array 函式（`array_merge`、`array_values`、`array_slice`、`array_keys`、`array_flip`、`array_combine`、`array_unique`、`array_reverse`、`array_chunk`、`array_column`、`array_replace`、`array_fill_keys`，以及 `array_diff`、`array_intersect` 的第一個參數）時，現在會繼續追蹤，和在讀取輸入的函式本身裡一樣：`g($_POST)` 呼叫 `function g($u) { foreach (array_flip($u) as $k => $v)`，再把 `$k` 放進信件 header，會照報。函式自己讀取輸入、再經過這些函式回傳時也一樣，但只限輸入在值或 key 裡；輸入只在位移、長度、flag、比對的值或欄位名稱時，和以前一樣不報。`parse_str($q, $out)` 現在會把 `$q` 的輸入放進 `$out`，欄位和 key 都算，`%0d%0a` 解碼出的換行也算；只有一個參數的寫法和以前一樣不追蹤。
 
 ### 已知問題
 
