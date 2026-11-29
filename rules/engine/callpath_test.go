@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"maps"
 	"os"
 	"testing"
 
@@ -71,7 +72,16 @@ func callPathCases() []callPathCase {
 		{"a destructured require", other(jwtLib, "const { headerOf } = require('./utils');", jwtUse), true},
 		{"a renamed destructured require", other(jwtLib, "const { headerOf: h } = require('./utils');", "function login(req, key) {\n  const token = req.body.id_token;\n  const { alg } = h(token);\n  return jwt.verify(token, key, { algorithms: alg }).sub;\n}\n"), true},
 		{"a nested destructured require (known limit: a method of an exported object)", other("const auth = {\n  headerOf(token) {\n    return jwt.decode(token, { complete: true }).header;\n  },\n};\nmodule.exports = { auth };\n", "const { auth: { headerOf } } = require('./utils');", jwtUse), false},
-		{"a require destructured after it (known limit: a module's member taken by another name)", other(jwtLib, "const utils = require('./utils');\nconst { headerOf } = utils;", jwtUse), false},
+		// a module's members taken by another name (engine-module-member-alias)
+		{"a require destructured after it", other(jwtLib, "const utils = require('./utils');\nconst { headerOf } = utils;", jwtUse), true},
+		{"a require destructured after it, renamed", other(jwtLib, "const utils = require('./utils');\nconst { headerOf: h } = utils;", "function login(req, key) {\n  const token = req.body.id_token;\n  const { alg } = h(token);\n  return jwt.verify(token, key, { algorithms: alg }).sub;\n}\n"), true},
+		{"a member of a required module kept in a name", other(jwtLib, "const utils = require('./utils');\nconst headerOf = utils.headerOf;", jwtUse), true},
+		{"a member of an imported namespace kept in a name", other(jwtLib, "import * as utils from './utils';\nconst headerOf = utils.headerOf;", jwtUse), true},
+		{"a member read off require() itself", other(jwtLib, "const headerOf = require('./utils').headerOf;", jwtUse), true},
+		{"the alias before the require it reads", other(jwtLib, "let utils;\nutils = null;\nconst headerOf = utils2.headerOf;\nconst utils2 = require('./utils');", jwtUse), true},
+		{"a member of a module whose function returns no input", other("function headerOf(token) {\n  return { alg: 'RS256' };\n}\nmodule.exports = { headerOf };\n", "const utils = require('./utils');\nconst headerOf = utils.headerOf;", jwtUse), false},
+		{"a member of a module that does not export it", other("function other(token) {\n  return jwt.decode(token, { complete: true }).header;\n}\nmodule.exports = { other };\n", "const utils = require('./utils');\nconst headerOf = utils.headerOf;", jwtUse), false},
+		{"a member of a name that is not a module", other(jwtLib, "const utils = { headerOf: t => ({ alg: 'RS256' }) };\nconst headerOf = utils.headerOf;", jwtUse), false},
 		// counter-examples
 		{"the name given a clean function again (known limit: both functions are read as one)", same("let headerOf = token => jwt.decode(token, { complete: true }).header;\nheaderOf = token => ({ alg: 'RS256' });\n"), true},
 		{"an arrow that returns no input", same("const headerOf = token => ({ alg: 'RS256' });\n"), false},
@@ -99,5 +109,25 @@ func TestCallPathKeepsTheCallValue(t *testing.T) {
 				t.Errorf("reported %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+// Only a member read alone is an alias of the module's function.
+func TestJSMemberAliasesIndexed(t *testing.T) {
+	src := "const utils = require('./utils');\n" +
+		"const a = utils.f;\n" +
+		"const { g, h: k } = utils;\n" +
+		"const r = require('./other').q;\n" +
+		"const v = utils.f('x');\n" +
+		"const w = utils.f.bind(utils);\n" +
+		"obj.x = utils.f;\n" +
+		"const local = { f: 1 };\n" +
+		"const z = local.f;\n" +
+		"const { a: { n } } = utils;\n"
+	fi := &fileIndex{}
+	indexJS(lex("js", src, nil), fi)
+	want := map[string]imp{"utils": {"./utils", ""}, "a": {"./utils", "f"}, "g": {"./utils", "g"}, "k": {"./utils", "h"}, "r": {"./other", "q"}}
+	if !maps.Equal(fi.Imports, want) {
+		t.Errorf("imports %v, want %v", fi.Imports, want)
 	}
 }

@@ -129,7 +129,9 @@ const DefaultProjectWork = 1_500_000_000
 // 10: Limited means the work cap or the token limit, no longer the 3-second
 // clock, so a file an old cache did not mark may now be cut.
 // 11: Named (receivers) and RefFuncs (not_array).
-const indexVersion = "11"
+// 12: JavaScript Imports hold members a declaration takes from a module
+// (indexJSMemberAliases), and require('./m').f is no longer the module.
+const indexVersion = "12"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
@@ -778,10 +780,12 @@ func indexJS(t []Token, fi *fileIndex) {
 		}
 		fi.Imports[local] = imp{module, name}
 	}
+	defer indexJSMemberAliases(t, fi, add)
 	for i := 0; i < len(t); i++ {
 		switch {
 		// const x = require('./m'); const {a, b: c} = require('./m');
-		case t[i].word("require") && i+3 < len(t) && t[i+1].op("(") && t[i+2].Kind == Str && t[i+3].op(")") && i >= 2 && t[i-1].op("="):
+		case t[i].word("require") && i+3 < len(t) && t[i+1].op("(") && t[i+2].Kind == Str && t[i+3].op(")") && i >= 2 && t[i-1].op("=") &&
+			(i+4 >= len(t) || !t[i+4].op(".")): // require('./m').f: a member, not the module (indexJSMemberAliases)
 			mod := t[i+2].Text
 			switch lhs := t[i-2]; {
 			case lhs.Kind == Ident:
@@ -1219,6 +1223,60 @@ func (p *Project) resolve1(a *analysis, c callee) (string, string) {
 		return "", ""
 	}
 	return p.method(a.file, from, cls, c.name, 0)
+}
+
+// indexJSMemberAliases adds the names a declaration takes from a module
+// imported whole, after the imports themselves (so the order of the file does
+// not matter): const f = m.f; const { f, g: h } = m; and const f =
+// require('./m').f. A call of f then reaches the module's f as m.f() does. Only
+// a member read alone counts (m.f, not m.f(x) or m.f.bind(m)); a name of a
+// nested object (const { a: { f } } = m) is not followed.
+func indexJSMemberAliases(t []Token, fi *fileIndex, add func(local, module, name string)) {
+	whole := func(ns Token) (string, bool) {
+		m, ok := fi.Imports[ns.Text]
+		return m.Module, ok && ns.Kind == Ident && m.Name == ""
+	}
+	ends := func(k int) bool { return k >= len(t) || t[k].op(";") || t[k].op(",") || t[k].Line > t[k-1].Line }
+	type alias struct{ local, module, name string }
+	var found []alias
+	for i := 0; i+3 < len(t); i++ {
+		if !t[i].word("const") && !t[i].word("let") && !t[i].word("var") || i > 0 && t[i-1].op(".") {
+			continue
+		}
+		switch {
+		// const f = m.f
+		case t[i+1].Kind == Ident && t[i+2].op("=") && i+5 < len(t) && t[i+4].op(".") && t[i+5].Kind == Ident && ends(i+6):
+			if mod, ok := whole(t[i+3]); ok {
+				found = append(found, alias{t[i+1].Text, mod, t[i+5].Text})
+			}
+		// const f = require('./m').f
+		case t[i+1].Kind == Ident && t[i+2].op("=") && i+8 < len(t) && t[i+3].word("require") && t[i+4].op("(") && t[i+5].Kind == Str &&
+			t[i+6].op(")") && t[i+7].op(".") && t[i+8].Kind == Ident && ends(i+9):
+			found = append(found, alias{t[i+1].Text, t[i+5].Text, t[i+8].Text})
+		// const { f, g: h } = m
+		case t[i+1].op("{"):
+			c := closeOf(t, i+1)
+			if c < 0 || c+2 >= len(t) || !t[c+1].op("=") || !ends(c+3) {
+				continue
+			}
+			mod, ok := whole(t[c+2])
+			if !ok {
+				continue
+			}
+			for _, part := range splitTop(t[i+2:c], isComma) {
+				if len(part) == 1 && part[0].Kind == Ident {
+					found = append(found, alias{part[0].Text, mod, part[0].Text})
+				} else if len(part) == 3 && part[1].op(":") && part[0].Kind == Ident && part[2].Kind == Ident {
+					found = append(found, alias{part[2].Text, mod, part[0].Text})
+				}
+			}
+		}
+	}
+	for _, a := range found {
+		if _, taken := fi.Imports[a.local]; !taken { // an import of that name holds
+			add(a.local, a.module, a.name)
+		}
+	}
 }
 
 // exported finds where the name a module exports is declared: in the module,
