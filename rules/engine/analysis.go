@@ -2005,7 +2005,7 @@ func (a *analysis) sanitizerAt(st state, t []Token, i int) (end int, s *pat, ope
 		return 0, nil, -1, false
 	}
 	for _, s := range a.r.sanitizers {
-		if s.member || !s.at(t, i, true) || a.sanitizerShadowed(t, i, s) {
+		if s.member || !s.at(t, i, true) || a.sanitizerShadowed(t, i, s) == isShadowed {
 			continue // a name the file or the project binds to something else is no sanitizer (stops.go)
 		}
 		end, open := a.patEnd(t, i, s)

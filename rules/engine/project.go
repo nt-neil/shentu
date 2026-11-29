@@ -71,7 +71,7 @@ type Project struct {
 	part                 []string                   // ... rules followed to their end in this scan
 	partCut              bool                       // ... one of them cut short by a cap
 	partAt               string                     // ... the rule the clock cut short
-	shadow               map[string]bool            // nameShadowed, by file, name and receiver
+	shadow               map[string]shadowState     // nameShadowed, by file, name and receiver
 	members              map[string]bool            // memberWritten: the Members of every file
 	lexFile              string                     // tokensOf: the file last lexed again, and its tokens
 	lexToks              []Token                    // ...

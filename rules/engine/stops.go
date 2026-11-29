@@ -109,7 +109,10 @@ func (a *analysis) sanitizerStop(st state, t []Token, i, end int, s *pat, open i
 	if !ov.taint {
 		return ov.stop
 	}
-	return a.stopAt(t[i].Line, "sanitizer", s.raw) // a shadowed name is no sanitizer (sanitizerAt)
+	if a.sanitizerShadowed(t, i, s) != notShadowed {
+		return 0 // not surely the sanitizer the rule means (unknown counts here): no mark
+	}
+	return a.stopAt(t[i].Line, "sanitizer", s.raw)
 }
 
 // peek reads whether tokens hold input, a second time and for a Stop only:
@@ -188,9 +191,18 @@ func tight(prev, tk Token) bool {
 // sanitizerShadowed reports whether the sanitizer matched at t[i] may not be
 // the one the rule means (N-SD-4): its name, or the object it is called on,
 // is bound by the project itself.
-func (a *analysis) sanitizerShadowed(t []Token, i int, s *pat) bool {
+func (a *analysis) sanitizerShadowed(t []Token, i int, s *pat) shadowState {
+	// the function the pattern calls: the name before its first "(", not
+	// an argument it spells out (url.parse(req.url: parse, on url)
 	name, recv := "", ""
-	for k := len(s.toks) - 1; k >= 0; k-- {
+	end := len(s.toks)
+	for k, tk := range s.toks {
+		if tk.op("(") {
+			end = k
+			break
+		}
+	}
+	for k := end - 1; k >= 0; k-- {
 		if s.toks[k].Kind == Ident || s.toks[k].Kind == Var {
 			name = s.toks[k].Text
 			if k >= 2 && (s.toks[k-1].op(".") || s.toks[k-1].op("->") || s.toks[k-1].op("::")) && s.toks[k-2].Kind == Ident {
@@ -200,7 +212,7 @@ func (a *analysis) sanitizerShadowed(t []Token, i int, s *pat) bool {
 		}
 	}
 	if name == "" {
-		return false // a cast or an operator: (int), typeof
+		return notShadowed // a cast or an operator: (int), typeof
 	}
 	return a.nameShadowed(t, i, name, recv)
 }
@@ -222,9 +234,9 @@ func (a *analysis) sanitizerShadowed(t []Token, i int, s *pat) bool {
 // unqualified call in a file that declares a namespace is shadowed when a
 // function of that name is declared in any namespace (of the project, or of
 // the file alone).
-func (a *analysis) nameShadowed(t []Token, i int, name, recv string) bool {
+func (a *analysis) nameShadowed(t []Token, i int, name, recv string) shadowState {
 	if i >= 1 && a.php && t[i-1].op(`\`) && !(i >= 2 && t[i-2].Kind == Ident) {
-		return false // \basename(): PHP's own
+		return notShadowed // \basename(): PHP's own
 	}
 	if i >= 2 && (t[i-1].op(".") || t[i-1].op("->") || t[i-1].op("::")) && t[i-2].Kind == Ident {
 		recv = t[i-2].Text // the call's own receiver
@@ -245,7 +257,7 @@ func (a *analysis) moduleSanitizerAt(t []Token, j int) (int, bool) {
 			continue // a bare name and its "(" only: secure_filename(
 		}
 		mod, ok := a.importedModuleCall(t, j+1)
-		if !ok || !slices.Contains(sanitizerModules[a.lang()][t[j+1].Text], mod) || a.sanitizerShadowed(t, j+1, s) {
+		if !ok || !slices.Contains(sanitizerModules[a.lang()][t[j+1].Text], mod) || a.sanitizerShadowed(t, j+1, s) != notShadowed {
 			return 0, false // only a module the name is known to come from: re.escape is no html escape
 		}
 		end, _ := a.patEnd(t, j+1, s)
@@ -300,7 +312,7 @@ func (a *analysis) importedModuleCall(t []Token, i int) (string, bool) {
 	if a.proj != nil && a.proj.module(a.file, fi.Lang, m.Module, "") != "" {
 		return "", false // a module of the project
 	}
-	if a.nameShadowedAs("", t[h].Text) {
+	if a.nameShadowedAs("", t[h].Text) != notShadowed {
 		return "", false // the head bound again (html = mylib, a parameter html): not surely the import
 	}
 	mod := m.Module
@@ -316,22 +328,37 @@ func (a *analysis) importedModuleCall(t []Token, i int) (string, bool) {
 // predicateShadowed is nameShadowed for a check's built-in predicate
 // (startsWith, strpos): its receiver, if any, is the value checked, not where
 // the function comes from, so only the name counts.
-func (a *analysis) predicateShadowed(name string) bool { return a.nameShadowedAs(name, "") }
+func (a *analysis) predicateShadowed(name string) bool {
+	return a.nameShadowedAs(name, "") != notShadowed
+}
 
-func (a *analysis) nameShadowedAs(name, recv string) bool {
+// shadowState is what nameShadowed found: the name is bound only as the rule
+// means it, bound to something else, or not read at all (the file's tokens or
+// index not at hand). A sanitizer reads unknown as not shadowed, as before
+// shadowing was read (sanitizerAt); a Stop and a module call read it as
+// shadowed (no mark, no new sanitizer).
+type shadowState uint8
+
+const (
+	notShadowed shadowState = iota
+	isShadowed
+	shadowUnknown
+)
+
+func (a *analysis) nameShadowedAs(name, recv string) shadowState {
 	k := a.file + "\x00" + name + "\x00" + recv
 	if a.proj != nil {
 		p := a.proj
 		fi := p.files[a.file]
 		if fi == nil {
-			return true
+			return shadowUnknown
 		}
 		if b, ok := p.shadow[k]; ok {
 			return b
 		}
 		b := p.shadowed(a.file, fi, name, recv)
 		if p.shadow == nil {
-			p.shadow = map[string]bool{}
+			p.shadow = map[string]shadowState{}
 		}
 		p.shadow[k] = b
 		return b
@@ -342,25 +369,32 @@ func (a *analysis) nameShadowedAs(name, recv string) bool {
 	}
 	b := a.shadowedAlone(name, recv)
 	if fl.shadow == nil {
-		fl.shadow = map[string]bool{}
+		fl.shadow = map[string]shadowState{}
 	}
 	fl.shadow[k] = b
 	return b
 }
 
+func shadowOf(b bool) shadowState {
+	if b {
+		return isShadowed
+	}
+	return notShadowed
+}
+
 // shadowedAlone is nameShadowed for a file scanned on its own: what the file
 // itself shows (its tokens, its imports, the members it writes).
-func (a *analysis) shadowedAlone(name, recv string) bool {
+func (a *analysis) shadowedAlone(name, recv string) shadowState {
 	t := a.ftoks
 	if len(t) == 0 {
-		return true
+		return shadowUnknown
 	}
 	fi := a.localIndex()
 	members := map[string]bool{}
 	for _, n := range memberWrites(t) {
 		members[n] = true
 	}
-	return shadowedIn(t, fi, name, recv, func(n string) bool { return members[n] }, func(imp) bool { return false }, func(string) bool { return false })
+	return shadowOf(shadowedIn(t, fi, name, recv, func(n string) bool { return members[n] }, func(imp) bool { return false }, func(string) bool { return false }))
 }
 
 // localIndex is the index of the analysed file alone (its imports), made once.
@@ -388,10 +422,10 @@ func (a *analysis) localIndex() *fileIndex {
 	return fl.index
 }
 
-func (p *Project) shadowed(f string, fi *fileIndex, name, recv string) bool {
+func (p *Project) shadowed(f string, fi *fileIndex, name, recv string) shadowState {
 	t := p.tokensOf(f, fi.Lang)
 	if t == nil {
-		return true
+		return shadowUnknown
 	}
 	anyNS := func(lname string) bool {
 		for k := range p.funcs["php"] {
@@ -401,7 +435,7 @@ func (p *Project) shadowed(f string, fi *fileIndex, name, recv string) bool {
 		}
 		return false
 	}
-	return shadowedIn(t, fi, name, recv, p.memberWritten, func(m imp) bool { return p.module(f, fi.Lang, m.Module, "") != "" }, anyNS)
+	return shadowOf(shadowedIn(t, fi, name, recv, p.memberWritten, func(m imp) bool { return p.module(f, fi.Lang, m.Module, "") != "" }, anyNS))
 }
 
 // shadowedIn is nameShadowed's reading of one file's tokens t (index fi):
@@ -427,6 +461,11 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 			continue
 		}
 		switch {
+		case objectKey(t, j):
+			// { path: "/docs" }, { escape: true }: a key of an object literal binds no name
+		case t[j].Text == name && fi.Lang == "php" && fi.Namespace == "" && at(t, j-1).word("function"):
+			// PHP has one global function per name: function wp_send_json() in a file of no
+			// namespace is that function itself (WordPress defines it so), not another one
 		case t[j].Text == name && recv == "":
 			if !called(t, j) && !importedPlain(t, j) {
 				return true
@@ -451,6 +490,13 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 		return m.Name != name || project(m)
 	}
 	return false
+}
+
+// objectKey reports a key of an object literal at t[j]: { name: v } or
+// { a, name: v }, not a destructuring target ({ a: name } = obj puts name after
+// the colon) and not the shorthand { name } (which can be one).
+func objectKey(t []Token, j int) bool {
+	return (at(t, j-1).op("{") || at(t, j-1).op(",")) && at(t, j+1).op(":")
 }
 
 // moduleSpec reports a string naming a module: require('path'), from 'path',
