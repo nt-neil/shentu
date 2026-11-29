@@ -19,6 +19,11 @@ Chinese for the zh-TW pages; keep the two in step.
   no limit. Only these written-out forms count, and for that class only; removing one of the two,
   a single-quoted `'\r'`, a heredoc, or anything not written as a literal leaves the input reported, as
   does an unqualified `str_replace(` in a file that declares a namespace or a `use function` of it.
+- PHP: in the `crlf` rules, a value with its line breaks removed stays so when it is interpolated
+  (`"KEY={$v}"`, `"KEY=$v"`) or appended with `.=`, as it already did through concatenation; the
+  string is free of line breaks only if every part holding input is, so `"{$clean}\r\n{$_GET['x']}"`
+  and `$h = $clean; $h .= $_GET['x'];` are reported. A property interpolated (`{$this->v}`) is
+  reported as before.
 - PHP: an array every key of which is a literal (`['db.host' => $_POST['h']]`) keeps its keys literal
   when it is given to a function, or to a method of the class no subclass can override (`$this->m($u)`
   of a private or final method or in a final class, `self::m($u)` in a class that extends nothing; not
