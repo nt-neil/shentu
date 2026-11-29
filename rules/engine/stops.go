@@ -461,6 +461,9 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 			continue
 		}
 		switch {
+		case t[j].Text == name && memberOfValue(t, j, fi.Lang):
+			// $term->count, Foo::count: a member of another value, which binds
+			// nothing to the bare name
 		case fi.Lang == "js" && objectKey(t, j):
 			// { path: "/docs" }, { escape: true }: a key of an object literal binds no name
 		case t[j].Text == name && fi.Lang == "php" && fi.Namespace == "" && at(t, j-1).word("function"):
@@ -490,6 +493,16 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 		return m.Name != name || project(m)
 	}
 	return false
+}
+
+// memberOfValue reports a name at t[j] that is a member of some other value
+// in PHP: after ->, ?-> or :: (read or written: PHP cannot bind a function
+// name again at run time, so $term->count = 1 leaves count( as it is).
+// Python and JavaScript members are read as before (a Python member read was
+// withdrawn after review 2 of #329: the forms that write one are too many to
+// tell apart from a read; fail closed).
+func memberOfValue(t []Token, j int, lang string) bool {
+	return lang == "php" && (at(t, j-1).op("->") || at(t, j-1).op("?->") || at(t, j-1).op("::"))
 }
 
 // objectKey reports a key of a JavaScript object literal at t[j]: { name: v }
@@ -535,16 +548,32 @@ func importedPlain(t []Token, i int) bool {
 	if at(t, i+1).word("as") || at(t, i+1).op(":") || at(t, i-1).word("as") || at(t, i-1).op(":") {
 		return false
 	}
-	for j := i - 1; j >= 0 && t[j].Line == t[i].Line; j-- {
+	// Back to the statement's import: across lines only inside the import's
+	// parentheses (from m import (\n  a,\n  name,\n)), or after a comma that ends
+	// a line (from m import a, \<newline> name: outside parentheses only a
+	// backslash lets a line end there). A name on a line of its own after an
+	// import is not imported by it.
+	paren := false
+	for j := i - 1; j >= 0; j-- {
+		if t[j].Line != t[j+1].Line && (paren || !t[j].op(",") && !t[j].op("(")) {
+			break // the "(" and its import keep to one line
+		}
 		if t[j].word("import") {
-			for k := j - 1; k >= 0 && t[k].Line == t[i].Line; k-- {
+			for k := j - 1; k >= 0 && t[k].Line == t[j].Line; k-- {
 				if t[k].word("from") {
 					return true // from m import name
 				}
 			}
 			return false
 		}
-		if !(t[j].Kind == Ident || t[j].op(",") || t[j].op("(")) {
+		if t[j].op("(") {
+			if paren {
+				break // a second "(": not an import list
+			}
+			paren = true
+			continue
+		}
+		if !(t[j].Kind == Ident || t[j].op(",")) {
 			break
 		}
 	}
