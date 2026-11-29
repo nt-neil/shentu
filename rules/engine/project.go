@@ -71,6 +71,13 @@ type Project struct {
 	part                 []string                   // ... rules followed to their end in this scan
 	partCut              bool                       // ... one of them cut short by a cap
 	partAt               string                     // ... the rule the clock cut short
+	shadow               map[string]shadowState     // nameShadowed, by file, name and receiver
+	members              map[string]bool            // memberWritten: the Members of every file
+	lexFile              string                     // tokensOf: the file last lexed again, and its tokens
+	lexToks              []Token                    // ...
+	stops                []Stop                     // stopAt: where flows were stopped (Stop n is stops[n-1])
+	stopIdx              map[Stop]int32             // ... their numbers
+	evid                 map[string]int32           // the last ScanCallsPart: rule, path, line → the stop its sink was reached through
 	deps                 map[string]map[string]bool // file → files its functions' calls were followed into
 	nestjs               bool                       // some JavaScript file imports NestJS (reqalias.go nestFile)
 	koa                  bool                       // some JavaScript file imports Koa (reqalias.go koaFile)
@@ -129,9 +136,10 @@ const DefaultProjectWork = 1_500_000_000
 // 10: Limited means the work cap or the token limit, no longer the 3-second
 // clock, so a file an old cache did not mark may now be cut.
 // 11: Named (receivers) and RefFuncs (not_array).
-// 12: JavaScript Imports hold members a declaration takes from a module
+// 12: Members (memberWrites).
+// 13: JavaScript Imports hold members a declaration takes from a module
 // (indexJSMemberAliases), and require('./m').f is no longer the module.
-const indexVersion = "12"
+const indexVersion = "13"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
@@ -151,6 +159,7 @@ type fileIndex struct {
 	RefFuncs  []string          `json:"rf,omitempty"` // PHP: top-level functions with a parameter by reference, lower case (mayTakeRef)
 	Routes    []routeRef        `json:"rt,omitempty"` // registrations naming a handler, maybe in another file (routes.go)
 	Sinks     []string          `json:"s,omitempty"`  // rules some sink of which the file may hold (sinkNames): one no file holds finds nothing across files
+	Members   []string          `json:"mw,omitempty"` // JavaScript and Python: names the file writes as a member (memberWrites): bound anywhere to something else, maybe (nameShadowed)
 }
 
 type classIndex struct {
@@ -582,8 +591,10 @@ func indexFile(e *Engine, lang string, src []byte) *fileIndex {
 	case "python":
 		indexPython(toks, fi)
 		fi.Routes = e.routeRefs(lang, tree)
+		fi.Members = memberWrites(toks)
 	case "js":
 		indexJS(toks, fi)
+		fi.Members = memberWrites(toks)
 	}
 	if b.hit || b.limited {
 		fi.Limited = true
