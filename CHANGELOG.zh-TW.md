@@ -7,7 +7,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 - cvebench：`github` 案例（原始碼取自 git tag）除了 TypeScript，現在也可以是 JavaScript 或 Python，用 `lang` 寫明是哪一種（`ts`、`js` 或 `python`，要和修正檔案的語言相同；`.jsx` 檔案算 `js`，和 `.tsx` 算 `ts` 一樣）。沒寫 `lang` 的 `github` 案例當成 `ts`，和以前一樣，所以原來的案例讀取和計分都不變。
 - 規則：新增 `verify-off` 類別（CWE-347），對應沒有檢查簽章的 token，共兩條規則：
-  - `python-verify-off-jwt-unverified`：PyJWT 的 `jwt.decode`（或 `pyjwt.decode`）帶 `"verify_signature": False` 或 `verify=False`，以及 python-jose 的 `jwt.get_unverified_claims`。用金鑰解碼、只讀未驗證的 header，或只關掉其他檢查，都不回報。
+  - `python-verify-off-jwt-unverified`：PyJWT 的 `jwt.decode` 帶 `"verify_signature": False` 或 `verify=False`，以及 python-jose 的 `jwt.get_unverified_claims`。用金鑰解碼、只讀未驗證的 header，或只關掉其他檢查，都不回報；經過 import 別名（`import jwt as pyjwt`）的解碼目前也還讀不到。
   - `js-verify-off-alg-from-token`：jsonwebtoken 的 `jwt.verify` 的 `algorithms`，取自它正在檢查的那個 token 的 header（用 `jwt.decode` 讀出），token 因此可以自己指定 `none`。`algorithms` 寫死的不回報。
   - 兩條在量測之前都是 `info` 等級。新增 4 個 bench 案例：OpenLearnX（CVE-2026-44720）、tugtainer（CVE-2026-87004）、SQLBot（CVE-2025-15598，目前還抓不到：修正的位置離解碼那一行超過 10 行，超出 bench 比對的範圍），以及 parse-server（CVE-2026-27804，不再列為 known gap）。
 

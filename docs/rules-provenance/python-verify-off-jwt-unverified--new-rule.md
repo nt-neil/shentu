@@ -27,7 +27,7 @@ Kind: cve
 ## Design
 - A new class, `verify-off` (CWE-347), and a rule with no source (`sources = []`): the sink is
   the decode itself, reported when its signature check is off.
-  - `jwt.decode(` and `pyjwt.decode(` with `when` on the options: `"verify_signature": False`
+  - `jwt.decode(` with `when` on the options: `"verify_signature": False`
     (either quote) or PyJWT 1's `verify=False`.
   - `jwt.get_unverified_claims(` (python-jose), its first argument.
 - Not reported: a decode with the key, `jwt.get_unverified_header(` (it only picks the key),
@@ -35,7 +35,14 @@ Kind: cve
 - Not chosen: any `jwt.decode(` whose key argument is missing. A key passed by keyword or
   through a variable would be misread, and the cases all spell the option out.
 - Tier `info` for now: the tier is set from the E7 measurement.
+- Not chosen: `pyjwt.decode(` as a sink. It was added once to catch OpenLearnX's `main.py`,
+  which imports PyJWT as `pyjwt`, and taken out: a pattern for one project's alias is tuning to
+  the case, and another alias would still be missed. The engine does not resolve an import
+  alias to its module for a sink (see Probes), so the decode is missed, a gap for later
+  ("Python import aliases for sinks").
 - Known limits:
+  - a module imported under another name (`import jwt as pyjwt`, `from jwt import decode as
+    jwt_decode`) is not read: OpenLearnX is caught at 2 of its 3 decodes.
   - options built in a variable first and passed as `options=opts` are not read
     (`when` sees the call's text).
   - SQLBot is not caught: the rule reports the unverified decode (`:140`, and `:195` in the
@@ -44,23 +51,31 @@ Kind: cve
     sink line recorded in `[[sinks]]`.
 
 ## Probes
-The rule's samples, run in the rules test (`rules/rules_test.go`):
+The rule's samples, and three neutral fixtures for the import alias run through the CVE bench
+probe (product path) on this change:
+
+| fixture | this change | expected |
+|---|---|---|
+| `import jwt`, `jwt.decode(token, options={"verify_signature": False}, ...)` | reported | reported |
+| `import jwt as pyjwt`, `pyjwt.decode(...)` the same | not reported | reported (the gap) |
+| `from jwt import decode as jwt_decode`, `jwt_decode(...)` the same | not reported | reported (the gap) |
+
+The samples:
 
 | fixture | base 2bc8a727 | this change | expected |
 |---|---|---|---|
 | PyJWT 2 `options={"verify_signature": False}` | no rule | reported | reported |
-| `import jwt as pyjwt`, the options on their own lines | no rule | reported | reported |
 | PyJWT 1 `verify=False` | no rule | reported | reported |
 | python-jose `get_unverified_claims` of an id_token | no rule | reported | reported |
 | decoded with the key and a fixed algorithm | no rule | not reported | not reported |
-| `pyjwt.decode` with the key | no rule | not reported | not reported |
 | the unverified header only picks the key | no rule | not reported | not reported |
 | `"verify_aud": False`, the signature still verified | no rule | not reported | not reported |
 
 ## Process
 - Rule lane: the case search (advisories and fix diffs only), the root causes, the rule,
-  the `pyjwt` alias found when the single case reported 2 of OpenLearnX's 3 decodes.
-- Commander: the class and CWE, shape 1 first, the tier from E7.
+  the probe showing the engine does not resolve the `pyjwt` alias.
+- Commander: the class and CWE, shape 1 first, the tier from E7; no sink for one project's
+  alias: OpenLearnX is recorded at 2 of 3 and the alias kept as a gap.
 
 ## Review
 - Not reviewed yet.
@@ -71,6 +86,6 @@ the bench VM is queued after the engine lane's run, and the tier waits for it.
 
 | case | caught vulnerable | fixed release | findings vulnerable / fixed | this rule's reports |
 |---|---|---|---|---|
-| CVE-2026-44720 OpenLearnX | caught | not reported | 72 / 69 | dashboard.py:29, main.py:443, activity_logger.py:9 |
+| CVE-2026-44720 OpenLearnX | caught | not reported | 71 / 69 | dashboard.py:29, activity_logger.py:9 (not main.py:443, the alias) |
 | CVE-2026-87004 tugtainer | caught | not reported | 2 / 1 | auth_oidc_provider.py:302 |
 | CVE-2025-15598 SQLBot | - | - | 22 / 23 | auth.py:140; fixed :195 and :81 |

@@ -15,9 +15,10 @@ Chinese for the zh-TW pages; keep the two in step.
   the same.
 - Rules: a new class, `verify-off` (CWE-347), for a token whose signature is not checked, with two
   rules:
-  - `python-verify-off-jwt-unverified`: PyJWT's `jwt.decode` (or `pyjwt.decode`) with
+  - `python-verify-off-jwt-unverified`: PyJWT's `jwt.decode` with
     `"verify_signature": False` or `verify=False`, and python-jose's `jwt.get_unverified_claims`.
-    A decode with the key, the unverified header alone, or another check turned off is not reported.
+    A decode with the key, the unverified header alone, or another check turned off is not reported;
+    nor yet a decode through an import alias (`import jwt as pyjwt`).
   - `js-verify-off-alg-from-token`: jsonwebtoken's `jwt.verify` told which algorithms to accept by the
     header of the token it checks (read with `jwt.decode`), which lets a token name `none`. A fixed
     list is not reported.
