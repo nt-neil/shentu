@@ -6,14 +6,14 @@ severity = "high"
 tier = "info"
 title = "A JWT decoded with its signature check turned off (its claims can be anything the sender wrote)"
 sources = []
-sinks = ["jwt.decode(", "jwt.get_unverified_claims("]
+sinks = ["jwt.decode(", "pyjwt.decode(", "jwt.get_unverified_claims("]
 sanitizers = []
 fix = "Decode the token with the key and a fixed list of algorithms (jwt.decode(token, key, algorithms=['RS256'])); read the unverified header only to choose the key, never the claims."
 refs = ["CVE-2026-44720", "CVE-2026-87004", "CVE-2025-15598"]
 
-# PyJWT 2: options={"verify_signature": False}; PyJWT 1: verify=False.
+# PyJWT 2: options={"verify_signature": False}; PyJWT 1: verify=False. PyJWT is often imported as pyjwt.
 [[args]]
-sinks = ["jwt.decode("]
+sinks = ["jwt.decode(", "pyjwt.decode("]
 when = ['"verify_signature": False', "'verify_signature': False", "verify=False"]
 
 # python-jose: the claims of a token whose signature was never checked.
@@ -29,6 +29,22 @@ def current_user(request):
     token = request.headers.get("Authorization", "").replace("Bearer ", "")
     decoded = jwt.decode(token, options={"verify_signature": False}, algorithms=["HS256"])
     return decoded.get("user_id")
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "PyJWT imported as pyjwt, the options on their own lines"
+code = '''
+import jwt as pyjwt
+
+def current_email(request):
+    token = request.headers.get("Authorization", "").split(" ", 1)[1]
+    decoded = pyjwt.decode(
+        token,
+        options={"verify_signature": False},
+        algorithms=["HS256", "RS256"],
+    )
+    return decoded.get("email")
 '''
 
 [[samples]]
@@ -63,6 +79,16 @@ code = '''
 def login(token, keys):
     kid = jwt.get_unverified_header(token)["kid"]
     return jwt.decode(token, keys[kid], algorithms=["RS256"])["sub"]
+'''
+
+[[samples]]
+kind = "safe"
+note = "pyjwt with the key"
+code = '''
+import jwt as pyjwt
+
+def current_user(token, secret):
+    return pyjwt.decode(token, secret, algorithms=["HS256"])["sub"]
 '''
 
 [[samples]]
