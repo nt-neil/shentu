@@ -11,6 +11,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 ### 已知問題
 
 - JavaScript 和 Python 的 `checked_by` 標註，有可能指向某個函式在被重新綁定之前的 sanitizer 或檢查（例如在另一個檔案重新綁定，或是跨多行的 decorator），因為這類寫法稽核讀不出來。這筆 finding 仍然會列出，標註也會請你確認。
+- 掃描框架本身的原始碼時，從專案內模組 import 的 sanitizer 或檢查會被當成名稱已經改成指向別的函式（engine-sanitizer-shadowing），例如 `url_has_allowed_host_and_scheme` 這類 `if` 檢查不再停住輸入，finding 會多報；`safe_join` 也在部分呼叫路徑上多報。一般應用程式從安裝的套件 import 時不受影響。
 
 ## v0.5.8 — 2026-11-29
 

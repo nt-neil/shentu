@@ -38,6 +38,11 @@ Chinese for the zh-TW pages; keep the two in step.
 - A `checked_by` mark of JavaScript or Python may name the sanitizer or check a function had before
   the project bound its name to another one in a way the audit does not read (a rebinding in another
   file, a decorator spanning lines): the finding is still listed, and the note asks to confirm.
+- When a framework's own source is scanned, a sanitizer or check it imports from one of its own
+  modules is read as bound to something else (engine-sanitizer-shadowing): an `if` check such as
+  `url_has_allowed_host_and_scheme` no longer stops the input, and findings are over-reported;
+  `safe_join` is over-reported on some call paths too. An application that imports them from the
+  installed package is not affected.
 
 ## v0.5.8 — 2026-11-29
 

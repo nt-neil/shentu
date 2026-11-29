@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"sort"
 	"strings"
 	"testing"
 
@@ -132,6 +133,51 @@ func TestModuleSanitizerOtherModules(t *testing.T) {
 			}
 			if !got {
 				t.Error("not reported")
+			}
+		})
+	}
+}
+
+// A check imported from a module of the project itself, as when a framework's
+// own source is scanned, is read as shadowed (shadowedIn's project term): the
+// input it checks stays reported on the product path (a v0.5.9 known issue).
+// Imported from a module outside the project, as an application imports the
+// installed package, it still stops the input.
+func TestSanitizerImportedFromProjectModule(t *testing.T) {
+	e := engineForTest(t)
+	view := "from django.http import HttpResponseRedirect\nfrom django.utils.http import url_has_allowed_host_and_scheme\n\ndef set_language(request):\n    next_url = request.POST.get('next')\n    if not url_has_allowed_host_and_scheme(url=next_url, allowed_hosts={request.get_host()}):\n        next_url = '/'\n    return HttpResponseRedirect(next_url)\n"
+	def := "def url_has_allowed_host_and_scheme(url, allowed_hosts):\n    return bool(url) and url.startswith('/') and not url.startswith('//')\n"
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+		want  bool // reported on the product path
+	}{
+		{"the check's module in the project", map[string]string{"django/views/i18n.py": view, "django/utils/http.py": def}, true},
+		{"the check's module outside the project", map[string]string{"django/views/i18n.py": view}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var paths []string
+			for p := range c.files {
+				paths = append(paths, p)
+			}
+			sort.Strings(paths)
+			src := []byte(view)
+			alone, _, err := e.ScanTimed("python", "django/views/i18n.py", src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range taintOnly(alone) {
+				if strings.Contains(f.RuleID, "open-redirect") {
+					t.Errorf("file alone: reported %s:%d", f.Path, f.Line)
+				}
+			}
+			pr := e.NewProject(paths, func(p string) ([]byte, error) { return []byte(c.files[p]), nil }, ProjectOptions{})
+			got := false
+			for _, f := range taintOnly(auditPath(t, e, pr, "django/views/i18n.py", src)) {
+				got = got || strings.Contains(f.RuleID, "open-redirect")
+			}
+			if got != c.want {
+				t.Errorf("product path: reported %v, want %v", got, c.want)
 			}
 		})
 	}
