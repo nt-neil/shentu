@@ -45,6 +45,8 @@ async def keep_attachment(upload: UploadFile):
 [[samples]]
 kind = "safe"
 code = '''
+import os
+import uuid
 @api.post("/voice-notes")
 async def save_voice_note(file: UploadFile):
     plain = os.path.basename(file.filename)

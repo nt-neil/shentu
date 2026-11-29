@@ -20,6 +20,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
   - `php-crlf-env-write`：請求的輸入出現在 `file_put_contents` 寫進 `.env` 檔案的內容裡。
   - 先拿掉換行字元的值不回報，條件見上面換行字元那一項。新增 3 個 bench 案例：Serendipity（CVE-2026-39971）和 ci4ms（CVE-2026-39394），以及 Element Pack Addons for Elementor（CVE-2026-0673），都抓得到。第三個是規則完成之後，用原本的案例量測時找到的，規則沒有為它調整。
 - Python：檔案裡有空字串（`''`、`b''`）時，透過模組呼叫的 sanitizer（`import werkzeug.utils` 之後的 `werkzeug.utils.secure_filename(x)`）不會再失效。原因是檢查模組名稱有沒有被改綁定時，任何空字串都被當成那個名稱。模組名稱真的被改綁定時（`werkzeug = fake`、`import evil as werkzeug`），仍然不算 sanitizer。
+- Python：規則寫成帶模組名稱的 sanitizer（`html.escape(`、`markupsafe.escape(`、`os.path.basename(`、`tornado.escape.xhtml_escape(`），以及輸出類規則這樣判斷的 escape 函式，現在只有在呼叫的確實是檔案從專案外 import 的那個模組時才算：例如 `import html`、`import os` 或 `from os import path` 之後的 `path.basename(x)`、`from urllib import parse` 之後的 `parse.quote(x)`。專案自己的 `html.py`、`import re as html`、`import html.parser as html`、`html = re`、名為 `html` 的參數、函式被改寫（`markupsafe.escape = ...`、`setattr`），或完全沒有 import，輸入都照報；物件的方法（`self.escape(x)`）也照報。用別的名稱 import 的模組（`import markupsafe as m`）和以前一樣照報。
 
 ### 已知問題
 
@@ -28,7 +29,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - 從另一個檔案 import 的函式（解構的 `require` 也一樣），呼叫結果會帶著參數的 taint，不讀函式本體，所以 helper 就算檢查或改寫了輸入，也會多報。解構的 `require` 現在和 `h.pick(x)` 用同一套處理。受影響的修正版會從不報變成仍報，而且因為看不到跨檔的檢查，不會帶 `checked_by`。
 - JavaScript 和 Python 的 `checked_by` 標註，有可能指向某個函式在被重新綁定之前的 sanitizer 或檢查（例如在另一個檔案重新綁定，或是跨多行的 decorator），因為這類寫法稽核讀不出來。這筆 finding 仍然會列出，標註也會請你確認。
 - 掃描框架本身的原始碼時，從專案內模組 import 的 sanitizer 或檢查會被當成名稱已經改成指向別的函式（engine-sanitizer-shadowing），例如 `url_has_allowed_host_and_scheme` 這類 `if` 檢查不再停住輸入，finding 會多報；`safe_join` 也在部分呼叫路徑上多報。一般應用程式從安裝的套件 import 時不受影響。
-- 專案裡有和 sanitizer 的 import 來源套件同名的檔案時（例如專案有 `util/flask.py`，程式寫的是 `from flask import url_for`），這個 sanitizer 會被當成名稱已經改成指向別的函式（engine-sanitizer-shadowing），它原本會停住的輸入照報。
+- 專案裡有和 sanitizer 的 import 來源套件同名的檔案時（例如專案有 `util/flask.py`，程式寫的是 `from flask import url_for`），這個 sanitizer 會被當成名稱已經改成指向別的函式（engine-sanitizer-shadowing），它原本會停住的輸入照報。透過模組呼叫的 sanitizer 也一樣（專案有 `util/html.py`，程式寫 `import html` 再呼叫 `html.escape(x)`）。
 - Python 的同一個檔案裡，只要有和 sanitizer 同名的成員（例如 `n = cfg.secure_filename`），不論是讀取還是寫入，這個 sanitizer 都會被當成名稱已經改成指向別的函式（engine-sanitizer-shadowing），它原本會停住的輸入照報。
 
 - CVE-2026-39971 的修正版 Serendipity 2.6.0 仍然會被回報（`php-crlf-mail-header`）：它的 header 先拿掉了換行字元，但之後以 reference（`&`）傳進外掛的 hook，再用 `implode()` 接起來，這兩者都會讓值再次算輸入。

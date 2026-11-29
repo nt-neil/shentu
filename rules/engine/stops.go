@@ -274,10 +274,61 @@ func (a *analysis) moduleSanitizerAt(t []Token, j int) (int, bool) {
 var sanitizerModules = map[string]map[string][]string{
 	"python": {
 		"secure_filename":    {"werkzeug.utils", "werkzeug"},
-		"escape":             {"html", "markupsafe", "flask", "jinja2", "django.utils.html"},
+		"escape":             {"html", "markupsafe", "flask", "jinja2", "django.utils.html", "markupsafe.Markup"},
 		"conditional_escape": {"django.utils.html"},
 		"basename":           {"os.path", "posixpath", "ntpath"},
+		// the modules of rule patterns written through a name the code
+		// conventionally binds (qualifiedSanitizerImported): sa.text( is
+		// sqlalchemy's after import sqlalchemy as sa, escape.url_escape( is
+		// tornado's after from tornado import escape
+		"text":           {"sqlalchemy"},
+		"literal_column": {"sqlalchemy"},
+		"url_escape":     {"tornado.escape"},
+		"xhtml_escape":   {"tornado.escape"},
+		"json_encode":    {"tornado.escape"},
 	},
+}
+
+// qualifiedSanitizerImported reports, for a Python sanitizer pattern written
+// with its module (html.escape(, os.path.basename(, sa.text(), whether the
+// call at t[i] is of a module the file imports from outside the project
+// (importedModuleCall) that is the pattern's own: the module, with the dotted
+// names the call goes through (import os, then os.path.basename(x); from os
+// import path, then path.basename(x)), is the pattern's prefix, or one
+// sanitizerModules lists for the name. Anything else is no sanitizer: a
+// project's own html.py, import re as html, import html.parser as html,
+// html = re, a parameter html, or no import at all (fail closed). A pattern
+// with no module (escape(, .startswith() is not concerned, nor any other
+// language (a JS or PHP receiver may be an object or a class).
+func (a *analysis) qualifiedSanitizerImported(t []Token, i int, s *pat) bool {
+	if !a.py {
+		return true
+	}
+	prefix, name, ok := dottedCallPattern(s)
+	if !ok {
+		return true
+	}
+	mod, ok := a.importedModuleCall(t, i+2*strings.Count(prefix, ".")+2)
+	return ok && (mod == prefix || slices.Contains(sanitizerModules["python"][name], mod))
+}
+
+// dottedCallPattern splits a pattern written as a dotted name and its "("
+// (os.path.basename() into its prefix (os.path) and name (basename).
+func dottedCallPattern(s *pat) (prefix, name string, ok bool) {
+	n := len(s.toks)
+	if n < 4 || n%2 != 0 || !s.toks[n-1].op("(") {
+		return "", "", false
+	}
+	var parts []string
+	for k := 0; k < n-1; k++ {
+		if k%2 == 0 && s.toks[k].Kind != Ident || k%2 == 1 && !s.toks[k].op(".") {
+			return "", "", false
+		}
+		if k%2 == 0 {
+			parts = append(parts, s.toks[k].Text)
+		}
+	}
+	return strings.Join(parts[:len(parts)-1], "."), parts[len(parts)-1], true
 }
 
 // importedModuleCall returns the module a call at t[i] is a member of, when
@@ -478,8 +529,9 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 				return true // function name() in a file whose calls are A::name(): not the class's, but a local one
 			}
 		case recv != "" && t[j].Text == recv:
-			if !at(t, j+1).op(".") && !at(t, j-1).op(".") && !at(t, j+1).op("::") && !at(t, j+1).op("->") && !importedModule(t, j) {
-				return true
+			if !at(t, j+1).op(".") && !at(t, j-1).op(".") && !at(t, j+1).op("::") && !at(t, j+1).op("->") && !importedModule(t, j) &&
+				!(fi.Lang == "python" && called(t, j) && fi.Imports[recv].Name == recv) {
+				return true // Markup(x) after from markupsafe import Markup: a call of the class binds nothing
 			}
 		}
 	}

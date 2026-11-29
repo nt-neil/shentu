@@ -2025,6 +2025,9 @@ func (a *analysis) sanitizerAt(st state, t []Token, i int) (end int, s *pat, ope
 		if s.member || !s.at(t, i, true) || a.sanitizerShadowed(t, i, s) == isShadowed {
 			continue // a name the file or the project binds to something else is no sanitizer (stops.go)
 		}
+		if !a.qualifiedSanitizerImported(t, i, s) {
+			continue // html.escape( where html is no import of html (stops.go)
+		}
 		end, open := a.patEnd(t, i, s)
 		if open < 0 && (s.toks[0].op("(") || len(s.toks) == 1 && s.toks[0].word("typeof")) && end < len(t) {
 			_, end = a.term(st, t, end, false)

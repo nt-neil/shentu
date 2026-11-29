@@ -29,6 +29,7 @@ async def filter_page(request: Request):
 [[samples]]
 kind = "safe"
 code = '''
+import html
 @app.get("/filter")
 async def filter_page(request: Request):
     tag = request.query_params.get("tag", "")

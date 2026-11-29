@@ -28,6 +28,7 @@ class SearchBox(tornado.web.RequestHandler):
 [[samples]]
 kind = "safe"
 code = '''
+import tornado.escape
 class SearchBox(tornado.web.RequestHandler):
     def get(self):
         term = self.get_query_argument("term", "")

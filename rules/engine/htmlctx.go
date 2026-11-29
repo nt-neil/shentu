@@ -1,6 +1,9 @@
 package engine
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Output contexts. An output sink (echo, res.send) writes into an HTML page, and
 // which escaping makes a value safe depends on where in the page it lands:
@@ -421,6 +424,30 @@ var escapers = map[string]uint16{
 	"encodeURIComponent": uriComp, "serialize": ctxBits(ctxJS, ctxJSStr), "jsesc": ctxBits(ctxJSStr),
 }
 
+// pyEscaper reads a Python call through a dotted name, its name at op[n], as
+// an escaper only through the module the file imports from outside the
+// project (importedModuleCall): the module and the name (html.escape after
+// import html, urllib.parse.quote after from urllib import parse, markupsafe.escape
+// after import markupsafe as m) are one of escapers, or the module is one
+// sanitizerModules lists for the name (django.utils.html for escape), which
+// escapes as the name alone. No import, a project's own html.py, import re as
+// html, html = re, a parameter html, or self.escape(: no escaper.
+func (a *analysis) pyEscaper(op []Token, n int) (uint16, bool) {
+	name := op[n].Text
+	mod, ok := a.importedModuleCall(op, n)
+	if !ok || a.nameShadowed(op, n, name, "") != notShadowed {
+		return 0, false // markupsafe.escape = ..., setattr(markupsafe, 'escape', ...): the name bound again
+	}
+	if safe, ok := escapers[mod+"."+name]; ok {
+		return safe, true
+	}
+	if slices.Contains(sanitizerModules["python"][name], mod) {
+		safe, ok := escapers[name]
+		return safe, ok
+	}
+	return 0, false
+}
+
 // escaperCall reads op as one call of an escaper and returns the contexts it is
 // safe in and the value it escapes. The callee is looked up by its full name
 // (html.escape, he.encode) and, for the names that only escape, by its own name.
@@ -444,7 +471,11 @@ func (a *analysis) escaperCall(op []Token) (safe uint16, arg []Token, ok bool) {
 			return 0, nil, false
 		}
 	}
-	if safe, ok = escapers[full.String()]; !ok {
+	if a.py && strings.Contains(full.String(), ".") {
+		if safe, ok = a.pyEscaper(op, open-1); !ok {
+			return 0, nil, false
+		}
+	} else if safe, ok = escapers[full.String()]; !ok {
 		return 0, nil, false
 	}
 	args := splitTop(inside(op, open, n-1), isComma)

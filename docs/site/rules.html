@@ -1479,7 +1479,8 @@ def lookup():
     uid = request.args.get(&#39;uid&#39;)
     res = conn.search_s(&#39;ou=people,dc=example,dc=org&#39;, ldap.SCOPE_SUBTREE, &#39;(uid=&#39; &#43; uid &#43; &#39;)&#39;)
     return str(len(res))</code></pre></div>
-      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>@app.route(&#39;/lookup&#39;)
+      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>import ldap.filter
+@app.route(&#39;/lookup&#39;)
 def lookup():
     uid = request.args.get(&#39;uid&#39;)
     res = conn.search_s(&#39;ou=people,dc=example,dc=org&#39;, ldap.SCOPE_SUBTREE, ldap.filter.filter_format(&#39;(uid=%s)&#39;, [uid]))
@@ -1578,7 +1579,8 @@ async def describe(request: Request):
         ref = ref[len(&#34;file://&#34;):]
     picture = Image.open(ref)
     return {&#34;size&#34;: picture.size}</code></pre></div>
-      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>@api.post(&#34;/v1/describe&#34;)
+      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>import io
+@api.post(&#34;/v1/describe&#34;)
 async def describe(request: Request):
     body = await request.json()
     picture = Image.open(io.BytesIO(base64.b64decode(body[&#34;image_b64&#34;])))
@@ -1613,7 +1615,9 @@ async def save_voice_note(file: UploadFile):
     with open(target, &#34;wb&#34;) as sink:
         sink.write(await file.read())
     return {&#34;stored&#34;: target}</code></pre></div>
-      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>@api.post(&#34;/voice-notes&#34;)
+      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>import os
+import uuid
+@api.post(&#34;/voice-notes&#34;)
 async def save_voice_note(file: UploadFile):
     plain = os.path.basename(file.filename)
     target = os.path.join(NOTES_DIR, f&#34;{uuid.uuid4().hex}-{plain}&#34;)
@@ -1821,7 +1825,8 @@ def register():
       <div class="sample bad-s"><h3 class="bad">Reported</h3><pre><code>async def avatar(request):
     who = request.query.get(&#34;user&#34;, &#34;guest&#34;)
     return web.Response(text=&#39;&lt;img class=&#34;avatar&#34; title=&#34;&#39; &#43; who &#43; &#39;&#34; src=&#34;/static/a.png&#34;&gt;&#39;, content_type=&#34;text/html&#34;)</code></pre></div>
-      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>async def avatar(request):
+      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>import html
+async def avatar(request):
     who = html.escape(request.query.get(&#34;user&#34;, &#34;guest&#34;))
     return web.Response(text=&#39;&lt;img class=&#34;avatar&#34; title=&#34;&#39; &#43; who &#43; &#39;&#34; src=&#34;/static/a.png&#34;&gt;&#39;, content_type=&#34;text/html&#34;)</code></pre></div>
     </div>
@@ -1836,7 +1841,8 @@ def register():
     who = request.query.get(&#34;name&#34;, &#34;guest&#34;)
     page = &#34;&lt;p&gt;Welcome back, &#34; &#43; who &#43; &#34;&lt;/p&gt;&#34;
     return web.Response(text=page, content_type=&#34;text/html&#34;)</code></pre></div>
-      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>async def greet(request):
+      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>import html
+async def greet(request):
     who = html.escape(request.query.get(&#34;name&#34;, &#34;guest&#34;))
     page = &#34;&lt;p&gt;Welcome back, &#34; &#43; who &#43; &#34;&lt;/p&gt;&#34;
     return web.Response(text=page, content_type=&#34;text/html&#34;)</code></pre></div>
@@ -1895,7 +1901,8 @@ def register():
 async def filter_page(request: Request):
     tag = request.query_params.get(&#34;tag&#34;, &#34;&#34;)
     return HTMLResponse(f&#39;&lt;form&gt;&lt;input type=&#34;text&#34; name=&#34;tag&#34; value=&#34;{tag}&#34;&gt;&lt;/form&gt;&#39;)</code></pre></div>
-      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>@app.get(&#34;/filter&#34;)
+      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>import html
+@app.get(&#34;/filter&#34;)
 async def filter_page(request: Request):
     tag = request.query_params.get(&#34;tag&#34;, &#34;&#34;)
     return HTMLResponse(f&#39;&lt;form&gt;&lt;input type=&#34;text&#34; name=&#34;tag&#34; value=&#34;{html.escape(tag)}&#34;&gt;&lt;/form&gt;&#39;)</code></pre></div>
@@ -1911,7 +1918,8 @@ async def filter_page(request: Request):
 async def greet(request: Request):
     who = request.query_params.get(&#34;who&#34;, &#34;&#34;)
     return HTMLResponse(&#34;&lt;main&gt;&lt;h2&gt;Welcome, &#34; &#43; who &#43; &#34;&lt;/h2&gt;&lt;/main&gt;&#34;)</code></pre></div>
-      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>@app.get(&#34;/greet&#34;)
+      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>import html
+@app.get(&#34;/greet&#34;)
 async def greet(request: Request):
     who = request.query_params.get(&#34;who&#34;, &#34;&#34;)
     return HTMLResponse(&#34;&lt;main&gt;&lt;h2&gt;Welcome, &#34; &#43; html.escape(who) &#43; &#34;&lt;/h2&gt;&lt;/main&gt;&#34;)</code></pre></div>
@@ -1943,7 +1951,8 @@ async def viewer(request: Request):
 async def continue_page(request: Request):
     dest = request.query_params.get(&#34;dest&#34;, &#34;/&#34;)
     return HTMLResponse(f&#39;&lt;p&gt;&lt;a href=&#34;{html.escape(dest)}&#34;&gt;Continue&lt;/a&gt;&lt;/p&gt;&#39;)</code></pre></div>
-      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>@app.get(&#34;/continue&#34;)
+      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>import urllib.parse
+@app.get(&#34;/continue&#34;)
 async def continue_page(request: Request):
     dest = request.query_params.get(&#34;dest&#34;, &#34;&#34;)
     return HTMLResponse(f&#39;&lt;p&gt;&lt;a href=&#34;/start?dest={urllib.parse.quote(dest, safe=&#34;&#34;)}&#34;&gt;Continue&lt;/a&gt;&lt;/p&gt;&#39;)</code></pre></div>
@@ -1959,7 +1968,8 @@ async def continue_page(request: Request):
     def get(self):
         term = self.get_query_argument(&#34;term&#34;, &#34;&#34;)
         self.finish(f&#39;&lt;input name=&#34;term&#34; value=&#34;{term}&#34;&gt;&#39;)</code></pre></div>
-      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>class SearchBox(tornado.web.RequestHandler):
+      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>import tornado.escape
+class SearchBox(tornado.web.RequestHandler):
     def get(self):
         term = self.get_query_argument(&#34;term&#34;, &#34;&#34;)
         self.finish(f&#39;&lt;input name=&#34;term&#34; value=&#34;{tornado.escape.xhtml_escape(term)}&#34;&gt;&#39;)</code></pre></div>
@@ -1975,7 +1985,8 @@ async def continue_page(request: Request):
     def get(self):
         note = self.get_argument(&#34;note&#34;, &#34;&#34;)
         self.write(&#34;&lt;div class=&#39;note&#39;&gt;&#34; &#43; note &#43; &#34;&lt;/div&gt;&#34;)</code></pre></div>
-      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>class EchoNote(tornado.web.RequestHandler):
+      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>import tornado.escape
+class EchoNote(tornado.web.RequestHandler):
     def get(self):
         note = self.get_argument(&#34;note&#34;, &#34;&#34;)
         self.write(&#34;&lt;div class=&#39;note&#39;&gt;&#34; &#43; tornado.escape.xhtml_escape(note) &#43; &#34;&lt;/div&gt;&#34;)</code></pre></div>
@@ -1991,7 +2002,8 @@ async def continue_page(request: Request):
     def get(self):
         theme = self.get_argument(&#34;theme&#34;, &#34;light&#34;)
         self.write(&#34;&lt;script&gt;window.widgetTheme = &#39;&#34; &#43; theme &#43; &#34;&#39;;&lt;/script&gt;&#34;)</code></pre></div>
-      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>class Widget(tornado.web.RequestHandler):
+      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>import tornado.escape
+class Widget(tornado.web.RequestHandler):
     def get(self):
         theme = self.get_argument(&#34;theme&#34;, &#34;light&#34;)
         self.write(&#34;&lt;script&gt;window.widgetTheme = &#34; &#43; tornado.escape.json_encode(theme) &#43; &#34;;&lt;/script&gt;&#34;)</code></pre></div>
@@ -2007,7 +2019,8 @@ async def continue_page(request: Request):
     def get(self):
         target = self.get_argument(&#34;back&#34;, &#34;/&#34;)
         self.write(&#39;&lt;a href=&#34;&#39; &#43; target &#43; &#39;&#34;&gt;back&lt;/a&gt;&#39;)</code></pre></div>
-      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>class BackLink(tornado.web.RequestHandler):
+      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>import tornado.escape
+class BackLink(tornado.web.RequestHandler):
     def get(self):
         target = self.get_argument(&#34;back&#34;, &#34;&#34;)
         self.write(&#39;&lt;a href=&#34;/list?from=&#39; &#43; tornado.escape.url_escape(target) &#43; &#39;&#34;&gt;back&lt;/a&gt;&#39;)</code></pre></div>
