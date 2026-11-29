@@ -42,6 +42,8 @@ type entry struct {
 	// input in it or not: a foreach over it binds keys that are no input (loop).
 	// Any write under a computed key clears it.
 	litKeys bool
+	stop    int32 // clean, but made so from input at this Stop (stops.go)
+	lb      bool  // every tainted part had its line breaks removed (linebreak.go)
 }
 
 type state map[string]entry
@@ -134,7 +136,10 @@ func mergeInto(x, y state) state {
 	return x
 }
 
-type val struct{ taint, san, pre, raw, emb, weak, arr, litKeys bool } // pre, raw: see entry; set by assign only; arr: as weak, every tainted part; litKeys: every part
+type val struct {
+	taint, san, pre, raw, emb, weak, arr, litKeys, lb bool
+	stop                                              int32 // clean, but made so from input at this Stop (stops.go)
+} // lb: every tainted part had its line breaks removed (linebreak.go); pre, raw: see entry; set by assign only; arr: as weak, every tainted part; litKeys: every part
 
 // weakOf is the weak flag of a value with two tainted-or-not parts: weak when
 // some part is tainted and every tainted part is weak.
@@ -428,6 +433,8 @@ func closureScope(x state, f *fn) {
 		if _, ok := x[u.Text]; !ok {
 			if e, ok := extractEntry(x, u.Text); ok {
 				x[u.Text] = e
+			} else {
+				x[u.Text] = entry{} // defined in the closure, null if the enclosing scope never set it: EXTR_SKIP keeps it
 			}
 		}
 	}
@@ -551,7 +558,7 @@ func (a *analysis) function(f *fn, st state) {
 			if e, ok := x[name]; ok && e.taint && !v.taint {
 				continue // two seeds of one parameter: the tainted one holds
 			}
-			x[name] = entry{taint: v.taint, san: v.san, pre: v.pre, raw: v.raw, emb: v.emb, weak: v.weak} // no arr: a callback is given the collection's values, not the collection
+			x[name] = entry{taint: v.taint, san: v.san, pre: v.pre, raw: v.raw, emb: v.emb, weak: v.weak, stop: v.stop, lb: v.lb} // no arr: a callback is given the collection's values, not the collection
 		}
 	}
 	a.seed = nil
@@ -644,6 +651,7 @@ func (a *analysis) loop(s *stmt, st state) state {
 		for k, t := range tl {
 			v := iv
 			v.arr = false // a key or one value of the collection, of any kind
+			v.lb = false  // a key, or an element of a nested array, str_replace did not strip
 			switch {
 			case k == 0 && keyed && a.keysTainted(x, iter):
 				v = val{taint: true} // the keys of a cleaned array are still the input's (context.go)
@@ -925,18 +933,18 @@ func (a *analysis) setTarget(st state, tg []Token, v val, op string, sep bool) {
 		if v.taint {
 			keys = (!e.taint || e.keys) && !strings.HasSuffix(key, "[*]")
 		}
-		st[container] = entry{taint: e.taint || v.taint, raw: e.raw || v.raw, emb: e.emb || v.emb, weak: weakOf(e.taint, e.weak, v.taint, v.weak), arr: a.php && weakOf(e.taint, e.arr, v.taint, true), keys: keys,
+		st[container] = entry{taint: e.taint || v.taint, raw: e.raw || v.raw, emb: e.emb || v.emb, weak: weakOf(e.taint, e.weak, v.taint, v.weak), arr: a.php && weakOf(e.taint, e.arr, v.taint, true), keys: keys, lb: weakOf(e.taint, e.lb, v.taint, v.lb),
 			litKeys: e.litKeys && !strings.HasSuffix(key, "[*]")} // $a['k'] = $x keeps the keys literal; $a[$k] = $x, input or not, does not
 		if strings.HasSuffix(key, "[*]") && v.taint {
-			st.del(container)                                                                                          // $a[$i] = input may overwrite any key: forget what was known per key
-			st[container] = entry{taint: true, raw: true, emb: v.emb, weak: v.weak, arr: a.php && (!e.taint || e.arr)} // written by key: an array, unless it held input of another kind
+			st.del(container)                                                                                                                          // $a[$i] = input may overwrite any key: forget what was known per key
+			st[container] = entry{taint: true, raw: true, emb: v.emb, weak: v.weak, arr: a.php && (!e.taint || e.arr), lb: v.lb && (!e.taint || e.lb)} // written by key: an array, unless it held input of another kind
 		}
 		if !strings.HasSuffix(key, "[*]") {
 			// $args['limit'] = absint(...): the key itself is known; reading another key
 			// or the whole array still sees the container.
 			if op == "=" {
 				st.del(key)
-				st[key] = entry{taint: v.taint, san: v.san, sep: sep, pre: v.pre, raw: v.raw, emb: v.emb, weak: v.weak, arr: v.arr}
+				st[key] = entry{taint: v.taint, san: v.san, sep: sep, pre: v.pre, raw: v.raw, emb: v.emb, weak: v.weak, arr: v.arr, stop: v.stop, lb: v.lb}
 			} else {
 				ek, _ := st.get(key) // $q['w'] .= $input taints the key it appends to
 				st[key] = entry{taint: ek.taint || v.taint, sep: sep, pre: ek.pre, raw: ek.raw || v.raw, emb: ek.emb || v.taint,
@@ -947,12 +955,12 @@ func (a *analysis) setTarget(st state, tg []Token, v val, op string, sep bool) {
 	}
 	if op == "=" || op == ":=" {
 		st.del(key)
-		st[key] = entry{taint: v.taint, san: v.san, sep: sep, pre: v.pre, raw: v.raw, emb: v.emb, weak: v.weak, arr: v.arr, litKeys: v.litKeys}
+		st[key] = entry{taint: v.taint, san: v.san, sep: sep, pre: v.pre, raw: v.raw, emb: v.emb, weak: v.weak, arr: v.arr, litKeys: v.litKeys, stop: v.stop, lb: v.lb}
 		return
 	}
 	e, _ := st.get(key)
 	st[key] = entry{taint: e.taint || v.taint, sep: sep, pre: e.pre, raw: e.raw || v.raw, emb: e.emb || v.taint,
-		weak: weakOf(e.taint, e.weak, v.taint, v.weak)} // appending keeps the start
+		weak: weakOf(e.taint, e.weak, v.taint, v.weak), lb: weakOf(e.taint, e.lb, v.taint, v.lb)} // appending keeps the start; $c .= $clean: still only line-break free input, as concatenation
 }
 
 // pathKey returns the key of a plain path ($x, $x->a, x.y, x["k"]). When the path
@@ -1381,11 +1389,13 @@ func (a *analysis) expr(st state, t []Token, whole bool) val {
 		}
 		tv, e := a.term(st, t, i, whole)
 		v.weak = weakOf(v.taint, v.weak, tv.taint, tv.weak)
+		v.lb = weakOf(v.taint, v.lb, tv.taint, tv.lb) // "From: " . $clean: still only line-break free input
 		v.taint = v.taint || tv.taint
 		v.emb = v.emb || tv.emb
 		v.san = tv.san
 		v.arr = tv.arr
 		v.litKeys = tv.litKeys
+		v.stop = firstStop(v.stop, tv.stop) // "a" . basename($x): its input made clean there
 		terms++
 		i = max(e, i+1)
 	}
@@ -1400,7 +1410,7 @@ func (a *analysis) expr(st state, t []Token, whole bool) val {
 
 func or(x, y val) val {
 	return val{taint: x.taint || y.taint, emb: x.emb || y.emb, weak: weakOf(x.taint, x.weak, y.taint, y.weak), arr: weakOf(x.taint, x.arr, y.taint, y.arr),
-		litKeys: x.litKeys && y.litKeys}
+		litKeys: x.litKeys && y.litKeys, stop: firstStop(x.stop, y.stop), lb: weakOf(x.taint, x.lb, y.taint, y.lb)}
 }
 
 func (a *analysis) anyOf(st state, parts [][]Token, whole bool) val {
@@ -1474,8 +1484,14 @@ func (a *analysis) term(st state, t []Token, i int, whole bool) (val, int) {
 	if i >= len(t) {
 		return val{}, i
 	}
-	if end, _, _, ok := a.sanitizerAt(st, t, i); ok {
-		return a.postfix(st, t, i, end, val{san: true}, whole)
+	if end, s, open, ok := a.sanitizerAt(st, t, i); ok {
+		return a.postfix(st, t, i, end, val{san: true, stop: a.sanitizerStop(st, t, i, end, s, open)}, whole)
+	}
+	if end, subject, ok := a.lineBreakStripAt(t, i); ok {
+		v := a.expr(st, subject, false)
+		v.lb = v.taint // the input, its line breaks removed (linebreak.go)
+		v.san = false
+		return a.postfix(st, t, i, end, v, whole)
 	}
 	tk := t[i]
 	switch {
@@ -1592,9 +1608,14 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 		if key != "" {
 			if e, ok := st[key]; ok {
 				v = val{taint: e.taint || a.raw && e.raw, san: e.san, emb: e.emb, weak: e.weak, arr: e.arr && arrPath(key) && !a.arrUnsure(t[start].Text),
-					litKeys: e.litKeys && key == t[start].Text && !a.arrUnsure(t[start].Text)} // $b = $u after fill($u): $b holds no more than $u
+					litKeys: e.litKeys && key == t[start].Text && !a.arrUnsure(t[start].Text), stop: e.stop, lb: e.lb && key == t[start].Text && t[start].Kind == Var && t[start].Text != "$this" && !a.arrUnsure(t[start].Text)} // $b = $u after fill($u): $b holds no more than $u; lb: a local variable itself (no property, static or element, which other code may rewrite unseen), and no reference, call, extract() or global may rewrite it
 				byKeys = e.keys && e.taint
 				ext = e.ext && e.taint
+			} else if v.lb {
+				v.lb = false // an index the state does not hold, of a value its line breaks were removed from: a nested array str_replace left as it was
+				if byKeys && litIdx {
+					v, byKeys = val{}, false
+				}
 			} else if byKeys && litIdx {
 				v, byKeys = val{}, false // a literal key an array tainted only under other literal keys does not hold
 			} else if x, ok := extractEntry(st, key); ok && a.php && pos == baseEnd {
@@ -1611,6 +1632,11 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 	for j < len(t) && a.b.step() {
 		if end, _, _, ok := a.memberSanitizerAt(t, j); ok {
 			v, key, srcEnd = val{san: true}, "", -1
+			j = end
+			continue
+		}
+		if end, ok := a.moduleSanitizerAt(t, j); ok {
+			v, key, srcEnd = val{san: true}, "", -1 // werkzeug.utils.secure_filename(x): the module's own sanitizer
 			j = end
 			continue
 		}
@@ -1650,10 +1676,10 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 				fn = t[start].Text
 			}
 			var sum *summary
-			key := ""
+			ck := ""
 			if j-1 == start || j-3 == start && j-2 > start && memberOp(a.php, t[j-2]) {
-				key = a.calleeKey(t, j-1)
-				sum = a.callSummary(t, j-1, key)
+				ck = a.calleeKey(t, j-1)
+				sum = a.callSummary(t, j-1, ck)
 			}
 			if a.r.output {
 				// output rules (htmlctx.go): a call returns its input changed only when one
@@ -1670,7 +1696,7 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 				default:
 					name := t[j-1].Text
 					v = val{taint: true, emb: t[start].Kind == Str || formatFuncs[name],
-						weak: !(t[start].Kind == Str || formatFuncs[name] || a.passes(t, start, j-1) || key != "" && !a.returnsUnknown(key))}
+						weak: !(t[start].Kind == Str || formatFuncs[name] || a.passes(t, start, j-1) || ck != "" && !a.returnsUnknown(ck))}
 				}
 			} else if sum != nil && !a.raw {
 				v = a.callVal(st, sum, callArgs(t, j))
@@ -1680,7 +1706,7 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 				v = val{taint: true, emb: t[start].Kind == Str || formatFuncs[name] || a.lib && a.argsEmb(st, inside(t, j, c)),
 					// A function of this file left without a summary holds no sanitizer: what goes
 					// through it is the input, not a guess.
-					weak: !(t[start].Kind == Str || formatFuncs[name] || a.passes(t, start, j-1) || key != "" && !a.returnsUnknown(key))}
+					weak: !(t[start].Kind == Str || formatFuncs[name] || a.passes(t, start, j-1) || ck != "" && !a.returnsUnknown(ck))}
 			}
 			v.arr = v.taint && sum == nil && fn != "" && arrayFuncs[strings.ToLower(fn)] // explode($s): an array whatever it is given
 			v.litKeys = a.php && sum == nil && strings.EqualFold(fn, "array") && allLitKeys(inside(t, j, c))
@@ -1918,7 +1944,7 @@ func (a *analysis) argsEmb(st state, inner []Token) bool {
 // Inside a summary run a value that went through a call the analysis does not
 // know does not count either: the summary would carry the guess into callers.
 func (a *analysis) hits(v val) bool {
-	return v.taint && (!a.lib || v.emb) && (a.summ == nil || !v.weak)
+	return v.taint && !v.lb && (!a.lib || v.emb) && (a.summ == nil || !v.weak) // lb: a crlf rule's input with its line breaks removed
 }
 
 // argVal evaluates one call argument, without a keyword (name=, name:) or spread.
@@ -1948,6 +1974,7 @@ func (a *analysis) strVal(st state, tk Token) val {
 	for _, p := range tk.Parts {
 		if pv := a.expr(st, p.Toks, false); pv.taint {
 			v.weak = weakOf(v.taint, v.weak, true, pv.weak)
+			v.lb = weakOf(v.taint, v.lb, true, pv.lb) // "KEY={$clean}": still only line-break free input, as concatenation
 			v.taint, v.emb = true, true // "WHERE id = $id", f"...{x}", `...${x}`
 		}
 	}
@@ -1995,8 +2022,8 @@ func (a *analysis) sanitizerAt(st state, t []Token, i int) (end int, s *pat, ope
 		return 0, nil, -1, false
 	}
 	for _, s := range a.r.sanitizers {
-		if s.member || !s.at(t, i, true) {
-			continue
+		if s.member || !s.at(t, i, true) || a.sanitizerShadowed(t, i, s) == isShadowed {
+			continue // a name the file or the project binds to something else is no sanitizer (stops.go)
 		}
 		end, open := a.patEnd(t, i, s)
 		if open < 0 && (s.toks[0].op("(") || len(s.toks) == 1 && s.toks[0].word("typeof")) && end < len(t) {
@@ -2118,7 +2145,7 @@ var zeroMeansMatch = map[string]bool{"strncmp": true, "strncasecmp": true, "strc
 func (a *analysis) refine(st state, cond []Token, truth bool) (state, []string) {
 	edits, cleaned := a.cleans(st, cond, truth)
 	out := st.clone()
-	applyCleans(out, edits)
+	a.applyCleans(out, edits, cond)
 	return out, cleaned
 }
 
@@ -2126,15 +2153,23 @@ func (a *analysis) refine(st state, cond []Token, truth bool) (state, []string) 
 // use of st as it was.
 func (a *analysis) refineInPlace(st state, cond []Token, truth bool) (state, []string) {
 	edits, cleaned := a.cleans(st, cond, truth)
-	applyCleans(st, edits)
+	a.applyCleans(st, edits, cond)
 	return st, cleaned
 }
 
 // applyCleans makes the values of edits clean in st, keeping what else is
-// known of them (a base's separator).
-func applyCleans(st state, edits []keyRef) {
+// known of them (a base's separator). One that held input is marked stopped
+// by the check (cond): a Stop.
+func (a *analysis) applyCleans(st state, edits []keyRef, cond []Token) {
+	var stop int32
 	for _, k := range edits {
 		e := st[k.key]
+		if e.taint && stop == 0 && len(cond) > 0 {
+			stop = a.checkStop(cond)
+		}
+		if e.taint {
+			e.stop = stop
+		}
 		e.taint, e.src = false, e.src || k.src
 		st[k.key] = e
 	}
@@ -2815,9 +2850,13 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 	}
 	whole := cond != nil && cond.whole
 	emb := false
+	var stop int32 // a value that held input made clean (stops.go)
 	hit := func(v val) bool {
 		ok := a.hits(v)
 		emb = emb || ok && v.emb
+		if !v.taint {
+			stop = firstStop(stop, v.stop)
+		}
 		return ok
 	}
 	reaches := func(arg []Token) bool {
@@ -2882,6 +2921,8 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 	if tainted {
 		a.span = spanText(t, i, end, open)
 		a.reportSink(loc{a.file, t[i].Line}, emb)
+	} else if a.summ == nil {
+		a.evidence(loc{a.file, t[i].Line}, stop)
 	}
 	return tainted
 }

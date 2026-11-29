@@ -35,9 +35,9 @@
 <form class="filters" onsubmit="return false" role="search">
   <label>篩選 <input id="q" type="search" placeholder="id、CWE 或關鍵字"></label>
   <label>語言 <select id="fl"><option value="">全部</option><option value="php">PHP</option><option value="python">Python</option><option value="js">JavaScript / TypeScript</option></select></label>
-  <label>類別 <select id="fc"><option value="">全部</option><option value="cmdi">命令注入</option><option value="code-eval">程式碼執行</option><option value="deserialization">不安全的反序列化</option><option value="file-upload">危險的檔案上傳</option><option value="hardcoded-secret">寫死的憑證</option><option value="ldapi">LDAP 注入</option><option value="nosqli">NoSQL 注入</option><option value="open-redirect">開放重新導向</option><option value="path-traversal">路徑穿越</option><option value="sqli">SQL 注入</option><option value="ssrf">伺服器端請求偽造（SSRF）</option><option value="verify-off">跳過簽章驗證</option><option value="weak-crypto">弱加密</option><option value="xss">跨站腳本（XSS）</option><option value="xxe">XML 外部實體（XXE）</option></select></label>
+  <label>類別 <select id="fc"><option value="">全部</option><option value="cmdi">命令注入</option><option value="code-eval">程式碼執行</option><option value="crlf">CRLF 換行注入</option><option value="deserialization">不安全的反序列化</option><option value="file-upload">危險的檔案上傳</option><option value="hardcoded-secret">寫死的憑證</option><option value="ldapi">LDAP 注入</option><option value="nosqli">NoSQL 注入</option><option value="open-redirect">開放重新導向</option><option value="path-traversal">路徑穿越</option><option value="sqli">SQL 注入</option><option value="ssrf">伺服器端請求偽造（SSRF）</option><option value="verify-off">跳過簽章驗證</option><option value="weak-crypto">弱加密</option><option value="xss">跨站腳本（XSS）</option><option value="xxe">XML 外部實體（XXE）</option></select></label>
   <label>嚴重度 <select id="fs"><option value="">全部</option><option value="critical">極危</option><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
-  <p class="count" aria-live="polite"><strong id="shown">134</strong> / 134 條規則</p>
+  <p class="count" aria-live="polite"><strong id="shown">136</strong> / 136 條規則</p>
 </form>
 <section class="routes">
   <h2>路由模型</h2>
@@ -189,6 +189,53 @@ class GreetingController extends AbstractController
 }</code></pre></div>
     </div>
     <p class="fix"><strong>修法</strong> Never compile text from a request as a template: render a fixed template file and pass the input as a variable ($twig-&gt;render(&#39;page.html.twig&#39;, [&#39;name&#39; =&gt; $name]), view(&#39;page&#39;, [&#39;name&#39; =&gt; $name])), where it is escaped as data.</p>
+  </details>
+  
+</section>
+
+<section class="group" data-lang="php" data-class="crlf">
+  <h2><span class="g-lang">PHP</span> CRLF 換行注入</h2>
+  
+  <details class="rule" id="php-crlf-env-write" data-rule-id="php-crlf-env-write" data-lang="php" data-class="crlf" data-sev="high" data-text="php-crlf-env-write CWE-93 Request input written into a .env file (a line break in it adds a setting)">
+    <summary><span class="sev high"><i aria-hidden="true">高</i><b>高</b></span><span class="head"><code class="rid">php-crlf-env-write</code> <span class="cwe">CWE-93</span><span class="title">Request input written into a .env file (a line break in it adds a setting)</span></span></summary>
+    
+    <div class="samples">
+      <div class="sample bad-s"><h3 class="bad">會報出</h3><p class="note">an installer writes the database host from the form into .env</p><pre><code>&lt;?php
+class Install {
+    public function save() {
+        $host = $this-&gt;request-&gt;getPost(&#39;host&#39;);
+        $env = file_get_contents(ROOTPATH . &#39;.env&#39;);
+        $env = preg_replace(&#39;/^database.default.hostname=.*/m&#39;, &#34;database.default.hostname={$host}&#34;, $env);
+        file_put_contents(ROOTPATH . &#39;.env&#39;, $env);
+    }
+}</code></pre></div>
+      <div class="sample good-s"><h3 class="good">修正後</h3><p class="note">line breaks removed from the value first</p><pre><code>&lt;?php
+function f() {
+    $v = str_replace([&#34;\r&#34;, &#34;\n&#34;], &#39;&#39;, $_POST[&#39;v&#39;]);
+    file_put_contents(ROOTPATH . &#39;.env&#39;, &#34;KEY={$v}\n&#34;, FILE_APPEND);
+}</code></pre></div>
+    </div>
+    <p class="fix"><strong>修法</strong> Refuse a value holding \r or \n before it is written into a line of the file (or quote it as the file&#39;s format allows), and keep the installer from running again once installed.</p>
+  </details>
+  
+  <details class="rule" id="php-crlf-mail-header" data-rule-id="php-crlf-mail-header" data-lang="php" data-class="crlf" data-sev="medium" data-text="php-crlf-mail-header CWE-93 Request input put into the extra headers of a mail (a line break in it adds a header: Bcc, another body)">
+    <summary><span class="sev medium"><i aria-hidden="true">中</i><b>中</b></span><span class="head"><code class="rid">php-crlf-mail-header</code> <span class="cwe">CWE-93</span><span class="title">Request input put into the extra headers of a mail (a line break in it adds a header: Bcc, another body)</span></span></summary>
+    
+    <div class="samples">
+      <div class="sample bad-s"><h3 class="bad">會報出</h3><p class="note">the Host header goes into a Message-ID header of a notification mail</p><pre><code>&lt;?php
+function notify($to, $subject, $body) {
+    $headers = array();
+    $headers[] = &#39;From: blog@example.org&#39;;
+    $headers[] = &#39;Message-ID: &lt;&#39; . bin2hex(random_bytes(16)) . &#39;@&#39; . $_SERVER[&#39;HTTP_HOST&#39;] . &#39;&gt;&#39;;
+    return mail($to, $subject, $body, implode(&#34;\n&#34;, $headers));
+}</code></pre></div>
+      <div class="sample good-s"><h3 class="good">修正後</h3><p class="note">line breaks removed from the value first</p><pre><code>&lt;?php
+function f() {
+    $v = str_replace([&#34;\r&#34;, &#34;\n&#34;], &#39;&#39;, $_POST[&#39;v&#39;]);
+    mail(&#39;a@example.org&#39;, &#39;S&#39;, &#39;B&#39;, &#39;X-Ref: &#39; . $v);
+}</code></pre></div>
+    </div>
+    <p class="fix"><strong>修法</strong> Do not put request values into mail headers; if a header needs one, refuse any value holding \r or \n (or take it from configuration, as the host name of the site&#39;s URL).</p>
   </details>
   
 </section>

@@ -8,6 +8,70 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.5.9 (unreleased)
 
+- PHP: in the `crlf` rules, a call that removes both line-break characters makes its result no input
+  for their sinks, as long as it only goes through assignment, concatenation and interpolation, on a
+  local variable (not a property) no reference, `extract()` or `global` may rewrite (through any function, `implode()` and a
+  decoder such as `urldecode` included, it is the input again):
+  `str_replace` or `str_ireplace` with a literal search list holding `"\r"` and `"\n"` in any order
+  and among other elements, and literal replacements none of which holds either character; `strtr`
+  with literal keys and values, or literal `from` and `to`, on the same terms; `preg_replace` with
+  one literal pattern that matches every `\r` and `\n`, no `e` modifier, a literal replacement and
+  no limit. Only these written-out forms count, and for that class only; removing one of the two,
+  a single-quoted `'\r'`, a heredoc, or anything not written as a literal leaves the input reported, as
+  does an unqualified `str_replace(` in a file that declares a namespace or a `use function` of it.
+- PHP: in the `crlf` rules, a value with its line breaks removed stays so when it is interpolated
+  (`"KEY={$v}"`, `"KEY=$v"`) or appended with `.=`, as it already did through concatenation; the
+  string is free of line breaks only if every part holding input is, so `"{$clean}\r\n{$_GET['x']}"`
+  and `$h = $clean; $h .= $_GET['x'];` are reported. A property interpolated (`{$this->v}`) is
+  reported as before.
+- PHP: an array every key of which is a literal (`['db.host' => $_POST['h']]`) keeps its keys literal
+  when it is given to a function, or to a method of the class no subclass can override (`$this->m($u)`
+  of a private or final method or in a final class, `self::m($u)` in a class that extends nothing; not
+  from inside a closure or arrow function, whose `$this` and scope can be rebound): a
+  `foreach` over the parameter reads its keys as no input there, as it does in the caller; its values
+  are still input. This holds only where the caller shows every write of the array (no `extract()`,
+  no reference parameter of a call before it, no `global`), and a function's own parameter is no
+  longer read as a variable of the global scope.
+- A call's value is now what the call returns. Since v0.2.5 the engine read, after a call, what the
+  callee's name held, so a source returned by an arrow or a function expression assigned to a name, or
+  by a function a destructured `require` binds, was lost
+  (`const get = (r) => r.query.x; res.send(get(req))`). Such findings are now reported, in every
+  language.
+- A function taken from a module the file imports whole is now followed into that module, as a call
+  through an import already was: `const headerOf = utils.headerOf`, `const { headerOf } = utils` (also
+  renamed) and `const headerOf = require('./utils').headerOf`, after `const utils = require('./utils')`.
+  Only where the file cannot bind the name to anything else: a top-level `const` the file only calls, of
+  a module the file names once and only reads. Otherwise the call is not followed, as before.
+- A sanitizer the code binds to something else of the same name no longer hides the input: a local
+  `def secure_filename(x): return x`, `const path = { basename: (x) => x }`, a PHP namespace's own
+  `function basename($x)`, `from os.path import normpath as secure_filename`, a parameter of that name,
+  or `use function` of another one, in the file itself and, in a project, in any file. A project's
+  function of the sanitizer's name that calls the real one through its module
+  (`def secure_filename(x): return werkzeug.utils.secure_filename(x)`) still cleans, as does a call of a
+  bare-name sanitizer through a module it is known to come from (`werkzeug.utils`, `html`, `markupsafe`,
+  `os.path`), which was reported before; through any other module (`re.escape`, `urllib.parse.quote`)
+  the input stays reported.
+- app_code_audit marks a finding with `checked_by` (cross-file check annotation) when following the
+  calls of its file into the project's other files reaches that sink only with the input stopped at a
+  sanitizer or check there (a path helper in another file that refuses `..` and absolute paths, a
+  Tornado base class's `self.sanitize_next_url()`). The finding is still listed and pushed, with its
+  severity unchanged; `checked_by` gives the file, line and kind of that sanitizer or check, its note
+  says a check was seen and asks to confirm it covers the flow, and in a file such findings come after
+  the others of the same severity. No finding is left out for it. The v0.5.8 known issue "A redirect
+  target checked in another file ... is still reported" stands: such a finding is now marked, and still
+  listed. A sanitizer whose name, or the object it is called on, appears in its file other than in
+  calls and plain imports, or that some file of the project writes as a member
+  (`String.prototype.startsWith = ...`), marks nothing; nor does a line some other file's flow reaches
+  unchecked, and an audit that could not follow every file's calls marks none. cvebench's
+  `-scanpath product` marks findings
+  the same way and counts the fixed FP whose findings at the fix all carry `checked_by` apart; the fixed
+  FP count itself is unchanged.
+- PHP: `extract()` with `EXTR_SKIP` keeps a variable already defined. A function's parameter, and in a
+  closure a variable its `use (...)` captures (null if the enclosing scope never set it), count as
+  defined, so `extract($atts, EXTR_SKIP)` no longer makes them input: Code Snippets 3.9.2's fix of
+  CVE-2025-13035 (a shortcode's attributes extracted in a closure that includes the path it
+  captures) is not reported any more, and 3.9.1 still is. `EXTR_IF_EXISTS` replaces a captured
+  variable, as PHP does, and is reported.
 - cvebench: a `github` case (source from the git tag) may be JavaScript or Python as well as
   TypeScript, and says which with `lang` (`ts`, `js` or `python`, the language of its fix files; a
   `.jsx` file fits `js` as a `.tsx` file fits `ts`). A
@@ -25,6 +89,49 @@ Chinese for the zh-TW pages; keep the two in step.
   - Both are tier `info` until measured. Four new bench cases: OpenLearnX (CVE-2026-44720),
     tugtainer (CVE-2026-87004), SQLBot (CVE-2025-15598, not caught yet: the fix is further from the
     decode than the bench reads), and parse-server (CVE-2026-27804, no longer a known gap).
+
+- Rules: a new class, `crlf` (CWE-93, CWE-77), for a line break written into a line-based format,
+  with two PHP rules, both tier `info` until measured:
+  - `php-crlf-mail-header`: request input, the `Host` header included, in the extra headers of
+    `mail()` or `wp_mail()` (their 4th argument).
+  - `php-crlf-env-write`: request input in what `file_put_contents` writes to a `.env` file.
+  - A value whose line breaks are removed first is not reported, as the line-break entry above says.
+    Two new bench cases: Serendipity (CVE-2026-39971) and ci4ms (CVE-2026-39394), both caught.
+
+### Known issues
+
+- A sanitizer kept in a variable (`const clean = escapeHtml; res.send(clean(req.query.x))`) no longer
+  cleans, and a name given a clean function after holding a source (`let f = <source>; f = () => ...`)
+  is read as both: the input is reported.
+- A function imported from another file, a destructured `require` too, gives its call the taint of its
+  arguments; its body is not read, so a helper that checks or rewrites the input is still reported.
+  A destructured `require` is now read as `h.pick(x)` already was. Code whose fix is such a helper goes
+  from not reported to reported, and carries no `checked_by`, as the check in the other file is not seen.
+- A module named two ways (`require('./b')` and `require('./b.js')`), or one whose member another file
+  rewrites (`require('./b').f = ...`), still has its members followed: the `checked_by` annotation can
+  point to the member as it was before it was rewritten. This affects only the `checked_by` annotation;
+  findings are not affected.
+- A `checked_by` mark of JavaScript or Python may name the sanitizer or check a function had before
+  the project bound its name to another one in a way the audit does not read (a rebinding in another
+  file, a decorator spanning lines): the finding is still listed, and the note asks to confirm.
+- When a framework's own source is scanned, a sanitizer or check it imports from one of its own
+  modules is read as bound to something else (engine-sanitizer-shadowing): an `if` check such as
+  `url_has_allowed_host_and_scheme` no longer stops the input, and findings are over-reported;
+  `safe_join` is over-reported on some call paths too. An application that imports them from the
+  installed package is not affected.
+- When the project has a file of the same name as a package a sanitizer is imported from
+  (`util/flask.py` beside `from flask import url_for`), that sanitizer is read as bound to something
+  else (engine-sanitizer-shadowing), and the input it stops is reported.
+- In Python, a member of the same name as a sanitizer in the same file (`n = cfg.secure_filename`), read
+  or written, makes that sanitizer read as bound to something else (engine-sanitizer-shadowing), and
+  the input it stops is reported.
+
+- Serendipity 2.6.0, the fixed release of CVE-2026-39971, is still reported
+  (`php-crlf-mail-header`): its headers have their line breaks removed, but they are then passed by
+  reference through a plugin hook and joined with `implode()`, and either one makes them input again.
+- ci4ms 0.31.4.0, the fixed release of CVE-2026-39394, is still reported (`php-crlf-env-write`): the
+  value has its line breaks removed, but it then goes into the file through `preg_replace`, and any
+  function makes it input again.
 
 ## v0.5.8 — 2026-11-29
 

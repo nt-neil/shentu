@@ -41,6 +41,10 @@ type Finding struct {
 	// times, than are kept: Routes may lack some, or be absent though one
 	// reaches the sink.
 	RoutesTruncated bool `json:"routes_truncated,omitempty"`
+	// CheckedBy: a finding of the file on its own that following its calls
+	// into the project's other files reached only with the input stopped at a
+	// sanitizer or check (AnnotateChecked): still a finding, to confirm.
+	CheckedBy *Stop `json:"checked_by,omitempty"`
 }
 
 // Engine holds compiled rules. It is safe for concurrent use.
@@ -474,6 +478,10 @@ type CallsPart struct {
 	At    string    // the rule the clock cut short ("" when it did not)
 	Cut   bool      // a cap cut one of Done short (as ErrCalls)
 	Timed bool      // the clock, the heap or the project's work cap cut the scan short (as ScanCallsTimed)
+	// Evidence: the sink lines of the file the pass reached only with input
+	// made clean, each with the sanitizer or check that did (stops.go): what
+	// AnnotateChecked marks a finding of the file on its own with.
+	Evidence []Evidence
 	// FileTime: only the file's own time limit (Limits.MaxTime) cut it short,
 	// not the project's clock or heap: other files can still be followed.
 	FileTime bool
@@ -485,11 +493,12 @@ type CallsPart struct {
 // the scan short, so a file too slow for one audit is done a few rules at a
 // time.
 func (p *Project) ScanCallsPart(path string, src []byte, skip map[string]bool) (CallsPart, error) {
-	p.skip, p.part, p.partCut, p.partAt = skip, nil, false, ""
-	defer func() { p.skip, p.part = nil, nil }()
+	p.skip, p.part, p.partCut, p.partAt, p.evid = skip, nil, false, "", map[string]int32{}
+	defer func() { p.skip, p.part, p.evid = nil, nil, nil }()
 	found, timed, err := p.e.scan(LangOf(path), path, src, p, true, false)
 	fileTime := timed && p.stopped == "" && time.Now().Before(p.deadline)
-	return CallsPart{Found: found, Done: p.part, At: p.partAt, Cut: p.partCut, Timed: timed, FileTime: fileTime}, err
+	return CallsPart{Found: found, Done: p.part, At: p.partAt, Cut: p.partCut, Timed: timed, FileTime: fileTime,
+		Evidence: p.evidenceOf(path)}, err
 }
 
 // scan is Scan in all its forms; dedup leaves out what the project returned
