@@ -55,6 +55,9 @@ type partResult struct {
 	Ref   int              `json:"m,omitempty"` // ... of reference-tier rules, not in Over
 	Cut   bool             `json:"c,omitempty"` // a cap cut one of them short
 	Tries map[string]int   `json:"t,omitempty"` // rule → audits in a row the clock cut it short
+	// Evidence: of the calls pass, the sinks of the file it reached only with
+	// input made clean (engine.CallsPart.Evidence), for CheckedBy.
+	Evidence []engine.Evidence `json:"e,omitempty"`
 }
 
 type passResult struct {
@@ -64,6 +67,9 @@ type passResult struct {
 	Reason string           `json:"r,omitempty"` // unfinishedReason; "" when it ran to the end
 	Cause  string           `json:"c,omitempty"` // engine.CutOf(err), when Reason is limit or calls
 	Gen    bool             `json:"g,omitempty"` // the file is minified or bundled JavaScript
+	// Evidence: of the calls pass, the sinks of the file it reached only with
+	// input made clean (engine.CallsPart.Evidence), for CheckedBy.
+	Evidence []engine.Evidence `json:"e,omitempty"`
 }
 
 // callStateFile is where the results for these roots are kept ("" for none):

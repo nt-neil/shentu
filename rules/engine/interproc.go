@@ -69,6 +69,9 @@ type summary struct {
 	checks     uint64 // parameters the function validates when it returns true (a validator)
 	condChecks uint64 // ... only where the call's other arguments carry no input (the list may be one)
 	retSrc     bool   // the return value carries input of its own
+	// retStop: per parameter, the Stop its input was made clean at on the way
+	// to every return that carries it (stops.go); 0 for none.
+	retStop []int32
 	// pcall: the function calls its parameter N ($callback(...)), and argument
 	// k of that call carries the input of the parameters in pcall[N][k]
 	// (tap($value, $callback): pcall[1][0] = 1<<0); pcallSrc[N][k]: ... input
@@ -1451,6 +1454,12 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 			}
 			return x.line - y.line
 		})
+		if !r.ret.taint && r.ret.stop != 0 {
+			for len(s.retStop) <= i {
+				s.retStop = append(s.retStop, 0)
+			}
+			s.retStop[i] = r.ret.stop
+		}
 		if r.ret.taint {
 			s.ret |= 1 << i
 			if r.ret.weak {
@@ -1751,6 +1760,11 @@ const (
 func (a *analysis) callVal(st state, s *summary, args [][]Token) val {
 	v := val{taint: s.retSrc}
 	for k, i := range a.argIndex(s, args) {
+		if i >= 0 && s.ret&(1<<i) == 0 && i < len(s.retStop) && s.retStop[i] != 0 && v.stop == 0 {
+			if av, ok := a.peek(st, args[k]); ok && av.taint {
+				v.stop = s.retStop[i] // the input given was made clean inside
+			}
+		}
 		if i >= 0 && s.ret&(1<<i) == 0 || i == noParam {
 			continue
 		}
@@ -1807,6 +1821,15 @@ func (a *analysis) callSinks(st state, t []Token) {
 			// another function's sinks: get_post($_GET['id']) is not the input.
 			// In library mode the parameter may be embedded inside the callee.
 			v := a.argVal(st, args[k], false)
+			if !v.taint && v.stop != 0 && a.summ == nil {
+				for q := range s.sink {
+					if p < 0 || q == p {
+						for _, l := range s.sink[q] {
+							a.evidence(l, v.stop) // the input reaches these sinks only as made clean
+						}
+					}
+				}
+			}
 			if !v.taint || v.weak {
 				continue
 			}
