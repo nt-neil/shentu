@@ -842,6 +842,13 @@ func (a *analysis) extractAny(st state, m extractMode, v val, keep string) {
 	if !v.taint {
 		return
 	}
+	// A parameter is defined, input or not: EXTR_SKIP keeps it, EXTR_IF_EXISTS
+	// and the overwriting flags replace it.
+	for _, p := range a.curParams {
+		if _, ok := st[p]; !ok && extractable(p) && p != keep {
+			st[p] = entry{}
+		}
+	}
 	add := entry{taint: true, raw: v.raw, emb: v.emb, weak: v.weak, ext: true}
 	join := func(e entry) entry {
 		return entry{taint: true, raw: e.raw || add.raw, emb: e.emb || add.emb, weak: weakOf(e.taint, e.weak, true, add.weak), ext: !e.taint || e.ext}
@@ -1105,11 +1112,13 @@ func (a *analysis) writtenOtherwise(name string) bool {
 // setsAnyName, arrDynamic): one per scanned file, shared by the analysis of
 // every rule and every summary of it, as they read the same ftoks.
 type fileFlags struct {
-	wrote   map[string]bool // names the file writes some way recordLit does not follow
-	setsAny *bool           // the file calls extract() or one-argument parse_str()
-	arrDyn  *bool           // the file writes variables by a computed name or through $GLOBALS
-	lbNS    *bool           // the file declares a namespace (lineBreakStripAt)
-	lbUses  map[string]bool // ... and the functions its use function clauses name, lower case
+	wrote   map[string]bool        // names the file writes some way recordLit does not follow
+	setsAny *bool                  // the file calls extract() or one-argument parse_str()
+	arrDyn  *bool                  // the file writes variables by a computed name or through $GLOBALS
+	shadow  map[string]shadowState // nameShadowed of a file scanned on its own, by name and receiver
+	index   *fileIndex             // localIndex: the file's own imports
+	lbNS    *bool                  // the file declares a namespace (lineBreakStripAt)
+	lbUses  map[string]bool        // ... and the functions its use function clauses name, lower case
 }
 
 // flags returns the analysis's fileFlags, made for it alone when the file's

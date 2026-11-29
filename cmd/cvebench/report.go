@@ -132,6 +132,35 @@ func markdown(results []caseResult, rs []rules.Rule, now time.Time, scanNote str
 		b.WriteString("\n## Cut by a clock\n\nFiles a clock or the heap cut short: these cases' results depend on how busy the machine was.\n\n| case | files (vulnerable / fixed) |\n|---|---|\n")
 		b.WriteString(strings.Join(clocked, "\n") + "\n")
 	}
+	var checked []string
+	checkedFP, fixedFP := 0, 0
+	for _, r := range results {
+		if r.Err != "" || r.KnownGap != "" {
+			continue
+		}
+		if r.FixedFP {
+			fixedFP++
+			if r.FixedFPChecked {
+				checkedFP++
+			}
+		}
+		for _, side := range []struct {
+			name string
+			s    scanResult
+		}{{"vulnerable", r.Vuln}, {"fixed", r.FixedScan}} {
+			for _, f := range side.s.Findings {
+				if c := f.CheckedBy; c != nil {
+					checked = append(checked, fmt.Sprintf("| %s | %s | %s:%d | %s | %s %s:%d `%s` |", r.ID, side.name, f.Path, f.Line, f.RuleID, c.Kind, c.Path, c.Line, c.What))
+				}
+			}
+		}
+	}
+	if len(checked) > 0 {
+		fmt.Fprintf(&b, "\n## Checked across files\n\nFindings of files scanned on their own that following their calls into other files reached only with the input "+
+			"stopped at a sanitizer or check (checked_by). They are still findings and still count everywhere above. "+
+			"Fixed FP with checked_by on every finding at the fix: %d of %d fixed FP.\n\n| case | release | line | rule | checked by |\n|---|---|---|---|---|\n", checkedFP, fixedFP)
+		b.WriteString(strings.Join(checked, "\n") + "\n")
+	}
 	var held []string
 	php := 0
 	for _, r := range results {

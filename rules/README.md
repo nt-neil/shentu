@@ -129,7 +129,25 @@ How the engine reads them:
   result (Python `os.path.realpath`, `abspath`, `normpath`, `Path.resolve()`;
   JavaScript `path.resolve`, `path.normalize`, `fs.realpathSync`), inline or in a
   variable assigned one, since `uploads/../../wp-config.php` starts with
-  `uploads/`. Lookups in a
+  `uploads/`. A sanitizer written as a bare name or `module.name(` is no
+  sanitizer where the file (or, in a project, the project) binds that name to
+  something else: a definition of the same name, a parameter, an assignment,
+  an object or a member written of that name (`path.basename = ...`,
+  `String.prototype.startsWith = ...`), an import of another function under
+  it, a dynamic binding (`import *`, `globals()`, `Object.assign()`), or in a
+  PHP file that declares a namespace a function of that name in some
+  namespace (`\basename()` is always PHP's own). In a PHP file of no
+  namespace, a definition of the name (`function esc_html(...)`) is no
+  shadow: a built-in (`basename`, `htmlspecialchars`) cannot be declared
+  again (PHP stops with "Cannot redeclare"), and a userland sanitizer's
+  definition in the project is the sanitizer itself (WordPress core defines
+  `esc_html` so). A definition that does not sanitize is a bug of the code,
+  not a shadow, and is not what this reads. Called through a module the
+  file imports from outside the project that the name is known to come from
+  (`werkzeug.utils.secure_filename(x)`, `html.escape(x)`; the engine's
+  `sanitizerModules`), it is that module's own and cleans, so a project's
+  wrapper of the same name calling it still does; through any other module
+  (`re.escape`, `urllib.parse.quote`) it is not. Lookups in a
   fixed list are checks in every rule: `in_array`, `array_key_exists`,
   `x in ALLOWED`, `ALLOWED.includes(x)`, `ALLOWED.has(x)`.
 - Line breaks: in a rule of class `crlf` (PHP), a call that removes both
