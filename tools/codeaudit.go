@@ -122,10 +122,36 @@ type CodeAudit struct {
 	// Reference-tier findings under test and example folders, counted apart
 	// as the injection findings there are.
 	ReferenceTestPaths int `json:"reference_findings_in_test_paths"`
+	// Cleared: findings of a file scanned on its own that following its calls
+	// into the project's other files showed checked (engine.ClearByCalls):
+	// left out of Findings and the counts, listed here and in a summary.
+	// SHENTU_NO_CLEAR=1 keeps them in Findings instead.
+	Cleared []ClearedFinding `json:"cleared,omitempty"`
 	// The memory the audit kept to: its heap budget and Go's memory limit
 	// while it ran (MiB).
 	MemoryBudgetMB int `json:"memory_budget_mb"`
 	MemoryLimitMB  int `json:"go_memory_limit_mb"`
+}
+
+// ClearedFinding is a finding ClearByCalls left out (CodeAudit.Cleared).
+type ClearedFinding struct {
+	Rule  string `json:"rule"`
+	Path  string `json:"path"`
+	Line  int    `json:"line"`
+	Title string `json:"title"`
+}
+
+// noClear: SHENTU_NO_CLEAR=1 keeps every finding of a file on its own, to
+// compare with an audit that clears some (CodeAudit.Cleared).
+func noClear() bool { return os.Getenv("SHENTU_NO_CLEAR") == "1" }
+
+// clearPath is a path as ClearByCalls compares the two passes on: its
+// symbolic links resolved when it can be, then engine.NormalizePath.
+func clearPath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		p = r
+	}
+	return engine.NormalizePath(p)
 }
 
 const (
@@ -946,6 +972,40 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 			}
 			injectionFindings(fresh, func(f CodeFinding) { f.Generated = gen; add(f) })
 		}
+		// A finding of a file on its own that only calls into other files
+		// reached waits for its calls across files (engine.ClearByCalls): those
+		// show it checked, it is cleared; anything else, and it is added.
+		held := map[string][]engine.Finding{}
+		heldGen := map[string]bool{}
+		clearing := !noClear()
+		addOwn := func(p string, found []engine.Finding, gen bool) {
+			var now []engine.Finding
+			for _, f := range found {
+				if clearing && f.Unfollowed && f.Tier != "reference" {
+					held[p] = append(held[p], f)
+					heldGen[p] = gen
+				} else {
+					now = append(now, f)
+				}
+			}
+			addNew(now, gen)
+		}
+		settle := func(p string, k *passResult) {
+			h := held[p]
+			if len(h) == 0 {
+				return
+			}
+			delete(held, p)
+			if k.Over+k.Ref > 0 {
+				addNew(h, heldGen[p]) // the calls pass's list was capped: a finding it made may be missing from it
+				return
+			}
+			kept, cleared := engine.ClearByCalls(h, engine.CallsPart{Found: k.Found, Complete: k.Complete}, clearPath)
+			addNew(kept, heldGen[p])
+			for _, f := range cleared {
+				res.Cleared = append(res.Cleared, ClearedFinding{Rule: f.RuleID, Path: f.Path, Line: f.Line, Title: f.Title})
+			}
+		}
 		// Files are scanned on several cores; results are taken in file order.
 		type scanned struct {
 			found               []engine.Finding // at most auditMaxPerFile of a rule
@@ -1005,11 +1065,12 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 				k := r.kept
 				if k == nil {
 					k = &passResult{Found: r.found, Over: r.over, Ref: r.ref, Reason: unfinishedReason(r.err), Cause: engine.CutOf(r.err).String(), Gen: r.gen}
+					k.markWeak()
 					if !r.timed && k.Reason != "panic" {
 						st.entry(p, hash[p]).Own = k
 					}
 				}
-				addNew(k.Found, k.Gen)
+				addOwn(p, k.unfollowed(), k.Gen)
 				addOver(p, k.Over, k.Ref, k.Gen)
 				if k.Reason != "" { // "calls": its own calls were cut short
 					partial = append(partial, UnfinishedFile{p, k.Reason, k.Cause})
@@ -1082,7 +1143,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 							addNew(found, gen)
 							fs := st.entry(p, hash[p])
 							next := &partResult{Rules: append(slices.Clone(part.Rules), res.Done...), Found: found, Over: n, Ref: nr,
-								Cut: part.Cut || res.Cut, Tries: maps.Clone(part.Tries)}
+								Cut: part.Cut || res.Cut, Tries: maps.Clone(part.Tries), Complete: append(slices.Clone(part.Complete), res.Complete...)}
 							if res.At != "" {
 								if next.Tries == nil {
 									next.Tries = map[string]int{}
@@ -1096,7 +1157,8 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 							cut = !res.FileTime
 							continue
 						}
-						k = &passResult{Found: found, Over: n, Ref: nr, Reason: unfinishedReason(err), Cause: engine.CutOf(err).String(), Gen: gen}
+						k = &passResult{Found: found, Over: n, Ref: nr, Reason: unfinishedReason(err), Cause: engine.CutOf(err).String(), Gen: gen,
+							Complete: append(slices.Clone(part.Complete), res.Complete...)}
 						if k.Reason == "" && (part.Cut || res.Cut || len(slow) > 0) {
 							k.Reason = "calls"
 						}
@@ -1113,6 +1175,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 					continue
 				}
 				addNew(k.Found, k.Gen)
+				settle(p, k)
 				addOver(p, k.Over, k.Ref, k.Gen)
 				covered++
 				if k.Reason != "calls" {
@@ -1136,6 +1199,14 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 			}
 		} else {
 			reason = "no time was left for it"
+		}
+		for _, p := range files { // calls not followed to their end: what waited is added
+			if h := held[p]; len(h) > 0 {
+				addNew(h, heldGen[p])
+			}
+		}
+		if len(res.Cleared) > 0 {
+			notes = append(notes, clearedFinding(len(res.Cleared)))
 		}
 		if walked {
 			st.keepOnly(hash)
@@ -1189,6 +1260,14 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 	// The summaries come first, so a reader who cuts the list short keeps them.
 	res.Findings = append(notes, res.Findings...)
 	return res
+}
+
+// clearedFinding is the summary of the findings ClearByCalls left out.
+func clearedFinding(n int) CodeFinding {
+	return CodeFinding{Kind: "audit", Severity: "info",
+		Detail: fmt.Sprintf("%d finding(s) of files scanned on their own were cleared by checks found following their calls into other files; "+
+			"they are listed under cleared", n),
+		Fix: "to list them as findings, audit again with SHENTU_NO_CLEAR=1"}
 }
 
 // capFound keeps at most auditMaxPerFile findings of one rule in one file, the

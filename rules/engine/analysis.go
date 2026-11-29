@@ -170,11 +170,18 @@ type analysis struct {
 	// spanText (yields.go); "" for a line reported through a summary or a
 	// text sink. span is the call about to be reported.
 	sinkSpans map[loc][]string
-	span      string
-	guards    []map[string]bool // per enclosing loop: keys a rejecting check validated
-	depth     int
-	nested    int  // functions defined inside the one analysed: their returns are not its returns
-	raw       bool // evaluating whether a value came from input at all: sanitizers do not clean
+	// strong: the lines a sink was reported at with a value that is not weak
+	// (input that did not only come through a call this scan did not follow);
+	// shared by a rule's passes over a file (Finding.Unfollowed).
+	strong map[loc]bool
+	// weakHit: the sink being reported was reached only by weak values
+	// (sinkWith); reportSink reads and resets it.
+	weakHit bool
+	span    string
+	guards  []map[string]bool // per enclosing loop: keys a rejecting check validated
+	depth   int
+	nested  int  // functions defined inside the one analysed: their returns are not its returns
+	raw     bool // evaluating whether a value came from input at all: sanitizers do not clean
 
 	sc      *summaries    // this rule's function summaries for the file (interproc.go)
 	summ    *summRun      // set while a function body is analysed for its summary
@@ -242,6 +249,10 @@ func (a *analysis) reportSink(l loc, emb bool) {
 	if a.sinkSpans != nil {
 		a.sinkSpans[l] = append(a.sinkSpans[l], sp)
 	}
+	if a.strong != nil && !a.weakHit {
+		a.strong[l] = true // any other report counts as strong: only sinkWith tells a weak one
+	}
+	a.weakHit = false
 	if !a.seen[l] {
 		a.seen[l] = true
 		a.lines = append(a.lines, l)
@@ -2815,9 +2826,11 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 	}
 	whole := cond != nil && cond.whole
 	emb := false
+	strong := false // a value that reaches the sink not only through a call this scan did not follow
 	hit := func(v val) bool {
 		ok := a.hits(v)
 		emb = emb || ok && v.emb
+		strong = strong || ok && !v.weak
 		return ok
 	}
 	reaches := func(arg []Token) bool {
@@ -2881,6 +2894,7 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 	}
 	if tainted {
 		a.span = spanText(t, i, end, open)
+		a.weakHit = !strong && !(cond != nil && len(cond.context) > 0) // contextTaint does not say how: strong
 		a.reportSink(loc{a.file, t[i].Line}, emb)
 	}
 	return tainted

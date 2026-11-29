@@ -132,6 +132,22 @@ func markdown(results []caseResult, rs []rules.Rule, now time.Time, scanNote str
 		b.WriteString("\n## Cut by a clock\n\nFiles a clock or the heap cut short: these cases' results depend on how busy the machine was.\n\n| case | files (vulnerable / fixed) |\n|---|---|\n")
 		b.WriteString(strings.Join(clocked, "\n") + "\n")
 	}
+	var cleared []string
+	for _, r := range results {
+		for _, side := range []struct {
+			name string
+			s    scanResult
+		}{{"vulnerable", r.Vuln}, {"fixed", r.FixedScan}} {
+			for _, f := range side.s.Cleared {
+				cleared = append(cleared, fmt.Sprintf("| %s | %s | %s:%d | %s |", r.ID, side.name, f.Path, f.Line, f.RuleID))
+			}
+		}
+	}
+	if len(cleared) > 0 {
+		fmt.Fprintf(&b, "\n## Cleared by calls across files\n\n%d finding(s) of files scanned on their own that following their calls into other files showed checked, "+
+			"left out as app_code_audit leaves them out (SHENTU_NO_CLEAR=1 keeps them).\n\n| case | release | line | rule |\n|---|---|---|---|\n", len(cleared))
+		b.WriteString(strings.Join(cleared, "\n") + "\n")
+	}
 	var held []string
 	php := 0
 	for _, r := range results {

@@ -71,6 +71,7 @@ type Project struct {
 	part                 []string                   // ... rules followed to their end in this scan
 	partCut              bool                       // ... one of them cut short by a cap
 	partAt               string                     // ... the rule the clock cut short
+	complete             []string                   // ... the rules whose whole file it analysed with no cut (CallsPart.Complete)
 	deps                 map[string]map[string]bool // file → files its functions' calls were followed into
 	nestjs               bool                       // some JavaScript file imports NestJS (reqalias.go nestFile)
 	koa                  bool                       // some JavaScript file imports Koa (reqalias.go koaFile)

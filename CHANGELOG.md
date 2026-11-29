@@ -6,6 +6,18 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
+## v0.5.9 (unreleased)
+
+- app_code_audit no longer reports a finding of a file read on its own when following its calls into
+  the project's other files shows the input checked (a path helper in another file that refuses `..`
+  and absolute paths, a Tornado base class's `self.sanitize_next_url()`): the v0.5.8 known issue "A
+  redirect target checked in another file ... is still reported" is fixed. Such a finding is left out
+  only when every value reaching the sink came through calls the file alone could not follow, the
+  rule was analysed again over the whole file with every call followed and nothing cut, and that
+  analysis does not report the line. The audit says how many it left out and its JSON lists them in
+  a new `cleared` field; `SHENTU_NO_CLEAR=1` lists them as findings again, to compare with. cvebench's
+  `-scanpath product` leaves them out the same way and lists them apart in its report.
+
 ## v0.5.8 — 2026-11-29
 
 - A new rule tier, `reference`, for a rule about how a call is made rather than about input reaching

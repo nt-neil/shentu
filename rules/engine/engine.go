@@ -41,6 +41,11 @@ type Finding struct {
 	// times, than are kept: Routes may lack some, or be absent though one
 	// reaches the sink.
 	RoutesTruncated bool `json:"routes_truncated,omitempty"`
+	// Unfollowed: every value that reached the sink came only through calls
+	// this scan did not follow (a file scanned on its own: another file's
+	// functions). A project pass that follows them may show the flow is
+	// checked (ClearByCalls). Not part of the output.
+	Unfollowed bool `json:"-"`
 }
 
 // Engine holds compiled rules. It is safe for concurrent use.
@@ -474,6 +479,11 @@ type CallsPart struct {
 	At    string    // the rule the clock cut short ("" when it did not)
 	Cut   bool      // a cap cut one of Done short (as ErrCalls)
 	Timed bool      // the clock, the heap or the project's work cap cut the scan short (as ScanCallsTimed)
+	// Complete: the rules of Done whose whole file was analysed again with the
+	// project's functions and no cut of any kind: their findings in Found are
+	// all the file holds for them, so a finding of the file on its own that is
+	// not among them was cleared by calls followed across files (ClearByCalls).
+	Complete []string
 	// FileTime: only the file's own time limit (Limits.MaxTime) cut it short,
 	// not the project's clock or heap: other files can still be followed.
 	FileTime bool
@@ -485,11 +495,15 @@ type CallsPart struct {
 // the scan short, so a file too slow for one audit is done a few rules at a
 // time.
 func (p *Project) ScanCallsPart(path string, src []byte, skip map[string]bool) (CallsPart, error) {
-	p.skip, p.part, p.partCut, p.partAt = skip, nil, false, ""
-	defer func() { p.skip, p.part = nil, nil }()
+	p.skip, p.part, p.partCut, p.partAt, p.complete = skip, nil, false, "", nil
+	defer func() { p.skip, p.part, p.complete = nil, nil, nil }()
 	found, timed, err := p.e.scan(LangOf(path), path, src, p, true, false)
 	fileTime := timed && p.stopped == "" && time.Now().Before(p.deadline)
-	return CallsPart{Found: found, Done: p.part, At: p.partAt, Cut: p.partCut, Timed: timed, FileTime: fileTime}, err
+	complete := p.complete
+	if timed || p.stopped != "" {
+		complete = nil // the clock, the heap or a project cap: nothing is surely complete
+	}
+	return CallsPart{Found: found, Done: p.part, At: p.partAt, Cut: p.partCut, Timed: timed, FileTime: fileTime, Complete: complete}, err
 }
 
 // scan is Scan in all its forms; dedup leaves out what the project returned
@@ -531,6 +545,13 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 		proj.keep(path, &fileCtx{lang: base, tree: tree, ff: ff, tokens: len(toks), rdefs: fileRecvDefs(base, toks), hprops: e.fileHandleProps(base, toks), rcls: fileRecvClasses(base, toks), ifacts: e.importFacts(base, toks), defs: defs})
 	}
 	var out []Finding
+	strongOf := map[*crule]map[loc]bool{} // a rule's lines reported with a value not only weak (Finding.Unfollowed)
+	strongFor := func(r *crule) map[loc]bool {
+		if strongOf[r] == nil {
+			strongOf[r] = map[loc]bool{}
+		}
+		return strongOf[r]
+	}
 	add := func(r *crule, lines ...[]loc) {
 		seen := map[loc]bool{}
 		for _, ls := range lines {
@@ -547,7 +568,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 					proj.seen[k] = true
 				}
 				out = append(out, Finding{RuleID: r.rule.ID, Path: l.path, Line: l.line, Severity: r.rule.Severity,
-					Title: r.rule.Title, CWE: r.rule.CWE, Fix: r.rule.Fix, Tier: r.rule.Tier})
+					Title: r.rule.Title, CWE: r.rule.CWE, Fix: r.rule.Fix, Tier: r.rule.Tier, Unfollowed: !strongOf[r][l]})
 			}
 		}
 	}
@@ -596,7 +617,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 		ruleList = append(ruleList, r)
 		if hs && !callsOnly {
 			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b, kw: keywords[base], seen: map[loc]bool{}, defs: defs, file: path, ftoks: toks, fflags: fl, routes: routeFns, mws: mws, cproj: proj,
-				sinkSpans: spansOf(r)}
+				sinkSpans: spansOf(r), strong: strongFor(r)}
 			a.block(tree, state{})
 			direct[r] = a.lines
 		}
@@ -654,6 +675,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 					proj.partCut = proj.partCut || callsCut || b2.limited
 				}
 			}
+			limits0 := b2.limits           // a cap this rule meets (ambiguous calls, summary work, nesting...) makes it not Complete
 			b2.maxWork = b2.work + perRule // each rule's own work cap
 			b2.sumWork = perRule           // and each summary its own (interproc.go, own)
 			sc := newSummaries(ff)
@@ -674,7 +696,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 				proj.sums[key] = sc
 			}
 			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b2, kw: keywords[base], seen: map[loc]bool{}, sc: sc,
-				defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, mws: mws, sinkSpans: spansOf(r)}
+				defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, mws: mws, sinkSpans: spansOf(r), strong: strongFor(r)}
 			if !e.Library && !a.r.output && !viaProject && !forced[r.rule.ID] && !a.crossNeeded(tree) && !(proj != nil && proj.laravel && a.php && r.memberWild) {
 				// no call can change this rule's result: the first pass stands. Output
 				// rules read calls to the file's own functions in this pass only
@@ -692,7 +714,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 			a.block(tree, state{})
 			if e.Library && libClasses[r.rule.Class] && !testPath(path) && !b2.hit {
 				l := &analysis{r: r, php: a.php, py: a.py, js: a.js, b: b2, kw: a.kw, seen: a.seen, sc: sc, lib: true, defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, mws: mws,
-					sinkSpans: a.sinkSpans}
+					sinkSpans: a.sinkSpans, strong: a.strong}
 				l.block(tree, state{})
 				a.lines = append(a.lines, l.lines...)
 			}
@@ -738,6 +760,9 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 			}
 			add(r, a.lines)
 			finished[r] = true
+			if proj != nil && callsOnly && b2.limits == limits0 && proj.stopped == "" && !proj.byMachine {
+				proj.complete = append(proj.complete, r.rule.ID) // the whole file again, nothing cut (ScanCallsPart's Complete)
+			}
 			ruleDone()
 		}
 		callsCut = callsCut || b2.hit || b2.limited

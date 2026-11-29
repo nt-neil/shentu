@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,9 +15,9 @@ import (
 
 // A redirect target checked in another file (a base class's method, as
 // taguette 1.5.2's sanitize_next_url): app_code_audit reads each file on its
-// own first and keeps that finding, so the product path reports it; the project
-// path follows the check into base.py and does not. The product path is what a
-// user is shown, so it is the default.
+// own first, and following the calls into base.py shows the check, so that
+// finding is cleared (engine.ClearByCalls) and listed apart; the project path
+// does not report it either. SHENTU_NO_CLEAR=1 keeps it, as before v0.5.9.
 func TestScanPathCheckInAnotherFile(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
@@ -43,17 +44,20 @@ func TestScanPathCheckInAnotherFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	is := func(f engine.Finding) bool {
+		return f.RuleID == "python-open-redirect-redirect" && f.Path == "app/views.py" && f.Line == 7
+	}
 	reported := func(path string) bool {
-		for _, f := range scan(eng, dir, path).Findings {
-			if f.RuleID == "python-open-redirect-redirect" && f.Path == "app/views.py" && f.Line == 7 {
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(scan(eng, dir, path).Findings, is)
 	}
+	if r := scan(eng, dir, pathProduct); slices.ContainsFunc(r.Findings, is) || !slices.ContainsFunc(r.Cleared, is) {
+		t.Errorf("product path: reported %v, cleared %v; want cleared", slices.ContainsFunc(r.Findings, is), slices.ContainsFunc(r.Cleared, is))
+	}
+	t.Setenv("SHENTU_NO_CLEAR", "1")
 	if !reported(pathProduct) {
-		t.Error("product path: the redirect is not reported, but app_code_audit reports it")
+		t.Error("product path with SHENTU_NO_CLEAR=1: the redirect is not reported")
 	}
+	t.Setenv("SHENTU_NO_CLEAR", "")
 	if reported(pathProject) {
 		t.Error("project path: the redirect is reported, though the check in base.py holds")
 	}

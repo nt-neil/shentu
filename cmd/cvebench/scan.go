@@ -31,9 +31,12 @@ func skipped(rel string) bool {
 
 // scanResult is what the engine reported on one release.
 type scanResult struct {
-	Findings   []engine.Finding // Path is relative to the release root, with "/"
-	Files      int              // files of a rule language that were scanned
-	Unfinished int              // files the engine could not finish (limits) or that were too big
+	Findings []engine.Finding // Path is relative to the release root, with "/"
+	// Cleared: findings of files on their own the calls across files showed
+	// checked, left out of Findings (product path; engine.ClearByCalls).
+	Cleared    []engine.Finding
+	Files      int // files of a rule language that were scanned
+	Unfinished int // files the engine could not finish (limits) or that were too big
 	// CallsCut: files checked function by function to the end whose calls were
 	// not all followed (ErrCalls): cross-file findings may be missing.
 	CallsCut int
@@ -147,6 +150,7 @@ func scan(eng *engine.Engine, root string, scanPath string) scanResult {
 			}
 			r.Cuts[n]++
 		}
+		r.Cleared = append(r.Cleared, sc.cleared...)
 		for _, f := range sc.found {
 			if k := f.RuleID + "\x00" + f.Path + "\x00" + strconv.Itoa(f.Line); !seen[k] {
 				seen[k] = true

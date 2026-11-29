@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"reflect"
 	"strconv"
 	"time"
@@ -58,8 +59,12 @@ func scanPathNote(path string) string {
 // makes the result depend on how busy the machine was.
 type scanned struct {
 	found []engine.Finding
-	errs  []error
-	timed bool
+	// cleared: findings of the file on its own that the calls across files
+	// showed checked, left out of found as app_code_audit leaves them out
+	// (engine.ClearByCalls; SHENTU_NO_CLEAR=1 keeps them).
+	cleared []engine.Finding
+	errs    []error
+	timed   bool
 }
 
 // projectScanner returns the scan of one file for the path, following calls
@@ -124,6 +129,9 @@ func productScan(own func(string, []byte) ([]engine.Finding, bool, error), calls
 		part, err := calls(rel, src)
 		s.errs = append(s.errs, callsErr(part, err))
 		s.timed = s.timed || part.Timed
+		if os.Getenv("SHENTU_NO_CLEAR") != "1" {
+			fs, s.cleared = engine.ClearByCalls(fs, part, nil)
+		}
 		// merged as app_code_audit does: once per rule, path and line
 		seen := map[string]bool{}
 		for _, f := range append(fs, part.Found...) {
