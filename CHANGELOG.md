@@ -14,10 +14,13 @@ Chinese for the zh-TW pages; keep the two in step.
   `self.sanitize_next_url()`): the v0.5.8 known issue "A redirect target checked in another file ...
   is still reported" is fixed. Such a finding is left out only when every value reaching the sink
   came through calls the file alone could not follow; the rule was analysed again over the whole file
-  with every call followed, nothing cut, and each function reached bound once under its name (not
-  reassigned, decorated or exported under another name); that analysis does not report the line; and
-  it reached the sink with the input made clean at a sanitizer or check it can name. A sanitizer whose
-  name the project defines, assigns or imports under another name is no such proof. The audit says how
+  with every call followed, nothing cut, and each function reached in another file bound once under
+  its name (its name appears only in its one declaration, in calls and in plain exports; the file binds
+  no names dynamically, as with `import *` or `Object.assign()`; no file of the project writes the name
+  as a member); that analysis does not report the line; and it reached the sink with the input made
+  clean at a sanitizer or check it can name. A sanitizer is no such proof when its name, or the object
+  it is called on, appears in its file other than in calls and plain imports, or some file of the
+  project writes it as a member (`String.prototype.startsWith = ...`). The audit says how
   many it left out, and its JSON lists them in a new `cleared` field, each with `by`: the file, line,
   rule and kind of the sanitizer or check. `SHENTU_NO_CLEAR=1` lists them as findings again, to compare
   with. cvebench's `-scanpath product` leaves them out the same way and lists them apart in its report.

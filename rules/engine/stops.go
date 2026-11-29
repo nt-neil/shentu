@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -31,7 +33,7 @@ type Evidence struct {
 // (0: none recorded, outside a project). A sanitizer whose name the project
 // may bind to something else (sanitizerShadowed) is no stop.
 func (a *analysis) stopAt(line int, kind, what string) int32 {
-	if a.proj == nil {
+	if a.proj == nil || a.proj.opt.NoEvidence {
 		return 0
 	}
 	p := a.proj
@@ -64,7 +66,8 @@ func (a *analysis) evidence(l loc, stop int32) {
 // path.
 func (p *Project) evidenceOf(path string) []Evidence {
 	var out []Evidence
-	for k, n := range p.evid {
+	for _, k := range slices.Sorted(maps.Keys(p.evid)) {
+		n := p.evid[k]
 		rule, rest, _ := strings.Cut(k, "\x00")
 		i := strings.LastIndexByte(rest, 0)
 		if i < 0 || rest[:i] != path || n <= 0 || int(n) > len(p.stops) {
@@ -88,17 +91,32 @@ func firstStop(x, y int32) int32 {
 // "(" at open, -1 for a cast): one, when what it is given holds input and its
 // name surely is the sanitizer's; the operand's own stop when it holds none.
 func (a *analysis) sanitizerStop(st state, t []Token, i, end int, s *pat, open int) int32 {
-	if a.proj == nil {
+	if a.proj == nil || a.proj.opt.NoEvidence {
 		return 0
 	}
-	var ov val
+	var operand []Token
 	if open >= 0 {
 		if c := closeOf(t, open); c > open {
-			ov = a.anyOf(st, splitTop(t[open+1:c], isComma), false)
+			operand = t[open+1 : c]
 		}
 	} else if i+len(s.toks) < end {
-		ov = a.expr(st, t[i+len(s.toks):end], false)
+		operand = t[i+len(s.toks) : end]
 	}
+	for _, tk := range operand {
+		if tk.op("(") || tk.Kind == Func {
+			return 0 // a call in it: reading it again could follow summaries; no stop
+		}
+	}
+	// Read on a copy of the budget, so this second look at the operand
+	// changes no cap, cut or result of the scan.
+	b := a.b
+	if b != nil {
+		c := *b
+		c.charged = nil
+		a.b = &c
+	}
+	ov := a.anyOf(st, splitTop(operand, isComma), false)
+	a.b = b
 	if !ov.taint {
 		return ov.stop
 	}
@@ -114,7 +132,7 @@ func (a *analysis) sanitizerStop(st state, t []Token, i, end int, s *pat, open i
 // is read from its code (its summary), and boundOnce guards one in another
 // file.
 func (a *analysis) checkStop(cond []Token) int32 {
-	if a.proj == nil {
+	if a.proj == nil || a.proj.opt.NoEvidence {
 		return 0
 	}
 	for j := 0; j+1 < len(cond); j++ {
@@ -160,22 +178,37 @@ func (a *analysis) sanitizerShadowed(t []Token, i int, s *pat) bool {
 }
 
 // nameShadowed reports whether a call of name (on recv, "" for none) at t[i]
-// of the analysed file may reach something the project binds: the file
-// defines, assigns, renames by an import or uses as an object key that name;
-// recv is not a module the file imports from outside the project (a JavaScript
-// core module, an import of a package); name is imported from the project or
-// under another name; or, in PHP, a file of the project declares a function of
-// that name (in any namespace).
+// of the analysed file may reach something the project binds, so that a stop
+// there proves nothing (N-SD-4). Read as an allowlist of the occurrences of
+// the name in the file: a call of it, or its import under the same name from
+// a module outside the project (from m import name, const { name } =
+// require('m'), import { name } from 'm'); and of recv: a member read of it,
+// or its import (import recv, const recv = require('m'), import recv from
+// 'm', import * as recv from 'm'). Any other occurrence (a definition, a
+// parameter, an assignment, a loop target, a key, a string), a file binding
+// names dynamically (dynamicBinds), a name some file writes as a member
+// (memberWritten: x.name =, String.prototype.name =), an import of it from the
+// project or under another name, or (PHP) a project function of that name in
+// any namespace: shadowed.
 func (a *analysis) nameShadowed(t []Token, i int, name, recv string) bool {
 	p := a.proj
 	fi := p.files[a.file]
 	if fi == nil {
 		return true
 	}
-	lb := p.localBinds(a.file, fi.Lang)
-	if lb == nil || lb.names[name] {
-		return true
+	k := a.file + "\x00" + name + "\x00" + recv
+	if b, ok := p.shadow[k]; ok {
+		return b
 	}
+	b := p.shadowed(a.file, fi, name, recv)
+	if p.shadow == nil {
+		p.shadow = map[string]bool{}
+	}
+	p.shadow[k] = b
+	return b
+}
+
+func (p *Project) shadowed(f string, fi *fileIndex, name, recv string) bool {
 	lname := strings.ToLower(name)
 	if fi.Lang == "php" {
 		if len(p.funcs["php"][lname]) > 0 {
@@ -186,17 +219,37 @@ func (a *analysis) nameShadowed(t []Token, i int, name, recv string) bool {
 				return true
 			}
 		}
+	} else if p.memberWritten(name) || recv != "" && p.memberWritten(recv) {
+		return true
 	}
-	project := func(m imp) bool { return p.module(a.file, fi.Lang, m.Module, "") != "" }
+	t := p.tokensOf(f, fi.Lang)
+	if t == nil || dynamicBinds(t, fi.Lang) {
+		return true
+	}
+	for j := range t {
+		if t[j].Kind == Str && (t[j].Text == name || recv != "" && t[j].Text == recv) && fi.Lang != "php" && !moduleSpec(t, j) {
+			return true // globals()['name'], { "name": ... }
+		}
+		if t[j].Kind != Ident {
+			continue
+		}
+		switch t[j].Text {
+		case name:
+			if !called(t, j) && !importedPlain(t, j) {
+				return true
+			}
+		case recv:
+			if !at(t, j+1).op(".") && !importedModule(t, j) {
+				return true
+			}
+		}
+	}
+	project := func(m imp) bool { return p.module(f, fi.Lang, m.Module, "") != "" }
 	if recv != "" {
-		if lb.names[recv] {
+		if m, ok := fi.Imports[recv]; ok && (m.Name != "" || project(m)) {
 			return true
 		}
-		if i < len(t) && t[i].Flags&FlagModule != 0 {
-			return false // a Node core module (normalizeModules)
-		}
-		m, ok := fi.Imports[recv]
-		return !ok || m.Name != "" || project(m)
+		return false
 	}
 	if m, ok := fi.Imports[name]; ok {
 		return m.Name != name || project(m)
@@ -204,62 +257,55 @@ func (a *analysis) nameShadowed(t []Token, i int, name, recv string) bool {
 	return false
 }
 
-// binds are the names a file binds itself (nameShadowed).
-type binds struct{ names map[string]bool }
-
-// localBinds reads, once per file, the names it defines (function, def,
-// class, const, let, var), assigns (name =, x.name =), renames by an import
-// (as name, PHP use function ... name) or uses as an object key (name:).
-func (p *Project) localBinds(f, lang string) *binds {
-	if b, ok := p.binds[f]; ok {
-		return b
-	}
-	src, err := p.read(f)
-	if err != nil {
-		return nil
-	}
-	t := lex(lang, string(src), newBudget(p.e.Limits))
-	b := &binds{names: map[string]bool{}}
-	for i, tk := range t {
-		if tk.Kind != Ident && tk.Kind != Var {
-			continue
-		}
-		prev, next := Token{}, Token{}
-		if i > 0 {
-			prev = t[i-1]
-		}
-		if i+1 < len(t) {
-			next = t[i+1]
-		}
-		required := next.op("=") && i+2 < len(t) && t[i+2].word("require") // const path = require('path'): an import
-		switch {
-		case required:
-		case prev.word("function") || prev.word("def") || prev.word("class") || prev.word("const") || prev.word("let") || prev.word("var"):
-			b.names[tk.Text] = true
-		case next.op("=") || prev.word("as"):
-			b.names[tk.Text] = true
-		case next.op(":") && (prev.op("{") || prev.op(",")):
-			b.names[tk.Text] = true
-		case lang == "php" && (next.op(";") || next.op(",")) && i >= 2 && prev.op(`\`) && usesFunction(t, i):
-			b.names[tk.Text] = true
-		}
-	}
-	if p.binds == nil {
-		p.binds = map[string]*binds{}
-	}
-	p.binds[f] = b
-	return b
+// moduleSpec reports a string naming a module: require('path'), from 'path',
+// import 'path'.
+func moduleSpec(t []Token, j int) bool {
+	return at(t, j-1).op("(") && at(t, j-2).word("require") && at(t, j+1).op(")") || at(t, j-1).word("from") || at(t, j-1).word("import")
 }
 
-// usesFunction reports whether t[i] ends a PHP "use function A\b" clause.
-func usesFunction(t []Token, i int) bool {
-	for j := i - 1; j > 0 && t[j].Line == t[i].Line; j-- {
-		if t[j].word("function") && t[j-1].word("use") {
-			return true
-		}
-		if t[j].op(";") {
+// importedPlain reports an import of the name at t[i] under its own name:
+// Python from m import a, name, b (no "as" after it); JavaScript const { name }
+// = require('m') and import { name } from 'm' (no rename).
+func importedPlain(t []Token, i int) bool {
+	if at(t, i+1).word("as") || at(t, i+1).op(":") || at(t, i-1).word("as") || at(t, i-1).op(":") {
+		return false
+	}
+	for j := i - 1; j >= 0 && t[j].Line == t[i].Line; j-- {
+		if t[j].word("import") {
+			for k := j - 1; k >= 0 && t[k].Line == t[i].Line; k-- {
+				if t[k].word("from") {
+					return true // from m import name
+				}
+			}
 			return false
 		}
+		if !(t[j].Kind == Ident || t[j].op(",") || t[j].op("(")) {
+			break
+		}
+	}
+	if !(at(t, i-1).op("{") || at(t, i-1).op(",")) || !(at(t, i+1).op("}") || at(t, i+1).op(",")) {
+		return false
+	}
+	c := i
+	for c < len(t) && !t[c].op("}") {
+		c++
+	}
+	return at(t, c+1).op("=") && at(t, c+2).word("require") || at(t, c+1).word("from") // const { name } = require('m'), import { name } from 'm'
+}
+
+// importedModule reports an import of a module as the name at t[i]: Python
+// import name; JavaScript const name = require('m'), import name from 'm',
+// import * as name from 'm'.
+func importedModule(t []Token, i int) bool {
+	switch {
+	case at(t, i-1).word("import") && !at(t, i+1).op("."):
+		return true
+	case at(t, i+1).op("=") && at(t, i+2).word("require") && (at(t, i-1).word("const") || at(t, i-1).word("let") || at(t, i-1).word("var")):
+		return true
+	case at(t, i-1).word("as") && at(t, i-2).op("*") && at(t, i-3).word("import"):
+		return true
+	case at(t, i-1).word("import") && at(t, i+1).word("from"):
+		return true
 	}
 	return false
 }

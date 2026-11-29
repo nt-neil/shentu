@@ -1084,7 +1084,8 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		slowRules, slowFiles := 0, 0
 		if left := time.Until(deadline); left > 0 && ctx.Err() == nil {
 			pr := eng.NewProject(code, read, engine.ProjectOptions{CacheFile: codeIndexFile(), MaxTime: left,
-				MaxHeap: budget.heap, MaxTokens: budget.projectTokens(), Packages: pkgs, Incomplete: incomplete, IncompleteLangs: incompleteLangs})
+				MaxHeap: budget.heap, MaxTokens: budget.projectTokens(), Packages: pkgs, Incomplete: incomplete, IncompleteLangs: incompleteLangs,
+				NoEvidence: noClear()})
 			st.useDigests(pr, []string{"php", "python", "js"})
 			order := make([]string, 0, len(files))
 			var retry []string

@@ -72,6 +72,7 @@ type scanned struct {
 // false for an engine that only scans file by file. Methods are looked up by
 // name, like the library mode, so that cvebench builds against either engine.
 func projectScanner(eng *engine.Engine, files []string, read func(string) ([]byte, error), path string, opts engine.ProjectOptions) (func(string, []byte) scanned, func() bool, bool) {
+	opts.NoEvidence = opts.NoEvidence || os.Getenv("SHENTU_NO_CLEAR") == "1" // nothing cleared: no stop recorded either
 	m := reflect.ValueOf(eng).MethodByName("NewProject")
 	if !m.IsValid() || m.Type().NumIn() != 3 || m.Type().In(2) != reflect.TypeOf(opts) {
 		return nil, nil, false
