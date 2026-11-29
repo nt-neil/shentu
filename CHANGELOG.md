@@ -131,6 +131,9 @@ Chinese for the zh-TW pages; keep the two in step.
   only in a condition (here, one that sets an error flag): a condition is not read as a check, in any
   form (`if (!is_email($m)) { return; }` neither); only `is_email`'s value used in place of the input
   is.
+- JavaScript and PHP, in the XSS output rules: a name bound to an escape function is no escape function
+  (`const esc = require("escape-html")`, `const enc = require("he").encode`,
+  `const esc = escapeHtml.bind(null)`, PHP `$esc = 'htmlspecialchars';`), and the input is reported.
 
 ## v0.5.8 — 2026-11-29
 
