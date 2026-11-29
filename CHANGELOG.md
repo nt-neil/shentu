@@ -73,6 +73,14 @@ Chinese for the zh-TW pages; keep the two in step.
   `github` case without `lang` is `ts`, as every one was before, so the existing cases load and score
   the same.
 
+- Rules: a new class, `crlf` (CWE-93, CWE-77), for a line break written into a line-based format,
+  with two PHP rules, both tier `info` until measured:
+  - `php-crlf-mail-header`: request input, the `Host` header included, in the extra headers of
+    `mail()` or `wp_mail()` (their 4th argument).
+  - `php-crlf-env-write`: request input in what `file_put_contents` writes to a `.env` file.
+  - A value whose line breaks are removed first is not reported, as the line-break entry above says.
+    Two new bench cases: Serendipity (CVE-2026-39971) and ci4ms (CVE-2026-39394), both caught.
+
 ### Known issues
 
 - A sanitizer kept in a variable (`const clean = escapeHtml; res.send(clean(req.query.x))`) no longer
@@ -94,6 +102,10 @@ Chinese for the zh-TW pages; keep the two in step.
   `url_has_allowed_host_and_scheme` no longer stops the input, and findings are over-reported;
   `safe_join` is over-reported on some call paths too. An application that imports them from the
   installed package is not affected.
+
+- Serendipity 2.6.0, the fixed release of CVE-2026-39971, is still reported
+  (`php-crlf-mail-header`): its headers have their line breaks removed, but they are then passed by
+  reference through a plugin hook and joined with `implode()`, and either one makes them input again.
 
 ## v0.5.8 — 2026-11-29
 
