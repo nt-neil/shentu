@@ -143,6 +143,9 @@ Chinese for the zh-TW pages; keep the two in step.
   `urlencode` applied to each value while a helper builds a query string, `esc_sql` inside a query
   builder's method, or a table name checked against the real tables. The engine does not read the
   cleaning inside such helpers.
+- JavaScript and PHP, in the XSS output rules: a name bound to an escape function is no escape function
+  (`const esc = require("escape-html")`, `const enc = require("he").encode`,
+  `const esc = escapeHtml.bind(null)`, PHP `$esc = 'htmlspecialchars';`), and the input is reported.
 
 ## v0.5.8 — 2026-11-29
 
