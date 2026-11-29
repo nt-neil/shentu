@@ -13,6 +13,11 @@ Chinese for the zh-TW pages; keep the two in step.
   by a function a destructured `require` binds, was lost
   (`const get = (r) => r.query.x; res.send(get(req))`). Such findings are now reported, in every
   language.
+- A function taken from a module the file imports whole is now followed into that module, as a call
+  through an import already was: `const headerOf = utils.headerOf`, `const { headerOf } = utils` (also
+  renamed) and `const headerOf = require('./utils').headerOf`, after `const utils = require('./utils')`.
+  Only where the file cannot bind the name to anything else: a top-level `const` the file only calls, of
+  a module the file names once and only reads. Otherwise the call is not followed, as before.
 
 ### Known issues
 
@@ -22,6 +27,10 @@ Chinese for the zh-TW pages; keep the two in step.
 - A function imported from another file, a destructured `require` too, gives its call the taint of its
   arguments; its body is not read, so a helper that checks or rewrites the input is still reported.
   A destructured `require` is now read as `h.pick(x)` already was.
+- A module named two ways (`require('./b')` and `require('./b.js')`), or one whose member another file
+  rewrites (`require('./b').f = ...`), still has its members followed: the `checked_by` annotation can
+  point to the member as it was before it was rewritten. This affects only the `checked_by` annotation;
+  findings are not affected.
 
 ## v0.5.8 — 2026-11-29
 

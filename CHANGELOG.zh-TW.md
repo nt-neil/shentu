@@ -6,11 +6,13 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 ## v0.5.9 (unreleased)
 
 - 呼叫的值現在是呼叫的回傳值。從 v0.2.5 起，引擎在呼叫之後讀的是被呼叫函式名稱裡存的值，所以指定給名稱的 arrow 或函式運算式，或是解構 `require` 取得的函式，回傳的輸入會被漏掉（`const get = (r) => r.query.x; res.send(get(req))`）。現在所有語言的這類 finding 都會照報。
+- 從整個 import 進來的模組取出的函式，現在和透過 import 的呼叫一樣，會跨進那個模組追蹤：例如先寫 `const utils = require('./utils')`，再寫 `const headerOf = utils.headerOf`、`const { headerOf } = utils`（包括改名），或 `const headerOf = require('./utils').headerOf`。只在檔案不可能把這個名稱改成指向別的函式或值時才這樣做：名稱是模組最上層的 `const`、檔案只呼叫它，而且檔案只提到這個模組一次、只讀取它。其他情況照舊，不追蹤這個呼叫。
 
 ### 已知問題
 
 - 存在變數裡的 sanitizer（`const clean = escapeHtml; res.send(clean(req.query.x))`）不再算已經處理過；名稱先存了輸入、之後再指定成不含輸入的函式（`let f = <source>; f = () => ...`），兩者會被當成同一個：輸入照報。
 - 從另一個檔案 import 的函式（解構的 `require` 也一樣），呼叫結果會帶著參數的 taint，不讀函式本體，所以 helper 就算檢查或改寫了輸入，也會多報。解構的 `require` 現在和 `h.pick(x)` 用同一套處理。
+- 同一個模組用兩種寫法提到（`require('./b')` 和 `require('./b.js')`），或是另一個檔案改寫了它的成員（`require('./b').f = ...`）時，仍然會追蹤它的成員，所以 `checked_by` 標註可能指向成員被改寫之前的版本。這只影響 checked_by 標註，finding 不受影響。
 
 ## v0.5.8 — 2026-11-29
 
