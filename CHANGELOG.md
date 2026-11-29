@@ -13,6 +13,17 @@ Chinese for the zh-TW pages; keep the two in step.
   `.jsx` file fits `js` as a `.tsx` file fits `ts`). A
   `github` case without `lang` is `ts`, as every one was before, so the existing cases load and score
   the same.
+- Rules: a new class, `verify-off` (CWE-347), for a token whose signature is not checked, with two
+  rules:
+  - `python-verify-off-jwt-unverified`: PyJWT's `jwt.decode` (or `pyjwt.decode`) with
+    `"verify_signature": False` or `verify=False`, and python-jose's `jwt.get_unverified_claims`.
+    A decode with the key, the unverified header alone, or another check turned off is not reported.
+  - `js-verify-off-alg-from-token`: jsonwebtoken's `jwt.verify` told which algorithms to accept by the
+    header of the token it checks (read with `jwt.decode`), which lets a token name `none`. A fixed
+    list is not reported.
+  - Both are tier `info` until measured. Four new bench cases: OpenLearnX (CVE-2026-44720),
+    tugtainer (CVE-2026-87004), SQLBot (CVE-2025-15598, not caught yet: the fix is further from the
+    decode than the bench reads), and parse-server (CVE-2026-27804, no longer a known gap).
 
 ## v0.5.8 — 2026-11-29
 

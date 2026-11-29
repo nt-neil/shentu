@@ -69,7 +69,7 @@
         <li data-at="1.6"><span>對外連接埠</span><b>✓</b></li>
         <li data-at="2.2"><span>程序</span><b>✓</b></li>
         <li data-at="2.55"><span>有已知漏洞的套件</span><b>✓</b></li>
-        <li data-at="3.3"><span>shop / 網站程式碼（132 條規則）</span><b>✓</b></li>
+        <li data-at="3.3"><span>shop / 網站程式碼（134 條規則）</span><b>✓</b></li>
         <li data-at="3.8" class="flag"><span>shop / wp-content / uploads</span><b>網頁後門</b></li>
       </ul>
     </div>
@@ -105,7 +105,7 @@
 <section data-reveal class="tally" aria-labelledby="tally-title">
   <h2 id="tally-title">目前能查的</h2>
   <dl>
-    <div><dd>132</dd><dt>條程式碼稽核規則</dt></div>
+    <div><dd>134</dd><dt>條程式碼稽核規則</dt></div>
     <div><dd>16<small>/ 97</small></dd><dt>個主組公開漏洞已抓到</dt></div>
     <div><dd>1</dd><dt>次修補版誤報</dt></div>
     <div><dd>28</dd><dt>條攻擊特徵（Linux）</dt></div>
@@ -424,11 +424,11 @@
     </li>
   
     <li class="era-node now" style="--old: 0.00; --x: 93.0" data-lab="640">
-      <a class="lamp" href="../zh-TW/releases.html#v0.5.9" aria-describedby="rv-0.5.9" aria-label="v0.5.9 即將發布，132 條規則">
+      <a class="lamp" href="../zh-TW/releases.html#v0.5.9" aria-describedby="rv-0.5.9" aria-label="v0.5.9 即將發布，134 條規則">
         <i aria-hidden="true"></i><span class="ver">v0.5.9</span>
         <b class="badge">即將發布</b>
       </a>
-      <p class="acc" aria-hidden="true"><span><b>132</b> 條規則</span></p>
+      <p class="acc" aria-hidden="true"><span><b>134</b> 條規則</span></p>
       
     </li>
   
@@ -437,7 +437,7 @@
 
 <div class="newest" id="rv-0.5.9" data-groups="1">
   <div class="newest-head"><p class="word">籌備中</p><span class="ver">v0.5.9</span><b class="badge">即將發布</b></div>
-  <div class="grp grp-reach"><h4><i aria-hidden="true"></i>看得更遠</h4><ul><li>cvebench：<code>github</code> 案例（原始碼取自 git tag）除了 TypeScript，現在也可以是 JavaScript 或 Python，用 <code>lang</code> 寫明是哪一種（<code>ts</code>、<code>js</code> 或 <code>python</code>，要和修正檔案的語言相同；<code>.jsx</code> 檔案算 <code>js</code>，和 <code>.tsx</code> 算 <code>ts</code> 一樣）。沒寫 <code>lang</code> 的 <code>github</code> 案例當成 <code>ts</code>，和以前一樣，所以原來的案例讀取和計分都不變。</li></ul></div>
+  <div class="grp grp-reach"><h4><i aria-hidden="true"></i>看得更遠</h4><ul><li>cvebench：<code>github</code> 案例（原始碼取自 git tag）除了 TypeScript，現在也可以是 JavaScript 或 Python，用 <code>lang</code> 寫明是哪一種（<code>ts</code>、<code>js</code> 或 <code>python</code>，要和修正檔案的語言相同；<code>.jsx</code> 檔案算 <code>js</code>，和 <code>.tsx</code> 算 <code>ts</code> 一樣）。沒寫 <code>lang</code> 的 <code>github</code> 案例當成 <code>ts</code>，和以前一樣，所以原來的案例讀取和計分都不變。</li><li>規則：新增 <code>verify-off</code> 類別（CWE-347），對應沒有檢查簽章的 token，共兩條規則：- <code>python-verify-off-jwt-unverified</code>：PyJWT 的 <code>jwt.decode</code>（或 <code>pyjwt.decode</code>）帶 <code>&#34;verify_signature&#34;: False</code> 或 <code>verify=False</code>，以及 python-jose 的 <code>jwt.get_unverified_claims</code>。用金鑰解碼、只讀未驗證的 header，或只關掉其他檢查，都不回報。- <code>js-verify-off-alg-from-token</code>：jsonwebtoken 的 <code>jwt.verify</code> 的 <code>algorithms</code>，取自它正在檢查的那個 token 的 header（用 <code>jwt.decode</code> 讀出），token 因此可以自己指定 <code>none</code>。<code>algorithms</code> 寫死的不回報。- 兩條在量測之前都是 <code>info</code> 等級。新增 4 個 bench 案例：OpenLearnX（CVE-2026-44720）、tugtainer（CVE-2026-87004）、SQLBot（CVE-2025-15598，目前還抓不到：修正的位置離解碼那一行超過 10 行，超出 bench 比對的範圍），以及 parse-server（CVE-2026-27804，不再列為 known gap）。</li></ul></div>
 </div>
 
 
