@@ -50,6 +50,10 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - 規則的 pattern：sanitizer、source 或 sink 寫成「外層呼叫裡還有一個沒關閉的內層呼叫」（`str_replace(array("\r", "\n"`）時，現在比對的範圍是整個外層呼叫，和 `[...]` 的寫法一樣。以前只比對到內層的 `array(...)`，所以這種 sanitizer 什麼都沒清掉。目前發布的規則都沒有這種 sanitizer；`php-nosqli-mongo-query` 的 `json_decode(file_get_contents('php://input'` 這個 source 現在比對到整個 `json_decode(...)`，結果和以前一樣會回報。
 
 - 規則：函式 sink 的 `[[args]]` 可以指定哪個參數是 handle（`handle`，要和 `receiver` 一起用）。這樣 `fwrite($fp, ...)` 只有在 `$fp` 是 `receiver` 列的函式（例如 `fsockopen()`）產生的時候才算數：直接寫在呼叫裡、同一個函式裡這次呼叫之前最近的一次指派，或者 `$this->fp` 在同一個 class 檔案裡其他地方的指派。看不出來源的 handle 不算：參數、`STDOUT`、方法的回傳值、在別的方法設定的 static 屬性、`$s[0]` 這種寫法，或 `foreach` 的變數。一個檔案的屬性指派超過 4096 筆時，這個檔案就不追（掃描會記下截斷原因 `handle-table`）。沒有規則用到時不會多做任何事；目前還沒有規則用到它。
+- PHP：`foreach ($a as $k => $v)` 讀的 array，如果每個 key 都是程式碼裡寫死的（`['db.host' => $_POST['h']]`、`array('a' => ...)`、沒有寫 key 的清單，之後也只用字面值 key 寫入），`$k` 就不算輸入，只有值是輸入。以前用這種 `$k` 組出來的 header（`"X-Key: {$k}"`）或查詢片段會被報出來。下面這幾種情況，key 仍然算輸入：array 之後用計算出來的 key 寫入、整個被指派成輸入（`$a = $_POST`）、被 `extract()` 重新定義、用 reference 傳給可能改寫它的函式、有一條路徑不是字面值，或 array 字面值裡有計算出來的 key 或 spread（`...$a`）。
+- PHP：寫出來就直接呼叫的 closure（`(function ($atts) use ($path) { ... })($atts)`，也包括 `static function` 和外面多包幾層括號的寫法），現在和一般的 helper 函式一樣，每個引數都會進到同一個位置的參數：從這裡傳進去的輸入到了 sink，或是在 closure 裡被 `extract()`，都會報。以前參數沒有和引數連起來，所以傳進去的值都不算輸入。由另一個 closure 回傳、再拿來呼叫的 closure（`(function () { return function ($a) { ... }; })()($x)`），目前還不會追。
+- PHP：沒有帶結果 array 的 `parse_str($q)` 和 `mb_parse_str($q)`（PHP 8 之前會把每個 key 寫成目前範圍的變數），現在照沒有帶 flag 的 `extract()` 處理：之前定義過的變數，之後就算輸入。帶結果 array、同名的 method，或沒有輸入的字串，都不會寫入變數。這兩個函式和 `extract()` 的名稱不分大小寫，前面有 `@`、`\` 或 `$r =` 也一樣處理。
+
 ### 已知問題
 
 - 錄製（`hostfacts -record`）只收進 facts 和 site_profile 經由主機來源讀到的內容；檢查直接讀這台機器的部分不在裡面：certbot 的憑證（cert_expiry）、Docker 和 containerd 的 image 存放區。tools 和 checks 裡這類讀取由一條測試逐行列出清單，多一處就會失敗；hostenv（主機來源本身）和攻擊偵測不在掃描範圍內。目前只有 Linux 的 fixture 這樣檢查，錄製 survey 時也沒有帶應用程式路徑（`APP_PATHS` 裡的 lock 檔不會錄到）。
@@ -72,10 +76,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - `reference` 規則有幾種寫法判斷不準：指令其實整行寫在程式裡，但拆成幾個中間沒有 `+` 的字串（`os.system('ls ' '-l')`，Python 會自動接成一個），或用 `' '.join()` 接起全是字面值的串列，仍然會報；屬性形式的物件（`h.env.from_string(s)`）只看名稱判斷，就算檔案裡寫了 `h.env = Engine()` 也一樣；`import os as o` 之後的 `o.system(cmd)`，以及換了名稱 import 的函式（`from hashlib import md5 as m` 之後的 `m(x)`），不會報。
 - 在非 Windows 的機器上 replay Windows 主機的記錄時，code audit 的 ASP 檢查、web root 的 ACL 檢查，以及不分大小寫的路徑比對，都還沒有打開，app_vulns 和 app_code_audit 的 path 參數，除非和某個 app path 完全相同，否則會被拒絕（v0.5.9 處理）。
 - route 模型只在註冊它的那個檔案裡找 handler：`elementor/editor/after_save` 的 callback 如果寫在另一個檔案（hook 寫在外掛主檔、函式寫在 include 裡），就不會被當成 handler，那裡的抓取也不會回報。其他 route 模型也有同樣的限制。
-- PHP：`foreach ($a as $k => $v)` 讀的 array，如果每個 key 都是程式碼裡寫死的（`['db.host' => $_POST['h']]`、`array('a' => ...)`、沒有寫 key 的清單，之後也只用字面值 key 寫入），`$k` 就不算輸入，只有值是輸入。以前用這種 `$k` 組出來的 header（`"X-Key: {$k}"`）或查詢片段會被報出來。下面這幾種情況，key 仍然算輸入：array 之後用計算出來的 key 寫入、整個被指派成輸入（`$a = $_POST`）、被 `extract()` 重新定義、用 reference 傳給可能改寫它的函式、有一條路徑不是字面值，或 array 字面值裡有計算出來的 key 或 spread（`...$a`）。
-- PHP：寫出來就直接呼叫的 closure（`(function ($atts) use ($path) { ... })($atts)`，也包括 `static function` 和外面多包幾層括號的寫法），現在和一般的 helper 函式一樣，每個引數都會進到同一個位置的參數：從這裡傳進去的輸入到了 sink，或是在 closure 裡被 `extract()`，都會報。以前參數沒有和引數連起來，所以傳進去的值都不算輸入。由另一個 closure 回傳、再拿來呼叫的 closure（`(function () { return function ($a) { ... }; })()($x)`），目前還不會追。
-- PHP：沒有帶結果 array 的 `parse_str($q)` 和 `mb_parse_str($q)`（PHP 8 之前會把每個 key 寫成目前範圍的變數），現在照沒有帶 flag 的 `extract()` 處理：之前定義過的變數，之後就算輸入。帶結果 array、同名的 method，或沒有輸入的字串，都不會寫入變數。這兩個函式和 `extract()` 的名稱不分大小寫，前面有 `@`、`\` 或 `$r =` 也一樣處理。
-- 掃描程式碼用的 CPU 比 v0.5.7 多：在 E7 語料（6 個框架，每個檔案先單獨掃，再追跨檔的呼叫）上大約多 10%（bench VM，使用者時間從 180–183 秒變成 199 秒），記憶體差不多（最多 1.24–1.30 GB）。增加的部分主要來自較新的檢查為每個變數多保留的狀態（配置和清空記憶體），以及記錄字面值怎麼組成的 `rawInput`；兩者都分散在很多呼叫裡，沒有一處小改就能解決，排在 v0.5.9。
+- 掃描程式碼用的 CPU 比 v0.5.7 多。在 E7 語料上（6 個框架，每個檔案先單獨掃，再追跨檔的呼叫，兩個版本的掃法相同）大約多 10%（bench VM，使用者時間從 180–183 秒變成 199 秒），記憶體差不多（最多 1.24–1.30 GB）。增加的部分主要有兩項：較新的檢查為每個變數多保留的狀態（配置和清空記憶體，約 7%），以及記錄字面值怎麼組成的 `rawInput`（約 1%）。兩者都分散在很多呼叫裡，沒有一處小改就能解決，都排在 v0.5.9。CVE bench 的 cves 組比 v0.5.7 多用 24% 的 CPU（使用者時間從 1280 秒變成 1583 秒），但這不全是變慢：v0.5.8 的 bench 照 app_code_audit 的方式掃，每個檔案先單獨掃，再追跨檔的呼叫，比 v0.5.7 的 bench 多做了一輪。
 
 ## v0.5.7 — 2026-11-26
 
