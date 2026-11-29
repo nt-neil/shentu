@@ -1238,7 +1238,9 @@ func (p *Project) resolve1(a *analysis, c callee) (string, string) {
 // and otherwise only read (m.x, or the right side of a destructuring), never
 // assigned to (m = ..., m.f = ...), declared again, nor a parameter. Any other
 // use of either name and the file has no alias of the module (fail closed: the
-// call is then not followed, as before aliases were read).
+// call is then not followed, as before aliases were read). So too when the
+// file names the module more than once: another handle on it can change its
+// members.
 func indexJSMemberAliases(t []Token, fi *fileIndex, add func(local, module, name string)) {
 	whole := func(ns Token) (string, bool) {
 		m, ok := fi.Imports[ns.Text]
@@ -1338,11 +1340,22 @@ func indexJSMemberAliases(t []Token, fi *fileIndex, add func(local, module, name
 		}
 		return decls == 1
 	}
+	// once: the module is named once in the file (one require(), import or
+	// export ... from of it). A second handle on the same module object can
+	// change its members (const h2 = require('./m'); h2.f = ..., or
+	// require('./m').f = ...) where the alias's name does not show it.
+	unquote := func(s string) string { return strings.Trim(s, "'\"`") }
+	named := map[string]int{}
+	for k, tk := range t {
+		if tk.Kind == Str && (tok(k-1).op("(") && (tok(k-2).word("require") || tok(k-2).word("import")) || tok(k-1).word("from")) {
+			named[unquote(tk.Text)]++
+		}
+	}
 	for _, a := range found {
 		if _, taken := fi.Imports[a.local]; taken { // an import of that name holds
 			continue
 		}
-		if called(a) && (a.ns == "" || readOnly(a.ns)) {
+		if named[unquote(a.module)] == 1 && called(a) && (a.ns == "" || readOnly(a.ns)) {
 			add(a.local, a.module, a.name)
 		}
 	}

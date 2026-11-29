@@ -163,6 +163,9 @@ func memberAliasRows() []struct {
 		{"the module declared again in a block", "const h = require('./b');\nconst f = h.f;\nif (y) {\n  const h = other;\n}\nf(x);\n", false},
 		{"the module passed on", "const h = require('./b');\nconst f = h.f;\npatch(h);\nf(x);\n", false},
 		{"the module by let", "let h = require('./b');\nconst f = h.f;\nf(x);\n", false},
+		{"another handle on the module changes it", "const h = require('./b');\nconst h2 = require('./b');\nh2.f = (x) => x;\nconst f = h.f;\nf(x);\n", false},
+		{"require() itself changes the module", "const f = require('./b').f;\nrequire('./b').f = (x) => x;\nf(x);\n", false},
+		{"an import and a require of the module", "import * as h from './b';\nconst f = h.f;\nconst m = require(\"./b\");\nf(x);\n", false},
 	}
 }
 
