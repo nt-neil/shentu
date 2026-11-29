@@ -1231,28 +1231,58 @@ func (p *Project) resolve1(a *analysis, c callee) (string, string) {
 // require('./m').f. A call of f then reaches the module's f as m.f() does. Only
 // a member read alone counts (m.f, not m.f(x) or m.f.bind(m)); a name of a
 // nested object (const { a: { f } } = m) is not followed.
+//
+// Only where the file cannot make the name another function: the declaration
+// is a const at the top of the module, the alias is otherwise only called (f(...)),
+// and the module's name is declared once, by a top-level const or import * as,
+// and otherwise only read (m.x, or the right side of a destructuring), never
+// assigned to (m = ..., m.f = ...), declared again, nor a parameter. Any other
+// use of either name and the file has no alias of the module (fail closed: the
+// call is then not followed, as before aliases were read).
 func indexJSMemberAliases(t []Token, fi *fileIndex, add func(local, module, name string)) {
 	whole := func(ns Token) (string, bool) {
 		m, ok := fi.Imports[ns.Text]
 		return m.Module, ok && ns.Kind == Ident && m.Name == ""
 	}
+	tok := func(k int) Token {
+		if k < 0 || k >= len(t) {
+			return Token{}
+		}
+		return t[k]
+	}
 	ends := func(k int) bool { return k >= len(t) || t[k].op(";") || t[k].op(",") || t[k].Line > t[k-1].Line }
-	type alias struct{ local, module, name string }
+	// depth[k]: brackets open before t[k]
+	depth := make([]int, len(t))
+	d := 0
+	for k, tk := range t {
+		if tk.op("}") || tk.op(")") || tk.op("]") {
+			d--
+		}
+		depth[k] = d
+		if tk.op("{") || tk.op("(") || tk.op("[") {
+			d++
+		}
+	}
+	type alias struct {
+		local, module, name string
+		at                  int    // the local name's token in its declaration
+		ns                  string // the module's local name ("" for require('./m').f)
+	}
 	var found []alias
 	for i := 0; i+3 < len(t); i++ {
-		if !t[i].word("const") && !t[i].word("let") && !t[i].word("var") || i > 0 && t[i-1].op(".") {
+		if !t[i].word("const") || depth[i] != 0 || i > 0 && t[i-1].op(".") {
 			continue
 		}
 		switch {
 		// const f = m.f
 		case t[i+1].Kind == Ident && t[i+2].op("=") && i+5 < len(t) && t[i+4].op(".") && t[i+5].Kind == Ident && ends(i+6):
 			if mod, ok := whole(t[i+3]); ok {
-				found = append(found, alias{t[i+1].Text, mod, t[i+5].Text})
+				found = append(found, alias{t[i+1].Text, mod, t[i+5].Text, i + 1, t[i+3].Text})
 			}
 		// const f = require('./m').f
 		case t[i+1].Kind == Ident && t[i+2].op("=") && i+8 < len(t) && t[i+3].word("require") && t[i+4].op("(") && t[i+5].Kind == Str &&
 			t[i+6].op(")") && t[i+7].op(".") && t[i+8].Kind == Ident && ends(i+9):
-			found = append(found, alias{t[i+1].Text, t[i+5].Text, t[i+8].Text})
+			found = append(found, alias{t[i+1].Text, t[i+5].Text, t[i+8].Text, i + 1, ""})
 		// const { f, g: h } = m
 		case t[i+1].op("{"):
 			c := closeOf(t, i+1)
@@ -1263,17 +1293,56 @@ func indexJSMemberAliases(t []Token, fi *fileIndex, add func(local, module, name
 			if !ok {
 				continue
 			}
-			for _, part := range splitTop(t[i+2:c], isComma) {
-				if len(part) == 1 && part[0].Kind == Ident {
-					found = append(found, alias{part[0].Text, mod, part[0].Text})
-				} else if len(part) == 3 && part[1].op(":") && part[0].Kind == Ident && part[2].Kind == Ident {
-					found = append(found, alias{part[2].Text, mod, part[0].Text})
+			from := i + 2
+			for k := i + 2; k <= c; k++ {
+				if k < c && !(t[k].op(",") && depth[k] == depth[i+1]+1) {
+					continue
 				}
+				switch n := k - from; {
+				case n == 1 && t[from].Kind == Ident:
+					found = append(found, alias{t[from].Text, mod, t[from].Text, from, t[c+2].Text})
+				case n == 3 && t[from+1].op(":") && t[from].Kind == Ident && t[from+2].Kind == Ident:
+					found = append(found, alias{t[from+2].Text, mod, t[from].Text, from + 2, t[c+2].Text})
+				}
+				from = k + 1
 			}
 		}
 	}
+	// called: every other use of the alias is a call of it
+	called := func(a alias) bool {
+		for k, tk := range t {
+			if k == a.at || tk.Kind != Ident || tk.Text != a.local || tok(k-1).op(".") || tok(k-1).op("?.") {
+				continue
+			}
+			if !tok(k+1).op("(") || tok(k-1).word("function") {
+				return false
+			}
+		}
+		return true
+	}
+	// readOnly: the module's name is declared once at the top and otherwise read
+	readOnly := func(ns string) bool {
+		decls := 0
+		for k, tk := range t {
+			if tk.Kind != Ident || tk.Text != ns || tok(k-1).op(".") || tok(k-1).op("?.") {
+				continue
+			}
+			switch prev, next := tok(k-1), tok(k+1); {
+			case prev.word("const") && depth[k] == 0 && next.op("=") || prev.Text == "as" && tok(k-2).op("*") && depth[k] == 0:
+				decls++
+			case next.op(".") && !(tok(k+2).Kind == Ident && tok(k+3).op("=")): // m.x, not m.x = ...
+			case prev.op("=") && tok(k-2).op("}") && ends(k+1): // const { ... } = m
+			default:
+				return false
+			}
+		}
+		return decls == 1
+	}
 	for _, a := range found {
-		if _, taken := fi.Imports[a.local]; !taken { // an import of that name holds
+		if _, taken := fi.Imports[a.local]; taken { // an import of that name holds
+			continue
+		}
+		if called(a) && (a.ns == "" || readOnly(a.ns)) {
 			add(a.local, a.module, a.name)
 		}
 	}

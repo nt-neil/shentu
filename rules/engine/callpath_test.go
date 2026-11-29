@@ -119,15 +119,61 @@ func TestJSMemberAliasesIndexed(t *testing.T) {
 		"const { g, h: k } = utils;\n" +
 		"const r = require('./other').q;\n" +
 		"const v = utils.f('x');\n" +
-		"const w = utils.f.bind(utils);\n" +
+		"const w = utils.f.bind(null);\n" +
 		"obj.x = utils.f;\n" +
 		"const local = { f: 1 };\n" +
 		"const z = local.f;\n" +
-		"const { a: { n } } = utils;\n"
+		"const { m: { n } } = utils;\n"
 	fi := &fileIndex{}
 	indexJS(lex("js", src, nil), fi)
 	want := map[string]imp{"utils": {"./utils", ""}, "a": {"./utils", "f"}, "g": {"./utils", "g"}, "k": {"./utils", "h"}, "r": {"./other", "q"}}
 	if !maps.Equal(fi.Imports, want) {
 		t.Errorf("imports %v, want %v", fi.Imports, want)
+	}
+}
+
+// memberAliasRows are the ways a file can make an alias another function
+// (review S-324-1): none of them is indexed, so the call is not followed into
+// the module and no check there is read as this call's.
+func memberAliasRows() []struct {
+	name, src string
+	alias     bool
+} {
+	return []struct {
+		name, src string
+		alias     bool
+	}{
+		{"const f = h.f", "const h = require('./b');\nconst f = h.f;\nf(x);\n", true},
+		{"const { f } = h", "const h = require('./b');\nconst { f } = h;\nf(x);\n", true},
+		{"const f = require().f", "const f = require('./b').f;\nf(x);\n", true},
+		{"import * as h", "import * as h from './b';\nconst f = h.f;\nf(x);\n", true},
+		{"let, assigned again", "const h = require('./b');\nlet f = h.f;\nf = (x) => x;\nf(x);\n", false},
+		{"let destructured, assigned again", "const h = require('./b');\nlet { f } = h;\nf = (x) => x;\nf(x);\n", false},
+		{"var, assigned in another function", "const h = require('./b');\nvar f = h.f;\nfunction reset() { f = (x) => x; }\nreset();\nf(x);\n", false},
+		{"const, assigned again", "const h = require('./b');\nconst f = h.f;\nf = (x) => x;\nf(x);\n", false},
+		{"shadowed in a block", "const h = require('./b');\nconst f = h.f;\nfunction g() {\n  const f = (x) => x;\n  f(x);\n}\n", false},
+		{"a parameter of that name", "const h = require('./b');\nconst f = h.f;\nfunction g(f) { return f(x); }\n", false},
+		{"declared again by function", "const h = require('./b');\nconst f = h.f;\nfunction f(x) { return x; }\nf(x);\n", false},
+		{"the alias in another scope", "const h = require('./b');\nfunction other() {\n  const f = h.f;\n  return f;\n}\nconst f = (x) => x;\nf(x);\n", false},
+		{"the alias passed on", "const h = require('./b');\nconst f = h.f;\nwrap(f);\nf(x);\n", false},
+		{"a parameter shadows the module", "const h = require('./b');\nfunction mk(h) {\n  const f = h.f;\n  return f(x);\n}\n", false},
+		{"the module's member assigned before", "const h = require('./b');\nh.f = (x) => x;\nconst f = h.f;\nf(x);\n", false},
+		{"the module's member assigned after", "const h = require('./b');\nconst f = h.f;\nh.f = (x) => x;\nf(x);\n", false},
+		{"the module assigned again", "let h = require('./b');\nh = { f: (x) => x };\nconst f = h.f;\nf(x);\n", false},
+		{"the module declared again in a block", "const h = require('./b');\nconst f = h.f;\nif (y) {\n  const h = other;\n}\nf(x);\n", false},
+		{"the module passed on", "const h = require('./b');\nconst f = h.f;\npatch(h);\nf(x);\n", false},
+		{"the module by let", "let h = require('./b');\nconst f = h.f;\nf(x);\n", false},
+	}
+}
+
+func TestJSMemberAliasRebound(t *testing.T) {
+	for _, r := range memberAliasRows() {
+		t.Run(r.name, func(t *testing.T) {
+			fi := &fileIndex{}
+			indexJS(lex("js", r.src, nil), fi)
+			if _, ok := fi.Imports["f"]; ok != r.alias {
+				t.Errorf("f indexed %v, want %v (imports %v)", ok, r.alias, fi.Imports)
+			}
+		})
 	}
 }
