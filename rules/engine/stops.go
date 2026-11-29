@@ -2,6 +2,7 @@ package engine
 
 import (
 	"maps"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -435,7 +436,32 @@ func (p *Project) shadowed(f string, fi *fileIndex, name, recv string) shadowSta
 		}
 		return false
 	}
-	return shadowOf(shadowedIn(t, fi, name, recv, p.memberWritten, func(m imp) bool { return p.module(f, fi.Lang, m.Module, "") != "" }, anyNS))
+	project := func(m imp) bool {
+		mf := p.module(f, fi.Lang, m.Module, "")
+		return mf != "" && (fi.Lang != "python" || pyModuleAt(f, m.Module, mf))
+	}
+	return shadowOf(shadowedIn(t, fi, name, recv, p.memberWritten, project, anyNS))
+}
+
+// pyModuleAt reports whether file mf is module mod in full as file from imports
+// it: a relative import (from .m), or mod's whole dotted path under a folder
+// that holds from (<folder>/flask.py or <folder>/flask/__init__.py for flask).
+// A file whose path only ends with the module's name (server/util/flask.py for
+// from flask import ...) is not that module: an absolute import does not find
+// it.
+func pyModuleAt(from, mod, mf string) bool {
+	if strings.HasPrefix(mod, ".") {
+		return true
+	}
+	rel := strings.ReplaceAll(mod, ".", "/")
+	for d := path.Dir(from); ; d = path.Dir(d) {
+		if mf == path.Join(d, rel)+".py" || mf == path.Join(d, rel, "__init__.py") {
+			return true
+		}
+		if d == "." || d == "/" || d == "" {
+			return false
+		}
+	}
 }
 
 // shadowedIn is nameShadowed's reading of one file's tokens t (index fi):
@@ -461,6 +487,9 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 			continue
 		}
 		switch {
+		case t[j].Text == name && memberOfValue(t, j, fi.Lang):
+			// $term->count, Foo::count, cfg.secure_filename (read): a member of
+			// another value, which binds nothing to the bare name
 		case fi.Lang == "js" && objectKey(t, j):
 			// { path: "/docs" }, { escape: true }: a key of an object literal binds no name
 		case t[j].Text == name && fi.Lang == "php" && fi.Namespace == "" && at(t, j-1).word("function"):
@@ -488,6 +517,30 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 	}
 	if m, ok := fi.Imports[name]; ok {
 		return m.Name != name || project(m)
+	}
+	return false
+}
+
+// memberOfValue reports a name at t[j] that is a member of some other value:
+// in PHP after ->, ?-> or :: (read or written: PHP cannot bind a function
+// name again at run time, so $term->count = 1 leaves count( as it is); in
+// Python after a dot, read only (cfg.secure_filename = f writes a member, and
+// that stays a binding the file shows, as memberWrites reads it). JavaScript
+// is left as it was: reading opts.escapeHtml was never taken for a binding.
+func memberOfValue(t []Token, j int, lang string) bool {
+	switch lang {
+	case "php":
+		return at(t, j-1).op("->") || at(t, j-1).op("?->") || at(t, j-1).op("::")
+	case "python":
+		if !at(t, j-1).op(".") {
+			return false
+		}
+		switch n := at(t, j+1); {
+		case n.op("="), n.op("+="), n.op("-="), n.op("*="), n.op("/="), n.op("//="), n.op("%="), n.op("**="),
+			n.op("|="), n.op("&="), n.op("^="), n.op(">>="), n.op("<<="), n.op("@="), n.op(":="):
+			return false
+		}
+		return true
 	}
 	return false
 }
@@ -535,16 +588,32 @@ func importedPlain(t []Token, i int) bool {
 	if at(t, i+1).word("as") || at(t, i+1).op(":") || at(t, i-1).word("as") || at(t, i-1).op(":") {
 		return false
 	}
-	for j := i - 1; j >= 0 && t[j].Line == t[i].Line; j-- {
+	// Back to the statement's import: across lines only inside the import's
+	// parentheses (from m import (\n  a,\n  name,\n)), or after a comma that ends
+	// a line (from m import a, \<newline> name: outside parentheses only a
+	// backslash lets a line end there). A name on a line of its own after an
+	// import is not imported by it.
+	paren := false
+	for j := i - 1; j >= 0; j-- {
+		if t[j].Line != t[j+1].Line && (paren || !t[j].op(",") && !t[j].op("(")) {
+			break // the "(" and its import keep to one line
+		}
 		if t[j].word("import") {
-			for k := j - 1; k >= 0 && t[k].Line == t[i].Line; k-- {
+			for k := j - 1; k >= 0 && t[k].Line == t[j].Line; k-- {
 				if t[k].word("from") {
 					return true // from m import name
 				}
 			}
 			return false
 		}
-		if !(t[j].Kind == Ident || t[j].op(",") || t[j].op("(")) {
+		if t[j].op("(") {
+			if paren {
+				break // a second "(": not an import list
+			}
+			paren = true
+			continue
+		}
+		if !(t[j].Kind == Ident || t[j].op(",")) {
 			break
 		}
 	}
