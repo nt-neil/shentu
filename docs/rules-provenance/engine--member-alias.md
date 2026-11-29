@@ -103,5 +103,6 @@ not the change at work; it rests on the tests above, which fail on base.
 | cves-ts (18) | 1 → 1 | 0 / 0 |
 | E7 (six frameworks, two runs) | — | 0 / 0 |
 
-- cves 3354 lines, cves-ts 161 and E7 125 on both sides. E7 time 2:57.7 on both
-  sides, so the alias index costs nothing measurable.
+- cves 3354 lines, cves-ts 161 and E7 125 on both sides. E7 time between 2:57.2
+  and 2:57.9 in both runs on both sides, so the alias index costs nothing
+  measurable.

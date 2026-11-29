@@ -56,9 +56,10 @@ Kind: precision
   there on base too, left as a todo. Merged as #325 (head 59ba3519).
 
 ## Measured on
-- The cvebench cases whose releases call `extract()` with `EXTR_SKIP`:
-  CVE-2026-104899 (geodirectory), CVE-2025-14383 (booking) and CVE-2018-15133
-  (laravel/framework).
+- Three of the cvebench cases whose releases call `extract()` with
+  `EXTR_SKIP`: CVE-2026-104899 (geodirectory), CVE-2025-14383 (booking) and
+  CVE-2018-15133 (laravel/framework). The whole cves set changed by 0 / 0
+  lines, so no other case changed either.
 
 | measurement | case | package | caught vulnerable / fixed | findings vulnerable / fixed |
 |---|---|---|---|---|
