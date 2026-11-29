@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"reflect"
 	"strconv"
 	"time"
@@ -59,12 +58,8 @@ func scanPathNote(path string) string {
 // makes the result depend on how busy the machine was.
 type scanned struct {
 	found []engine.Finding
-	// cleared: findings of the file on its own that the calls across files
-	// showed checked, left out of found as app_code_audit leaves them out
-	// (engine.ClearByCalls; SHENTU_NO_CLEAR=1 keeps them).
-	cleared []engine.Cleared
-	errs    []error
-	timed   bool
+	errs  []error
+	timed bool
 }
 
 // projectScanner returns the scan of one file for the path, following calls
@@ -72,7 +67,6 @@ type scanned struct {
 // false for an engine that only scans file by file. Methods are looked up by
 // name, like the library mode, so that cvebench builds against either engine.
 func projectScanner(eng *engine.Engine, files []string, read func(string) ([]byte, error), path string, opts engine.ProjectOptions) (func(string, []byte) scanned, func() bool, bool) {
-	opts.NoEvidence = opts.NoEvidence || os.Getenv("SHENTU_NO_CLEAR") == "1" // nothing cleared: no stop recorded either
 	m := reflect.ValueOf(eng).MethodByName("NewProject")
 	if !m.IsValid() || m.Type().NumIn() != 3 || m.Type().In(2) != reflect.TypeOf(opts) {
 		return nil, nil, false
@@ -130,9 +124,7 @@ func productScan(own func(string, []byte) ([]engine.Finding, bool, error), calls
 		part, err := calls(rel, src)
 		s.errs = append(s.errs, callsErr(part, err))
 		s.timed = s.timed || part.Timed
-		if os.Getenv("SHENTU_NO_CLEAR") != "1" {
-			fs, s.cleared = engine.ClearByCalls(fs, part, nil)
-		}
+		fs = engine.AnnotateChecked(fs, part) // checked_by, as app_code_audit marks them; none is left out
 		// merged as app_code_audit does: once per rule, path and line
 		seen := map[string]bool{}
 		for _, f := range append(fs, part.Found...) {

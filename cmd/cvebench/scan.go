@@ -31,12 +31,9 @@ func skipped(rel string) bool {
 
 // scanResult is what the engine reported on one release.
 type scanResult struct {
-	Findings []engine.Finding // Path is relative to the release root, with "/"
-	// Cleared: findings of files on their own the calls across files showed
-	// checked, left out of Findings (product path; engine.ClearByCalls).
-	Cleared    []engine.Cleared
-	Files      int // files of a rule language that were scanned
-	Unfinished int // files the engine could not finish (limits) or that were too big
+	Findings   []engine.Finding // Path is relative to the release root, with "/"
+	Files      int              // files of a rule language that were scanned
+	Unfinished int              // files the engine could not finish (limits) or that were too big
 	// CallsCut: files checked function by function to the end whose calls were
 	// not all followed (ErrCalls): cross-file findings may be missing.
 	CallsCut int
@@ -150,7 +147,6 @@ func scan(eng *engine.Engine, root string, scanPath string) scanResult {
 			}
 			r.Cuts[n]++
 		}
-		r.Cleared = append(r.Cleared, sc.cleared...)
 		for _, f := range sc.found {
 			if k := f.RuleID + "\x00" + f.Path + "\x00" + strconv.Itoa(f.Line); !seen[k] {
 				seen[k] = true
@@ -226,6 +222,11 @@ type caseResult struct {
 	CaughtRef  bool
 	FixedFPRef bool
 
+	// FixedFPChecked: a fixed FP every finding of which, at the fix in the
+	// fixed release, carries CheckedBy (product path): still a fixed FP,
+	// counted apart as one a check seen across files may explain.
+	FixedFPChecked bool
+
 	vulnDir, fixedDir string
 }
 
@@ -251,6 +252,7 @@ func judge(r *caseResult, rs []rules.Rule) {
 	for _, ff := range r.FixFiles {
 		files[ff.Path] = true
 	}
+	fixedFP, checkedFP := 0, 0
 	for _, rule := range rs {
 		if rule.Lang != r.Lang && !(rule.Lang == "js" && r.Lang == "ts") || rule.Class != r.Class {
 			continue
@@ -278,9 +280,38 @@ func judge(r *caseResult, rs []rules.Rule) {
 		}
 		r.Caught = r.Caught || rr.Vuln
 		r.FixedFP = r.FixedFP || rr.Vuln && rr.Fixed
+		if rr.Vuln && rr.Fixed {
+			fixedFP++
+			if allChecked(r.FixedScan.Findings, rule.ID, r.FixFiles) {
+				checkedFP++
+			}
+		}
 		r.CaughtSink = r.CaughtSink || rr.Vuln || rr.VulnSink
 		r.FixedFPSink = r.FixedFPSink || rr.Vuln && rr.Fixed || rr.VulnSink && rr.FixedSink
 	}
+	r.FixedFPChecked = fixedFP > 0 && checkedFP == fixedFP
+}
+
+// allChecked reports whether every finding of rule near the fix in the fixed
+// release carries CheckedBy.
+func allChecked(fs []engine.Finding, rule string, fix []FixFile) bool {
+	seen := false
+	for _, ff := range fix {
+		for _, f := range fs {
+			if f.RuleID != rule || f.Path != ff.Path {
+				continue
+			}
+			for _, rg := range ff.Fixed {
+				if f.Line >= rg[0]-window && f.Line <= rg[1]+window {
+					if f.CheckedBy == nil {
+						return false
+					}
+					seen = true
+				}
+			}
+		}
+	}
+	return seen
 }
 
 // onLine reports whether rule has a finding in file on that very line: a sink

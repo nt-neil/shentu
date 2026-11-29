@@ -162,7 +162,8 @@ func (a *analysis) handleIs(st state, cond *argCond, arg []Token) bool {
 		return false
 	}
 	if a.hprops.cut {
-		a.b.tooDeepFor(CutHandles)
+		a.b.limited = true
+		a.b.deep |= CutHandles
 		return false
 	}
 	for _, r := range a.hprops.props[prop] {

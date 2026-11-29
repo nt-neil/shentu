@@ -7,8 +7,8 @@ import (
 )
 
 // The review's round-2 probe of scanpath-drop, on the product path: every row
-// but the OK- controls is a true positive the audit must list (once); the
-// controls have a real check in the other file and are cleared.
+// is listed once; the OK- controls have a real check in the other file and
+// are marked checked_by.
 func TestAppCodeAuditClearReviewR2(t *testing.T) {
 	const js, py, php = "js-path-traversal-send-file", "python-path-traversal-send-file", "php-path-traversal-file-read"
 	jsNS := func(call string) string {
@@ -53,12 +53,14 @@ func TestAppCodeAuditClearReviewR2(t *testing.T) {
 					n++
 				}
 			}
-			want := 1
-			if strings.HasPrefix(r.name, "OK-") {
-				want = 0
+			c := 0
+			for _, f := range res.Findings {
+				if f.Rule == r.rule && f.CheckedBy != nil {
+					c++
+				}
 			}
-			if n != want {
-				t.Errorf("listed %d, want %d (cleared %v)", n, want, res.Cleared)
+			if n != 1 || strings.HasPrefix(r.name, "OK-") && c != 1 {
+				t.Errorf("listed %d checked %d: want listed once (OK-: marked checked_by)", n, c)
 			}
 		})
 	}

@@ -167,7 +167,6 @@ type analysis struct {
 	phpUses     map[string]string // PHP: short class name (lower case) to the name a use statement gives it (phpUseOther)
 	branchBlock bool              // the next block is an if's branch, whose request aliases the if joins (block, sIf)
 	sumCut      Cut               // why the last summary own worked out was capped (interproc.go, cut.go)
-	sumUnsure   bool              // ... and whether a call under it was not surely bound (budget.notSure)
 	mws         map[*fn]bool      // Koa middleware: the functions app.use(fn) registers (reqalias.go koaMiddleware)
 	seen        map[loc]bool
 	lines       []loc
@@ -175,18 +174,11 @@ type analysis struct {
 	// spanText (yields.go); "" for a line reported through a summary or a
 	// text sink. span is the call about to be reported.
 	sinkSpans map[loc][]string
-	// strong: the lines a sink was reported at with a value that is not weak
-	// (input that did not only come through a call this scan did not follow);
-	// shared by a rule's passes over a file (Finding.Unfollowed).
-	strong map[loc]bool
-	// weakHit: the sink being reported was reached only by weak values
-	// (sinkWith); reportSink reads and resets it.
-	weakHit bool
-	span    string
-	guards  []map[string]bool // per enclosing loop: keys a rejecting check validated
-	depth   int
-	nested  int  // functions defined inside the one analysed: their returns are not its returns
-	raw     bool // evaluating whether a value came from input at all: sanitizers do not clean
+	span      string
+	guards    []map[string]bool // per enclosing loop: keys a rejecting check validated
+	depth     int
+	nested    int  // functions defined inside the one analysed: their returns are not its returns
+	raw       bool // evaluating whether a value came from input at all: sanitizers do not clean
 
 	sc      *summaries    // this rule's function summaries for the file (interproc.go)
 	summ    *summRun      // set while a function body is analysed for its summary
@@ -254,10 +246,6 @@ func (a *analysis) reportSink(l loc, emb bool) {
 	if a.sinkSpans != nil {
 		a.sinkSpans[l] = append(a.sinkSpans[l], sp)
 	}
-	if a.strong != nil && !a.weakHit {
-		a.strong[l] = true // any other report counts as strong: only sinkWith tells a weak one
-	}
-	a.weakHit = false
 	if !a.seen[l] {
 		a.seen[l] = true
 		a.lines = append(a.lines, l)
@@ -2840,12 +2828,10 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 	}
 	whole := cond != nil && cond.whole
 	emb := false
-	strong := false // a value that reaches the sink not only through a call this scan did not follow
-	var stop int32  // a value that held input made clean (stops.go)
+	var stop int32 // a value that held input made clean (stops.go)
 	hit := func(v val) bool {
 		ok := a.hits(v)
 		emb = emb || ok && v.emb
-		strong = strong || ok && !v.weak
 		if !v.taint {
 			stop = firstStop(stop, v.stop)
 		}
@@ -2912,7 +2898,6 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 	}
 	if tainted {
 		a.span = spanText(t, i, end, open)
-		a.weakHit = !strong && !(cond != nil && len(cond.context) > 0) // contextTaint does not say how: strong
 		a.reportSink(loc{a.file, t[i].Line}, emb)
 	} else if a.summ == nil {
 		a.evidence(loc{a.file, t[i].Line}, stop)

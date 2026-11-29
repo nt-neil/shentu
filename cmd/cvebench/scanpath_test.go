@@ -15,9 +15,9 @@ import (
 
 // A redirect target checked in another file (a base class's method, as
 // taguette 1.5.2's sanitize_next_url): app_code_audit reads each file on its
-// own first, and following the calls into base.py shows the check, so that
-// finding is cleared (engine.ClearByCalls) and listed apart; the project path
-// does not report it either. SHENTU_NO_CLEAR=1 keeps it, as before v0.5.9.
+// own first and reports it; following the calls into base.py shows the check,
+// so the finding is marked checked_by (engine.AnnotateChecked), still
+// reported. The project path follows the check and does not report it.
 func TestScanPathCheckInAnotherFile(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
@@ -50,14 +50,10 @@ func TestScanPathCheckInAnotherFile(t *testing.T) {
 	reported := func(path string) bool {
 		return slices.ContainsFunc(scan(eng, dir, path).Findings, is)
 	}
-	if r := scan(eng, dir, pathProduct); slices.ContainsFunc(r.Findings, is) || !slices.ContainsFunc(r.Cleared, func(c engine.Cleared) bool { return is(c.Finding) }) {
-		t.Errorf("product path: reported %v, cleared %v; want cleared", slices.ContainsFunc(r.Findings, is), slices.ContainsFunc(r.Cleared, func(c engine.Cleared) bool { return is(c.Finding) }))
+	marked := func(f engine.Finding) bool { return is(f) && f.CheckedBy != nil && f.CheckedBy.Path == "app/base.py" }
+	if r := scan(eng, dir, pathProduct); !slices.ContainsFunc(r.Findings, marked) {
+		t.Errorf("product path: the redirect is not reported marked checked_by base.py: %+v", r.Findings)
 	}
-	t.Setenv("SHENTU_NO_CLEAR", "1")
-	if !reported(pathProduct) {
-		t.Error("product path with SHENTU_NO_CLEAR=1: the redirect is not reported")
-	}
-	t.Setenv("SHENTU_NO_CLEAR", "")
 	if reported(pathProject) {
 		t.Error("project path: the redirect is reported, though the check in base.py holds")
 	}
@@ -182,5 +178,26 @@ func TestScanCountsCutCallsPass(t *testing.T) {
 	r := scan(testEngine(t), dir, pathProduct)
 	if r.CallsCut != 1 || r.Unfinished != 0 || r.Clock != 0 {
 		t.Errorf("calls cut %d, unfinished %d, clock %d; want 1, 0, 0", r.CallsCut, r.Unfinished, r.Clock)
+	}
+}
+
+// A fixed FP counts as checked only when every finding of the rule at the fix
+// in the fixed release carries checked_by.
+func TestAllChecked(t *testing.T) {
+	stop := &engine.Stop{Path: "b.py", Line: 3, Kind: "check"}
+	fix := []FixFile{{Path: "a.py", Fixed: [][]int{{10, 12}}}}
+	for _, c := range []struct {
+		name string
+		fs   []engine.Finding
+		want bool
+	}{
+		{"one marked", []engine.Finding{{RuleID: "r", Path: "a.py", Line: 11, CheckedBy: stop}}, true},
+		{"one marked, one not", []engine.Finding{{RuleID: "r", Path: "a.py", Line: 11, CheckedBy: stop}, {RuleID: "r", Path: "a.py", Line: 12}}, false},
+		{"none at the fix", []engine.Finding{{RuleID: "r", Path: "a.py", Line: 90, CheckedBy: stop}}, false},
+		{"another rule unmarked", []engine.Finding{{RuleID: "r", Path: "a.py", Line: 11, CheckedBy: stop}, {RuleID: "q", Path: "a.py", Line: 11}}, true},
+	} {
+		if got := allChecked(c.fs, "r", fix); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
 	}
 }

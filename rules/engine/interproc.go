@@ -79,7 +79,6 @@ type summary struct {
 	pcall    map[int][]uint64
 	pcallSrc map[int][]bool
 	capped   bool   // a cap of its own work cut it short: what it says may be too little
-	unsure   bool   // a call under it reached a function its name may not hold (budget.notSure)
 	capCut   Cut    // why capped (cut.go: CutSum*, and the causes of summaries it used)
 	height   int    // the longest chain of summaries under it, itself included
 	cost     int    // its own work, not its callees': what an asker pays for using it
@@ -974,7 +973,6 @@ func (a *analysis) summaryOf(key string) *summary {
 			cost = a.proj.firstCost(a.r.rule.ID, a.file+"\x00"+key, cost)
 		}
 		s.capped, s.capCut, s.height, s.cost, s.id = capped, a.sumCut, height, cost, a.file+"\x00"+key
-		s.unsure = a.sumUnsure
 		switch {
 		case !keep:
 			a.proj.drop(fr)
@@ -1024,7 +1022,6 @@ func (a *analysis) summaryOf(key string) *summary {
 	for _, m := range members {
 		delete(sc.busy, m)
 		sc.done[m].capped, sc.done[m].capCut, sc.done[m].height, sc.done[m].cost, sc.done[m].id = capped, a.sumCut, height, cost, id
-		sc.done[m].unsure = a.sumUnsure
 		got[m] = sc.done[m]
 	}
 	s := sc.done[key]
@@ -1051,9 +1048,6 @@ func (a *analysis) summaryOf(key string) *summary {
 func (a *analysis) used(s *summary) *summary {
 	if s != nil && s.capped {
 		a.b.tooDeepFor(CutSummary | s.capCut)
-	}
-	if s != nil && s.unsure {
-		a.b.notSure()
 	}
 	// The asker pays what working it out cost, once, whether it was ready or
 	// not: so its own caps fall at the same place either way, and a rule's
@@ -1109,7 +1103,7 @@ func (a *analysis) own(work func(x *analysis)) (capped, keep bool, height, cost 
 	// result depend on the scan order, as a chain through a cycle across files
 	// is a step or two longer or shorter depending on where it was entered.)
 	capped = sc.capped || nb.limited || nb.hit && !nb.timeHit || height > maxSumHeight
-	a.sumCut, a.sumUnsure = 0, nb.unsure > 0
+	a.sumCut = 0
 	if sc.capped {
 		a.sumCut |= CutSumParams
 	}
@@ -1608,7 +1602,7 @@ func (a *analysis) keyedSinks(t []Token, i int, key string, p int, sub map[strin
 		if x.proj != nil {
 			cost = x.proj.firstCost(x.r.rule.ID, id, cost)
 		}
-		s = &summary{capped: capped, capCut: x.sumCut, unsure: x.sumUnsure, height: height, cost: cost, id: id}
+		s = &summary{capped: capped, capCut: x.sumCut, height: height, cost: cost, id: id}
 		for l := range got {
 			s.sink = append(s.sink, []loc{l})
 		}
@@ -1767,7 +1761,7 @@ func (a *analysis) callVal(st state, s *summary, args [][]Token) val {
 	v := val{taint: s.retSrc}
 	for k, i := range a.argIndex(s, args) {
 		if i >= 0 && s.ret&(1<<i) == 0 && i < len(s.retStop) && s.retStop[i] != 0 && v.stop == 0 {
-			if a.argVal(st, args[k], false).taint {
+			if av, ok := a.peek(st, args[k]); ok && av.taint {
 				v.stop = s.retStop[i] // the input given was made clean inside
 			}
 		}

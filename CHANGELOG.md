@@ -8,22 +8,19 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.5.9 (unreleased)
 
-- app_code_audit no longer reports a finding of a file read on its own when following its calls into
-  the project's other files shows the input stopped at a check or a sanitizer there (a path helper in
-  another file that refuses `..` and absolute paths, a Tornado base class's
-  `self.sanitize_next_url()`): the v0.5.8 known issue "A redirect target checked in another file ...
-  is still reported" is fixed. Such a finding is left out only when every value reaching the sink
-  came through calls the file alone could not follow; the rule was analysed again over the whole file
-  with every call followed, nothing cut, and each function reached in another file bound once under
-  its name (its name appears only in its one declaration, in calls and in plain exports; the file binds
-  no names dynamically, as with `import *` or `Object.assign()`; no file of the project writes the name
-  as a member); that analysis does not report the line; and it reached the sink with the input made
-  clean at a sanitizer or check it can name. A sanitizer is no such proof when its name, or the object
-  it is called on, appears in its file other than in calls and plain imports, or some file of the
-  project writes it as a member (`String.prototype.startsWith = ...`). The audit says how
-  many it left out, and its JSON lists them in a new `cleared` field, each with `by`: the file, line,
-  rule and kind of the sanitizer or check. `SHENTU_NO_CLEAR=1` lists them as findings again, to compare
-  with. cvebench's `-scanpath product` leaves them out the same way and lists them apart in its report.
+- app_code_audit marks a finding with `checked_by` (cross-file check annotation) when following the
+  calls of its file into the project's other files reaches that sink only with the input stopped at a
+  sanitizer or check there (a path helper in another file that refuses `..` and absolute paths, a
+  Tornado base class's `self.sanitize_next_url()`). The finding is still listed and pushed, with its
+  severity unchanged; `checked_by` gives the file, line and kind of that sanitizer or check, its note
+  says a check was seen and asks to confirm it covers the flow, and in a file such findings come after
+  the others of the same severity. No finding is left out for it. The v0.5.8 known issue "A redirect
+  target checked in another file ... is still reported" stands: such a finding is now marked, and still
+  listed. A sanitizer whose name, or the object it is called on, appears in its file other than in
+  calls and plain imports, or that some file of the project writes as a member
+  (`String.prototype.startsWith = ...`), marks nothing. cvebench's `-scanpath product` marks findings
+  the same way and counts the fixed FP whose findings at the fix all carry `checked_by` apart; the fixed
+  FP count itself is unchanged.
 
 ## v0.5.8 — 2026-11-29
 

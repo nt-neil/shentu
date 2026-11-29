@@ -9,9 +9,9 @@ import (
 
 // Stop is where a flow of input was stopped on its way to a sink, as the
 // project's calls pass saw it: a sanitizer the value went through, or a check
-// it passed. ClearByCalls clears a finding of a file on its own only with one
-// of these for its rule, path and line: the proof that the calls across files
-// show the input checked, not merely that they do not report it.
+// it passed. AnnotateChecked marks a finding of the file on its own with one
+// (Finding.CheckedBy): a check seen across files, for the reader to confirm.
+// No finding is left out for it.
 type Stop struct {
 	Path string `json:"path"`
 	Line int    `json:"line"`
@@ -33,7 +33,7 @@ type Evidence struct {
 // (0: none recorded, outside a project). A sanitizer whose name the project
 // may bind to something else (sanitizerShadowed) is no stop.
 func (a *analysis) stopAt(line int, kind, what string) int32 {
-	if a.proj == nil || a.proj.opt.NoEvidence {
+	if a.proj == nil {
 		return 0
 	}
 	p := a.proj
@@ -91,7 +91,7 @@ func firstStop(x, y int32) int32 {
 // "(" at open, -1 for a cast): one, when what it is given holds input and its
 // name surely is the sanitizer's; the operand's own stop when it holds none.
 func (a *analysis) sanitizerStop(st state, t []Token, i, end int, s *pat, open int) int32 {
-	if a.proj == nil || a.proj.opt.NoEvidence {
+	if a.proj == nil {
 		return 0
 	}
 	var operand []Token
@@ -102,21 +102,10 @@ func (a *analysis) sanitizerStop(st state, t []Token, i, end int, s *pat, open i
 	} else if i+len(s.toks) < end {
 		operand = t[i+len(s.toks) : end]
 	}
-	for _, tk := range operand {
-		if tk.op("(") || tk.Kind == Func {
-			return 0 // a call in it: reading it again could follow summaries; no stop
-		}
+	ov, ok := a.peek(st, operand)
+	if !ok {
+		return 0
 	}
-	// Read on a copy of the budget, so this second look at the operand
-	// changes no cap, cut or result of the scan.
-	b := a.b
-	if b != nil {
-		c := *b
-		c.charged = nil
-		a.b = &c
-	}
-	ov := a.anyOf(st, splitTop(operand, isComma), false)
-	a.b = b
 	if !ov.taint {
 		return ov.stop
 	}
@@ -126,13 +115,35 @@ func (a *analysis) sanitizerStop(st state, t []Token, i, end int, s *pat, open i
 	return a.stopAt(t[i].Line, "sanitizer", s.raw)
 }
 
+// peek reads whether tokens hold input, a second time and for a Stop only:
+// with no summaries and no project (a call in them is read as an unknown
+// call, none is worked out or followed into another file), and on a copy of
+// the budget, so the second look changes no summary, cap, cut or result of
+// the scan.
+func (a *analysis) peek(st state, toks []Token) (val, bool) {
+	for _, tk := range toks {
+		if tk.Kind == Func {
+			return val{}, false // a function literal: its body is not read here
+		}
+	}
+	b, sc, proj := a.b, a.sc, a.proj
+	if b != nil {
+		c := *b
+		c.charged = nil
+		a.b = &c
+	}
+	a.sc, a.proj = nil, nil
+	v := a.anyOf(st, splitTop(toks, isComma), false)
+	a.b, a.sc, a.proj = b, sc, proj
+	return v, true
+}
+
 // checkStop is the Stop of a check (cond) that made input clean: none when a
 // built-in predicate it calls (startsWith, strpos, in_array: predicates) may
 // be bound to something else in the project. A validator of the project's own
-// is read from its code (its summary), and boundOnce guards one in another
-// file.
+// is read from its code (its summary).
 func (a *analysis) checkStop(cond []Token) int32 {
-	if a.proj == nil || a.proj.opt.NoEvidence {
+	if a.proj == nil {
 		return 0
 	}
 	for j := 0; j+1 < len(cond); j++ {
@@ -178,8 +189,8 @@ func (a *analysis) sanitizerShadowed(t []Token, i int, s *pat) bool {
 }
 
 // nameShadowed reports whether a call of name (on recv, "" for none) at t[i]
-// of the analysed file may reach something the project binds, so that a stop
-// there proves nothing (N-SD-4). Read as an allowlist of the occurrences of
+// of the analysed file may reach something the project binds, so that marking a
+// finding with a stop there would name the wrong check. Read as an allowlist of the occurrences of
 // the name in the file: a call of it, or its import under the same name from
 // a module outside the project (from m import name, const { name } =
 // require('m'), import { name } from 'm'); and of recv: a member read of it,

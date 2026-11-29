@@ -5,7 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.5.9 (unreleased)
 
-- app_code_audit 逐檔讀到的結果，如果跨檔追蹤呼叫後看到輸入在另一個檔案的檢查或 sanitizer 停下（例如拒絕 `..` 和絕對路徑的路徑 helper、Tornado base class 的 `self.sanitize_next_url()`），就不再回報：v0.5.8 的已知問題「檢查寫在另一個檔案時仍然會回報」已修正。以下條件都成立才會拿掉：流到危險呼叫的值，全都來自逐檔讀時追不到的呼叫；這條規則在跨檔時，整個檔案重新分析過，所有呼叫都有追，沒有任何截斷，而且追到另一個檔案的每個函式，在它的名稱下只綁定一次（這個名稱只出現在它唯一的宣告、呼叫和單純的 export；那個檔案沒有 `import *`、`Object.assign()` 這類動態綁定；專案裡也沒有任何檔案把這個名稱當成成員改寫）；重新分析後，那一行沒有回報；而且流到那一行的輸入，能指出是在哪一個 sanitizer 或檢查被擋下的。sanitizer 的名稱或它所屬的物件，在那個檔案裡只要出現在呼叫和單純的 import 以外的地方，或者專案裡有檔案把它當成成員改寫（例如 `String.prototype.startsWith = ...`），就不算這種證據。稽核會寫明拿掉了幾筆，JSON 新增 `cleared` 欄位列出這些結果，每一筆附上 `by`：那個 sanitizer 或檢查的檔案、行號、規則和種類。設定 `SHENTU_NO_CLEAR=1` 會改回列在結果裡，可以拿來對照。cvebench 的 `-scanpath product` 也用同樣的方式拿掉，並在報告裡另外列出。
+- app_code_audit 新增跨檔檢查標註（cross-file check annotation）：逐檔讀到的 finding，如果跨檔追蹤呼叫後，流到這一行的輸入是在另一個檔案的 sanitizer 或檢查停下的（例如拒絕 `..` 和絕對路徑的路徑 helper、Tornado base class 的 `self.sanitize_next_url()`），就加上 `checked_by`。這筆 finding 照樣列出、照樣送出通知，嚴重度不變；`checked_by` 寫出那個 sanitizer 或檢查的檔案、行號和種類，說明文字是「跨檔看到檢查，請確認」；同一個檔案裡，這種 finding 排在同嚴重度的其他 finding 之後。不會因此拿掉任何 finding。v0.5.8 的已知問題「檢查寫在另一個檔案時仍然會回報」仍然存在：現在會標註，但仍然列出。sanitizer 的名稱或它所屬的物件，在那個檔案裡只要出現在呼叫和單純的 import 以外的地方，或者專案裡有檔案把它當成成員改寫（例如 `String.prototype.startsWith = ...`），就不會標註。cvebench 的 `-scanpath product` 也用同樣的方式標註，並另外統計「fix 位置的 finding 全部帶 `checked_by` 的 fixed FP」；fixed FP 本身的數字照算。
 
 ## v0.5.8 — 2026-11-29
 

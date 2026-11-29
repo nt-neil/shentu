@@ -10,12 +10,12 @@ import (
 
 // The review's round-3 probe of scanpath-drop (on b418bd2e): true positives whose
 // binding or evidence a literal match may miss. OK- rows hold a real check.
-type r3row struct {
+type sdR3Row struct {
 	name, rule string
 	files      map[string]string
 }
 
-func r3rows() []r3row {
+func sdR3Rows() []sdR3Row {
 	const js, py = "js-path-traversal-send-file", "python-path-traversal-send-file"
 	jsNS := "const h = require(\"./b\");\nmodule.exports = function (app) {\n  app.get(\"/f\", (req, res) => {\n    res.sendFile(h.clean(req.query.name));\n  });\n};\n"
 	jsB := func(tail string) string {
@@ -36,7 +36,7 @@ func r3rows() []r3row {
 	pyRW := func(cond string) string {
 		return "import os\n\ndef clean(x):\n    t = os.path.realpath(os.path.join('/srv/files', x))\n    if " + cond + ":\n        return None\n    return t\n"
 	}
-	return []r3row{
+	return []sdR3Row{
 		{"OK-py-secure", py, map[string]string{"a.py": pyA, "b.py": pyB("")}},
 		{"OK-js-ns-basename", js, map[string]string{"a.js": jsNS, "b.js": jsB("module.exports = { clean };\n")}},
 		{"OK-js-check-sep", js, map[string]string{"a.js": jsRWroute, "b.js": jsRW("!target.startsWith(path.resolve(base) + path.sep)")}},
@@ -71,7 +71,7 @@ func r3rows() []r3row {
 }
 
 // r3audit writes the row's files (folders too) and audits them.
-func r3audit(t *testing.T, r r3row) CodeAudit {
+func sdR3Audit(t *testing.T, r sdR3Row) CodeAudit {
 	k := newKeptAudit(t, nil)
 	for n, c := range r.files {
 		p := filepath.Join(k.dir, n)
@@ -81,26 +81,29 @@ func r3audit(t *testing.T, r r3row) CodeAudit {
 	return AppCodeAudit(context.Background(), []string{k.dir}, nil)
 }
 
-// Every row but the OK- controls is a true positive the audit must list once:
+// Every row is listed once, the OK- controls marked checked_by; the others are
+// true positives:
 // rebindings of the helper a literal match missed (A), sanitizer names the
 // project binds outside the file (B), checks with no separator (C), and a
 // clean part next to a raw one (D).
 func TestAppCodeAuditClearReviewR3(t *testing.T) {
-	for _, r := range r3rows() {
+	for _, r := range sdR3Rows() {
 		t.Run(r.name, func(t *testing.T) {
-			res := r3audit(t, r)
+			res := sdR3Audit(t, r)
 			n := 0
 			for _, f := range res.Findings {
 				if f.Rule == r.rule {
 					n++
 				}
 			}
-			want := 1
-			if strings.HasPrefix(r.name, "OK-") {
-				want = 0
+			c := 0
+			for _, f := range res.Findings {
+				if f.Rule == r.rule && f.CheckedBy != nil {
+					c++
+				}
 			}
-			if n != want {
-				t.Errorf("listed %d, want %d (cleared %+v)", n, want, res.Cleared)
+			if n != 1 || strings.HasPrefix(r.name, "OK-") && c != 1 {
+				t.Errorf("listed %d checked %d: want listed once (OK-: marked checked_by)", n, c)
 			}
 		})
 	}

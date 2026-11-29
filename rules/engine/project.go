@@ -62,23 +62,21 @@ type Project struct {
 	fnMemo               map[[2]string]string   // memo of function(): {from, name} → file
 	seen                 map[string]bool        // findings already returned: rule, path, line
 	stopped              string
-	byMachine            bool            // stopped by the clock or the heap: where depends on the machine
-	stopCut              Cut             // why calls stopped crossing files (CutProject, with CutClock or CutProjectWork)
-	work                 int             // the work of the files' calls passes so far, against opt.MaxWork
-	unsteady             bool            // the current scan met a file it could not read, or parse in time
-	unread               map[string]bool // files that could not be read, or parsed in time, since indexed
-	skip                 map[string]bool // ScanCallsPart: rules to leave out
-	part                 []string        // ... rules followed to their end in this scan
-	partCut              bool            // ... one of them cut short by a cap
-	partAt               string          // ... the rule the clock cut short
-	complete             []string        // ... the rules whose whole file it analysed with no cut (CallsPart.Complete)
-	bound                map[string]bool // boundOnce, by file and name
-	shadow               map[string]bool // nameShadowed, by file, name and receiver
-	members              map[string]bool // memberWritten: the Members of every file
-	lexFile              string          // tokensOf: the file last lexed again, and its tokens
-	lexToks              []Token
-	stops                []Stop // stopAt: where flows were stopped (Stop n is stops[n-1])
-	stopIdx              map[Stop]int32
+	byMachine            bool                       // stopped by the clock or the heap: where depends on the machine
+	stopCut              Cut                        // why calls stopped crossing files (CutProject, with CutClock or CutProjectWork)
+	work                 int                        // the work of the files' calls passes so far, against opt.MaxWork
+	unsteady             bool                       // the current scan met a file it could not read, or parse in time
+	unread               map[string]bool            // files that could not be read, or parsed in time, since indexed
+	skip                 map[string]bool            // ScanCallsPart: rules to leave out
+	part                 []string                   // ... rules followed to their end in this scan
+	partCut              bool                       // ... one of them cut short by a cap
+	partAt               string                     // ... the rule the clock cut short
+	shadow               map[string]bool            // nameShadowed, by file, name and receiver
+	members              map[string]bool            // memberWritten: the Members of every file
+	lexFile              string                     // tokensOf: the file last lexed again, and its tokens
+	lexToks              []Token                    // ...
+	stops                []Stop                     // stopAt: where flows were stopped (Stop n is stops[n-1])
+	stopIdx              map[Stop]int32             // ... their numbers
 	evid                 map[string]int32           // the last ScanCallsPart: rule, path, line → the stop its sink was reached through
 	deps                 map[string]map[string]bool // file → files its functions' calls were followed into
 	nestjs               bool                       // some JavaScript file imports NestJS (reqalias.go nestFile)
@@ -106,15 +104,12 @@ type Project struct {
 
 // ProjectOptions are the caps of a Project. Zero values take the defaults.
 type ProjectOptions struct {
-	// NoEvidence: the calls pass records no Stop and no Evidence (stops.go):
-	// nothing it reports can be cleared (app_code_audit's SHENTU_NO_CLEAR=1).
-	NoEvidence bool
-	CacheFile  string        // index cache, written with mode 0600; "" keeps none
-	MaxFiles   int           // files indexed (default 30,000)
-	MaxTokens  int           // tokens kept parsed in memory at once (default 3,000,000)
-	MaxHeap    uint64        // heap in use past which calls stop crossing files (default 1 GiB)
-	MaxWork    int           // work of following calls across files, all files' calls passes together (default DefaultProjectWork): checked before each file, past it calls stop crossing files (CutProjectWork)
-	MaxTime    time.Duration // a safety net for indexing and following calls (default 15 minutes), well past what MaxWork takes on an ordinary machine (CutClock)
+	CacheFile string        // index cache, written with mode 0600; "" keeps none
+	MaxFiles  int           // files indexed (default 30,000)
+	MaxTokens int           // tokens kept parsed in memory at once (default 3,000,000)
+	MaxHeap   uint64        // heap in use past which calls stop crossing files (default 1 GiB)
+	MaxWork   int           // work of following calls across files, all files' calls passes together (default DefaultProjectWork): checked before each file, past it calls stop crossing files (CutProjectWork)
+	MaxTime   time.Duration // a safety net for indexing and following calls (default 15 minutes), well past what MaxWork takes on an ordinary machine (CutClock)
 	// Packages: Composer packages the caller found installed and did not
 	// pass (vendor/<vendor>/<package>, lower case), for the rules' receivers.
 	Packages []string
@@ -160,13 +155,9 @@ type fileIndex struct {
 	Laravel   bool              `json:"lv,omitempty"` // PHP: names Illuminate (any case, any use form: use Illuminate\{...}, \Illuminate\...)
 	Named     []string          `json:"rn,omitempty"` // PHP: the rules' receivers names the file names (recvNamed), lower case
 	RefFuncs  []string          `json:"rf,omitempty"` // PHP: top-level functions with a parameter by reference, lower case (mayTakeRef)
-	// Members: JavaScript and Python names the file writes as a member of
-	// something (x.name = ..., x["name"] = ..., String.prototype.name = ...,
-	// setattr(x, "name", ...), Object.defineProperty(x, "name", ...)): such a
-	// name may be bound anywhere to something else (boundOnce, nameShadowed).
-	Members []string   `json:"mw,omitempty"`
-	Routes  []routeRef `json:"rt,omitempty"` // registrations naming a handler, maybe in another file (routes.go)
-	Sinks   []string   `json:"s,omitempty"`  // rules some sink of which the file may hold (sinkNames): one no file holds finds nothing across files
+	Routes    []routeRef        `json:"rt,omitempty"` // registrations naming a handler, maybe in another file (routes.go)
+	Sinks     []string          `json:"s,omitempty"`  // rules some sink of which the file may hold (sinkNames): one no file holds finds nothing across files
+	Members   []string          `json:"mw,omitempty"` // JavaScript and Python: names the file writes as a member (memberWrites): bound anywhere to something else, maybe (nameShadowed)
 }
 
 type classIndex struct {
@@ -1179,9 +1170,6 @@ func (p *Project) resolve(a *analysis, c callee) (string, string) {
 			cause = CutCallableVar // $callback(...): which closure it holds is not known here
 		}
 		a.b.tooDeepFor(cause)
-	}
-	if f != "" && f != a.file && !p.boundOnce(f, name) {
-		a.b.notSure() // the name may hold another function: what it reached proves nothing (CallsPart.Complete)
 	}
 	return f, name
 }

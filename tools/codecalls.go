@@ -55,11 +55,8 @@ type partResult struct {
 	Ref   int              `json:"m,omitempty"` // ... of reference-tier rules, not in Over
 	Cut   bool             `json:"c,omitempty"` // a cap cut one of them short
 	Tries map[string]int   `json:"t,omitempty"` // rule → audits in a row the clock cut it short
-	// Complete: the rules of Rules analysed over the whole file with nothing
-	// cut (engine.CallsPart.Complete).
-	Complete []string `json:"k,omitempty"`
-	// Evidence: of the calls pass, where each sink of Complete rules was
-	// reached only with input made clean (engine.CallsPart.Evidence).
+	// Evidence: of the calls pass, the sinks of the file it reached only with
+	// input made clean (engine.CallsPart.Evidence), for CheckedBy.
 	Evidence []engine.Evidence `json:"e,omitempty"`
 }
 
@@ -70,41 +67,9 @@ type passResult struct {
 	Reason string           `json:"r,omitempty"` // unfinishedReason; "" when it ran to the end
 	Cause  string           `json:"c,omitempty"` // engine.CutOf(err), when Reason is limit or calls
 	Gen    bool             `json:"g,omitempty"` // the file is minified or bundled JavaScript
-	// Weak: the indexes in Found of the findings only calls the pass did not
-	// follow reached (engine.Finding.Unfollowed, not written out by itself).
-	Weak []int `json:"w,omitempty"`
-	// Complete: of the calls pass, the rules analysed over the whole file with
-	// nothing cut (engine.CallsPart.Complete).
-	Complete []string `json:"k,omitempty"`
-	// Evidence: of the calls pass, where each sink of Complete rules was
-	// reached only with input made clean (engine.CallsPart.Evidence).
+	// Evidence: of the calls pass, the sinks of the file it reached only with
+	// input made clean (engine.CallsPart.Evidence), for CheckedBy.
 	Evidence []engine.Evidence `json:"e,omitempty"`
-}
-
-// markWeak records which findings are Unfollowed, for the state file.
-func (k *passResult) markWeak() {
-	k.Weak = nil
-	for i, f := range k.Found {
-		if f.Unfollowed {
-			k.Weak = append(k.Weak, i)
-		}
-	}
-}
-
-// unfollowed is Found with Unfollowed set again from Weak (a result read
-// back from the state file); one kept from before Weak was written has none,
-// and nothing of it is cleared.
-func (k *passResult) unfollowed() []engine.Finding {
-	if len(k.Weak) == 0 {
-		return k.Found
-	}
-	found := slices.Clone(k.Found)
-	for _, i := range k.Weak {
-		if i >= 0 && i < len(found) {
-			found[i].Unfollowed = true
-		}
-	}
-	return found
 }
 
 // callStateFile is where the results for these roots are kept ("" for none):

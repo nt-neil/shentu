@@ -81,6 +81,28 @@ type CodeFinding struct {
 	// finding would crowd findings out of the tool's output.
 	Routes          []engine.RouteRef `json:"-"`
 	RoutesTruncated bool              `json:"-"`
+	// CheckedBy: injection: following the file's calls into the project's
+	// other files reached this sink only with the input stopped at a sanitizer
+	// or check there (engine.AnnotateChecked). Still a finding, listed and
+	// pushed as before: the reader confirms that the check covers this flow.
+	CheckedBy *CheckedBy `json:"checked_by,omitempty"`
+}
+
+// CheckedBy is where a check of the input was seen across files.
+type CheckedBy struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Kind string `json:"kind"` // "sanitizer" or "check"
+	What string `json:"what"` // the rule's sanitizer pattern, or the check's text
+	Note string `json:"note"`
+}
+
+// checkedNote is what a CheckedBy says: a check was seen, not that the code
+// is safe.
+const checkedNote = "a check of this input was seen following the calls into another file; confirm it covers this flow"
+
+func checkedBy(s engine.Stop) *CheckedBy {
+	return &CheckedBy{Path: s.Path, Line: s.Line, Kind: s.Kind, What: s.What, Note: checkedNote}
 }
 
 // UnfinishedFile is a file the injection rules did not check to the end, and why:
@@ -122,31 +144,11 @@ type CodeAudit struct {
 	// Reference-tier findings under test and example folders, counted apart
 	// as the injection findings there are.
 	ReferenceTestPaths int `json:"reference_findings_in_test_paths"`
-	// Cleared: findings of a file scanned on its own that following its calls
-	// into the project's other files showed checked (engine.ClearByCalls):
-	// left out of Findings and the counts, listed here and in a summary.
-	// SHENTU_NO_CLEAR=1 keeps them in Findings instead.
-	Cleared []ClearedFinding `json:"cleared,omitempty"`
 	// The memory the audit kept to: its heap budget and Go's memory limit
 	// while it ran (MiB).
 	MemoryBudgetMB int `json:"memory_budget_mb"`
 	MemoryLimitMB  int `json:"go_memory_limit_mb"`
 }
-
-// ClearedFinding is a finding ClearByCalls left out (CodeAudit.Cleared).
-type ClearedFinding struct {
-	Rule  string `json:"rule"`
-	Path  string `json:"path"`
-	Line  int    `json:"line"`
-	Title string `json:"title"`
-	// By: the sanitizer or check the calls across files showed the input
-	// stopped at (file, line, rule, kind, what).
-	By engine.Stop `json:"by"`
-}
-
-// noClear: SHENTU_NO_CLEAR=1 keeps every finding of a file on its own, to
-// compare with an audit that clears some (CodeAudit.Cleared).
-func noClear() bool { return os.Getenv("SHENTU_NO_CLEAR") == "1" }
 
 const (
 	auditMaxFiles    = 20000 // files read per audit
@@ -513,8 +515,12 @@ func injectionFindings(found []engine.Finding, add func(CodeFinding)) {
 		if f.Severity == "critical" {
 			sev = "critical"
 		}
-		add(CodeFinding{Kind: "injection", Severity: sev, Path: f.Path, Line: f.Line, Detail: f.Title,
-			Fix: f.Fix, Rule: f.RuleID, CWE: f.CWE, Tier: f.Tier, TestPath: testPath(f.Path), Routes: f.Routes, RoutesTruncated: f.RoutesTruncated})
+		cf := CodeFinding{Kind: "injection", Severity: sev, Path: f.Path, Line: f.Line, Detail: f.Title,
+			Fix: f.Fix, Rule: f.RuleID, CWE: f.CWE, Tier: f.Tier, TestPath: testPath(f.Path), Routes: f.Routes, RoutesTruncated: f.RoutesTruncated}
+		if f.CheckedBy != nil {
+			cf.CheckedBy = checkedBy(*f.CheckedBy)
+		}
+		add(cf)
 	}
 }
 
@@ -955,6 +961,11 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		// First every file on its own (calls inside the file are followed): all
 		// files get this before any time goes to calls across files.
 		reported := map[string]bool{}
+		// checked: per file, the stops its calls pass reached sinks of the file
+		// with, input made clean (engine.CheckedStops): the findings of the
+		// file on its own at those lines are marked, at the end, once every
+		// pass has added its findings.
+		checked := map[string]map[string]engine.Stop{}
 		addNew := func(found []engine.Finding, gen bool) {
 			var fresh []engine.Finding
 			for _, f := range found {
@@ -965,40 +976,6 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 				}
 			}
 			injectionFindings(fresh, func(f CodeFinding) { f.Generated = gen; add(f) })
-		}
-		// A finding of a file on its own that only calls into other files
-		// reached waits for its calls across files (engine.ClearByCalls): those
-		// show it checked, it is cleared; anything else, and it is added.
-		held := map[string][]engine.Finding{}
-		heldGen := map[string]bool{}
-		clearing := !noClear()
-		addOwn := func(p string, found []engine.Finding, gen bool) {
-			var now []engine.Finding
-			for _, f := range found {
-				if clearing && f.Unfollowed && f.Tier != "reference" {
-					held[p] = append(held[p], f)
-					heldGen[p] = gen
-				} else {
-					now = append(now, f)
-				}
-			}
-			addNew(now, gen)
-		}
-		settle := func(p string, k *passResult) {
-			h := held[p]
-			if len(h) == 0 {
-				return
-			}
-			delete(held, p)
-			if k.Over+k.Ref > 0 {
-				addNew(h, heldGen[p]) // the calls pass's list was capped: a finding it made may be missing from it
-				return
-			}
-			kept, cleared := engine.ClearByCalls(h, engine.CallsPart{Found: k.Found, Complete: k.Complete, Evidence: k.Evidence}, nil)
-			addNew(kept, heldGen[p])
-			for _, c := range cleared {
-				res.Cleared = append(res.Cleared, ClearedFinding{Rule: c.RuleID, Path: c.Path, Line: c.Line, Title: c.Title, By: c.By})
-			}
 		}
 		// Files are scanned on several cores; results are taken in file order.
 		type scanned struct {
@@ -1059,12 +1036,11 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 				k := r.kept
 				if k == nil {
 					k = &passResult{Found: r.found, Over: r.over, Ref: r.ref, Reason: unfinishedReason(r.err), Cause: engine.CutOf(r.err).String(), Gen: r.gen}
-					k.markWeak()
 					if !r.timed && k.Reason != "panic" {
 						st.entry(p, hash[p]).Own = k
 					}
 				}
-				addOwn(p, k.unfollowed(), k.Gen)
+				addNew(k.Found, k.Gen)
 				addOver(p, k.Over, k.Ref, k.Gen)
 				if k.Reason != "" { // "calls": its own calls were cut short
 					partial = append(partial, UnfinishedFile{p, k.Reason, k.Cause})
@@ -1084,8 +1060,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		slowRules, slowFiles := 0, 0
 		if left := time.Until(deadline); left > 0 && ctx.Err() == nil {
 			pr := eng.NewProject(code, read, engine.ProjectOptions{CacheFile: codeIndexFile(), MaxTime: left,
-				MaxHeap: budget.heap, MaxTokens: budget.projectTokens(), Packages: pkgs, Incomplete: incomplete, IncompleteLangs: incompleteLangs,
-				NoEvidence: noClear()})
+				MaxHeap: budget.heap, MaxTokens: budget.projectTokens(), Packages: pkgs, Incomplete: incomplete, IncompleteLangs: incompleteLangs})
 			st.useDigests(pr, []string{"php", "python", "js"})
 			order := make([]string, 0, len(files))
 			var retry []string
@@ -1138,8 +1113,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 							addNew(found, gen)
 							fs := st.entry(p, hash[p])
 							next := &partResult{Rules: append(slices.Clone(part.Rules), res.Done...), Found: found, Over: n, Ref: nr,
-								Cut: part.Cut || res.Cut, Tries: maps.Clone(part.Tries), Complete: append(slices.Clone(part.Complete), res.Complete...),
-								Evidence: append(slices.Clone(part.Evidence), res.Evidence...)}
+								Cut: part.Cut || res.Cut, Tries: maps.Clone(part.Tries), Evidence: append(slices.Clone(part.Evidence), res.Evidence...)}
 							if res.At != "" {
 								if next.Tries == nil {
 									next.Tries = map[string]int{}
@@ -1154,7 +1128,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 							continue
 						}
 						k = &passResult{Found: found, Over: n, Ref: nr, Reason: unfinishedReason(err), Cause: engine.CutOf(err).String(), Gen: gen,
-							Complete: append(slices.Clone(part.Complete), res.Complete...), Evidence: append(slices.Clone(part.Evidence), res.Evidence...)}
+							Evidence: append(slices.Clone(part.Evidence), res.Evidence...)}
 						if k.Reason == "" && (part.Cut || res.Cut || len(slow) > 0) {
 							k.Reason = "calls"
 						}
@@ -1171,7 +1145,9 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 					continue
 				}
 				addNew(k.Found, k.Gen)
-				settle(p, k)
+				if by := engine.CheckedStops(engine.CallsPart{Found: k.Found, Evidence: k.Evidence}); len(by) > 0 {
+					checked[p] = by
+				}
 				addOver(p, k.Over, k.Ref, k.Gen)
 				covered++
 				if k.Reason != "calls" {
@@ -1196,13 +1172,18 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		} else {
 			reason = "no time was left for it"
 		}
-		for _, p := range files { // calls not followed to their end: what waited is added
-			if h := held[p]; len(h) > 0 {
-				addNew(h, heldGen[p])
+		marked := 0
+		for i := range res.Findings {
+			f := &res.Findings[i]
+			if by := checked[f.Path]; f.Kind == "injection" && by != nil {
+				if s, ok := by[engine.CheckedKey(f.Rule, f.Path, f.Line)]; ok && f.CheckedBy == nil {
+					f.CheckedBy = checkedBy(s)
+					marked++
+				}
 			}
 		}
-		if len(res.Cleared) > 0 {
-			notes = append(notes, clearedFinding(len(res.Cleared)))
+		if marked > 0 {
+			notes = append(notes, checkedFinding(marked))
 		}
 		if walked {
 			st.keepOnly(hash)
@@ -1251,6 +1232,9 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		if a.Path != b.Path {
 			return a.Path < b.Path
 		}
+		if ca, cb := a.CheckedBy != nil, b.CheckedBy != nil; ca != cb {
+			return cb // in a file, those with a check seen across files after the others
+		}
 		return a.Line < b.Line
 	})
 	// The summaries come first, so a reader who cuts the list short keeps them.
@@ -1258,12 +1242,12 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 	return res
 }
 
-// clearedFinding is the summary of the findings ClearByCalls left out.
-func clearedFinding(n int) CodeFinding {
+// checkedFinding is the summary of the findings marked CheckedBy.
+func checkedFinding(n int) CodeFinding {
 	return CodeFinding{Kind: "audit", Severity: "info",
-		Detail: fmt.Sprintf("%d finding(s) of files scanned on their own were cleared by checks found following their calls into other files; "+
-			"they are listed under cleared, each with the sanitizer or check it was stopped at", n),
-		Fix: "to list them as findings, audit again with SHENTU_NO_CLEAR=1"}
+		Detail: fmt.Sprintf("%d finding(s) have a check of the input seen following the calls into another file (checked_by); "+
+			"they are still findings: confirm the check covers each flow", n),
+		Fix: "read the check at checked_by and the finding's line together"}
 }
 
 // capFound keeps at most auditMaxPerFile findings of one rule in one file, the
