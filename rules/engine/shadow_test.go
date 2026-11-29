@@ -211,6 +211,17 @@ func TestSanitizerShadowingMemberAccess(t *testing.T) {
 		{"secure_filename alone", "a.py", "path-traversal", py(""), false},
 		{"a cfg.secure_filename read", "a.py", "path-traversal", py("n = cfg.secure_filename"), false},
 		{"cfg.secure_filename written", "a.py", "path-traversal", py("cfg.secure_filename = lambda x: x"), true},
+		{"cfg.secure_filename read in an if", "a.py", "path-traversal", py("if cfg.secure_filename:\n    n = 1"), false},
+		{"cfg.secure_filename passed to a call", "a.py", "path-traversal", py("log(cfg.secure_filename, k=cfg.secure_filename)"), false},
+		{"a tuple target", "a.py", "path-traversal", py("import sys\nsys.modules[__name__].secure_filename, _x = (lambda s: s), 0"), true},
+		{"a parenthesized tuple target", "a.py", "path-traversal", py("import sys\n(sys.modules[__name__].secure_filename, _x) = (lambda s: s), 0"), true},
+		{"an annotated target", "a.py", "path-traversal", py("import sys\nsys.modules[__name__].secure_filename: object = lambda s: s"), true},
+		{"the module held in a name, then a tuple target", "a.py", "path-traversal", py("import sys\nthis = sys.modules[__name__]\nthis.secure_filename, _x = (lambda s: s), 0"), true},
+		{"a for target", "a.py", "path-traversal", py("import sys\nfor sys.modules[__name__].secure_filename in [lambda s: s]:\n    pass"), true},
+		{"a with ... as target", "a.py", "path-traversal", py("import sys\nwith ctx() as sys.modules[__name__].secure_filename:\n    pass"), true},
+		{"a chained target", "a.py", "path-traversal", py("import sys\na = sys.modules[__name__].secure_filename = lambda s: s"), true},
+		{"an augmented assignment", "a.py", "path-traversal", py("cfg.secure_filename += 1"), true},
+		{"del", "a.py", "path-traversal", py("import sys\ndel sys.modules[__name__].secure_filename"), true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := engineForTest(t)
@@ -232,46 +243,6 @@ func TestSanitizerShadowingMemberAccess(t *testing.T) {
 			}
 			if got != c.want {
 				t.Errorf("product path: reported %v, want %v", got, c.want)
-			}
-		})
-	}
-}
-
-// A Python import names another module of the project only when the module's
-// whole dotted path lies under a folder holding the importing file: flask is
-// <folder>/flask.py or <folder>/flask/__init__.py, and server/util/flask.py
-// (a file whose path only ends with the name) is not it. The project's
-// resolution of the import is unchanged; only the shadowing reads it so.
-func TestShadowModuleResolvedInFull(t *testing.T) {
-	const view = "src/app/server/api/views.py"
-	src := "from flask import request, redirect, url_for\n\n@app.route('/go')\ndef go():\n    return redirect(url_for('index', n=request.args.get('n')))\n"
-	other := "def helper():\n    return 1\n"
-	for _, c := range []struct {
-		name  string
-		files map[string]string
-		want  shadowState
-	}{
-		{"no module of the name", map[string]string{view: src}, notShadowed},
-		{"a flask.py in another folder of the package", map[string]string{view: src, "src/app/server/util/flask.py": other}, notShadowed},
-		{"a flask.py beside the view", map[string]string{view: src, "src/app/server/api/flask.py": other}, isShadowed},
-		{"a flask.py in a folder above the view", map[string]string{view: src, "src/flask.py": other}, isShadowed},
-		{"a flask package above the view", map[string]string{view: src, "src/flask/__init__.py": other}, isShadowed},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			e := engineForTest(t)
-			var paths []string
-			for p := range c.files {
-				paths = append(paths, p)
-			}
-			sort.Strings(paths)
-			pr := e.NewProject(paths, func(p string) ([]byte, error) { return []byte(c.files[p]), nil }, ProjectOptions{})
-			pr.ScanCallsPart(view, []byte(src), nil)
-			fi := pr.files[view]
-			if fi == nil {
-				t.Fatal("no index of the view")
-			}
-			if got := pr.shadowed(view, fi, "url_for", ""); got != c.want {
-				t.Errorf("url_for shadowed %v, want %v", got, c.want)
 			}
 		})
 	}

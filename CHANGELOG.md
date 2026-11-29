@@ -94,6 +94,9 @@ Chinese for the zh-TW pages; keep the two in step.
   `url_has_allowed_host_and_scheme` no longer stops the input, and findings are over-reported;
   `safe_join` is over-reported on some call paths too. An application that imports them from the
   installed package is not affected.
+- When the project has a file of the same name as a package a sanitizer is imported from
+  (`util/flask.py` beside `from flask import url_for`), that sanitizer is read as bound to something
+  else (engine-sanitizer-shadowing), and the input it stops is reported.
 
 ## v0.5.8 — 2026-11-29
 
