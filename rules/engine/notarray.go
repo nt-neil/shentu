@@ -134,6 +134,9 @@ func globalScoped(t []Token, name string) bool {
 				body = body[:len(body)-1]
 			}
 			depth--
+		case tk.Kind == Var && tk.Text == name && pending:
+			// a parameter (function g($u)) or a closure's use ($u): the
+			// function's own scope, not the global one
 		case tk.Kind == Var && tk.Text == name:
 			if len(body) == 0 {
 				return true

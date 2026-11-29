@@ -1535,9 +1535,11 @@ func partialArg(st state, arg []Token) map[string]entry {
 // every key of which is a literal (litKeys): its entry, as the parameter's
 // value in keyedSinks, so a foreach over the parameter reads its keys as no
 // input there either ($this->each($u) after $u = ['db.host' => $_POST['h']]).
+// As at a foreach of the caller, the mark holds only where the analysis sees
+// every write of the variable (litKeysSure: no fill(&$u), extract(), $$k...).
 // nil for anything else: the summary for the whole parameter then stands.
-func litKeysArg(st state, arg []Token) map[string]entry {
-	if len(arg) != 1 || arg[0].Kind != Var {
+func (a *analysis) litKeysArg(st state, arg []Token) map[string]entry {
+	if len(arg) != 1 || arg[0].Kind != Var || !a.litKeysSure(arg) {
 		return nil
 	}
 	if e, ok := st[arg[0].Text]; ok && e.taint && e.litKeys {
@@ -1838,7 +1840,7 @@ func (a *analysis) callSinks(st state, t []Token) {
 				lines := s.sink[q]
 				sub := partialArg(st, args[k])
 				if sub == nil && a.php {
-					sub = litKeysArg(st, args[k])
+					sub = a.litKeysArg(st, args[k])
 				}
 				if p >= 0 && sub != nil {
 					if kl, ok := a.keyedSinks(t, i, key, p, sub); ok {

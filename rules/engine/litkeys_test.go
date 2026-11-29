@@ -91,6 +91,9 @@ func TestLitKeysParam(t *testing.T) {
 		{"the callee writes a computed key first", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  g($u);\n}\nfunction g($u) {\n  $u[$_GET['k']] = 1;\n  " + keyLoop + "\n}\n"}, true},
 		{"the callee replaces the parameter", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  g($u);\n}\nfunction g($u) {\n  $u = $_POST;\n  " + keyLoop + "\n}\n"}, true},
 		{"an array literal written in the call (known limit)", map[string]string{"a.php": "<?php\nfunction f() {\n  g(['db.host' => $_POST['h']]);\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, true},
+		{"the caller writes keys by reference before the call", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  fill($u);\n  g($u);\n}\nfunction fill(&$a) {\n  $a[$_GET['k']] = 1;\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, true},
+		{"extract() in the caller", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  extract($_POST);\n  g($u);\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, true},
+		{"a global of the same name", map[string]string{"a.php": "<?php\nfunction f() {\n  global $u;\n  " + lit + "  g($u);\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, true},
 		{"one caller literal keys, another $_POST", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  g($u);\n  g($_POST);\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
