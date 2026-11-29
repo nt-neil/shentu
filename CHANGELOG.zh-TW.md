@@ -3,6 +3,10 @@
 CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本與日期必須一致，
 每個版本都要有內容（`go test ./cmd/sitegen` 會檢查）。
 
+## v0.5.9 (unreleased)
+
+- PHP：在 `crlf` 規則裡，把兩種換行字元都拿掉的呼叫，結果不再算輸入：`str_replace` 或 `str_ireplace` 的 search 清單是字面值，裡面有 `"\r"` 和 `"\n"`（位置不限，也可以和其他字串放在一起），而且每個 replacement 都是不含這兩個字元的字面值；`strtr` 的 key 和 value 都是字面值，或者 `from`、`to` 都是字面值，條件相同；`preg_replace` 用單一的字面值 pattern 拿掉每個 `\r` 和 `\n`，沒有 `e` modifier，replacement 是字面值，也沒有 limit。只認這幾種寫明的寫法，而且只對這一類規則有效；只拿掉其中一種、單引號的 `'\r'`，或任何不是字面值的寫法，輸入仍然照報。
+
 ## v0.5.8 — 2026-11-29
 
 - 新增 `reference` 等級，給只看呼叫寫法、不看輸入的規則用（只有 `sources = []` 的規則可以用）。app_code_audit 和聊天會把這類發現排在其他發現之後，另外標示出來；每日報告只用一行寫出筆數。這類發現不會主動送出通知，也不交給攻擊偵測。`info` 和 `alert` 兩個等級不變。

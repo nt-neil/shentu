@@ -2004,7 +2004,7 @@ func (a *analysis) sanitizerAt(st state, t []Token, i int) (end int, s *pat, ope
 		}
 		return end, s, open, true
 	}
-	return 0, nil, -1, false
+	return a.lineBreakSanitizerAt(t, i)
 }
 
 // memberSanitizerAt matches a method sanitizer (".resolve(", "->prepare(") at i.

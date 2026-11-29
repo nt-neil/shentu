@@ -6,6 +6,16 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
+## v0.5.9 (unreleased)
+
+- PHP: in the `crlf` rules, a call that removes both line-break characters makes its result clean:
+  `str_replace` or `str_ireplace` with a literal search list holding `"\r"` and `"\n"` in any order
+  and among other elements, and literal replacements none of which holds either character; `strtr`
+  with literal keys and values, or literal `from` and `to`, on the same terms; `preg_replace` with
+  one literal pattern that matches every `\r` and `\n`, no `e` modifier, a literal replacement and
+  no limit. Only these written-out forms count, and for that class only; removing one of the two,
+  a single-quoted `'\r'`, or anything not written as a literal leaves the input reported.
+
 ## v0.5.8 — 2026-11-29
 
 - A new rule tier, `reference`, for a rule about how a call is made rather than about input reaching

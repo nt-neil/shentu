@@ -132,6 +132,24 @@ How the engine reads them:
   `uploads/`. Lookups in a
   fixed list are checks in every rule: `in_array`, `array_key_exists`,
   `x in ALLOWED`, `ALLOWED.includes(x)`, `ALLOWED.has(x)`.
+- Line breaks: in a rule of class `crlf` (PHP), a call that removes both
+  line-break characters makes its result clean for that rule, and is no
+  sanitizer for any other class. Only the plainest written forms count:
+  - `str_replace` or `str_ireplace` with a search list of string literals
+    holding `"\r"` and `"\n"` as elements of their own, in any order and among
+    other elements (`array('"', "\r", "\n")`), and a replacement that is one
+    string literal, or a list of them, none holding either character;
+  - `strtr` with an array of string literals whose keys hold `"\r"` and `"\n"`
+    and whose values hold neither, or with `from` and `to` literals, `"\r"` and
+    `"\n"` in `from` at places `to` reaches and neither in `to`;
+  - `preg_replace` with one literal pattern matching every `\r` and `\n` (a
+    class holding both, `\R`, `\s`, `\v`, or an alternation of `\r`, `\n` and
+    `\r\n`), no `e` modifier, one literal replacement with neither character
+    nor a back reference, and no limit but `-1`.
+  Removing one of the two (`"\n"` alone, `"\r\n"` as one element), a
+  single-quoted `'\r'` (a backslash and r), a value that is not a literal or is
+  interpolated, a keyed list, `preg_replace_callback`, and two calls each
+  removing one character are not read: the input stays reported.
 - Also built into every rule:
   - PHP 8 `match ($x) { 'a' => 'col_a', default => 'id' }` is one of its arms'
     values, never the subject: arms that are all fixed give a clean value, and an
