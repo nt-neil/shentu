@@ -59,3 +59,55 @@ func TestLitKeysForeach(t *testing.T) {
 		})
 	}
 }
+
+// An array with literal keys given to a function keeps them literal there: a
+// foreach over the parameter reads its keys as no input (litKeysArg). Its
+// values, and keys the callee or the caller may make input, still are.
+func TestLitKeysParam(t *testing.T) {
+	arg4 := 4
+	e, err := New([]rules.Rule{{ID: "hdr", Lang: "php", Class: "crlf", CWE: "CWE-93", Severity: "medium", Title: "t",
+		Sources: []string{"$_POST", "$_GET"}, Sinks: []string{"mail("}, Sanitizers: []string{},
+		Args: []rules.Args{{Sinks: []string{"mail("}, Arg: &arg4}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyLoop := "foreach ($u as $k => $v) {\n    mail('a@example.org', 'S', 'B', \"X-Key: {$k}\");\n  }"
+	valLoop := "foreach ($u as $k => $v) {\n    mail('a@example.org', 'S', 'B', \"{$k}: {$v}\");\n  }"
+	lit := "$u = ['db.host' => $_POST['h'], 'db.pass' => $_POST['p']];\n"
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+		want  bool
+	}{
+		{"a method given the array (b3-fx)", map[string]string{"a.php": "<?php\nclass C {\n  public function index() {\n    " + lit + "    $this->lit($u);\n  }\n  private function lit(array $u) {\n  " + keyLoop + "\n  }\n}\n"}, false},
+		{"a function given the array", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  g($u);\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, false},
+		{"a function of another file", map[string]string{"a.php": "<?php\nrequire 'b.php';\nfunction f() {\n  " + lit + "  g($u);\n}\n", "b.php": "<?php\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, false},
+		{"passed on to a third function", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  g($u);\n}\nfunction g($u) {\n  h($u);\n}\nfunction h($u) {\n  " + keyLoop + "\n}\n"}, false},
+		// still reported
+		{"the values (b3-fx raw)", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  g($u);\n}\nfunction g($u) {\n  " + valLoop + "\n}\n"}, true},
+		{"$_POST given", map[string]string{"a.php": "<?php\nfunction f() {\n  g($_POST);\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, true},
+		{"a variable holding $_POST", map[string]string{"a.php": "<?php\nfunction f() {\n  $u = $_POST;\n  g($u);\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, true},
+		{"a computed key in the array", map[string]string{"a.php": "<?php\nfunction f() {\n  $u = ['a' => $_POST['h'], $_GET['k'] => 1];\n  g($u);\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, true},
+		{"the callee writes a computed key first", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  g($u);\n}\nfunction g($u) {\n  $u[$_GET['k']] = 1;\n  " + keyLoop + "\n}\n"}, true},
+		{"the callee replaces the parameter", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  g($u);\n}\nfunction g($u) {\n  $u = $_POST;\n  " + keyLoop + "\n}\n"}, true},
+		{"an array literal written in the call (known limit)", map[string]string{"a.php": "<?php\nfunction f() {\n  g(['db.host' => $_POST['h']]);\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, true},
+		{"one caller literal keys, another $_POST", map[string]string{"a.php": "<?php\nfunction f() {\n  " + lit + "  g($u);\n  g($_POST);\n}\nfunction g($u) {\n  " + keyLoop + "\n}\n"}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var paths []string
+			for p := range c.files {
+				paths = append(paths, p)
+			}
+			pr := e.NewProject(paths, func(p string) ([]byte, error) { return []byte(c.files[p]), nil }, ProjectOptions{})
+			got := false
+			for _, p := range paths {
+				for _, f := range taintOnly(auditPath(t, e, pr, p, []byte(c.files[p]))) {
+					got = got || f.RuleID == "hdr"
+				}
+			}
+			if got != c.want {
+				t.Errorf("reported %v, want %v", got, c.want)
+			}
+		})
+	}
+}
