@@ -183,6 +183,11 @@ func TestValueKeyCalleeOwnInput(t *testing.T) {
 		{"array_slice, input and an input offset (as before)", "php-crlf-mail-header", own("array_slice($_GET, $_GET['o'])", mail), 0},
 		{"array_slice, named arguments (as before)", "php-crlf-mail-header", own("array_slice(array: $_GET, offset: 0)", mail), 0},
 		{"array_slice offset, echo", "php-xss-echo-html", own("array_slice([1, 2], $_GET['o'])", echo), 0},
+		// a guess (weak) inside stays one (review 2 of #333, N-333-2)
+		{"array_values of array_slice offset", "php-crlf-mail-header", own("array_values(array_slice([1, 2], $_GET['o']))", mail), 0},
+		{"array_values of a variable holding array_slice offset", "php-crlf-mail-header", "<?php\nfunction g() {\n  $x = array_slice([1, 2], $_GET['o']);\n  return array_values($x);\n}\nfunction f() {\n  $w = g();\n  " + mail + "\n}\nadd_action('wp_ajax_x', 'f');\n", 0},
+		{"array_merge of array_slice offset", "php-crlf-mail-header", own("array_merge(array_slice([1, 2], $_GET['o']), [])", mail), 0},
+		{"array_flip of array_keys search value", "php-crlf-mail-header", own("array_flip(array_keys(['a' => 1], $_GET['o']))", "mail('a@example.org', 'S', 'B', \"X: \" . key($w));"), 0},
 		// the input itself among the values or keys
 		{"array_slice of input", "php-crlf-mail-header", own("array_slice($_GET, 0)", mail), 1},
 		{"array_fill_keys, input values", "php-crlf-mail-header", own("array_fill_keys(['a'], $_GET['o'])", "mail('a@example.org', 'S', 'B', \"X: \" . $w['a']);"), 1},

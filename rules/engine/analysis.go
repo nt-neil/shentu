@@ -1941,9 +1941,10 @@ var arrayPassArgs = map[string]int{
 
 // passesCall is passes for the call named at t[n], its "(" at t[n+1], read
 // with its arguments: a PHP array function passes its input only when every
-// argument holding input is one its values or keys come from. Input in any
-// other argument, or a named or spread argument, leaves the result a guess
-// (weak), as before these were passFuncs (review 1 of #333, N-333-1).
+// argument holding input is one its values or keys come from, and no guess
+// itself (weak). Input in any other argument, a weak one, or a named or spread
+// argument leaves the result a guess, as before these were passFuncs
+// (reviews 1 and 2 of #333, N-333-1, N-333-2).
 func (a *analysis) passesCall(st state, t []Token, start, n int) bool {
 	if !a.passes(t, start, n) {
 		return false
@@ -1956,8 +1957,8 @@ func (a *analysis) passesCall(st state, t []Token, start, n int) bool {
 		if len(arg) > 0 && arg[0].op("...") || len(arg) > 1 && arg[0].Kind == Ident && arg[1].op(":") {
 			return false // which parameter it fills is not read
 		}
-		if src > 0 && k >= src && a.argVal(st, arg, false).taint {
-			return false
+		if v := a.argVal(st, arg, false); v.taint && (src > 0 && k >= src || v.weak) {
+			return false // input in no values or keys, or a guess already: array_values(array_slice($l, $_GET['o']))
 		}
 	}
 	return true
