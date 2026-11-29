@@ -207,6 +207,9 @@ func (a *analysis) arrCallUnsure(t []Token, open, k int) bool {
 	case c.Kind != Ident:
 		return false // ($a): parentheses, no call
 	case open >= 3 && memberOp(true, t[open-2]) && (t[open-3].Kind == Var && t[open-3].Text == "$this" || t[open-3].word("self")):
+		if inClosure(t, open) {
+			return true // a closure's $this and scope can be rebound (bindTo, Closure::bind): any class's method
+		}
 		if m, ok := ownMethod(t, open, c.Text); ok && (t[open-3].word("self") && m.plain || t[open-3].Text == "$this" && (m.private || m.final || m.classFinal)) {
 			return takesRef(m.params, k) // a method of this class no other can take the place of: its parameters show
 		}
@@ -327,6 +330,41 @@ func (a *analysis) mayTakeRef(t []Token, n, k int) bool {
 		}
 	}
 	return !declared // declared nowhere in the project: not known
+}
+
+// inClosure reports whether t[at] is inside a closure (function (...) {...})
+// or an arrow function (fn (...) => ...) in the function body around it, the
+// innermost named function or method: whose $this and scope bindTo() or
+// Closure::bind() can make another class's. Any fn between that body's start
+// and t[at] counts, wherever its expression ends.
+func inClosure(t []Token, at int) bool {
+	for q := at - 1; q >= 0; q-- {
+		if t[q].word("fn") && q+1 < len(t) && t[q+1].op("(") {
+			return true
+		}
+		if !t[q].word("function") {
+			continue
+		}
+		named := q+2 < len(t) && t[q+1].Kind == Ident && t[q+2].op("(") || q+3 < len(t) && t[q+1].op("&") && t[q+2].Kind == Ident && t[q+3].op("(")
+		b := q + 1
+		for b < len(t) && !t[b].op("{") && !t[b].op(";") {
+			if t[b].op("(") {
+				b = closeOf(t, b)
+				if b < 0 {
+					return true
+				}
+			}
+			b++
+		}
+		if b >= len(t) || !t[b].op("{") {
+			continue // an abstract method or an interface's: no body
+		}
+		if e := closeOf(t, b); e < at {
+			continue // a function that ended before t[at]
+		}
+		return !named // the innermost function around t[at]
+	}
+	return false
 }
 
 // method is what ownMethod reads of a method the class around a call

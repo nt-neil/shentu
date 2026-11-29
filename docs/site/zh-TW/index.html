@@ -437,7 +437,7 @@
 
 <div class="newest" id="rv-0.5.9" data-groups="1">
   <div class="newest-head"><p class="word">籌備中</p><span class="ver">v0.5.9</span><b class="badge">即將發布</b></div>
-  <div class="grp grp-reach"><h4><i aria-hidden="true"></i>看得更遠</h4><ul><li>PHP：key 全是字面值的 array（<code>[&#39;db.host&#39; =&gt; $_POST[&#39;h&#39;]]</code>）傳給函式，或傳給子類別無法覆寫的方法時（private 或 final 方法、final 類別裡的 <code>$this-&gt;m($u)</code>，以及沒有繼承任何類別時的 <code>self::m($u)</code>），key 仍然算字面值：在被呼叫的函式裡對參數跑 <code>foreach</code>，取到的 key 不算輸入，和呼叫端一樣；值仍然算輸入。只有在呼叫端看得到這個 array 的每一次寫入時才成立（沒有 <code>extract()</code>、沒有在這之前以 reference（<code>&amp;</code>）傳進別的函式、沒有 <code>global</code>）。另外，函式自己的參數不再被當成 global scope 的變數。</li></ul></div>
+  <div class="grp grp-reach"><h4><i aria-hidden="true"></i>看得更遠</h4><ul><li>PHP：key 全是字面值的 array（<code>[&#39;db.host&#39; =&gt; $_POST[&#39;h&#39;]]</code>）傳給函式，或傳給子類別無法覆寫的方法時（private 或 final 方法、final 類別裡的 <code>$this-&gt;m($u)</code>，以及沒有繼承任何類別時的 <code>self::m($u)</code>；寫在 closure 或 arrow function 裡的呼叫不算，因為它們的 <code>$this</code> 和 scope 可以被換掉），key 仍然算字面值：在被呼叫的函式裡對參數跑 <code>foreach</code>，取到的 key 不算輸入，和呼叫端一樣；值仍然算輸入。只有在呼叫端看得到這個 array 的每一次寫入時才成立（沒有 <code>extract()</code>、沒有在這之前以 reference（<code>&amp;</code>）傳進別的函式、沒有 <code>global</code>）。另外，函式自己的參數不再被當成 global scope 的變數。</li></ul></div>
 </div>
 
 
