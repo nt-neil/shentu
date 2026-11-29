@@ -1601,7 +1601,7 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 		if key != "" {
 			if e, ok := st[key]; ok {
 				v = val{taint: e.taint || a.raw && e.raw, san: e.san, emb: e.emb, weak: e.weak, arr: e.arr && arrPath(key) && !a.arrUnsure(t[start].Text),
-					litKeys: e.litKeys && key == t[start].Text && !a.arrUnsure(t[start].Text), lb: e.lb && !a.arrUnsure(t[start].Text)} // $b = $u after fill($u): $b holds no more than $u; lb: no reference, call, extract() or global may rewrite it
+					litKeys: e.litKeys && key == t[start].Text && !a.arrUnsure(t[start].Text), lb: e.lb && key == t[start].Text && t[start].Kind == Var && t[start].Text != "$this" && !a.arrUnsure(t[start].Text)} // $b = $u after fill($u): $b holds no more than $u; lb: a local variable itself (no property, static or element, which other code may rewrite unseen), and no reference, call, extract() or global may rewrite it
 				byKeys = e.keys && e.taint
 				ext = e.ext && e.taint
 			} else if v.lb {

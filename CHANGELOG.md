@@ -10,7 +10,7 @@ Chinese for the zh-TW pages; keep the two in step.
 
 - PHP: in the `crlf` rules, a call that removes both line-break characters makes its result no input
   for their sinks, as long as it only goes through assignment, concatenation and interpolation, on a
-  variable no reference, `extract()` or `global` may rewrite (through any function, `implode()` and a
+  local variable (not a property) no reference, `extract()` or `global` may rewrite (through any function, `implode()` and a
   decoder such as `urldecode` included, it is the input again):
   `str_replace` or `str_ireplace` with a literal search list holding `"\r"` and `"\n"` in any order
   and among other elements, and literal replacements none of which holds either character; `strtr`

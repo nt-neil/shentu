@@ -136,7 +136,8 @@ How the engine reads them:
   line-break characters marks its result as the input with its line breaks
   removed, which the rule's sinks do not count; for any other class it is
   nothing. The mark holds through assignment, concatenation and
-  interpolation, on a variable no reference, call taking one, `extract()`,
+  interpolation, on a local variable itself (not a property, a static or an
+  element, which other code may rewrite unseen) that no reference, call taking one, `extract()`,
   `parse_str()`, `$$`, `$GLOBALS` or `global` may rewrite; through any
   function (`implode()` too, a decoder such as `urldecode`, `base64_decode`,
   `stripcslashes`, or `trim`, or a function of the project), an index the
