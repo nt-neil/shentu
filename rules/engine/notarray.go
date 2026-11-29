@@ -206,8 +206,11 @@ func (a *analysis) arrCallUnsure(t []Token, open, k int) bool {
 		return true // $f($a), $o->{$m}($a), $fs[0]($a): a callee the analysis does not know
 	case c.Kind != Ident:
 		return false // ($a): parentheses, no call
-	case open >= 3 && memberOp(true, t[open-2]) && (t[open-3].Kind == Var && t[open-3].Text == "$this" || t[open-3].word("self") || t[open-3].word("static")) && declaredHere(t, c.Text):
-		return a.mayTakeRef(t, open-1, k) // $this->lit($a), self::lit($a): a method of the file, whose parameters it shows
+	case open >= 3 && memberOp(true, t[open-2]) && (t[open-3].Kind == Var && t[open-3].Text == "$this" || t[open-3].word("self")):
+		if params, ok := ownMethod(t, open, c.Text); ok {
+			return takesRef(params, k) // $this->lit($a), self::lit($a): a method of this class, whose parameters it shows
+		}
+		return true
 	case open >= 2 && (memberOp(true, t[open-2]) || t[open-2].word("new") || t[open-2].op(`\`) && open >= 3 && t[open-3].word("new")):
 		return true // $o->put($a), Helper::fill($a), new Box($a)
 	case open >= 2 && t[open-2].word("function"), notCalls[strings.ToLower(c.Text)]:
@@ -326,11 +329,61 @@ func (a *analysis) mayTakeRef(t []Token, n, k int) bool {
 	return !declared // declared nowhere in the project: not known
 }
 
-// declaredHere reports whether the file declares a function or method of
-// that name (PHP names ignore case).
-func declaredHere(t []Token, name string) bool {
-	for i := 0; i+2 < len(t); i++ {
-		if t[i].word("function") && strings.EqualFold(t[i+1].Text, name) && t[i+2].op("(") {
+// ownMethod returns the parameter list of the method name that the class
+// around t[at] declares itself, when that is surely the one $this->name() and
+// self::name() call: a class that extends no other and uses no trait, so no
+// parent or trait method of another file takes its place (static:: is not
+// read: a subclass may). ok is false otherwise.
+func ownMethod(t []Token, at int, name string) ([]Token, bool) {
+	for i := at; i >= 1; i-- {
+		if !t[i-1].word("class") || t[i].Kind != Ident {
+			continue
+		}
+		j := i + 1
+		for j < len(t) && !t[j].op("{") {
+			if t[j].word("extends") || t[j].word("implements") {
+				return nil, false
+			}
+			j++
+		}
+		if j >= len(t) {
+			return nil, false
+		}
+		end := closeOf(t, j)
+		if end < at {
+			continue // a class before this one, closed already
+		}
+		var params []Token
+		found := 0
+		depth := 0
+		for q := j + 1; q < end; q++ {
+			switch {
+			case t[q].op("{"):
+				depth++
+			case t[q].op("}"):
+				depth--
+			case depth == 0 && t[q].word("use"):
+				return nil, false // a trait
+			case depth == 0 && t[q].word("function") && q+2 < end && strings.EqualFold(t[q+1].Text, name) && t[q+2].op("("):
+				found++
+				params = inside(t, q+2, closeOf(t, q+2))
+			}
+		}
+		return params, found == 1
+	}
+	return nil, false
+}
+
+// takesRef reports whether parameter k of a list takes its argument by
+// reference (&$a, or a variadic &...$a before or at k).
+func takesRef(params []Token, k int) bool {
+	for q, p := range splitTop(params, isComma) {
+		ref, rest := false, false
+		for _, x := range p {
+			ref = ref || x.op("&")
+			rest = rest || x.op("...")
+		}
+		if ref && (q == k || rest && q <= k) {
 			return true
 		}
 	}
