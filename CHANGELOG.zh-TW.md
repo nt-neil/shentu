@@ -19,7 +19,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
   - `php-crlf-mail-header`：請求的輸入（包含 `Host` header）放進 `mail()` 或 `wp_mail()` 的額外 header（第 4 個參數）。
   - `php-crlf-env-write`：請求的輸入出現在 `file_put_contents` 寫進 `.env` 檔案的內容裡。
   - 先拿掉換行字元的值不回報，條件見上面換行字元那一項。新增 3 個 bench 案例：Serendipity（CVE-2026-39971）和 ci4ms（CVE-2026-39394），以及 Element Pack Addons for Elementor（CVE-2026-0673），都抓得到。第三個是規則完成之後，用原本的案例量測時找到的，規則沒有為它調整。
-- PHP：XSS 輸出規則（`php-xss-echo-html`、`php-xss-echo-attribute`、`php-xss-echo-url`）裡，escape 函式的名稱可能指向別的函式時，輸入不會再被當成已經處理過，和其他規則一樣：在宣告了 namespace 的檔案裡，專案在某個 namespace 定義了同名函式，或用 `use function` 引入了別的函式時，前面沒有 `\` 的 `esc_html(`、`esc_attr(`、`esc_url(` 這類 escape 函式照報。`\esc_html(` 指的就是 WordPress 的函式；沒有 namespace 的檔案裡，同名的函式就是 WordPress 自己的，都和以前一樣。這些規則和其他 PHP 規則的 sanitizer，現在都不會再因為 class 的 method（`class C { static function basename($x) {...} }`），或別的 namespace 裡的同名函式，就把名稱當成指向別的函式：專案裡有這兩種定義時，`namespace App` 裡的 `readfile(basename($_GET['f']))` 不再報；`App` 自己的同名函式，不論在哪個檔案，仍然照報。
+- PHP：XSS 輸出規則（`php-xss-echo-html`、`php-xss-echo-attribute`、`php-xss-echo-url`）裡，escape 函式的名稱可能指向別的函式時，輸入不會再被當成已經處理過，和其他規則一樣：在宣告了 namespace 的檔案裡，專案在某個 namespace 定義了同名函式，或用 `use function` 引入了別的函式時，前面沒有 `\` 的 `esc_html(`、`esc_attr(`、`esc_url(` 這類 escape 函式照報。`\esc_html(` 指的就是 WordPress 的函式；沒有 namespace 的檔案裡，同名的函式就是 WordPress 自己的，都和以前一樣。
 
 ### 已知問題
 
@@ -34,6 +34,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - CVE-2026-39971 的修正版 Serendipity 2.6.0 仍然會被回報（`php-crlf-mail-header`）：它的 header 先拿掉了換行字元，但之後以 reference（`&`）傳進外掛的 hook，再用 `implode()` 接起來，這兩者都會讓值再次算輸入。
 - CVE-2026-39394 的修正版 ci4ms 0.31.4.0 仍然會被回報（`php-crlf-env-write`）：值先拿掉了換行字元，但之後經過 `preg_replace` 才寫進檔案，經過任何函式都會讓值再次算輸入。
 - CVE-2026-0673 的修正版 Element Pack Addons for Elementor 8.3.16 仍然會被回報（`php-crlf-mail-header`），原因有三個，每一個單獨存在都會讓它被回報：檔案有 namespace 宣告，所以沒有加 `\` 的 `str_replace(` 不會被當成拿掉換行字元，見上面換行字元那一項；header 先組在變數裡、再傳給 `wp_mail` 時，標記沒有保留，因為引擎不知道 `wp_mail` 不會改寫參數（傳給 `mail`，或直接放在參數裡，就會保留）；header 裡的 email 只在條件裡用 `is_email` 檢查（這裡是設定一個表示錯誤的變數）：任何形式的條件都不算檢查（`if (!is_email($m)) { return; }` 也一樣），只有把 `is_email` 的回傳值當成新的值來用，才算。
+- PHP：在宣告了 namespace 的檔案裡，如果這個檔案有同名的 class method，或專案裡別的檔案在別的 namespace（或沒有 namespace）定義了同名函式，`esc_html(` 這類 escape 函式就不算數，輸入照報。
 
 ## v0.5.8 — 2026-11-29
 

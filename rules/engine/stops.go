@@ -427,19 +427,10 @@ func (p *Project) shadowed(f string, fi *fileIndex, name, recv string) shadowSta
 	if t == nil {
 		return shadowUnknown
 	}
-	// a function of the file's own namespace, in any file of the project: an
-	// unqualified call there resolves to Ns\name first, then to the global one,
-	// so a function of that name in another namespace does not reach it
-	// (review 1 of #335, N-335-1)
 	anyNS := func(lname string) bool {
-		for _, k := range slices.Sorted(maps.Keys(p.funcs["php"])) {
-			if !strings.EqualFold(k, lname) {
-				continue // PHP function names ignore case
-			}
-			for _, g := range p.funcs["php"][k] {
-				if gi := p.files[g]; gi != nil && strings.EqualFold(gi.Namespace, fi.Namespace) {
-					return true
-				}
+		for k := range p.funcs["php"] {
+			if strings.EqualFold(k, lname) || strings.HasSuffix(strings.ToLower(k), `\`+lname) {
+				return true
 			}
 		}
 		return false
@@ -478,8 +469,6 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 		case t[j].Text == name && fi.Lang == "php" && fi.Namespace == "" && at(t, j-1).word("function"):
 			// PHP has one global function per name: function wp_send_json() in a file of no
 			// namespace is that function itself (WordPress defines it so), not another one
-		case t[j].Text == name && fi.Lang == "php" && at(t, j-1).word("function") && phpInClassBody(t, j):
-			// a method of a class: it binds no function of the namespace
 		case t[j].Text == name && recv == "":
 			if !called(t, j) && !importedPlain(t, j) {
 				return true
@@ -502,31 +491,6 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 	}
 	if m, ok := fi.Imports[name]; ok {
 		return m.Name != name || project(m)
-	}
-	return false
-}
-
-// phpInClassBody reports whether t[j] lies in the body of a class, trait,
-// interface or enum (a method declared there), not in a function of its own.
-func phpInClassBody(t []Token, j int) bool {
-	depth := 0
-	for k := j - 1; k >= 0; k-- {
-		switch {
-		case t[k].op("}"):
-			depth++
-		case t[k].op("{") && depth > 0:
-			depth--
-		case t[k].op("{"):
-			for q := k - 1; q >= 0 && !t[q].op(";") && !t[q].op("{") && !t[q].op("}"); q-- {
-				if t[q].word("function") || t[q].word("fn") {
-					return false
-				}
-				if t[q].word("class") || t[q].word("trait") || t[q].word("interface") || t[q].word("enum") {
-					return true
-				}
-			}
-			return false
-		}
 	}
 	return false
 }

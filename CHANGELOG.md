@@ -92,11 +92,7 @@ Chinese for the zh-TW pages; keep the two in step.
   in a file that declares a namespace, an unqualified `esc_html(`, `esc_attr(`, `esc_url(` or another
   escape function is reported when the project declares a function of that name in a namespace, or a
   `use function` brings in another one. `\esc_html(` is the global one, and in a file of no namespace a
-  function of that name is WordPress's own, as before. For these and for the sanitizers of the other
-  PHP rules, a method of a class (`class C { static function basename($x) {...} }`) or a function of
-  another namespace no longer counts as binding the name: `readfile(basename($_GET['f']))` in
-  `namespace App` beside either is no longer reported, while a function of `App` itself, in any file,
-  still is.
+  function of that name is WordPress's own, as before.
 
 ### Known issues
 
@@ -141,6 +137,9 @@ Chinese for the zh-TW pages; keep the two in step.
   only in a condition (here, one that sets an error flag): a condition is not read as a check, in any
   form (`if (!is_email($m)) { return; }` neither); only `is_email`'s value used in place of the input
   is.
+- PHP: in a file that declares a namespace, an escape function (`esc_html(` and the like) is no escape
+  function when that file has a class method of the same name, or when another file of the project
+  declares a function of that name in another namespace (or in none); the input is reported.
 
 ## v0.5.8 — 2026-11-29
 
