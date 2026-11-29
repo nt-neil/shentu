@@ -288,6 +288,23 @@ Chinese for the zh-TW pages; keep the two in step.
   static property set in another method, an array element or a `foreach` variable). A file with
   more than 4096 property assignments is given up for this (its scan records the cut
   `handle-table`). Nothing is kept unless a rule uses it, and no shipped rule uses it yet.
+- PHP: a `foreach ($a as $k => $v)` over an array whose every key is written in the code
+  (`['db.host' => $_POST['h']]`, `array('a' => ...)`, a list, later writes by literal key only) gives
+  `$k` no input: only the values are input. A key header (`"X-Key: {$k}"`) or query part built from
+  such a `$k` was reported. The key is still input when the array is written under a computed key,
+  given input whole (`$a = $_POST`), redefined by `extract()`, passed by reference to a function that
+  may write it, not a literal on one path, or holds a computed key or a spread (`...$a`).
+- PHP: a closure called where it is written (`(function ($atts) use ($path) { ... })($atts)`, also
+  `static function` and more parentheses around) gets each argument in the parameter of its place,
+  as a helper function does: input passed there that reaches a sink, or an `extract()` of it inside,
+  is reported. The parameter was not tied to the argument, so nothing passed in was input. A closure
+  returned by another and then called (`(function () { return function ($a) { ... }; })()($x)`) is
+  not followed yet.
+- PHP: `parse_str($q)` and `mb_parse_str($q)` with no result array (before PHP 8 they set a variable
+  of the scope for each key) are followed as `extract()` with no flags: a variable defined before is
+  input after it. A result array, a method of that name or a string with no input sets none. Both
+  calls and `extract()` are read in any case, after `@`, a leading `\` or `$r =`.
+
 ### Known issues
 
 - A recording (`hostfacts -record`) holds what the facts and site_profile read through the host
@@ -362,22 +379,15 @@ Chinese for the zh-TW pages; keep the two in step.
   `elementor/editor/after_save` callback written in another file than its `add_action()` (the hook in
   the main plugin file, the function in an include) is not read as one, so a fetch there is not
   reported. The other route models share the limit.
-- PHP: a `foreach ($a as $k => $v)` over an array whose every key is written in the code
-  (`['db.host' => $_POST['h']]`, `array('a' => ...)`, a list, later writes by literal key only) gives
-  `$k` no input: only the values are input. A key header (`"X-Key: {$k}"`) or query part built from
-  such a `$k` was reported. The key is still input when the array is written under a computed key,
-  given input whole (`$a = $_POST`), redefined by `extract()`, passed by reference to a function that
-  may write it, not a literal on one path, or holds a computed key or a spread (`...$a`).
-- PHP: a closure called where it is written (`(function ($atts) use ($path) { ... })($atts)`, also
-  `static function` and more parentheses around) gets each argument in the parameter of its place,
-  as a helper function does: input passed there that reaches a sink, or an `extract()` of it inside,
-  is reported. The parameter was not tied to the argument, so nothing passed in was input. A closure
-  returned by another and then called (`(function () { return function ($a) { ... }; })()($x)`) is
-  not followed yet.
-- PHP: `parse_str($q)` and `mb_parse_str($q)` with no result array (before PHP 8 they set a variable
-  of the scope for each key) are followed as `extract()` with no flags: a variable defined before is
-  input after it. A result array, a method of that name or a string with no input sets none. Both
-  calls and `extract()` are read in any case, after `@`, a leading `\` or `$r =`.
+- Code scanning takes more CPU than in v0.5.7. On the E7 corpora (six frameworks, each file on its
+  own and then the calls across files, the same way in both versions) it is about 10% more (bench VM,
+  180-183 to 199 user seconds), with about the same memory (1.24-1.30 GB at most). Two costs make
+  most of it: the larger per-variable state the newer checks keep (allocating and clearing it, about
+  7%) and the record of how a literal is built (`rawInput`, about 1%). Each is spread over many calls,
+  with no one cheap fix; both are planned for v0.5.9. The CVE bench's cves suite takes 24% more CPU
+  than v0.5.7's (1280 to 1583 user seconds), but that is not all a slowdown: v0.5.8's bench scans as
+  app_code_audit does, each file on its own and then the calls across files, one more pass than
+  v0.5.7's bench made.
 
 ## v0.5.7 — 2026-11-26
 

@@ -1081,25 +1081,56 @@ func (a *analysis) fixedExtEnd(st state, arg []Token) bool {
 // does not follow: a foreach target, a reference, a destructuring, or any
 // extract() (which may set it). Worked out once per name.
 func (a *analysis) writtenOtherwise(name string) bool {
-	if v, ok := a.wrote[name]; ok {
+	fl := a.flags()
+	if v, ok := fl.wrote[name]; ok {
 		return v
 	}
-	if a.wrote == nil {
-		a.wrote = map[string]bool{}
-	}
 	t := a.ftoks
-	w := false
+	w := a.setsAnyName()
 	for i := 0; i < len(t) && !w; i++ {
-		switch {
-		case wordFold(t[i], "extract") && i+1 < len(t) && t[i+1].op("("), parseStrScope(t, i):
-			w = true
-		case t[i].Text == name && (t[i].Kind == Var || t[i].Kind == Ident) && i > 0:
+		if t[i].Text == name && (t[i].Kind == Var || t[i].Kind == Ident) && i > 0 {
 			p := t[i-1]
 			w = p.op("&") || p.word("as") || (p.op("[") || p.op(",") || p.op("(")) && destructuredAt(t, i)
 		}
 	}
-	a.wrote[name] = w
+	fl.wrote[name] = w
 	return w
+}
+
+// setsAnyName reports whether the file calls extract() or parse_str() with
+// one argument, which may set any variable: worked out once per file, not
+// once per name (writtenOtherwise).
+//
+// fileFlags holds what only the file's tokens decide (writtenOtherwise,
+// setsAnyName, arrDynamic): one per scanned file, shared by the analysis of
+// every rule and every summary of it, as they read the same ftoks.
+type fileFlags struct {
+	wrote   map[string]bool // names the file writes some way recordLit does not follow
+	setsAny *bool           // the file calls extract() or one-argument parse_str()
+	arrDyn  *bool           // the file writes variables by a computed name or through $GLOBALS
+}
+
+// flags returns the analysis's fileFlags, made for it alone when the file's
+// scan gave none.
+func (a *analysis) flags() *fileFlags {
+	if a.fflags == nil {
+		a.fflags = &fileFlags{}
+	}
+	if a.fflags.wrote == nil {
+		a.fflags.wrote = map[string]bool{}
+	}
+	return a.fflags
+}
+func (a *analysis) setsAnyName() bool {
+	fl := a.flags()
+	if fl.setsAny == nil {
+		t, w := a.ftoks, false
+		for i := 0; i < len(t) && !w; i++ {
+			w = wordFold(t[i], "extract") && i+1 < len(t) && t[i+1].op("(") || parseStrScope(t, i)
+		}
+		fl.setsAny = &w
+	}
+	return *fl.setsAny
 }
 
 // destructuredAt reports whether the name at t[i] is an item of a [...] or
