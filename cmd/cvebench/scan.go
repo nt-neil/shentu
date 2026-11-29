@@ -34,7 +34,7 @@ type scanResult struct {
 	Findings []engine.Finding // Path is relative to the release root, with "/"
 	// Cleared: findings of files on their own the calls across files showed
 	// checked, left out of Findings (product path; engine.ClearByCalls).
-	Cleared    []engine.Finding
+	Cleared    []engine.Cleared
 	Files      int // files of a rule language that were scanned
 	Unfinished int // files the engine could not finish (limits) or that were too big
 	// CallsCut: files checked function by function to the end whose calls were

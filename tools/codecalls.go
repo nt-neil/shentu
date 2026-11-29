@@ -58,6 +58,9 @@ type partResult struct {
 	// Complete: the rules of Rules analysed over the whole file with nothing
 	// cut (engine.CallsPart.Complete).
 	Complete []string `json:"k,omitempty"`
+	// Evidence: of the calls pass, where each sink of Complete rules was
+	// reached only with input made clean (engine.CallsPart.Evidence).
+	Evidence []engine.Evidence `json:"e,omitempty"`
 }
 
 type passResult struct {
@@ -73,6 +76,9 @@ type passResult struct {
 	// Complete: of the calls pass, the rules analysed over the whole file with
 	// nothing cut (engine.CallsPart.Complete).
 	Complete []string `json:"k,omitempty"`
+	// Evidence: of the calls pass, where each sink of Complete rules was
+	// reached only with input made clean (engine.CallsPart.Evidence).
+	Evidence []engine.Evidence `json:"e,omitempty"`
 }
 
 // markWeak records which findings are Unfollowed, for the state file.

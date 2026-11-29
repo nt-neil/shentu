@@ -9,14 +9,18 @@ Chinese for the zh-TW pages; keep the two in step.
 ## v0.5.9 (unreleased)
 
 - app_code_audit no longer reports a finding of a file read on its own when following its calls into
-  the project's other files shows the input checked (a path helper in another file that refuses `..`
-  and absolute paths, a Tornado base class's `self.sanitize_next_url()`): the v0.5.8 known issue "A
-  redirect target checked in another file ... is still reported" is fixed. Such a finding is left out
-  only when every value reaching the sink came through calls the file alone could not follow, the
-  rule was analysed again over the whole file with every call followed and nothing cut, and that
-  analysis does not report the line. The audit says how many it left out and its JSON lists them in
-  a new `cleared` field; `SHENTU_NO_CLEAR=1` lists them as findings again, to compare with. cvebench's
-  `-scanpath product` leaves them out the same way and lists them apart in its report.
+  the project's other files shows the input stopped at a check or a sanitizer there (a path helper in
+  another file that refuses `..` and absolute paths, a Tornado base class's
+  `self.sanitize_next_url()`): the v0.5.8 known issue "A redirect target checked in another file ...
+  is still reported" is fixed. Such a finding is left out only when every value reaching the sink
+  came through calls the file alone could not follow; the rule was analysed again over the whole file
+  with every call followed, nothing cut, and each function reached bound once under its name (not
+  reassigned, decorated or exported under another name); that analysis does not report the line; and
+  it reached the sink with the input made clean at a sanitizer or check it can name. A sanitizer whose
+  name the project defines, assigns or imports under another name is no such proof. The audit says how
+  many it left out, and its JSON lists them in a new `cleared` field, each with `by`: the file, line,
+  rule and kind of the sanitizer or check. `SHENTU_NO_CLEAR=1` lists them as findings again, to compare
+  with. cvebench's `-scanpath product` leaves them out the same way and lists them apart in its report.
 
 ## v0.5.8 — 2026-11-29
 

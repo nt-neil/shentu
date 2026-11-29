@@ -11,7 +11,7 @@ import (
 // auditPathCleared is auditPath (the product path) with ClearByCalls: a
 // finding of the file on its own that the project's pass over it cleared is
 // left out, as app_code_audit leaves it out.
-func auditPathCleared(t *testing.T, e *Engine, pr *Project, path string, src []byte) (kept, cleared []Finding) {
+func auditPathCleared(t *testing.T, e *Engine, pr *Project, path string, src []byte) (kept []Finding, cleared []Cleared) {
 	t.Helper()
 	own, _, err := e.ScanTimed(LangOf(path), path, src)
 	if err != nil && !errors.Is(err, ErrCalls) {
@@ -132,11 +132,12 @@ func TestClearByCallsKeeps(t *testing.T) {
 
 // ClearByCalls clears only what every condition allows.
 func TestClearByCallsConditions(t *testing.T) {
+	proof := []Evidence{{Rule: "r", Path: "a.js", Line: 7, By: Stop{Path: "h.js", Line: 3, Rule: "r", Kind: "check"}}}
 	own := func(p string, unf bool, tier string) []Finding {
 		return []Finding{{RuleID: "r", Path: p, Line: 7, Unfollowed: unf, Tier: tier}}
 	}
 	part := func(complete bool, found ...Finding) CallsPart {
-		p := CallsPart{Found: found}
+		p := CallsPart{Found: found, Evidence: proof}
 		if complete {
 			p.Complete = []string{"r"}
 		}
@@ -155,6 +156,9 @@ func TestClearByCallsConditions(t *testing.T) {
 		{"the rule not complete", own("a.js", true, "info"), part(false), false},
 		{"a value not only weak", own("a.js", false, "info"), part(true), false},
 		{"a reference rule", own("a.js", true, "reference"), part(true), false},
+		{"no evidence", own("a.js", true, "info"), CallsPart{Complete: []string{"r"}}, false},
+		{"evidence of another line", own("a.js", true, "info"), CallsPart{Complete: []string{"r"}, Evidence: []Evidence{{Rule: "r", Path: "a.js", Line: 8}}}, false},
+		{"evidence of another rule", own("a.js", true, "info"), CallsPart{Complete: []string{"r"}, Evidence: []Evidence{{Rule: "q", Path: "a.js", Line: 7}}}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, cl := ClearByCalls(c.own, c.part, nil)

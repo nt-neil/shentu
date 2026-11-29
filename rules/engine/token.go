@@ -122,6 +122,7 @@ type budget struct {
 	timeHit  bool            // hit because time ran out: the result depends on the machine
 	limited  bool            // something was skipped (nesting too deep): keep going, report ErrLimit
 	limits   int             // how many times limited was set, so a caller can tell whether one stretch of work set it (ScanCallsPart's Complete)
+	unsure   int             // calls resolved to a function whose name may hold another (boundOnce): no cut, but not Complete
 	deep     Cut             // why limited, when a caller said (tooDeepFor); none: nesting
 	partial  bool            // an unterminated string or comment swallowed the rest of the file
 }
@@ -184,6 +185,14 @@ func (b *budget) tooDeep() {
 	if b != nil {
 		b.limited = true
 		b.limits++
+	}
+}
+
+// notSure records a call whose callee is not surely the function followed
+// (boundOnce): the result stands, but it proves no check (CallsPart.Complete).
+func (b *budget) notSure() {
+	if b != nil {
+		b.unsure++
 	}
 }
 

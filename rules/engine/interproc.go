@@ -69,6 +69,9 @@ type summary struct {
 	checks     uint64 // parameters the function validates when it returns true (a validator)
 	condChecks uint64 // ... only where the call's other arguments carry no input (the list may be one)
 	retSrc     bool   // the return value carries input of its own
+	// retStop: per parameter, the Stop its input was made clean at on the way
+	// to every return that carries it (stops.go); 0 for none.
+	retStop []int32
 	// pcall: the function calls its parameter N ($callback(...)), and argument
 	// k of that call carries the input of the parameters in pcall[N][k]
 	// (tap($value, $callback): pcall[1][0] = 1<<0); pcallSrc[N][k]: ... input
@@ -76,6 +79,7 @@ type summary struct {
 	pcall    map[int][]uint64
 	pcallSrc map[int][]bool
 	capped   bool   // a cap of its own work cut it short: what it says may be too little
+	unsure   bool   // a call under it reached a function its name may not hold (budget.notSure)
 	capCut   Cut    // why capped (cut.go: CutSum*, and the causes of summaries it used)
 	height   int    // the longest chain of summaries under it, itself included
 	cost     int    // its own work, not its callees': what an asker pays for using it
@@ -970,6 +974,7 @@ func (a *analysis) summaryOf(key string) *summary {
 			cost = a.proj.firstCost(a.r.rule.ID, a.file+"\x00"+key, cost)
 		}
 		s.capped, s.capCut, s.height, s.cost, s.id = capped, a.sumCut, height, cost, a.file+"\x00"+key
+		s.unsure = a.sumUnsure
 		switch {
 		case !keep:
 			a.proj.drop(fr)
@@ -1019,6 +1024,7 @@ func (a *analysis) summaryOf(key string) *summary {
 	for _, m := range members {
 		delete(sc.busy, m)
 		sc.done[m].capped, sc.done[m].capCut, sc.done[m].height, sc.done[m].cost, sc.done[m].id = capped, a.sumCut, height, cost, id
+		sc.done[m].unsure = a.sumUnsure
 		got[m] = sc.done[m]
 	}
 	s := sc.done[key]
@@ -1045,6 +1051,9 @@ func (a *analysis) summaryOf(key string) *summary {
 func (a *analysis) used(s *summary) *summary {
 	if s != nil && s.capped {
 		a.b.tooDeepFor(CutSummary | s.capCut)
+	}
+	if s != nil && s.unsure {
+		a.b.notSure()
 	}
 	// The asker pays what working it out cost, once, whether it was ready or
 	// not: so its own caps fall at the same place either way, and a rule's
@@ -1100,7 +1109,7 @@ func (a *analysis) own(work func(x *analysis)) (capped, keep bool, height, cost 
 	// result depend on the scan order, as a chain through a cycle across files
 	// is a step or two longer or shorter depending on where it was entered.)
 	capped = sc.capped || nb.limited || nb.hit && !nb.timeHit || height > maxSumHeight
-	a.sumCut = 0
+	a.sumCut, a.sumUnsure = 0, nb.unsure > 0
 	if sc.capped {
 		a.sumCut |= CutSumParams
 	}
@@ -1451,6 +1460,12 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 			}
 			return x.line - y.line
 		})
+		if !r.ret.taint && r.ret.stop != 0 {
+			for len(s.retStop) <= i {
+				s.retStop = append(s.retStop, 0)
+			}
+			s.retStop[i] = r.ret.stop
+		}
 		if r.ret.taint {
 			s.ret |= 1 << i
 			if r.ret.weak {
@@ -1593,7 +1608,7 @@ func (a *analysis) keyedSinks(t []Token, i int, key string, p int, sub map[strin
 		if x.proj != nil {
 			cost = x.proj.firstCost(x.r.rule.ID, id, cost)
 		}
-		s = &summary{capped: capped, capCut: x.sumCut, height: height, cost: cost, id: id}
+		s = &summary{capped: capped, capCut: x.sumCut, unsure: x.sumUnsure, height: height, cost: cost, id: id}
 		for l := range got {
 			s.sink = append(s.sink, []loc{l})
 		}
@@ -1751,6 +1766,11 @@ const (
 func (a *analysis) callVal(st state, s *summary, args [][]Token) val {
 	v := val{taint: s.retSrc}
 	for k, i := range a.argIndex(s, args) {
+		if i >= 0 && s.ret&(1<<i) == 0 && i < len(s.retStop) && s.retStop[i] != 0 && v.stop == 0 {
+			if a.argVal(st, args[k], false).taint {
+				v.stop = s.retStop[i] // the input given was made clean inside
+			}
+		}
 		if i >= 0 && s.ret&(1<<i) == 0 || i == noParam {
 			continue
 		}
@@ -1807,6 +1827,15 @@ func (a *analysis) callSinks(st state, t []Token) {
 			// another function's sinks: get_post($_GET['id']) is not the input.
 			// In library mode the parameter may be embedded inside the callee.
 			v := a.argVal(st, args[k], false)
+			if !v.taint && v.stop != 0 && a.summ == nil {
+				for q := range s.sink {
+					if p < 0 || q == p {
+						for _, l := range s.sink[q] {
+							a.evidence(l, v.stop) // the input reaches these sinks only as made clean
+						}
+					}
+				}
+			}
 			if !v.taint || v.weak {
 				continue
 			}

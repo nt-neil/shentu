@@ -50,8 +50,8 @@ func TestScanPathCheckInAnotherFile(t *testing.T) {
 	reported := func(path string) bool {
 		return slices.ContainsFunc(scan(eng, dir, path).Findings, is)
 	}
-	if r := scan(eng, dir, pathProduct); slices.ContainsFunc(r.Findings, is) || !slices.ContainsFunc(r.Cleared, is) {
-		t.Errorf("product path: reported %v, cleared %v; want cleared", slices.ContainsFunc(r.Findings, is), slices.ContainsFunc(r.Cleared, is))
+	if r := scan(eng, dir, pathProduct); slices.ContainsFunc(r.Findings, is) || !slices.ContainsFunc(r.Cleared, func(c engine.Cleared) bool { return is(c.Finding) }) {
+		t.Errorf("product path: reported %v, cleared %v; want cleared", slices.ContainsFunc(r.Findings, is), slices.ContainsFunc(r.Cleared, func(c engine.Cleared) bool { return is(c.Finding) }))
 	}
 	t.Setenv("SHENTU_NO_CLEAR", "1")
 	if !reported(pathProduct) {

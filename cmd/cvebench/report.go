@@ -139,13 +139,13 @@ func markdown(results []caseResult, rs []rules.Rule, now time.Time, scanNote str
 			s    scanResult
 		}{{"vulnerable", r.Vuln}, {"fixed", r.FixedScan}} {
 			for _, f := range side.s.Cleared {
-				cleared = append(cleared, fmt.Sprintf("| %s | %s | %s:%d | %s |", r.ID, side.name, f.Path, f.Line, f.RuleID))
+				cleared = append(cleared, fmt.Sprintf("| %s | %s | %s:%d | %s | %s %s:%d `%s` |", r.ID, side.name, f.Path, f.Line, f.RuleID, f.By.Kind, f.By.Path, f.By.Line, f.By.What))
 			}
 		}
 	}
 	if len(cleared) > 0 {
 		fmt.Fprintf(&b, "\n## Cleared by calls across files\n\n%d finding(s) of files scanned on their own that following their calls into other files showed checked, "+
-			"left out as app_code_audit leaves them out (SHENTU_NO_CLEAR=1 keeps them).\n\n| case | release | line | rule |\n|---|---|---|---|\n", len(cleared))
+			"left out as app_code_audit leaves them out (SHENTU_NO_CLEAR=1 keeps them).\n\n| case | release | line | rule | stopped at |\n|---|---|---|---|---|\n", len(cleared))
 		b.WriteString(strings.Join(cleared, "\n") + "\n")
 	}
 	var held []string

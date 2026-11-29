@@ -62,16 +62,21 @@ type Project struct {
 	fnMemo               map[[2]string]string   // memo of function(): {from, name} → file
 	seen                 map[string]bool        // findings already returned: rule, path, line
 	stopped              string
-	byMachine            bool                       // stopped by the clock or the heap: where depends on the machine
-	stopCut              Cut                        // why calls stopped crossing files (CutProject, with CutClock or CutProjectWork)
-	work                 int                        // the work of the files' calls passes so far, against opt.MaxWork
-	unsteady             bool                       // the current scan met a file it could not read, or parse in time
-	unread               map[string]bool            // files that could not be read, or parsed in time, since indexed
-	skip                 map[string]bool            // ScanCallsPart: rules to leave out
-	part                 []string                   // ... rules followed to their end in this scan
-	partCut              bool                       // ... one of them cut short by a cap
-	partAt               string                     // ... the rule the clock cut short
-	complete             []string                   // ... the rules whose whole file it analysed with no cut (CallsPart.Complete)
+	byMachine            bool              // stopped by the clock or the heap: where depends on the machine
+	stopCut              Cut               // why calls stopped crossing files (CutProject, with CutClock or CutProjectWork)
+	work                 int               // the work of the files' calls passes so far, against opt.MaxWork
+	unsteady             bool              // the current scan met a file it could not read, or parse in time
+	unread               map[string]bool   // files that could not be read, or parsed in time, since indexed
+	skip                 map[string]bool   // ScanCallsPart: rules to leave out
+	part                 []string          // ... rules followed to their end in this scan
+	partCut              bool              // ... one of them cut short by a cap
+	partAt               string            // ... the rule the clock cut short
+	complete             []string          // ... the rules whose whole file it analysed with no cut (CallsPart.Complete)
+	bound                map[string]bool   // boundOnce, by file and name
+	binds                map[string]*binds // localBinds, by file
+	stops                []Stop            // stopAt: where flows were stopped (Stop n is stops[n-1])
+	stopIdx              map[Stop]int32
+	evid                 map[string]int32           // the last ScanCallsPart: rule, path, line → the stop its sink was reached through
 	deps                 map[string]map[string]bool // file → files its functions' calls were followed into
 	nestjs               bool                       // some JavaScript file imports NestJS (reqalias.go nestFile)
 	koa                  bool                       // some JavaScript file imports Koa (reqalias.go koaFile)
@@ -1160,6 +1165,9 @@ func (p *Project) resolve(a *analysis, c callee) (string, string) {
 			cause = CutCallableVar // $callback(...): which closure it holds is not known here
 		}
 		a.b.tooDeepFor(cause)
+	}
+	if f != "" && f != a.file && !p.boundOnce(f, name) {
+		a.b.notSure() // the name may hold another function: what it reached proves nothing (CallsPart.Complete)
 	}
 	return f, name
 }

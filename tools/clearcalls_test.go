@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -63,6 +64,14 @@ func TestAppCodeAuditClearsCheckedInAnotherFile(t *testing.T) {
 	k := newKeptAudit(t, map[string]string{"route.js": clearRoute, "helper.js": clearHelper})
 	if listed, cleared, note := clearRun(t, k, jsSend); listed != 0 || cleared != 1 || !note {
 		t.Errorf("listed %d cleared %d note %v", listed, cleared, note)
+	}
+	// Each cleared finding says where the input was stopped: a check of the helper.
+	res := AppCodeAudit(context.Background(), []string{k.dir}, nil)
+	if len(res.Cleared) != 1 || filepath.Base(res.Cleared[0].By.Path) != "helper.js" || res.Cleared[0].By.Kind != "check" || res.Cleared[0].By.Line == 0 || res.Cleared[0].By.Rule != jsSend {
+		t.Errorf("cleared %+v, want one stopped at a check of helper.js", res.Cleared)
+	}
+	if b, _ := json.Marshal(res.Cleared); !strings.Contains(string(b), `"by":{"path":`) {
+		t.Errorf("JSON %s", b)
 	}
 	if listed, cleared, _ := clearRun(t, k, jsSend); listed != 0 || cleared != 1 || len(k.calls) != 0 {
 		t.Errorf("kept results: listed %d cleared %d, followed %v", listed, cleared, k.calls)

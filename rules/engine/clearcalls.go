@@ -6,19 +6,28 @@ import (
 	"strings"
 )
 
+// Cleared is a finding ClearByCalls left out, with the sanitizer or check
+// the calls across files showed the input stopped at.
+type Cleared struct {
+	Finding
+	By Stop
+}
+
 // ClearByCalls splits the findings of a file scanned on its own (own, from
 // ScanTimed) into those kept and those the project's pass over the same file
-// (part, from ScanCallsPart) cleared: the flow came only through calls the
-// file alone could not follow (Finding.Unfollowed), the rule was analysed
-// again over the whole file with every call followed and nothing cut
-// (part.Complete), and that pass did not report it. Anything else is kept:
-// a reference rule's finding, one a value not only weak reached, a rule the
-// pass cut or did not run again, or a key the pass reports too.
+// (part, from ScanCallsPart) cleared. A finding is cleared only when all hold:
+//   - the flow came only through calls the file alone could not follow
+//     (Finding.Unfollowed), and its rule is not of the reference tier;
+//   - the rule was analysed again over the whole file with every call
+//     followed, nothing cut and every callee surely bound (part.Complete);
+//   - that pass does not report the same rule, path and line;
+//   - and it reached that sink with the input made clean at a sanitizer or a
+//     check it names (part.Evidence): positive proof, not only a finding the
+//     pass does not make.
 //
 // canon writes a path as both passes are compared on; nil compares
-// NormalizePath's form. A caller that can read the files passes one that also
-// resolves symbolic links.
-func ClearByCalls(own []Finding, part CallsPart, canon func(string) string) (kept, cleared []Finding) {
+// NormalizePath's form.
+func ClearByCalls(own []Finding, part CallsPart, canon func(string) string) (kept []Finding, cleared []Cleared) {
 	if canon == nil {
 		canon = NormalizePath
 	}
@@ -26,14 +35,22 @@ func ClearByCalls(own []Finding, part CallsPart, canon func(string) string) (kep
 	for _, r := range part.Complete {
 		complete[r] = true
 	}
-	key := func(f Finding) string { return f.RuleID + "\x00" + canon(f.Path) + "\x00" + strconv.Itoa(f.Line) }
+	key := func(rule, path string, line int) string {
+		return rule + "\x00" + canon(path) + "\x00" + strconv.Itoa(line)
+	}
 	again := map[string]bool{}
 	for _, f := range part.Found {
-		again[key(f)] = true
+		again[key(f.RuleID, f.Path, f.Line)] = true
+	}
+	by := map[string]Stop{}
+	for _, e := range part.Evidence {
+		by[key(e.Rule, e.Path, e.Line)] = e.By
 	}
 	for _, f := range own {
-		if f.Unfollowed && f.Tier != "reference" && complete[f.RuleID] && !again[key(f)] {
-			cleared = append(cleared, f)
+		k := key(f.RuleID, f.Path, f.Line)
+		stop, proven := by[k]
+		if f.Unfollowed && f.Tier != "reference" && complete[f.RuleID] && !again[k] && proven {
+			cleared = append(cleared, Cleared{Finding: f, By: stop})
 		} else {
 			kept = append(kept, f)
 		}

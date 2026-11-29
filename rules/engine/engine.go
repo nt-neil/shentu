@@ -484,6 +484,10 @@ type CallsPart struct {
 	// all the file holds for them, so a finding of the file on its own that is
 	// not among them was cleared by calls followed across files (ClearByCalls).
 	Complete []string
+	// Evidence: the sink lines of the file the pass reached only with input
+	// made clean, each with the sanitizer or check that did (stops.go). A
+	// finding of the file on its own is cleared only with one (ClearByCalls).
+	Evidence []Evidence
 	// FileTime: only the file's own time limit (Limits.MaxTime) cut it short,
 	// not the project's clock or heap: other files can still be followed.
 	FileTime bool
@@ -495,15 +499,16 @@ type CallsPart struct {
 // the scan short, so a file too slow for one audit is done a few rules at a
 // time.
 func (p *Project) ScanCallsPart(path string, src []byte, skip map[string]bool) (CallsPart, error) {
-	p.skip, p.part, p.partCut, p.partAt, p.complete = skip, nil, false, "", nil
-	defer func() { p.skip, p.part, p.complete = nil, nil, nil }()
+	p.skip, p.part, p.partCut, p.partAt, p.complete, p.evid = skip, nil, false, "", nil, map[string]int32{}
+	defer func() { p.skip, p.part, p.complete, p.evid = nil, nil, nil, nil }()
 	found, timed, err := p.e.scan(LangOf(path), path, src, p, true, false)
 	fileTime := timed && p.stopped == "" && time.Now().Before(p.deadline)
 	complete := p.complete
 	if timed || p.stopped != "" {
 		complete = nil // the clock, the heap or a project cap: nothing is surely complete
 	}
-	return CallsPart{Found: found, Done: p.part, At: p.partAt, Cut: p.partCut, Timed: timed, FileTime: fileTime, Complete: complete}, err
+	return CallsPart{Found: found, Done: p.part, At: p.partAt, Cut: p.partCut, Timed: timed, FileTime: fileTime, Complete: complete,
+		Evidence: p.evidenceOf(path)}, err
 }
 
 // scan is Scan in all its forms; dedup leaves out what the project returned
@@ -675,7 +680,9 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 					proj.partCut = proj.partCut || callsCut || b2.limited
 				}
 			}
-			limits0 := b2.limits           // a cap this rule meets (ambiguous calls, summary work, nesting...) makes it not Complete
+			// a cap this rule meets (ambiguous calls, summary work, nesting...), or
+			// a callee not surely bound (boundOnce), makes it not Complete
+			limits0, unsure0 := b2.limits, b2.unsure
 			b2.maxWork = b2.work + perRule // each rule's own work cap
 			b2.sumWork = perRule           // and each summary its own (interproc.go, own)
 			sc := newSummaries(ff)
@@ -760,7 +767,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 			}
 			add(r, a.lines)
 			finished[r] = true
-			if proj != nil && callsOnly && b2.limits == limits0 && proj.stopped == "" && !proj.byMachine {
+			if proj != nil && callsOnly && b2.limits == limits0 && b2.unsure == unsure0 && proj.stopped == "" && !proj.byMachine {
 				proj.complete = append(proj.complete, r.rule.ID) // the whole file again, nothing cut (ScanCallsPart's Complete)
 			}
 			ruleDone()

@@ -62,7 +62,7 @@ type scanned struct {
 	// cleared: findings of the file on its own that the calls across files
 	// showed checked, left out of found as app_code_audit leaves them out
 	// (engine.ClearByCalls; SHENTU_NO_CLEAR=1 keeps them).
-	cleared []engine.Finding
+	cleared []engine.Cleared
 	errs    []error
 	timed   bool
 }

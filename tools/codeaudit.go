@@ -139,20 +139,14 @@ type ClearedFinding struct {
 	Path  string `json:"path"`
 	Line  int    `json:"line"`
 	Title string `json:"title"`
+	// By: the sanitizer or check the calls across files showed the input
+	// stopped at (file, line, rule, kind, what).
+	By engine.Stop `json:"by"`
 }
 
 // noClear: SHENTU_NO_CLEAR=1 keeps every finding of a file on its own, to
 // compare with an audit that clears some (CodeAudit.Cleared).
 func noClear() bool { return os.Getenv("SHENTU_NO_CLEAR") == "1" }
-
-// clearPath is a path as ClearByCalls compares the two passes on: its
-// symbolic links resolved when it can be, then engine.NormalizePath.
-func clearPath(p string) string {
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		p = r
-	}
-	return engine.NormalizePath(p)
-}
 
 const (
 	auditMaxFiles    = 20000 // files read per audit
@@ -1000,10 +994,10 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 				addNew(h, heldGen[p]) // the calls pass's list was capped: a finding it made may be missing from it
 				return
 			}
-			kept, cleared := engine.ClearByCalls(h, engine.CallsPart{Found: k.Found, Complete: k.Complete}, clearPath)
+			kept, cleared := engine.ClearByCalls(h, engine.CallsPart{Found: k.Found, Complete: k.Complete, Evidence: k.Evidence}, nil)
 			addNew(kept, heldGen[p])
-			for _, f := range cleared {
-				res.Cleared = append(res.Cleared, ClearedFinding{Rule: f.RuleID, Path: f.Path, Line: f.Line, Title: f.Title})
+			for _, c := range cleared {
+				res.Cleared = append(res.Cleared, ClearedFinding{Rule: c.RuleID, Path: c.Path, Line: c.Line, Title: c.Title, By: c.By})
 			}
 		}
 		// Files are scanned on several cores; results are taken in file order.
@@ -1143,7 +1137,8 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 							addNew(found, gen)
 							fs := st.entry(p, hash[p])
 							next := &partResult{Rules: append(slices.Clone(part.Rules), res.Done...), Found: found, Over: n, Ref: nr,
-								Cut: part.Cut || res.Cut, Tries: maps.Clone(part.Tries), Complete: append(slices.Clone(part.Complete), res.Complete...)}
+								Cut: part.Cut || res.Cut, Tries: maps.Clone(part.Tries), Complete: append(slices.Clone(part.Complete), res.Complete...),
+								Evidence: append(slices.Clone(part.Evidence), res.Evidence...)}
 							if res.At != "" {
 								if next.Tries == nil {
 									next.Tries = map[string]int{}
@@ -1158,7 +1153,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 							continue
 						}
 						k = &passResult{Found: found, Over: n, Ref: nr, Reason: unfinishedReason(err), Cause: engine.CutOf(err).String(), Gen: gen,
-							Complete: append(slices.Clone(part.Complete), res.Complete...)}
+							Complete: append(slices.Clone(part.Complete), res.Complete...), Evidence: append(slices.Clone(part.Evidence), res.Evidence...)}
 						if k.Reason == "" && (part.Cut || res.Cut || len(slow) > 0) {
 							k.Reason = "calls"
 						}
@@ -1266,7 +1261,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 func clearedFinding(n int) CodeFinding {
 	return CodeFinding{Kind: "audit", Severity: "info",
 		Detail: fmt.Sprintf("%d finding(s) of files scanned on their own were cleared by checks found following their calls into other files; "+
-			"they are listed under cleared", n),
+			"they are listed under cleared, each with the sanitizer or check it was stopped at", n),
 		Fix: "to list them as findings, audit again with SHENTU_NO_CLEAR=1"}
 }
 
