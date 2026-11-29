@@ -9,7 +9,8 @@ Chinese for the zh-TW pages; keep the two in step.
 ## v0.5.9 (unreleased)
 
 - PHP: an array every key of which is a literal (`['db.host' => $_POST['h']]`) keeps its keys literal
-  when it is given to a function or to a method of the file (`$this->m($u)`, `self::m($u)`): a
+  when it is given to a function, or to a method of the class no subclass can override (`$this->m($u)`
+  of a private or final method or in a final class, `self::m($u)` in a class that extends nothing): a
   `foreach` over the parameter reads its keys as no input there, as it does in the caller; its values
   are still input. This holds only where the caller shows every write of the array (no `extract()`,
   no reference parameter of a call before it, no `global`), and a function's own parameter is no
