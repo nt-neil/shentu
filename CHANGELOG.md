@@ -6,6 +6,13 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
+## v0.5.9 (unreleased)
+
+- cvebench: a `github` case (source from the git tag) may be JavaScript or Python as well as
+  TypeScript, and says which with `lang` (`ts`, `js` or `python`, the language of its fix files). A
+  `github` case without `lang` is `ts`, as every one was before, so the existing cases load and score
+  the same.
+
 ## v0.5.8 — 2026-11-29
 
 - A new rule tier, `reference`, for a rule about how a call is made rather than about input reaching
