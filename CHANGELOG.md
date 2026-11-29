@@ -8,6 +8,17 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.5.9 (unreleased)
 
+- PHP: in the `crlf` rules, a call that removes both line-break characters makes its result no input
+  for their sinks, as long as it only goes through assignment, concatenation and interpolation, on a
+  local variable (not a property) no reference, `extract()` or `global` may rewrite (through any function, `implode()` and a
+  decoder such as `urldecode` included, it is the input again):
+  `str_replace` or `str_ireplace` with a literal search list holding `"\r"` and `"\n"` in any order
+  and among other elements, and literal replacements none of which holds either character; `strtr`
+  with literal keys and values, or literal `from` and `to`, on the same terms; `preg_replace` with
+  one literal pattern that matches every `\r` and `\n`, no `e` modifier, a literal replacement and
+  no limit. Only these written-out forms count, and for that class only; removing one of the two,
+  a single-quoted `'\r'`, a heredoc, or anything not written as a literal leaves the input reported, as
+  does an unqualified `str_replace(` in a file that declares a namespace or a `use function` of it.
 - PHP: an array every key of which is a literal (`['db.host' => $_POST['h']]`) keeps its keys literal
   when it is given to a function, or to a method of the class no subclass can override (`$this->m($u)`
   of a private or final method or in a final class, `self::m($u)` in a class that extends nothing; not

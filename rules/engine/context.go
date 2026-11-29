@@ -1117,6 +1117,8 @@ type fileFlags struct {
 	arrDyn  *bool                  // the file writes variables by a computed name or through $GLOBALS
 	shadow  map[string]shadowState // nameShadowed of a file scanned on its own, by name and receiver
 	index   *fileIndex             // localIndex: the file's own imports
+	lbNS    *bool                  // the file declares a namespace (lineBreakStripAt)
+	lbUses  map[string]bool        // ... and the functions its use function clauses name, lower case
 }
 
 // flags returns the analysis's fileFlags, made for it alone when the file's

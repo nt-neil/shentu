@@ -150,6 +150,35 @@ How the engine reads them:
   (`re.escape`, `urllib.parse.quote`) it is not. Lookups in a
   fixed list are checks in every rule: `in_array`, `array_key_exists`,
   `x in ALLOWED`, `ALLOWED.includes(x)`, `ALLOWED.has(x)`.
+- Line breaks: in a rule of class `crlf` (PHP), a call that removes both
+  line-break characters marks its result as the input with its line breaks
+  removed, which the rule's sinks do not count; for any other class it is
+  nothing. The mark holds through assignment, concatenation and
+  interpolation, on a local variable itself (not a property, a static or an
+  element, which other code may rewrite unseen) that no reference, call taking one, `extract()`,
+  `parse_str()`, `$$`, `$GLOBALS` or `global` may rewrite; through any
+  function (`implode()` too, a decoder such as `urldecode`, `base64_decode`,
+  `stripcslashes`, or `trim`, or a function of the project), an index the
+  state does not hold or a `foreach` over it, the value is the input again. In a file that declares a namespace only
+  `\str_replace(` and the like count, and in a file with a `use function` of
+  the name none. Only the plainest written forms count:
+  - `str_replace` or `str_ireplace` with a search list of string literals
+    holding `"\r"` and `"\n"` as elements of their own, in any order and among
+    other elements (`array('"', "\r", "\n")`), and a replacement that is one
+    string literal, or a list of them, none holding either character;
+  - `strtr` with an array of string literals whose keys hold `"\r"` and `"\n"`
+    and whose values hold neither, or with `from` and `to` literals, `"\r"` and
+    `"\n"` in `from` at places `to` reaches and neither in `to`;
+  - `preg_replace` with one literal pattern matching every `\r` and `\n` (a
+    class holding both, `\R`, `\s`, `\v`, or an alternation of `\r`, `\n` and
+    `\r\n`; a class read element by element, with no range and no escape but
+    `\r`, `\n`, `\s`, `\v` and plain punctuation), modifiers only among
+    `imsuUDSJ` (not `e`, `x` or `A`), one literal replacement with neither
+    character nor a back reference, and no limit but `-1`.
+  Removing one of the two (`"\n"` alone, `"\r\n"` as one element), a
+  single-quoted `'\r'` (a backslash and r), a value that is not a literal or is
+  interpolated, a heredoc or nowdoc, a keyed list, `preg_replace_callback`, and two calls each
+  removing one character are not read: the input stays reported.
 - Also built into every rule:
   - PHP 8 `match ($x) { 'a' => 'col_a', default => 'id' }` is one of its arms'
     values, never the subject: arms that are all fixed give a clean value, and an
