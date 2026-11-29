@@ -48,6 +48,18 @@ def login(token):
     return claims["email"]
 '''
 
+# A known over-report, kept as a sample that is reported: the unverified decode only reads
+# the issuer to choose the key, and the token is verified right after. Measured apart in E7.
+[[samples]]
+kind = "vulnerable"
+note = "known over-report: the issuer read unverified to choose the tenant's key, then verified"
+code = '''
+def current_user(token, keys):
+    iss = jwt.decode(token, options={"verify_signature": False})["iss"]
+    claims = jwt.decode(token, keys[iss], algorithms=["RS256"], issuer=iss)
+    return claims["sub"]
+'''
+
 [[samples]]
 kind = "safe"
 note = "decoded with the key and a fixed algorithm"

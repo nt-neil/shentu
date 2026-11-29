@@ -41,6 +41,14 @@ Kind: cve
   alias to its module for a sink (see Probes), so the decode is missed, a gap for later
   ("Python import aliases for sinks").
 - Known limits:
+  - over-report: an unverified decode that only reads the issuer to choose the key, with the
+    token verified right after in the same function (multi-tenant single sign-on, and SQLBot's
+    fixed release at `:195`), is reported. It is kept as a sample that is reported, and E7 counts
+    this shape apart: if it gives more false positives than true ones, the rule goes to tier
+    `reference`. An engine condition ("verified later") waits for that measurement.
+  - not read yet, until a case needs them: `options=dict(verify_signature=False)` and PyJWT 1's
+    positional `jwt.decode(token, None, False)`. Options held in a variable and
+    `from jwt import decode` belong with the import alias gap below (an engine item).
   - a module imported under another name (`import jwt as pyjwt`, `from jwt import decode as
     jwt_decode`) is not read: OpenLearnX is caught at 2 of its 3 decodes.
   - options built in a variable first and passed as `options=opts` are not read
@@ -70,6 +78,7 @@ The samples:
 | decoded with the key and a fixed algorithm | no rule | not reported | not reported |
 | the unverified header only picks the key | no rule | not reported | not reported |
 | `"verify_aud": False`, the signature still verified | no rule | not reported | not reported |
+| the issuer read unverified to choose the key, then verified | no rule | reported | not reported (the known over-report) |
 
 ## Process
 - Rule lane: the case search (advisories and fix diffs only), the root causes, the rule,
