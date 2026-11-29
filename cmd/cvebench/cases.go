@@ -26,7 +26,7 @@ type Case struct {
 	Vulnerable string    `toml:"vulnerable"` // release (for composer: git tag) that has the flaw
 	Fixed      string    `toml:"fixed"`      // first release with the fix
 	Class      string    `toml:"class"`      // a rule class, a key of classes
-	Lang       string    `toml:"lang"`       // php, python, js or ts; a github case without one is ts
+	Lang       string    `toml:"lang"`       // php, python, js or ts; a github case may leave it out, and is then ts
 	FixFiles   []FixFile `toml:"fix_files"`
 	SourceURL  string    `toml:"source_url"` // CVE.org, NVD, GitHub Advisory or OSV
 	Note       string    `toml:"note"`       // one sentence in our own words
@@ -103,7 +103,7 @@ func loadCases(dir string) ([]Case, error) {
 		}
 		c.file = name
 		if c.Ecosystem == "github" && c.Lang == "" {
-			c.Lang = "ts" // github cases written before lang was theirs to choose
+			c.Lang = "ts" // ts was the only language a github case could have, so it stays the default
 		}
 		if err := c.check(); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
@@ -118,6 +118,13 @@ func loadCases(dir string) ([]Case, error) {
 // with release tags and no registry package, in any of the scanned languages
 // but PHP (which composer covers).
 var githubLangs = map[string]bool{"ts": true, "js": true, "python": true}
+
+// fileFits reports whether a file of language l (engine.LangOf) can be a fix
+// file or sink of a case in lang: its own language, or the JSX form of it
+// (.tsx for ts, .jsx for js).
+func fileFits(lang, l string) bool {
+	return l == lang || lang == "ts" && l == "tsx" || lang == "js" && l == "jsx"
+}
 
 // langFits reports whether a case's language goes with its ecosystem: the
 // registry's own language, or for github one of githubLangs.
@@ -166,7 +173,7 @@ func (c Case) check() error {
 			return fmt.Errorf("fix file %s is listed twice", p)
 		}
 		seen[p] = true
-		if l := engine.LangOf(p); l != c.Lang && !(c.Lang == "ts" && l == "tsx") {
+		if !fileFits(c.Lang, engine.LangOf(p)) {
 			return fmt.Errorf("fix file %s is not a %s file", p, c.Lang)
 		}
 		if skipped(p) {
@@ -197,7 +204,7 @@ func (c Case) checkSinks() error {
 		if p == "" || path.Clean(p) != p || path.IsAbs(p) || p == ".." || strings.HasPrefix(p, "../") || strings.Contains(p, "\\") {
 			return fmt.Errorf("sink %q must be a clean relative path", p)
 		}
-		if l := engine.LangOf(p); l != c.Lang && !(c.Lang == "ts" && l == "tsx") {
+		if !fileFits(c.Lang, engine.LangOf(p)) {
 			return fmt.Errorf("sink %s is not a %s file", p, c.Lang)
 		}
 		if sl.Vulnerable < 1 || sl.Fixed < 0 {

@@ -9,7 +9,8 @@ Chinese for the zh-TW pages; keep the two in step.
 ## v0.5.9 (unreleased)
 
 - cvebench: a `github` case (source from the git tag) may be JavaScript or Python as well as
-  TypeScript, and says which with `lang` (`ts`, `js` or `python`, the language of its fix files). A
+  TypeScript, and says which with `lang` (`ts`, `js` or `python`, the language of its fix files; a
+  `.jsx` file fits `js` as a `.tsx` file fits `ts`). A
   `github` case without `lang` is `ts`, as every one was before, so the existing cases load and score
   the same.
 

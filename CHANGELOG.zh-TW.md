@@ -5,7 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.5.9 (unreleased)
 
-- cvebench：`github` 案例（原始碼取自 git tag）除了 TypeScript，現在也可以是 JavaScript 或 Python，用 `lang` 寫明是哪一種（`ts`、`js` 或 `python`，要和修正檔案的語言相同）。沒寫 `lang` 的 `github` 案例當成 `ts`，和以前一樣，所以原來的案例讀取和計分都不變。
+- cvebench：`github` 案例（原始碼取自 git tag）除了 TypeScript，現在也可以是 JavaScript 或 Python，用 `lang` 寫明是哪一種（`ts`、`js` 或 `python`，要和修正檔案的語言相同；`.jsx` 檔案算 `js`，和 `.tsx` 算 `ts` 一樣）。沒寫 `lang` 的 `github` 案例當成 `ts`，和以前一樣，所以原來的案例讀取和計分都不變。
 
 ## v0.5.8 — 2026-11-29
 
