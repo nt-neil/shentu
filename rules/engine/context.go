@@ -1108,6 +1108,8 @@ type fileFlags struct {
 	wrote   map[string]bool // names the file writes some way recordLit does not follow
 	setsAny *bool           // the file calls extract() or one-argument parse_str()
 	arrDyn  *bool           // the file writes variables by a computed name or through $GLOBALS
+	shadow  map[string]bool // nameShadowed of a file scanned on its own, by name and receiver
+	index   *fileIndex      // localIndex: the file's own imports
 }
 
 // flags returns the analysis's fileFlags, made for it alone when the file's

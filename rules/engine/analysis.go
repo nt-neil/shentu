@@ -1619,6 +1619,11 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 			j = end
 			continue
 		}
+		if end, ok := a.moduleSanitizerAt(t, j); ok {
+			v, key, srcEnd = val{san: true}, "", -1 // werkzeug.utils.secure_filename(x): the module's own sanitizer
+			j = end
+			continue
+		}
 		source(j)
 		tk := t[j]
 		if litIdx = false; !tk.op("[") {
@@ -2000,8 +2005,8 @@ func (a *analysis) sanitizerAt(st state, t []Token, i int) (end int, s *pat, ope
 		return 0, nil, -1, false
 	}
 	for _, s := range a.r.sanitizers {
-		if s.member || !s.at(t, i, true) {
-			continue
+		if s.member || !s.at(t, i, true) || a.sanitizerShadowed(t, i, s) {
+			continue // a name the file or the project binds to something else is no sanitizer (stops.go)
 		}
 		end, open := a.patEnd(t, i, s)
 		if open < 0 && (s.toks[0].op("(") || len(s.toks) == 1 && s.toks[0].word("typeof")) && end < len(t) {

@@ -109,10 +109,7 @@ func (a *analysis) sanitizerStop(st state, t []Token, i, end int, s *pat, open i
 	if !ov.taint {
 		return ov.stop
 	}
-	if a.sanitizerShadowed(t, i, s) {
-		return 0
-	}
-	return a.stopAt(t[i].Line, "sanitizer", s.raw)
+	return a.stopAt(t[i].Line, "sanitizer", s.raw) // a shadowed name is no sanitizer (sanitizerAt)
 }
 
 // peek reads whether tokens hold input, a second time and for a Stop only:
@@ -147,7 +144,7 @@ func (a *analysis) checkStop(cond []Token) int32 {
 		return 0
 	}
 	for j := 0; j+1 < len(cond); j++ {
-		if cond[j].Kind == Ident && cond[j+1].op("(") && predicates[cond[j].Text] && a.nameShadowed(cond, j, cond[j].Text, "") {
+		if cond[j].Kind == Ident && cond[j+1].op("(") && predicates[cond[j].Text] && a.predicateShadowed(cond[j].Text) {
 			return 0
 		}
 	}
@@ -208,53 +205,194 @@ func (a *analysis) sanitizerShadowed(t []Token, i int, s *pat) bool {
 	return a.nameShadowed(t, i, name, recv)
 }
 
-// nameShadowed reports whether a call of name (on recv, "" for none) at t[i]
-// of the analysed file may reach something the project binds, so that marking a
-// finding with a stop there would name the wrong check. Read as an allowlist of the occurrences of
-// the name in the file: a call of it, or its import under the same name from
-// a module outside the project (from m import name, const { name } =
-// require('m'), import { name } from 'm'); and of recv: a member read of it,
-// or its import (import recv, const recv = require('m'), import recv from
-// 'm', import * as recv from 'm'). Any other occurrence (a definition, a
-// parameter, an assignment, a loop target, a key, a string), a file binding
-// names dynamically (dynamicBinds), a name some file writes as a member
-// (memberWritten: x.name =, String.prototype.name =), an import of it from the
-// project or under another name, or (PHP) a project function of that name in
-// any namespace: shadowed.
+// nameShadowed reports whether a call of name at t[i] may reach something the
+// file or the project binds to that name instead of the sanitizer or built-in
+// the rule means: such a match is no sanitizer (sanitizerAt) and no Stop.
+// The call's own receiver counts (x.name(...), A::name(...)), else the
+// pattern's (recv). Read as an allowlist of the occurrences in the file: of
+// the name, a call or its import under the same name from a module outside
+// the project (from m import name, const { name } = require('m'), import {
+// name } from 'm'), which matters only for a call with no receiver; of the
+// receiver, a member read, a part of a dotted name, or its import. Any other
+// occurrence (a definition, a parameter, an assignment, a loop target, a key,
+// a string), a file binding names dynamically (dynamicBinds), a name written
+// as a member (x.name =, String.prototype.name =) anywhere in the project (in
+// the file alone: in the file), or an import from the project or under
+// another name: shadowed. PHP: \name(...) is the global function; an
+// unqualified call in a file that declares a namespace is shadowed when a
+// function of that name is declared in any namespace (of the project, or of
+// the file alone).
 func (a *analysis) nameShadowed(t []Token, i int, name, recv string) bool {
-	p := a.proj
-	fi := p.files[a.file]
-	if fi == nil {
-		return true
+	if i >= 1 && a.php && t[i-1].op(`\`) && !(i >= 2 && t[i-2].Kind == Ident) {
+		return false // \basename(): PHP's own
 	}
+	if i >= 2 && (t[i-1].op(".") || t[i-1].op("->") || t[i-1].op("::")) && t[i-2].Kind == Ident {
+		recv = t[i-2].Text // the call's own receiver
+	}
+	return a.nameShadowedAs(name, recv)
+}
+
+// moduleSanitizerAt matches, at the "." of a member call in a value's chain
+// (t[j]), a sanitizer the rule writes as a bare name called on a module the
+// file imports from outside the project (werkzeug.utils.secure_filename(x)),
+// when that name is not shadowed: where its call ends.
+func (a *analysis) moduleSanitizerAt(t []Token, j int) (int, bool) {
+	if a.php || a.raw || j+2 >= len(t) || !t[j].op(".") || t[j+1].Kind != Ident || !t[j+2].op("(") {
+		return 0, false
+	}
+	for _, s := range a.r.sanitizers {
+		if s.member || len(s.toks) != 2 || s.toks[0].Kind != Ident || !s.at(t, j+1, false) {
+			continue // a bare name and its "(" only: secure_filename(
+		}
+		if !a.importedModuleCall(t, j+1) || a.sanitizerShadowed(t, j+1, s) {
+			return 0, false
+		}
+		end, _ := a.patEnd(t, j+1, s)
+		return end, true
+	}
+	return 0, false
+}
+
+// importedModuleCall reports whether the call at t[i] is of a member of a
+// module the file imports from outside the project, through a dotted name
+// (werkzeug.utils.secure_filename(x) after import werkzeug.utils, or
+// utils.secure_filename(x) after from werkzeug import utils): the module's own
+// function, which a sanitizer pattern written as a bare name means too, so a
+// project's wrapper of that name calling it still cleans.
+func (a *analysis) importedModuleCall(t []Token, i int) bool {
+	if i < 2 || !t[i-1].op(".") || t[i-2].Kind != Ident {
+		return false
+	}
+	h := i - 2
+	for h >= 2 && t[h-1].op(".") && t[h-2].Kind == Ident {
+		h -= 2
+	}
+	if h > 0 && memberOp(a.php, t[h-1]) {
+		return false // x.y.name(): a value's member
+	}
+	var fi *fileIndex
+	if a.proj != nil {
+		fi = a.proj.files[a.file]
+	} else {
+		fi = a.localIndex()
+	}
+	if fi == nil {
+		return false
+	}
+	m, ok := fi.Imports[t[h].Text]
+	if !ok || strings.HasPrefix(m.Module, ".") {
+		return false
+	}
+	if a.proj != nil && a.proj.module(a.file, fi.Lang, m.Module, "") != "" {
+		return false // a module of the project
+	}
+	return true
+}
+
+// predicateShadowed is nameShadowed for a check's built-in predicate
+// (startsWith, strpos): its receiver, if any, is the value checked, not where
+// the function comes from, so only the name counts.
+func (a *analysis) predicateShadowed(name string) bool { return a.nameShadowedAs(name, "") }
+
+func (a *analysis) nameShadowedAs(name, recv string) bool {
 	k := a.file + "\x00" + name + "\x00" + recv
-	if b, ok := p.shadow[k]; ok {
+	if a.proj != nil {
+		p := a.proj
+		fi := p.files[a.file]
+		if fi == nil {
+			return true
+		}
+		if b, ok := p.shadow[k]; ok {
+			return b
+		}
+		b := p.shadowed(a.file, fi, name, recv)
+		if p.shadow == nil {
+			p.shadow = map[string]bool{}
+		}
+		p.shadow[k] = b
 		return b
 	}
-	b := p.shadowed(a.file, fi, name, recv)
-	if p.shadow == nil {
-		p.shadow = map[string]bool{}
+	fl := a.flags()
+	if b, ok := fl.shadow[k]; ok {
+		return b
 	}
-	p.shadow[k] = b
+	b := a.shadowedAlone(name, recv)
+	if fl.shadow == nil {
+		fl.shadow = map[string]bool{}
+	}
+	fl.shadow[k] = b
 	return b
 }
 
-func (p *Project) shadowed(f string, fi *fileIndex, name, recv string) bool {
-	lname := strings.ToLower(name)
-	if fi.Lang == "php" {
-		if len(p.funcs["php"][lname]) > 0 {
-			return true
+// shadowedAlone is nameShadowed for a file scanned on its own: what the file
+// itself shows (its tokens, its imports, the members it writes).
+func (a *analysis) shadowedAlone(name, recv string) bool {
+	t := a.ftoks
+	if len(t) == 0 {
+		return true
+	}
+	fi := a.localIndex()
+	members := map[string]bool{}
+	for _, n := range memberWrites(t) {
+		members[n] = true
+	}
+	return shadowedIn(t, fi, name, recv, func(n string) bool { return members[n] }, func(imp) bool { return false }, func(string) bool { return false })
+}
+
+// localIndex is the index of the analysed file alone (its imports), made once.
+func (a *analysis) localIndex() *fileIndex {
+	fl := a.flags()
+	if fl.index == nil {
+		lang := "js"
+		switch {
+		case a.php:
+			lang = "php"
+		case a.py:
+			lang = "python"
 		}
+		fi := &fileIndex{Lang: lang}
+		switch lang {
+		case "php":
+			indexPHP(a.ftoks, fi)
+		case "python":
+			indexPython(a.ftoks, fi)
+		default:
+			indexJS(a.ftoks, fi)
+		}
+		fl.index = fi
+	}
+	return fl.index
+}
+
+func (p *Project) shadowed(f string, fi *fileIndex, name, recv string) bool {
+	t := p.tokensOf(f, fi.Lang)
+	if t == nil {
+		return true
+	}
+	anyNS := func(lname string) bool {
 		for k := range p.funcs["php"] {
-			if strings.HasSuffix(k, `\`+lname) {
+			if strings.EqualFold(k, lname) || strings.HasSuffix(strings.ToLower(k), `\`+lname) {
 				return true
 			}
 		}
-	} else if p.memberWritten(name) || recv != "" && p.memberWritten(recv) {
+		return false
+	}
+	return shadowedIn(t, fi, name, recv, p.memberWritten, func(m imp) bool { return p.module(f, fi.Lang, m.Module, "") != "" }, anyNS)
+}
+
+// shadowedIn is nameShadowed's reading of one file's tokens t (index fi):
+// member reports a name written as a member, project an import of a module
+// of the project, phpFunc a PHP function of that name (lower case) declared
+// in some namespace.
+func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string) bool, project func(imp) bool, phpFunc func(string) bool) bool {
+	if fi.Lang == "php" {
+		if fi.Namespace != "" && phpFunc(strings.ToLower(name)) {
+			return true // an unqualified call in a namespace: maybe the namespace's own
+		}
+	} else if member(name) || recv != "" && member(recv) {
 		return true
 	}
-	t := p.tokensOf(f, fi.Lang)
-	if t == nil || dynamicBinds(t, fi.Lang) {
+	if dynamicBinds(t, fi.Lang) {
 		return true
 	}
 	for j := range t {
@@ -264,21 +402,24 @@ func (p *Project) shadowed(f string, fi *fileIndex, name, recv string) bool {
 		if t[j].Kind != Ident {
 			continue
 		}
-		switch t[j].Text {
-		case name:
+		switch {
+		case t[j].Text == name && recv == "":
 			if !called(t, j) && !importedPlain(t, j) {
 				return true
 			}
-		case recv:
-			if !at(t, j+1).op(".") && !importedModule(t, j) {
+		case t[j].Text == name && fi.Lang == "php":
+			if !called(t, j) {
+				return true // function name() in a file whose calls are A::name(): not the class's, but a local one
+			}
+		case recv != "" && t[j].Text == recv:
+			if !at(t, j+1).op(".") && !at(t, j-1).op(".") && !at(t, j+1).op("::") && !at(t, j+1).op("->") && !importedModule(t, j) {
 				return true
 			}
 		}
 	}
-	project := func(m imp) bool { return p.module(f, fi.Lang, m.Module, "") != "" }
 	if recv != "" {
-		if m, ok := fi.Imports[recv]; ok && (m.Name != "" || project(m)) {
-			return true
+		if m, ok := fi.Imports[recv]; ok && (fi.Lang != "python" && m.Name != "" || project(m) || strings.HasPrefix(m.Module, ".")) {
+			return true // JS: a module imported whole only; Python: from pkg import mod too
 		}
 		return false
 	}

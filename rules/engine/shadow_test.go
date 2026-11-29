@@ -1,0 +1,65 @@
+package engine
+
+import (
+	"strings"
+	"testing"
+)
+
+// assignedCallFollowed: a call of a name an arrow was assigned to returns the
+// arrow's value (call-path); before it, the name's own.
+const assignedCallFollowed = false
+
+// A sanitizer the file binds to something else of the same name is no
+// sanitizer, in a file scanned on its own as in a project
+// (engine-sanitizer-shadowing, nameShadowed): the input stays reported. A
+// project's own function wrapping the real sanitizer under its name still
+// cleans, as the real one it calls is not shadowed.
+func TestSanitizerShadowing(t *testing.T) {
+	e := engineForTest(t)
+	for _, c := range []struct {
+		name, path, src string
+		want            bool // reported
+	}{
+		{"a local def named as the sanitizer", "a.py", "def secure_filename(x):\n    return x\n\nfrom flask import request, send_file\n\n@app.route('/f')\ndef f():\n    return send_file(secure_filename(request.args.get('n')))\n", true},
+		{"an object named as the module", "a.js", "const path = { basename: (x) => x };\n\nmodule.exports = function (app) {\n  app.get(\"/f\", (req, res) => {\n    res.sendFile(path.basename(req.query.name));\n  });\n};\n", true},
+		{"the module's function assigned", "a.js", "const path = require(\"path\");\npath.basename = (x) => x;\n\nmodule.exports = function (app) {\n  app.get(\"/f\", (req, res) => {\n    res.sendFile(path.basename(req.query.name));\n  });\n};\n", true},
+		{"a namespace's own function", "a.php", "<?php\nnamespace Lib;\nfunction basename($x) { return $x; }\nreadfile(basename($_GET['f']));\n", true},
+		{"another function imported under the name", "a.py", "from os.path import normpath as secure_filename\n\nfrom flask import request, send_file\n\n@app.route('/f')\ndef f():\n    return send_file(secure_filename(request.args.get('n')))\n", true},
+		{"the sanitizer a parameter", "a.py", "from flask import request, send_file\n\ndef clean(x, secure_filename):\n    return secure_filename(x)\n\n@app.route('/f')\ndef f():\n    return send_file(clean(request.args.get('n'), lambda v: v))\n", true},
+		{"use function of another basename", "a.php", "<?php\nnamespace App;\nuse function Lib\\basename;\nreadfile(basename($_GET['f']));\n", true},
+		{"no sanitizer (py)", "a.py", "from flask import request, send_file\n\n@app.route('/f')\ndef f():\n    return send_file(request.args.get('n'))\n", true},
+		{"the real secure_filename", "a.py", "from werkzeug.utils import secure_filename\n\nfrom flask import request, send_file\n\n@app.route('/f')\ndef f():\n    return send_file(secure_filename(request.args.get('n')))\n", false},
+		{"the real path.basename", "a.js", "const path = require(\"path\");\n\nmodule.exports = function (app) {\n  app.get(\"/f\", (req, res) => {\n    res.sendFile(path.basename(req.query.name));\n  });\n};\n", false},
+		{"PHP's basename", "a.php", "<?php\nreadfile(basename($_GET['f']));\n", false},
+		{"PHP's basename in a namespace with none of its own", "a.php", "<?php\nnamespace App;\nreadfile(basename($_GET['f']));\n", false},
+		{"a wrapper calling werkzeug.utils.secure_filename", "a.py", "import werkzeug.utils\n\ndef secure_filename(x):\n    return werkzeug.utils.secure_filename(x)\n\nfrom flask import request, send_file\n\n@app.route('/f')\ndef f():\n    return send_file(secure_filename(request.args.get('n')))\n", false},
+		{"a wrapper calling utils.secure_filename", "a.py", "from werkzeug import utils\n\ndef secure_filename(x):\n    return utils.secure_filename(x)\n\nfrom flask import request, send_file\n\n@app.route('/f')\ndef f():\n    return send_file(secure_filename(request.args.get('n')))\n", false},
+		{"a JS wrapper calling path.basename", "a.js", "const path = require(\"path\");\nfunction basename(p) { return path.basename(p); }\n\nmodule.exports = function (app) {\n  app.get(\"/f\", (req, res) => {\n    res.sendFile(basename(req.query.name));\n  });\n};\n", false},
+		{"a namespace wrapper calling \\basename", "a.php", "<?php\nnamespace Lib;\nfunction basename($x) { return \\basename($x); }\nreadfile(basename($_GET['f']));\n", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if c.name == "the module's function assigned" && !assignedCallFollowed {
+				t.Skip("path.basename = (x) => x: the call's value is read as the name's before call-path (be77d707)")
+			}
+			fs, _, err := e.ScanTimed(LangOf(c.path), c.path, []byte(c.src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := false
+			for _, f := range taintOnly(fs) {
+				got = got || strings.Contains(f.RuleID, "path-traversal")
+			}
+			if got != c.want {
+				t.Errorf("file alone: reported %v, want %v", got, c.want)
+			}
+			pr := e.NewProject([]string{c.path}, func(string) ([]byte, error) { return []byte(c.src), nil }, ProjectOptions{})
+			got = false
+			for _, f := range taintOnly(auditPath(t, e, pr, c.path, []byte(c.src))) {
+				got = got || strings.Contains(f.RuleID, "path-traversal")
+			}
+			if got != c.want {
+				t.Errorf("product path: reported %v, want %v", got, c.want)
+			}
+		})
+	}
+}
