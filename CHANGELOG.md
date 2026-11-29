@@ -127,8 +127,10 @@ Chinese for the zh-TW pages; keep the two in step.
   namespace, so its unqualified `str_replace(` removing the line breaks is not read, as the
   line-break entry above says. Headers built in a variable and then given to `wp_mail` lose the
   mark, since `wp_mail` is not known to take its arguments by value (given to `mail`, or passed
-  straight as the argument, they keep it). And the email in the header is checked by `is_email`
-  only through an error flag set before the mail is sent, which is not read as a check.
+  straight as the argument, they keep it). And the email in the header is checked with `is_email`
+  only in a condition (here, one that sets an error flag): a condition is not read as a check, in any
+  form (`if (!is_email($m)) { return; }` neither); only `is_email`'s value used in place of the input
+  is.
 
 ## v0.5.8 — 2026-11-29
 
