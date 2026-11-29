@@ -6,7 +6,7 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
-## v0.5.8 (unreleased)
+## v0.5.8 — 2026-11-29
 
 - A new rule tier, `reference`, for a rule about how a call is made rather than about input reaching
   it (only a rule with `sources = []` may have it). app_code_audit and chat list its findings after
