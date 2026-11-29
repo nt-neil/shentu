@@ -389,11 +389,11 @@ func (a *analysis) pyImportBinds(name string) int {
 		fl.pyBinds = map[string]map[string]bool{}
 		t := a.ftoks
 		for i := 0; i < len(t); i++ {
-			if i > 0 && t[i-1].Kind != Newline && t[i-1].Kind != Indent && t[i-1].Kind != Dedent || !t[i].word("import") && !t[i].word("from") {
-				continue
+			if !t[i].word("import") && !t[i].word("from") {
+				continue // any import or from starts one, after a colon or a semicolon too (review 2, N-334-4)
 			}
 			j := i
-			for j < len(t) && t[j].Kind != Newline {
+			for j < len(t) && t[j].Kind != Newline && !t[j].op(";") {
 				j++
 			}
 			fi := &fileIndex{Lang: "python"}
@@ -405,6 +405,7 @@ func (a *analysis) pyImportBinds(name string) int {
 				}
 				fl.pyBinds[local][m.Module+"\x00"+m.Name] = true
 			}
+			i = j // from m import n: its import is no statement of its own
 		}
 	}
 	return len(fl.pyBinds[name])

@@ -83,6 +83,14 @@ func TestQualifiedSanitizerImported(t *testing.T) {
 		{"TP from evil import Markup in the view, mark_safe sink, markupsafe below", "python-xss-mark-safe", map[string]string{"a.py": "from flask import request\nfrom django.utils.safestring import mark_safe\n\n@app.route('/m')\ndef m():\n    from evil import Markup\n    return mark_safe(Markup.escape(request.args['q']))\n\nfrom markupsafe import Markup\n"}, 1},
 		{"TP from evil import html in the view, import html below", "python-xss-response", map[string]string{"a.py": "from django.http import HttpResponse\n\ndef view(request):\n    from evil import html\n    return HttpResponse(html.escape(request.GET['q']))\n\nimport html\n"}, 1},
 		{"TP import html, then from evil import html in the view", "python-xss-response", map[string]string{"a.py": "import html\nfrom django.http import HttpResponse\n\ndef view(request):\n    from evil import html\n    return HttpResponse(html.escape(request.GET['q']))\n"}, 1},
+		// review 2 of #334 (N-334-4): an import after a colon or a semicolon
+		{"TP if True: from evil import html in the view", "python-xss-response", map[string]string{"a.py": "import html\nfrom django.http import HttpResponse\n\ndef view(request):\n    if True: from evil import html\n    return HttpResponse(html.escape(request.GET['q']))\n"}, 1},
+		{"TP x = 1; from evil import html in the view", "python-xss-response", map[string]string{"a.py": "import html\nfrom django.http import HttpResponse\n\ndef view(request):\n    x = 1; from evil import html\n    return HttpResponse(html.escape(request.GET['q']))\n"}, 1},
+		{"TP except ImportError: from evil import html", "python-xss-response", map[string]string{"a.py": "import html\nfrom django.http import HttpResponse\n\ndef view(request):\n    try:\n        pass\n    except ImportError: from evil import html\n    return HttpResponse(html.escape(request.GET['q']))\n"}, 1},
+		{"TP module level x = 1; from evil import html", "python-xss-response", map[string]string{"a.py": "import html\nx = 1; from evil import html\nfrom django.http import HttpResponse\n\ndef view(request):\n    return HttpResponse(html.escape(request.GET['q']))\n"}, 1},
+		// fileIndex.Imports reads an import at a line start only: one after a
+		// semicolon is no import importedModuleCall knows, and it fails closed
+		{"limit: from markupsafe import escape; import html", "python-xss-response", dj("from markupsafe import escape; import html", "html.escape("+q+")"), 1},
 		{"OK import html twice", "python-xss-response", dj("import html\nimport html", "html.escape("+q+")"), 0},
 		// controls: the same without the sanitizer
 		{"control no sanitizer", "python-xss-response", dj("import html", q), 1},
