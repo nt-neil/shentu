@@ -378,6 +378,11 @@ Chinese for the zh-TW pages; keep the two in step.
   of the scope for each key) are followed as `extract()` with no flags: a variable defined before is
   input after it. A result array, a method of that name or a string with no input sets none. Both
   calls and `extract()` are read in any case, after `@`, a leading `\` or `$r =`.
+- Code scanning takes more CPU than in v0.5.7: about 10% more on the E7 corpora (six frameworks,
+  each file on its own and then the calls across files; bench VM, 180-183 to 199 user seconds), with
+  about the same memory (1.24-1.30 GB at most). Most of it is the larger per-variable state the newer
+  checks keep (allocating and clearing it) and the record of how a literal is built (`rawInput`); each
+  is spread over many calls, with no one cheap fix. Planned for v0.5.9.
 
 ## v0.5.7 — 2026-11-26
 
