@@ -3,6 +3,8 @@ package engine
 import (
 	"strings"
 	"testing"
+
+	"github.com/nt-neil/shentu/rules"
 )
 
 // assignedCallFollowed: a call of a name an arrow was assigned to returns the
@@ -59,6 +61,47 @@ func TestSanitizerShadowing(t *testing.T) {
 			}
 			if got != c.want {
 				t.Errorf("product path: reported %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// A bare-name sanitizer called through a module counts only for a module the
+// name is known to come from (sanitizerModules): re.escape escapes a regex,
+// urllib.parse.quote a URL, neither is the rule's sanitizer.
+func TestModuleSanitizerKnownModules(t *testing.T) {
+	e, err := New([]rules.Rule{
+		{ID: "xss", Lang: "python", Class: "xss", CWE: "CWE-79", Severity: "high", Title: "t",
+			Sources: []string{"request.args"}, Sinks: []string{"render_raw("}, Sanitizers: []string{"escape("}},
+		{ID: "cmdi", Lang: "python", Class: "cmdi", CWE: "CWE-78", Severity: "high", Title: "t",
+			Sources: []string{"request.args"}, Sinks: []string{"os.system("}, Sanitizers: []string{"quote("}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, rule, src string
+		want            bool // reported
+	}{
+		{"re.escape in an xss rule", "xss", "import re\nfrom flask import request\n\n@app.route('/f')\ndef f():\n    return render_raw(re.escape(request.args.get('q')))\n", true},
+		{"html.escape", "xss", "import html\nfrom flask import request\n\n@app.route('/f')\ndef f():\n    return render_raw(html.escape(request.args.get('q')))\n", false},
+		{"markupsafe.escape", "xss", "import markupsafe\nfrom flask import request\n\n@app.route('/f')\ndef f():\n    return render_raw(markupsafe.escape(request.args.get('q')))\n", false},
+		{"an escape of a module not listed", "xss", "import mylib\nfrom flask import request\n\n@app.route('/f')\ndef f():\n    return render_raw(mylib.escape(request.args.get('q')))\n", true},
+		{"urllib.parse.quote in a cmdi rule", "cmdi", "import urllib.parse\nimport os\nfrom flask import request\n\n@app.route('/f')\ndef f():\n    os.system('tool ' + urllib.parse.quote(request.args.get('q')))\n", true},
+		{"parse.quote from urllib", "cmdi", "from urllib import parse\nimport os\nfrom flask import request\n\n@app.route('/f')\ndef f():\n    os.system('tool ' + parse.quote(request.args.get('q')))\n", true},
+		{"shlex.quote, quote being no listed name", "cmdi", "import shlex\nimport os\nfrom flask import request\n\n@app.route('/f')\ndef f():\n    os.system('tool ' + shlex.quote(request.args.get('q')))\n", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			fs, _, err := e.ScanTimed("python", "a.py", []byte(c.src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := false
+			for _, f := range taintOnly(fs) {
+				got = got || f.RuleID == c.rule
+			}
+			if got != c.want {
+				t.Errorf("reported %v, want %v", got, c.want)
 			}
 		})
 	}

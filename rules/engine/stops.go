@@ -244,8 +244,9 @@ func (a *analysis) moduleSanitizerAt(t []Token, j int) (int, bool) {
 		if s.member || len(s.toks) != 2 || s.toks[0].Kind != Ident || !s.at(t, j+1, false) {
 			continue // a bare name and its "(" only: secure_filename(
 		}
-		if !a.importedModuleCall(t, j+1) || a.sanitizerShadowed(t, j+1, s) {
-			return 0, false
+		mod, ok := a.importedModuleCall(t, j+1)
+		if !ok || !slices.Contains(sanitizerModules[a.lang()][t[j+1].Text], mod) || a.sanitizerShadowed(t, j+1, s) {
+			return 0, false // only a module the name is known to come from: re.escape is no html escape
 		}
 		end, _ := a.patEnd(t, j+1, s)
 		return end, true
@@ -253,22 +254,35 @@ func (a *analysis) moduleSanitizerAt(t []Token, j int) (int, bool) {
 	return 0, false
 }
 
-// importedModuleCall reports whether the call at t[i] is of a member of a
-// module the file imports from outside the project, through a dotted name
-// (werkzeug.utils.secure_filename(x) after import werkzeug.utils, or
-// utils.secure_filename(x) after from werkzeug import utils): the module's own
-// function, which a sanitizer pattern written as a bare name means too, so a
-// project's wrapper of that name calling it still cleans.
-func (a *analysis) importedModuleCall(t []Token, i int) bool {
+// sanitizerModules are, per language and bare sanitizer name, the modules
+// that name is known to come from as the rules mean it (moduleSanitizerAt):
+// the same name elsewhere may do something else (re.escape escapes a regex,
+// not markup; urllib.parse.quote is no shell quoting), so any other module is
+// no sanitizer. A name not listed here (quote) is never read through a module.
+var sanitizerModules = map[string]map[string][]string{
+	"python": {
+		"secure_filename":    {"werkzeug.utils", "werkzeug"},
+		"escape":             {"html", "markupsafe", "flask", "jinja2", "django.utils.html"},
+		"conditional_escape": {"django.utils.html"},
+		"basename":           {"os.path", "posixpath", "ntpath"},
+	},
+}
+
+// importedModuleCall returns the module a call at t[i] is a member of, when
+// that is a module the file imports from outside the project, through a
+// dotted name: werkzeug.utils.secure_filename(x) after import werkzeug.utils
+// is of werkzeug.utils, utils.secure_filename(x) after from werkzeug import
+// utils too.
+func (a *analysis) importedModuleCall(t []Token, i int) (string, bool) {
 	if i < 2 || !t[i-1].op(".") || t[i-2].Kind != Ident {
-		return false
+		return "", false
 	}
 	h := i - 2
 	for h >= 2 && t[h-1].op(".") && t[h-2].Kind == Ident {
 		h -= 2
 	}
 	if h > 0 && memberOp(a.php, t[h-1]) {
-		return false // x.y.name(): a value's member
+		return "", false // x.y.name(): a value's member
 	}
 	var fi *fileIndex
 	if a.proj != nil {
@@ -277,16 +291,23 @@ func (a *analysis) importedModuleCall(t []Token, i int) bool {
 		fi = a.localIndex()
 	}
 	if fi == nil {
-		return false
+		return "", false
 	}
 	m, ok := fi.Imports[t[h].Text]
-	if !ok || strings.HasPrefix(m.Module, ".") {
-		return false
+	if !ok || m.Module == "" || strings.HasPrefix(m.Module, ".") {
+		return "", false
 	}
 	if a.proj != nil && a.proj.module(a.file, fi.Lang, m.Module, "") != "" {
-		return false // a module of the project
+		return "", false // a module of the project
 	}
-	return true
+	mod := m.Module
+	if m.Name != "" {
+		mod += "." + m.Name // from werkzeug import utils
+	}
+	for k := h + 2; k < i-1; k += 2 {
+		mod += "." + t[k].Text // werkzeug . utils
+	}
+	return mod, true
 }
 
 // predicateShadowed is nameShadowed for a check's built-in predicate

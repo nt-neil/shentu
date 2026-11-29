@@ -14,8 +14,9 @@ Chinese for the zh-TW pages; keep the two in step.
   or `use function` of another one, in the file itself and, in a project, in any file. A project's
   function of the sanitizer's name that calls the real one through its module
   (`def secure_filename(x): return werkzeug.utils.secure_filename(x)`) still cleans, as does a call of a
-  bare-name sanitizer through a module the file imports from outside the project, which was reported
-  before.
+  bare-name sanitizer through a module it is known to come from (`werkzeug.utils`, `html`, `markupsafe`,
+  `os.path`), which was reported before; through any other module (`re.escape`, `urllib.parse.quote`)
+  the input stays reported.
 - app_code_audit marks a finding with `checked_by` (cross-file check annotation) when following the
   calls of its file into the project's other files reaches that sink only with the input stopped at a
   sanitizer or check there (a path helper in another file that refuses `..` and absolute paths, a
