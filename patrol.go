@@ -30,6 +30,49 @@ type finding struct {
 	// zh is Summary in Chinese, for the report with a Chinese setting;
 	// not saved: "" (or a finding read back) falls back to Summary.
 	zh string
+	// cooling: what the cooldown compares besides Key (SiteProfile.Cooling).
+	cooling string
+}
+
+// riskFindings are the risks pushed (not info), each with what its
+// cooldown compares besides the key (prof.Cooling).
+func riskFindings(prof tools.SiteProfile, risks []tools.Risk) []finding {
+	var out []finding
+	for _, r := range risks {
+		if r.Severity != "info" {
+			out = append(out, finding{Key: r.Key, Severity: r.Severity, Summary: r.Summary, cooling: prof.Cooling[r.Key]})
+		}
+	}
+	return out
+}
+
+// freshFindings are the findings not alerted within cooldown (by coolKey).
+func freshFindings(all []finding, alerted map[string]time.Time, cooldown time.Duration, now time.Time) []finding {
+	var fresh []finding
+	for _, f := range all {
+		if t, ok := alerted[coolKey(f)]; ok && now.Sub(t) < cooldown {
+			continue
+		}
+		fresh = append(fresh, f)
+	}
+	return fresh
+}
+
+// markAlerted records the findings sent, by coolKey: what freshFindings
+// reads on the next patrol.
+func markAlerted(alerted map[string]time.Time, sent []finding, now time.Time) {
+	for _, f := range sent {
+		alerted[coolKey(f)] = now
+	}
+}
+
+// coolKey is the cooldown's key of f: Key, and what it joins when its
+// content counts (a rule added to sudo:nopasswd is pushed again).
+func coolKey(f finding) string {
+	if f.cooling == "" {
+		return f.Key
+	}
+	return f.Key + "#" + f.cooling
 }
 
 // newFinding is a finding whose summary is report text key with args, in
@@ -41,7 +84,7 @@ func newFinding(key, severity string, evidence any, text string, args ...any) fi
 // newFindingIn is newFinding with values said differently in each language,
 // such as a list joined with ", " in English and "、" in Chinese.
 func newFindingIn(key, severity string, evidence any, text string, en, zh []any) finding {
-	return finding{key, severity, fmt.Sprintf(dt(false, text), en...), evidence, fmt.Sprintf(dt(true, text), zh...)}
+	return finding{key, severity, fmt.Sprintf(dt(false, text), en...), evidence, fmt.Sprintf(dt(true, text), zh...), ""}
 }
 
 // procFinding, sharedKeyFinding and preloadFinding list their values with
@@ -143,7 +186,7 @@ func sshFindings(r map[string]any, err error, threshold int, zh bool) (out []fin
 				sev = "critical"
 			}
 			out = append(out, finding{"ssh:" + s.IP, sev,
-				fmt.Sprintf(dt(false, "f_ssh"), n, s.IP, s.Accepted, note), s, fmt.Sprintf(dt(true, "f_ssh"), n, s.IP, s.Accepted, noteZh)})
+				fmt.Sprintf(dt(false, "f_ssh"), n, s.IP, s.Accepted, note), s, fmt.Sprintf(dt(true, "f_ssh"), n, s.IP, s.Accepted, noteZh), ""})
 		}
 	}
 	if c, _ := r["complete"].(bool); !c {
@@ -185,7 +228,7 @@ func dnsHint(err error, zh bool) string {
 func uncheckedSection(risks []tools.Risk, zh bool) string {
 	var b strings.Builder
 	for _, r := range risks {
-		if tools.Unchecked(r) {
+		if tools.Unchecked(r) && !tools.NotYet(r) {
 			fmt.Fprintf(&b, "- %q\n", mask(r.Summary))
 		}
 	}
@@ -197,6 +240,32 @@ func uncheckedSection(risks []tools.Risk, zh bool) string {
 		as = dt(zh, "perm_win")
 	}
 	return fmt.Sprintf(dt(zh, "perm_head"), as) + b.String()
+}
+
+// notYetSection lists the parts this release does not check yet (Apache on
+// Windows): apart from the permission heading, whose cause is not theirs.
+// "" when none.
+func notYetSection(risks []tools.Risk, zh bool) string {
+	var b strings.Builder
+	for _, r := range risks {
+		if tools.NotYet(r) {
+			fmt.Fprintf(&b, "- %q\n", mask(r.Summary))
+		}
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return dt(zh, "notyet_head") + b.String()
+}
+
+// referenceSection is the daily report's reference block: one line counting
+// the code audit's reference-tier findings, never the findings themselves
+// (they say how a call is made, not that input reaches it). "" when none.
+func referenceSection(n int, zh bool) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(dt(zh, "ref_line"), n)
 }
 
 // notCheckedSection lists what the code audit could not tell (a web
@@ -225,7 +294,23 @@ func uncheckedVulns(what string, r map[string]any, err error, zh bool) string {
 	}
 	var lines []string
 	if p, ok := r["partial"]; ok {
-		lines = append(lines, fmt.Sprintf(dt(zh, "vuln_partly"), cutLine(mask(fmt.Sprint(p)))))
+		// The images' lines are each their own, never cut away behind the
+		// site-packages' (N-244-1); containerd's store is under what this
+		// release does not check yet (the survey's).
+		rest := fmt.Sprint(p)
+		imgs, _ := r["docker_images_partial"].([]string)
+		tail := imgs
+		if c, _ := r["docker_images_containerd"].(string); c != "" {
+			tail = append([]string{c}, imgs...)
+		}
+		if len(tail) > 0 {
+			rest = strings.TrimSuffix(strings.TrimSuffix(rest, strings.Join(tail, "；")), "；")
+		}
+		for _, l := range append([]string{rest}, imgs...) {
+			if l != "" {
+				lines = append(lines, fmt.Sprintf(dt(zh, "vuln_partly"), cutLine(mask(l))))
+			}
+		}
 	}
 	// With no vulnerability found there is nothing to look up in KEV.
 	if n, _ := r["total_vulns"].(int); n > 0 {
@@ -354,7 +439,7 @@ func mostSevere(fs []finding, n int) []finding {
 }
 
 // codeAuditFindings turns the code audit into patrol findings. An injection
-// finding is pushed only when its rule's tier is "alert"; info-tier findings, and
+// finding is pushed only when its rule's tier is "alert"; info- and reference-tier findings, and
 // the note about files the rules could not finish, stay in the tool's output and
 // chat.
 func codeAuditFindings(audit tools.CodeAudit) []finding {
@@ -378,7 +463,7 @@ func codeAuditFindings(audit tools.CodeAudit) []finding {
 		if f.Rule != "" {
 			detail = fmt.Sprintf("%s (%s, rule %s)", f.Detail, f.CWE, f.Rule)
 		}
-		out = append(out, finding{key, f.Severity, fmt.Sprintf("%s: %s; fix: %s", where, detail, f.Fix), f, ""})
+		out = append(out, finding{key, f.Severity, fmt.Sprintf("%s: %s; fix: %s", where, detail, f.Fix), f, "", ""})
 	}
 	// An audit that did not check everything, or listed only part of what it
 	// found, says so: silence would read as nothing found.
@@ -390,7 +475,7 @@ func codeAuditFindings(audit tools.CodeAudit) []finding {
 		if strings.Contains(f.Detail, "unfinished") {
 			key = "code:audit:unfinished"
 		}
-		out = append(out, finding{key, "warning", fmt.Sprintf("code audit: %s; fix: %s", f.Detail, f.Fix), f, ""})
+		out = append(out, finding{key, "warning", fmt.Sprintf("code audit: %s; fix: %s", f.Detail, f.Fix), f, "", ""})
 	}
 	return out
 }
@@ -407,11 +492,7 @@ func checks(ctx context.Context, cfg *Config, env *tools.Env, st *state, daily b
 	if !daily {
 		prof.Stacks, prof.Lockfiles = st.Profile.Stacks, st.Profile.Lockfiles
 	}
-	for _, r := range append(prof.Risks, tools.Drift(st.Profile, prof)...) {
-		if r.Severity != "info" {
-			out = append(out, finding{r.Key, r.Severity, r.Summary, nil, ""})
-		}
-	}
+	out = riskFindings(prof, append(prof.Risks, tools.Drift(st.Profile, prof)...))
 	st.Profile = prof
 	since := st.LastRun
 	if since.IsZero() || time.Since(since) > 24*time.Hour {
@@ -483,8 +564,11 @@ func appVulnFindings(r map[string]any) []finding {
 	apps, _ := r["files"].([]tools.AppResult)
 	for _, f := range apps {
 		text := "f_kev_app"
-		if f.Kind == "site-packages" {
+		switch f.Kind {
+		case "site-packages":
 			text = "f_kev_site"
+		case "image":
+			text = "f_kev_image"
 		}
 		for _, e := range f.Exploited {
 			out = append(out, newFinding("kev:"+f.Path+":"+e.Package+":"+e.CVE, "critical", e, text, f.Path, e.Package, e.Version, e.CVE, e.Name))
@@ -541,7 +625,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun bool
 	}()
 	zh := isZh(cfg)
 	all, sshUnchecked := checks(ctx, cfg, env, st, daily)
-	unchecked := uncheckedSection(st.Profile.Risks, zh) + sshUnchecked // listed in every report, never pushed
+	unchecked := uncheckedSection(st.Profile.Risks, zh) + notYetSection(st.Profile.Risks, zh) + sshUnchecked // listed in every report, never pushed
 	if daily {
 		// Once a day: installed packages with vulnerabilities that are being exploited now.
 		r, osSurface, err := tools.PackageVulnsSurface(ctx, env.HTTP)
@@ -591,7 +675,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun bool
 		web, unread := tools.WebRootsReport()
 		audit := tools.AppCodeAudit(ctx, env.AppPaths, web)
 		all = replaceOrAppend(all, codeAuditFindings(audit))
-		unchecked += uncheckedConfigs(unread, zh) + notCheckedSection(audit.NotChecked, zh)
+		unchecked += uncheckedConfigs(unread, zh) + notCheckedSection(audit.NotChecked, zh) + referenceSection(audit.Reference, zh)
 		// The vulnerability surface attack detection judges by, until
 		// tomorrow: saved before the report goes (a notify that fails, or
 		// none configured, does not lose it); a dry run makes none.
@@ -615,13 +699,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun bool
 	} else if dr.sum.Err != "" {
 		unchecked += fmt.Sprintf(dt(zh, "det_err"), dr.sum.Err)
 	}
-	var fresh []finding
-	for _, f := range all {
-		if t, ok := st.Alerted[f.Key]; ok && time.Since(t) < dur(cfg.Patrol.Cooldown) {
-			continue
-		}
-		fresh = append(fresh, f)
-	}
+	fresh := freshFindings(all, st.Alerted, dur(cfg.Patrol.Cooldown), time.Now())
 	st.LastRun = time.Now()
 	if len(fresh) == 0 && !daily {
 		fmt.Println("patrol: nothing new")
@@ -698,9 +776,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun bool
 	if carry != "" {
 		clearCarryOver(cfg.StateDir) // said in this report
 	}
-	for _, f := range fresh {
-		st.Alerted[f.Key] = time.Now()
-	}
+	markAlerted(st.Alerted, fresh, time.Now())
 	return st.save(cfg.StateDir)
 }
 

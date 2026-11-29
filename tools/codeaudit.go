@@ -15,7 +15,6 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"runtime/debug"
 	"slices"
 	"sort"
@@ -35,7 +34,9 @@ var appCodeAudit = Tool{
 		"(.env, .git, SQL dumps, archives, phpinfo), debug mode left on (Django, Laravel, Flask, PHP display_errors), webshells and " +
 		"PHP files in upload folders, keys or passwords written into the code (reported by file, line and type; the value is never shown), " +
 		"and injection flaws in PHP, Python and JavaScript found by Shentu's rules (rule, CWE, file and line; no code is shown). " +
-		"Each finding has a fix. It reads files only and sends nothing anywhere.",
+		"Each finding has a fix. An injection finding of tier \"reference\" is about how a call is made, not about input reaching it " +
+		"(a weak hash, a template rendered without a sandbox): list such findings after the others, marked as reference. " +
+		"It reads files only and sends nothing anywhere.",
 	Params: schema(`{"type":"object","properties":{
 		"path":{"type":"string","description":"only audit under this directory (must be inside the app paths)"}}}`),
 	Run: func(ctx context.Context, env *Env, args json.RawMessage) (any, error) {
@@ -47,7 +48,7 @@ var appCodeAudit = Tool{
 		}
 		roots := env.AppPaths
 		if a.Path != "" {
-			clean := filepath.Clean(a.Path)
+			clean := hostPaths().Clean(a.Path) // the host's spelling (S-280-1)
 			if !insideAny(clean, env.AppPaths) {
 				return nil, fmt.Errorf("path is not inside the app paths: %s", strings.Join(env.AppPaths, ", "))
 			}
@@ -70,7 +71,7 @@ type CodeFinding struct {
 	Fix       string           `json:"fix"`
 	Rule      string           `json:"rule,omitempty"`      // injection: the rule id
 	CWE       string           `json:"cwe,omitempty"`       // injection: the weakness
-	Tier      string           `json:"tier,omitempty"`      // injection: "info" is not pushed by the patrol report, "alert" is
+	Tier      string           `json:"tier,omitempty"`      // injection: "info" is not pushed by the patrol report, "alert" is; "reference": listed last, counted apart
 	Files     []UnfinishedFile `json:"files,omitempty"`     // the files the summary of unfinished files is about (at most 10)
 	TestPath  bool             `json:"test_path,omitempty"` // injection: the file is under tests/, test/, examples/ or __tests__/
 	Generated bool             `json:"generated,omitempty"` // injection: the file is minified or bundled JavaScript
@@ -115,6 +116,12 @@ type CodeAudit struct {
 	Injection          int `json:"injection_findings"`
 	InjectionTestPaths int `json:"injection_findings_in_test_paths"`
 	InjectionGenerated int `json:"injection_findings_in_generated_code"` // minified or bundled JavaScript
+	// Reference-tier findings, counted here only (at most auditMaxPerFile of a
+	// rule in one file): about how a call is made, not about input.
+	Reference int `json:"reference_findings"`
+	// Reference-tier findings under test and example folders, counted apart
+	// as the injection findings there are.
+	ReferenceTestPaths int `json:"reference_findings_in_test_paths"`
 	// The memory the audit kept to: its heap budget and Go's memory limit
 	// while it ran (MiB).
 	MemoryBudgetMB int `json:"memory_budget_mb"`
@@ -140,7 +147,7 @@ func WebRoots() []string {
 // WebRootsReport returns the folders nginx or Apache serve, and the
 // configuration files it could not read, each with why ("path (why)").
 func WebRootsReport() (roots, unreadable []string) {
-	if runtime.GOOS == "windows" {
+	if hostSource().Info().GOOS == "windows" { // the host read's OS: a Windows replay has IIS roots
 		return iisWebRoots(winSource())
 	}
 	return webRootsFrom(hostenv.DefaultWebConf.Globs)
@@ -162,7 +169,7 @@ func webRootsFrom(globs []string) (roots, unreadable []string) {
 
 // depth counts path separators in the OS's own spelling ("\\" on Windows),
 // so auditMaxDepth holds there too.
-func depth(p string) int { return strings.Count(p, string(filepath.Separator)) }
+func depth(p, sep string) int { return strings.Count(p, sep) }
 
 // served reports whether p is inside a folder the web server serves. Without any
 // server configuration, folders named like public/, html/ or www/ count as served.
@@ -306,7 +313,7 @@ var varWWW = "/var/www"
 // siteFolder reports whether dir holds a site's front page.
 func siteFolder(dir string) bool {
 	for _, f := range []string{"index.php", "index.html", "index.htm", "wp-config.php"} {
-		if _, err := os.Lstat(filepath.Join(dir, f)); err == nil {
+		if _, err := hostenv.Lstat(hostSource(), hostPaths().Join(dir, f)); err == nil {
 			return true
 		}
 	}
@@ -591,7 +598,7 @@ func AppCodeAudit(ctx context.Context, roots, webRoots []string) CodeAudit {
 	res := auditUnlocked(ctx, roots, webRoots)
 	acl := webrootFindings(webRoots)
 	res.Findings = append(acl, res.Findings...)
-	res.NotChecked = notChecked(acl)
+	res.NotChecked = append(res.NotChecked, notChecked(acl)...) // after the roots the walk could not read
 	return res
 }
 
@@ -602,11 +609,15 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 	// At most auditMaxPerFile findings of one rule or check in one file and
 	// auditMaxFindings in all are listed; the injection counts take them all.
 	perFile, left := map[string]int{}, 0
-	var ranks [6]int // listed findings by listRank
+	var ranks [9]int // listed findings by listRank
 	worst := 0       // the lowest rank listed
 	add := func(f CodeFinding) {
 		if f.Kind == "injection" {
 			switch {
+			case f.Tier == "reference" && f.TestPath:
+				res.ReferenceTestPaths++
+			case f.Tier == "reference":
+				res.Reference++
 			case f.TestPath:
 				res.InjectionTestPaths++
 			case f.Generated:
@@ -615,18 +626,24 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 				res.Injection++
 			}
 		}
+		ref := f.Kind == "injection" && f.Tier == "reference"
 		k := f.Kind + "\x00" + f.Rule + "\x00" + f.Path
 		if perFile[k] >= auditMaxPerFile {
-			left++
+			if !ref { // a reference finding left out is counted, and needs no note that would be pushed
+				left++
+			}
 			return
 		}
 		if len(res.Findings) >= auditMaxFindings {
 			// Full: a finding of a higher rank takes the place of one of the
 			// lowest listed, so alerts are never left out for info-tier
-			// findings, nor critical ones for warnings.
+			// findings, info-tier ones for reference ones, nor critical ones
+			// for warnings.
 			r := listRank(f)
 			if r >= worst {
-				left++
+				if !ref {
+					left++
+				}
 				return
 			}
 			for i := len(res.Findings) - 1; i >= 0; i-- {
@@ -634,10 +651,12 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 					perFile[g.Kind+"\x00"+g.Rule+"\x00"+g.Path]--
 					res.Findings = slices.Delete(res.Findings, i, i+1)
 					ranks[worst]--
+					if !(g.Kind == "injection" && g.Tier == "reference") {
+						left++
+					}
 					break
 				}
 			}
-			left++
 			for worst > 0 && ranks[worst] == 0 {
 				worst--
 			}
@@ -650,9 +669,11 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 	// Findings the cap per rule and file left out before they were listed:
 	// counted, never kept (one file can hold hundreds of thousands).
 	over := map[string]int{}     // file → the most any pass left out
+	overRef := map[string]int{}  // ... of reference-tier rules
 	overGen := map[string]bool{} // the file is minified or bundled JavaScript
-	addOver := func(p string, n int, gen bool) {
+	addOver := func(p string, n, ref int, gen bool) {
 		over[p] = max(over[p], n)
+		overRef[p] = max(overRef[p], ref)
 		overGen[p] = overGen[p] || gen
 	}
 	countOver := func(p string, n int) {
@@ -676,7 +697,16 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 	notReached := 0              // rule-language files the injection rules had not reached when it did
 	late := 0                    // ... nor before their own time limit
 	var code []string            // rule-language files, scanned once all are known
-	seen := map[string]fs.FileInfo{}
+	// For the rules' receivers (N-284-2): the Composer packages under vendor/,
+	// which is not read, and what was left out: for every rule, a skipped
+	// folder, one too deep, the file cap, a walk cut short, composer.lock or
+	// vendor/ not read (incomplete); for one language's rules, a single file
+	// of it too big, unread or no regular file (incompleteLangs).
+	var pkgs []string
+	incomplete := false
+	var incompleteLangs []string // languages of single files left out (too big, unread, no regular file): those rules only
+	seen := map[string]hostenv.FileStat{}
+	src := hostSource()         // the host read (a replay, another host's survey), not the machine running the audit
 	hash := map[string]string{} // content of the rule-language files, for the results kept between audits
 	deadline := time.Now().Add(injectionMaxTime)
 	// The rules stop before the caller's time does, so what they found is put
@@ -698,7 +728,9 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 	// rules' deadline is for the injection rules). Cut short, it goes on from
 	// where it stopped in the next audit, to the end and round from the start
 	// again, so a few audits cover every file.
-	var walkEntry func(root string, base int, p string, d fs.DirEntry, err error) error
+	hp := hostenv.PathFor(src) // the host's path spelling, once (S-272-2)
+	var walkEntry func(root string, base int, p string, st hostenv.FileStat, err error) error
+	var notRegular notRegularCount // files the audit would read that are no regular file (S-257-3)
 	posFile := walkPosFile(roots)
 	pos, resumed := loadWalkPos(posFile)
 	posRoot := slices.Index(roots, pos.Root)
@@ -707,14 +739,14 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 	}
 	var cut *walkPos
 	at := func(ri int, p string) bool { // before where the last audit stopped (that entry it had not checked)
-		return ri < posRoot || ri == posRoot && pathCmp(p, pos.Path) < 0
+		return ri < posRoot || ri == posRoot && pathCmp(p, pos.Path, hp.Sep) < 0
 	}
 	// stopAt keeps where the walk stopped. In the first pass, a stop at or
 	// before the kept place (the time ran out before the walk got there)
 	// keeps that place: the walk does not go back. Round from the start, the
 	// stop is the walk's progress.
 	stopAt := func(second bool, ri int, p string) {
-		if resumed && !second && (ri < posRoot || ri == posRoot && pathCmp(p, pos.Path) <= 0) {
+		if resumed && !second && (ri < posRoot || ri == posRoot && pathCmp(p, pos.Path, hp.Sep) <= 0) {
 			if cut == nil {
 				cut = &walkPos{pos.Root, pos.Path}
 			}
@@ -731,8 +763,8 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 				walkCut = append(walkCut, UnfinishedFile{root, "walk", ""})
 				continue
 			}
-			base := depth(filepath.Clean(root))
-			filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			base := depth(hp.Clean(root), hp.Sep)
+			hostenv.Walk(src, root, func(p string, st hostenv.FileStat, err error) error {
 				if ctx.Err() != nil {
 					stopAt(second, ri, p)
 					walkCut = append(walkCut, UnfinishedFile{root, "walk", ""})
@@ -744,31 +776,64 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 						return filepath.SkipAll // round to where it started
 					}
 					if !second && before {
-						if d != nil && d.IsDir() && !(ri == posRoot && walkHolds(p, pos.Path)) {
+						if err == nil && st.Mode.IsDir() && !(ri == posRoot && walkHolds(p, pos.Path, hp.Sep)) {
 							return filepath.SkipDir
 						}
 						return nil
 					}
 				}
-				return walkEntry(root, base, p, d, err)
+				return walkEntry(root, base, p, st, err)
 			})
 		}
 	}
-	walkEntry = func(root string, base int, p string, d fs.DirEntry, err error) error {
+	walkEntry = func(root string, base int, p string, st hostenv.FileStat, err error) error {
 		if err != nil {
+			// A root there but not read (no permission, or a replay that
+			// lacks it) is said: an audit of nothing is not a clean one.
+			if p == root && !errors.Is(err, fs.ErrNotExist) {
+				res.NotChecked = append(res.NotChecked, root+" could not be read ("+errText(err)+"): not audited")
+			}
 			return nil
 		}
-		name := d.Name()
-		if d.IsDir() {
+		name := filepath.Base(p)
+		if st.Mode.IsDir() {
 			if name == ".git" && served(p, webRoots) {
 				add(finding("exposed", "critical", p, 0, exposedNames[1].detail, exposedNames[1].fix))
 			}
-			if skipDirs[name] || depth(p)-base > auditMaxDepth {
+			if skipDirs[name] || depth(p, hp.Sep)-base > auditMaxDepth {
+				if name == "vendor" && depth(p, hp.Sep)-base <= auditMaxDepth {
+					got, ok := vendorPackages(src, p, hp.Sep)
+					pkgs, incomplete = append(pkgs, got...), incomplete || !ok
+				} else {
+					incomplete = true
+				}
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if !d.Type().IsRegular() {
+		if !st.Mode.IsRegular() {
+			// a FIFO, a device, a cloud or HSM placeholder (ModeIrregular)
+			// is not read: said when it is a file the audit reads, never a
+			// quiet gap; a link is not followed by design
+			if name == "composer.json" || name == "composer.lock" {
+				incomplete = true // its packages are not known: every rule's receivers
+			}
+			if st.Mode&fs.ModeSymlink == 0 && auditable(name) {
+				notRegular.add(p)
+				if l := engine.LangOf(name); l != "" {
+					incompleteLangs = append(incompleteLangs, l)
+				}
+			}
+			return nil
+		}
+		if name == "composer.lock" {
+			// the packages installed, for the rules' receivers; read whole or not at all
+			if b, ok := readAt(src, p, auditMaxSize, st); ok && eng != nil && len(b) > 0 {
+				code = append(code, p)
+				seen[p] = st
+			} else {
+				incomplete = true
+			}
 			return nil
 		}
 		web := served(p, webRoots)
@@ -791,23 +856,25 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 				"check the file, delete it if it is not yours, and remove script and execute permission from the upload folder in IIS"))
 		}
 		lang := engine.LangOf(name)
-		if !auditExt[ext] && !auditExt[name] && !strings.HasPrefix(name, ".env") && name != "settings.py" && lang == "" && !aspPage(name) {
+		if !auditable(name) {
 			return nil
 		}
 		if res.Files >= auditMaxFiles {
-			res.Truncated = true
+			res.Truncated, incomplete = true, true
 			return filepath.SkipAll
 		}
-		info, err := d.Info()
-		if err != nil {
-			return nil
-		}
-		b, ok := readSmallRegular(p, auditMaxSize, info)
+		b, ok := readAt(src, p, auditMaxSize, st)
 		// A rule-language file is read even with a NUL byte: PHP runs such a file.
 		// An ASP page may be UTF-16, full of NULs; IIS still runs it.
 		if !ok || lang == "" && !aspPage(name) && bytes.IndexByte(b, 0) >= 0 {
-			if lang != "" && eng != nil && info.Size() > auditMaxSize {
+			if lang != "" && eng != nil && st.Size > auditMaxSize {
 				partial = append(partial, UnfinishedFile{p, "size", ""})
+			}
+			if lang != "" {
+				incompleteLangs = append(incompleteLangs, lang)
+			}
+			if name == "composer.json" {
+				incomplete = true // its packages are not known: every rule's receivers (N-300-0)
 			}
 			return nil
 		}
@@ -815,7 +882,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		auditContent(p, name, b, web, isPHP, add)
 		if lang != "" && eng != nil || name == "composer.json" {
 			code = append(code, p)
-			seen[p] = info
+			seen[p] = st
 			if lang != "" {
 				sum := sha256.Sum256(b)
 				hash[p] = hex.EncodeToString(sum[:])
@@ -827,16 +894,20 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 	if resumed && cut == nil {
 		walkPass(true)
 	}
+	if note := notRegular.note("not audited"); note != "" {
+		res.NotChecked = append(res.NotChecked, note)
+	}
 	if cut == nil {
 		saveWalkPos(posFile, nil) // a full round: the next one starts at the start
 	} else {
 		saveWalkPos(posFile, cut)
 	}
+	incomplete = incomplete || cut != nil // the round did not reach every file
 	if eng != nil && len(code) > 0 {
 		// Read again the way the walk did (no symlinks, regular files under the
 		// size cap), and only the file the walk saw: one swapped since is skipped.
 		read := func(p string) ([]byte, error) {
-			b, ok := readSmallRegular(p, auditMaxSize, seen[p])
+			b, ok := readAt(src, p, auditMaxSize, seen[p])
 			if !ok {
 				return nil, errors.New("not read")
 			}
@@ -878,7 +949,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		// Files are scanned on several cores; results are taken in file order.
 		type scanned struct {
 			found               []engine.Finding // at most auditMaxPerFile of a rule
-			over                int              // those left out
+			over, ref           int              // those left out (ref: of reference-tier rules)
 			err                 error
 			late, unread, timed bool
 			ran                 bool // taken by a worker before the audit's time ran out
@@ -915,7 +986,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 					lang := engine.LangOf(p)
 					var found []engine.Finding
 					found, out[i].timed, out[i].err = injectionScan(eng, lang, p, b)
-					out[i].found, out[i].over = capFound(found)
+					out[i].found, out[i].over, out[i].ref = capFound(found)
 					out[i].gen = generated(lang, b)
 				}
 			}()
@@ -933,13 +1004,13 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 			default:
 				k := r.kept
 				if k == nil {
-					k = &passResult{Found: r.found, Over: r.over, Reason: unfinishedReason(r.err), Cause: engine.CutOf(r.err).String(), Gen: r.gen}
+					k = &passResult{Found: r.found, Over: r.over, Ref: r.ref, Reason: unfinishedReason(r.err), Cause: engine.CutOf(r.err).String(), Gen: r.gen}
 					if !r.timed && k.Reason != "panic" {
 						st.entry(p, hash[p]).Own = k
 					}
 				}
 				addNew(k.Found, k.Gen)
-				addOver(p, k.Over, k.Gen)
+				addOver(p, k.Over, k.Ref, k.Gen)
 				if k.Reason != "" { // "calls": its own calls were cut short
 					partial = append(partial, UnfinishedFile{p, k.Reason, k.Cause})
 				}
@@ -958,7 +1029,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		slowRules, slowFiles := 0, 0
 		if left := time.Until(deadline); left > 0 && ctx.Err() == nil {
 			pr := eng.NewProject(code, read, engine.ProjectOptions{CacheFile: codeIndexFile(), MaxTime: left,
-				MaxHeap: budget.heap, MaxTokens: budget.projectTokens()})
+				MaxHeap: budget.heap, MaxTokens: budget.projectTokens(), Packages: pkgs, Incomplete: incomplete, IncompleteLangs: incompleteLangs})
 			st.useDigests(pr, []string{"php", "python", "js"})
 			order := make([]string, 0, len(files))
 			var retry []string
@@ -992,9 +1063,9 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 							skip[r] = true
 						}
 						res, err := injectionCalls(pr, p, b, skip)
-						found, n := capFound(append(slices.Clone(part.Found), res.Found...))
-						n += part.Over
-						addOver(p, n, gen)
+						found, n, nr := capFound(append(slices.Clone(part.Found), res.Found...))
+						n, nr = n+part.Over, nr+part.Ref
+						addOver(p, n, nr, gen)
 						switch {
 						case errors.Is(err, errPanic):
 							addNew(found, gen)
@@ -1010,7 +1081,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 							// next audit, and this one goes on with the rest.
 							addNew(found, gen)
 							fs := st.entry(p, hash[p])
-							next := &partResult{Rules: append(slices.Clone(part.Rules), res.Done...), Found: found, Over: n,
+							next := &partResult{Rules: append(slices.Clone(part.Rules), res.Done...), Found: found, Over: n, Ref: nr,
 								Cut: part.Cut || res.Cut, Tries: maps.Clone(part.Tries)}
 							if res.At != "" {
 								if next.Tries == nil {
@@ -1025,7 +1096,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 							cut = !res.FileTime
 							continue
 						}
-						k = &passResult{Found: found, Over: n, Reason: unfinishedReason(err), Cause: engine.CutOf(err).String(), Gen: gen}
+						k = &passResult{Found: found, Over: n, Ref: nr, Reason: unfinishedReason(err), Cause: engine.CutOf(err).String(), Gen: gen}
 						if k.Reason == "" && (part.Cut || res.Cut || len(slow) > 0) {
 							k.Reason = "calls"
 						}
@@ -1042,7 +1113,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 					continue
 				}
 				addNew(k.Found, k.Gen)
-				addOver(p, k.Over, k.Gen)
+				addOver(p, k.Over, k.Ref, k.Gen)
 				covered++
 				if k.Reason != "calls" {
 					done++ // limits of the file itself were reported by the first pass
@@ -1076,6 +1147,13 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		for p, n := range over {
 			countOver(p, n)
 		}
+		for p, n := range overRef { // counted, not listed, and no note: reference findings are not pushed
+			if testPath(p) {
+				res.ReferenceTestPaths += n
+			} else {
+				res.Reference += n
+			}
+		}
 	}
 
 	if len(partial) > 0 {
@@ -1097,6 +1175,9 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 	}
 	sort.SliceStable(res.Findings, func(i, j int) bool {
 		a, b := res.Findings[i], res.Findings[j]
+		if ra, rb := a.Tier == "reference", b.Tier == "reference"; ra != rb {
+			return rb // reference findings last
+		}
 		if ra, rb := severityRank(a.Severity), severityRank(b.Severity); ra != rb {
 			return ra < rb
 		}
@@ -1111,29 +1192,38 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 }
 
 // capFound keeps at most auditMaxPerFile findings of one rule in one file, the
-// first ones; over is how many it left out.
-func capFound(found []engine.Finding) (kept []engine.Finding, over int) {
+// first ones; over is how many it left out, ref how many of reference-tier
+// rules (not in over).
+func capFound(found []engine.Finding) (kept []engine.Finding, over, ref int) {
 	n := map[string]int{}
 	for _, f := range found {
 		k := f.RuleID + "\x00" + f.Path
 		if n[k] >= auditMaxPerFile {
-			over++
+			if f.Tier == "reference" {
+				ref++
+			} else {
+				over++
+			}
 			continue
 		}
 		n[k]++
 		kept = append(kept, f)
 	}
-	if over == 0 {
-		return found, 0
+	if over+ref == 0 {
+		return found, 0, 0
 	}
-	return kept, over
+	return kept, over, ref
 }
 
 // listRank orders findings for the list's cap: alerts before info-tier
-// injection findings (and those in test or generated code), then by severity.
+// injection findings (and those in test or generated code), those before
+// reference-tier ones, then by severity.
 func listRank(f CodeFinding) int {
 	r := severityRank(f.Severity)
-	if f.Kind == "injection" && (f.Tier != "alert" || f.TestPath || f.Generated) {
+	switch {
+	case f.Kind == "injection" && f.Tier == "reference":
+		r += 6
+	case f.Kind == "injection" && (f.Tier != "alert" || f.TestPath || f.Generated):
 		r += 3
 	}
 	return r
@@ -1214,3 +1304,75 @@ func commented(line string) bool {
 }
 
 func lineAt(b []byte, off int) int { return bytes.Count(b[:off], []byte("\n")) + 1 }
+
+// auditable: a file name the audit reads (by its extension or name).
+func auditable(name string) bool {
+	ext := strings.ToLower(filepath.Ext(name))
+	return auditExt[ext] || auditExt[name] || strings.HasPrefix(name, ".env") || name == "settings.py" || engine.LangOf(name) != "" || aspPage(name)
+}
+
+// vendorPackages lists the Composer packages under a vendor/ folder without
+// reading them: vendor/<vendor>/<package>, lower case (composer/ is
+// Composer's own). ok is false when a folder could not be listed.
+func vendorPackages(src hostenv.Source, dir, sep string) ([]string, bool) {
+	vs, err := src.ReadDir(dir)
+	if err != nil {
+		return nil, false
+	}
+	var out []string
+	for _, v := range vs {
+		if v == "composer" || v == "bin" || strings.HasPrefix(v, ".") {
+			continue
+		}
+		ps, err := src.ReadDir(dir + sep + v)
+		if err != nil {
+			// a file (autoload.php), or a vendor folder not listed: its name
+			// still counts (mongodb/*)
+			out = append(out, strings.ToLower(v+"/*"))
+			continue
+		}
+		for _, p := range ps {
+			out = append(out, strings.ToLower(v+"/"+p))
+		}
+	}
+	return out, true
+}
+
+// notRegularCount counts files skipped as no regular file (a FIFO, a
+// device, a cloud or HSM placeholder), the first three kept by name.
+type notRegularCount struct {
+	n     int
+	shown []string
+}
+
+func (c *notRegularCount) add(p string) {
+	if c.n++; len(c.shown) < 3 {
+		c.shown = append(c.shown, p)
+	}
+}
+
+// note is what not_checked says of them ("" for none): what, then the
+// first three named.
+func (c *notRegularCount) note(what string) string {
+	if c.n == 0 {
+		return ""
+	}
+	more := ""
+	if c.n > len(c.shown) {
+		more = fmt.Sprintf(" and %d more", c.n-len(c.shown))
+	}
+	return fmt.Sprintf("%d file(s) are not regular files (a FIFO, a device, a cloud or HSM placeholder), %s: %s%s", c.n, what, strings.Join(c.shown, ", "), more)
+}
+
+// noteZh is note in Chinese, as app_vulns' partial says the rest
+// (S-279-2).
+func (c *notRegularCount) noteZh(what string) string {
+	if c.n == 0 {
+		return ""
+	}
+	more := ""
+	if c.n > len(c.shown) {
+		more = fmt.Sprintf("，另外還有 %d 個", c.n-len(c.shown))
+	}
+	return fmt.Sprintf("%d 個檔案不是一般檔案（FIFO、裝置檔，或 cloud、HSM 的 placeholder），%s：%s%s", c.n, what, strings.Join(c.shown, "、"), more)
+}

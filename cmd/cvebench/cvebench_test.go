@@ -38,8 +38,11 @@ func TestCases(t *testing.T) {
 			wp++
 		}
 	}
-	if 2*wp <= n {
-		t.Errorf("%d of %d cases in the first five classes are WordPress plugins, want more than half", wp, n)
+	// WordPress plugins are the bulk of the set: at least half of the first five
+	// classes (CVE-2023-41330, a Composer case, made it exactly half; the
+	// hold-out cases moved in for v0.5.8 brought five more and three others).
+	if 2*wp < n {
+		t.Errorf("%d of %d cases in the first five classes are WordPress plugins, want at least half", wp, n)
 	}
 }
 
@@ -295,6 +298,23 @@ func TestJudge(t *testing.T) {
 	if r.Caught || r.FixedFP {
 		t.Errorf("a finding 11 lines before the range counted: %+v", r)
 	}
+
+	// A reference-tier rule at the fix counts with reference only, not in the
+	// main verdict nor with sink lines.
+	rs = append(rs, rules.Rule{ID: "php-sqli-ref", Lang: "php", Class: "sqli", Tier: "reference"})
+	r = caseResult{Case: r.Case}
+	r.Sinks = []SinkLine{{Path: "a.php", Vulnerable: 101}}
+	r.Vuln.Findings = []engine.Finding{{RuleID: "php-sqli-ref", Path: "a.php", Line: 101}}
+	r.FixedScan.Findings = []engine.Finding{{RuleID: "php-sqli-ref", Path: "a.php", Line: 101}}
+	judge(&r, rs)
+	if r.Caught || r.FixedFP || r.CaughtSink || r.FixedFPSink || !r.CaughtRef || !r.FixedFPRef || !r.Rules[2].Vuln || !r.Rules[2].Reference {
+		t.Errorf("reference rule: %+v", r)
+	}
+	md := markdown([]caseResult{r}, rs, time.Unix(0, 0), "")
+	if !strings.Contains(md, "| all | 1 | 0 | 0.0% | 0 | - |") || !strings.Contains(md, "| 0 (0.0%) | 0 (-) | 1 (100.0%) | 1 (100.0%) |") ||
+		!strings.Contains(md, "| php-sqli-ref | caught (reference) |") {
+		t.Errorf("reference columns:\n%s", md)
+	}
 }
 
 // The hold-out set measures the rules on advisories nobody wrote or tuned a
@@ -319,13 +339,17 @@ func TestHoldout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cited := ruleSource(rs)
+	routes, err := rules.LoadRoutes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cited := ruleSource(rs, routes)
 	for _, c := range hold {
 		if seen[c.ID] {
 			t.Errorf("%s is in both bench/cves and bench/holdout", c.ID)
 		}
 		if cited[c.ID] {
-			t.Errorf("%s is a hold-out case but a rule cites it in refs", c.ID)
+			t.Errorf("%s is a hold-out case but a rule or route model cites it in refs", c.ID)
 		}
 	}
 }
@@ -336,7 +360,7 @@ func TestKnownGapOutOfRates(t *testing.T) {
 		{Case: Case{ID: "CVE-0000-0001", Ecosystem: "composer", Class: "sqli"}, Caught: true},
 		{Case: Case{ID: "CVE-0000-0002", Ecosystem: "composer", Class: "sqli", KnownGap: "input is not a rule source"}},
 	}
-	md := markdown(results, nil, time.Unix(0, 0))
+	md := markdown(results, nil, time.Unix(0, 0), "")
 	if !strings.Contains(md, "| all | 1 | 1 | 100.0% |") {
 		t.Errorf("the gap counted in the rates:\n%s", md)
 	}

@@ -1,0 +1,7 @@
+# Tools tests known to fail on Windows (first run 2026-11-27, run 45916176878), skipped by
+# windows.yml until fixed: one exact test name per line, then its class.
+#   G = product decides by runtime.GOOS, not the host source: right live, wrong when the host
+#       read is another OS (a replay of a Linux/macOS fixture on Windows) - fixed before I-8
+#   P = product wrong on a live Windows host - fixed before I-8
+#   T = the test builds a Unix-only scenario; Shentu on Windows is right - fixed after I-8
+# A name leaves this list in the PR that fixes it.

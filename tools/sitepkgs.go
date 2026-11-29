@@ -5,11 +5,11 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/csv"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -17,7 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/nt-neil/shentu/internal/osutil"
+	"github.com/nt-neil/shentu/hostenv"
 )
 
 // Installed Python packages (plan cd58fb installed-pkgs-and-pth): a venv or
@@ -81,6 +81,7 @@ type sitePkgDir struct {
 // findSitePackages returns the site-packages folders under roots (and the
 // system's, with system set), and what the walk could not cover.
 func findSitePackages(roots []string, system bool) (dirs []string, notes []string) {
+	hp := hostPaths() // the host's path spelling (S-272-2)
 	seen := map[string]bool{}
 	add := func(p string) bool {
 		if seen[p] {
@@ -94,11 +95,11 @@ func findSitePackages(roots []string, system bool) (dirs []string, notes []strin
 		return true
 	}
 	full := false
+	src := hostSource()
 	if system {
 		for _, g := range systemSitePackages {
-			ms, _ := filepath.Glob(g)
-			for _, m := range ms {
-				if st, err := os.Lstat(m); err == nil && st.IsDir() && !add(m) {
+			for _, m := range hostenv.Glob(src, g) {
+				if st, err := hostenv.Lstat(src, m); err == nil && st.Mode.IsDir() && !add(m) {
 					full = true
 				}
 			}
@@ -109,8 +110,8 @@ func findSitePackages(roots []string, system bool) (dirs []string, notes []strin
 		if full {
 			break
 		}
-		base := strings.Count(filepath.Clean(root), string(filepath.Separator))
-		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		base := strings.Count(hp.Clean(root), hp.Sep)
+		hostenv.WalkNoID(src, root, func(p string, st hostenv.FileStat, err error) error { // folders and names only: no file opened for an ID (t12)
 			if err != nil {
 				if !errors.Is(err, fs.ErrNotExist) {
 					unread++
@@ -120,20 +121,20 @@ func findSitePackages(roots []string, system bool) (dirs []string, notes []strin
 			if visits++; visits > sitePkgVisits {
 				return filepath.SkipAll
 			}
-			if !d.IsDir() {
+			if !st.Mode.IsDir() {
 				return nil
 			}
-			if n := d.Name(); n == "site-packages" || n == "dist-packages" {
+			if n := hp.Base(p); n == "site-packages" || n == "dist-packages" {
 				if !add(p) {
 					full = true
 					return filepath.SkipAll
 				}
 				return filepath.SkipDir
 			}
-			if sitePkgSkip[d.Name()] {
+			if sitePkgSkip[hp.Base(p)] {
 				return filepath.SkipDir
 			}
-			if strings.Count(p, string(filepath.Separator))-base >= sitePkgDepth {
+			if strings.Count(p, hp.Sep)-base >= sitePkgDepth {
 				deep++ // its folders not looked into: said (N-239-2)
 				return filepath.SkipDir
 			}
@@ -157,8 +158,10 @@ func findSitePackages(roots []string, system bool) (dirs []string, notes []strin
 
 // readSitePackages reads the packages one folder holds and its .pth files.
 func readSitePackages(dir string) sitePkgDir {
+	hp := hostPaths() // the host's path spelling (S-272-2)
 	r := sitePkgDir{Path: dir}
-	ents, err := os.ReadDir(dir)
+	src := hostSource()
+	ents, err := lsDir(src, dir)
 	if err != nil {
 		r.notes = append(r.notes, dir+" 讀不到（"+errText(err)+"）")
 		return r
@@ -169,7 +172,7 @@ func readSitePackages(dir string) sitePkgDir {
 	}
 	dists, unread, cut := 0, 0, 0
 	for _, e := range ents {
-		n, p := e.Name(), filepath.Join(dir, e.Name())
+		n, p := e.name, hp.Join(dir, e.name)
 		switch {
 		case strings.HasSuffix(n, ".dist-info") || strings.HasSuffix(n, ".egg-info"):
 			if dists++; dists > sitePkgDistMax {
@@ -177,35 +180,35 @@ func readSitePackages(dir string) sitePkgDir {
 				continue
 			}
 			meta := p // an .egg-info file is the PKG-INFO itself
-			if e.IsDir() {
-				meta = filepath.Join(p, "METADATA")
+			if e.isDir() {
+				meta = hp.Join(p, "METADATA")
 				if strings.HasSuffix(n, ".egg-info") {
-					meta = filepath.Join(p, "PKG-INFO")
+					meta = hp.Join(p, "PKG-INFO")
 				}
-			} else if !e.Type().IsRegular() {
+			} else if !e.isRegular() {
 				unread++
 				continue
 			}
 			if osManaged {
-				if !e.IsDir() {
+				if !e.isDir() {
 					continue // a distutils .egg-info file: the system's packages
 				}
-				b, ok := readHead(filepath.Join(p, "INSTALLER"), 256)
+				b, ok := readHead(src, hp.Join(p, "INSTALLER"), 256)
 				if !ok || !pipInstallers[strings.TrimSpace(string(b))] {
 					continue
 				}
 			}
-			b, ok := readHead(meta, sitePkgHead)
+			b, ok := readHead(src, meta, sitePkgHead)
 			name, version := metaNameVersion(b)
 			if !ok || name == "" || version == "" {
 				unread++
 				continue
 			}
 			r.pkgs = append(r.pkgs, pkg{pep503(name), version})
-		case strings.HasSuffix(n, ".pth") && !e.Type().IsRegular():
+		case strings.HasSuffix(n, ".pth") && !e.isRegular():
 			r.notes = append(r.notes, p+" 不是一般檔案（symlink 之類），沒有檢查它會不會執行程式")
 		case strings.HasSuffix(n, ".pth"):
-			b, ok := readHead(p, sitePkgHead+1)
+			b, ok := readHead(src, p, sitePkgHead+1)
 			if !ok {
 				r.notes = append(r.notes, p+" 讀不到，沒有檢查它會不會執行程式")
 				continue
@@ -231,26 +234,48 @@ func readSitePackages(dir string) sitePkgDir {
 	return r
 }
 
+// errText is err without the path it names, for a text that says the path
+// itself: a PathError's own error, a replay's "not in fixture".
 func errText(err error) string {
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
 		return pe.Err.Error()
 	}
+	if errors.Is(err, hostenv.ErrNotRecorded) {
+		return hostenv.ErrNotRecorded.Error()
+	}
 	return err.Error()
 }
 
-// readHead reads at most max bytes of a regular file, not through a symlink.
-func readHead(p string, max int64) ([]byte, bool) {
-	f, err := osutil.OpenNoFollow(p, os.O_RDONLY, 0, true)
-	if err != nil {
-		return nil, false
+// readHead reads at most max bytes of a regular file, not through a
+// symlink, through the host source.
+func readHead(src hostenv.Source, p string, max int64) ([]byte, bool) {
+	b, err := hostenv.ReadFileNoFollowMax(src, p, max)
+	return b, err == nil || errors.Is(err, hostenv.ErrTruncated)
+}
+
+// dirEnt is one entry of a folder read through the host source: its
+// Lstat, or the error that gave (not a regular file, nor a folder, then).
+type dirEnt struct {
+	name string
+	st   hostenv.FileStat
+	err  error
+}
+
+func (e dirEnt) isDir() bool     { return e.err == nil && e.st.Mode.IsDir() }
+func (e dirEnt) isRegular() bool { return e.err == nil && e.st.Mode.IsRegular() }
+func (e dirEnt) isLink() bool    { return e.err == nil && e.st.Mode&fs.ModeSymlink != 0 }
+
+// lsDir is os.ReadDir through src: sorted names, each with its Lstat.
+func lsDir(src hostenv.Source, dir string) ([]dirEnt, error) {
+	hp := hostPaths() // the host's path spelling (S-272-2)
+	names, err := src.ReadDir(dir)
+	out := make([]dirEnt, 0, len(names))
+	for _, n := range names {
+		st, lerr := hostenv.Lstat(src, hp.Join(dir, n))
+		out = append(out, dirEnt{n, st, lerr})
 	}
-	defer f.Close()
-	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() {
-		return nil, false
-	}
-	b, err := io.ReadAll(io.LimitReader(f, max))
-	return b, err == nil
+	return out, err
 }
 
 // metaNameVersion reads Name and Version from the headers of a METADATA or
@@ -306,8 +331,8 @@ var knownPth = []struct {
 	{regexp.MustCompile(`^distutils-precedence\.pth$`), "setuptools", []*regexp.Regexp{
 		regexp.MustCompile(`^import os; var = 'SETUPTOOLS_USE_DISTUTILS'; enabled = os\.environ\.get\(var, '(?:local|stdlib)'\) == 'local'; enabled and __import__\('_distutils_hack'\)\.add_shim\(\); ?$`)}, true,
 		func(dir, name string, _ []string, _ []byte) []string { // the module and the .pth setuptools installed, as its RECORD has them
-			mod := filepath.Join(dir, "_distutils_hack", "__init__.py")
-			if rec, ok := recordHas(dir, "setuptools-*.dist-info", "_distutils_hack/__init__.py"); ok && sameRecordHas(dir, rec, name) {
+			mod := hostPaths().Join(dir, "_distutils_hack", "__init__.py")
+			if rec, ok := recordHas(hostSource(), dir, "setuptools-*.dist-info", "_distutils_hack/__init__.py"); ok && sameRecordHas(dir, rec, name) {
 				return []string{rec, mod}
 			}
 			if managedDir(dir) { // the system's setuptools (Debian keeps no RECORD)
@@ -317,19 +342,19 @@ var knownPth = []struct {
 		}},
 	{regexp.MustCompile(`^_virtualenv\.pth$`), "virtualenv", []*regexp.Regexp{regexp.MustCompile(`^import _virtualenv$`)}, true,
 		func(dir, _ string, _ []string, _ []byte) []string { // a venv virtualenv made says so in its pyvenv.cfg
-			cfg := filepath.Join(dir, "..", "..", "..", "pyvenv.cfg")
-			b, ok := readHead(cfg, sitePkgHead)
+			cfg := hostPaths().Join(dir, "..", "..", "..", "pyvenv.cfg")
+			b, ok := readHead(hostSource(), cfg, sitePkgHead)
 			if !ok || !virtualenvKey.Match(b) {
 				return nil
 			}
-			return []string{filepath.Clean(cfg), filepath.Join(dir, "_virtualenv.py")}
+			return []string{hostPaths().Clean(cfg), hostPaths().Join(dir, "_virtualenv.py")}
 		}},
 	{regexp.MustCompile(`^__editable__\.[A-Za-z0-9_.+-]+\.pth$`), "editable install", []*regexp.Regexp{editableLine}, true,
 		func(dir, name string, lines []string, _ []byte) []string { // the finder and the .pth the package's RECORD lists
 			m := editableLine.FindStringSubmatch(lines[0])
 			dist := strings.TrimSuffix(strings.TrimPrefix(name, "__editable__."), ".pth")
-			if rec, ok := recordHas(dir, dist+".dist-info", m[1]+".py"); ok && len(lines) == 1 && sameRecordHas(dir, rec, name) {
-				return []string{rec, filepath.Join(dir, m[1]+".py")}
+			if rec, ok := recordHas(hostSource(), dir, dist+".dist-info", m[1]+".py"); ok && len(lines) == 1 && sameRecordHas(dir, rec, name) {
+				return []string{rec, hostPaths().Join(dir, m[1]+".py")}
 			}
 			return nil
 		}},
@@ -354,14 +379,15 @@ var virtualenvKey = regexp.MustCompile(`(?m)^virtualenv\s*=`)
 // name too, with its hash: a .pth written next to a real install, which
 // no RECORD lists, is not that install's (S-239r-1).
 func sameRecordHas(dir, rec, name string) bool {
-	_, ok := recordHas(dir, filepath.Base(filepath.Dir(rec)), name)
+	hp := hostPaths() // the host's path spelling (S-272-2)
+	_, ok := recordHas(hostSource(), dir, hp.Base(hp.Dir(rec)), name)
 	return ok
 }
 
 // pthRecord is the RECORD that lists dir's .pth name with its hash, or,
 // in the system package manager's folders (no RECORD there), none needed.
 func pthRecord(dir, name string) []string {
-	if rec, ok := recordHas(dir, "*.dist-info", name); ok {
+	if rec, ok := recordHas(hostSource(), dir, "*.dist-info", name); ok {
 		return []string{rec}
 	}
 	if managedDir(dir) {
@@ -383,11 +409,12 @@ func managedDir(dir string) bool {
 // rootChain: dir and every folder above it are root's alone (rootOnly), so
 // nothing in it was written by another user.
 func rootChain(dir string) bool {
-	for p := filepath.Clean(dir); ; p = filepath.Dir(p) {
+	hp := hostPaths() // the host's path spelling (S-272-2)
+	for p := hp.Clean(dir); ; p = hp.Dir(p) {
 		if !rootOnly(p, true) {
 			return false
 		}
-		if filepath.Dir(p) == p {
+		if hp.Dir(p) == p {
 			return true
 		}
 	}
@@ -406,12 +433,13 @@ func unverifiedDistutilsHack(dirs []string, complete bool) bool {
 	}
 	seen := map[string]bool{}
 	var all []string
+	src := hostSource()
 	for _, d := range dirs {
 		if !seen[d] {
 			seen[d] = true
 			all = append(all, d)
 		}
-		added, whole := pthPaths(d)
+		added, whole := pthPaths(src, d)
 		if !whole {
 			return true // a .pth not read whole: a folder it adds is not known
 		}
@@ -426,7 +454,7 @@ func unverifiedDistutilsHack(dirs []string, complete bool) bool {
 		}
 	}
 	for _, d := range all {
-		ents, err := os.ReadDir(d)
+		ents, err := lsDir(src, d)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // not there: nothing to import from it (a file there, a zip, can be imported from)
 		}
@@ -434,9 +462,9 @@ func unverifiedDistutilsHack(dirs []string, complete bool) bool {
 			return true
 		}
 		for _, e := range ents {
-			n := e.Name()
+			n := e.name
 			if n == "_distutils_hack" {
-				if _, rec := recordHas(d, "setuptools-*.dist-info", "_distutils_hack/__init__.py"); !e.IsDir() || !(rec || systemModule(d, "_distutils_hack/__init__.py")) {
+				if _, rec := recordHas(src, d, "setuptools-*.dist-info", "_distutils_hack/__init__.py"); !e.isDir() || !(rec || systemModule(d, "_distutils_hack/__init__.py")) {
 					return true
 				}
 			} else if strings.HasPrefix(n, "_distutils_hack.") {
@@ -463,19 +491,20 @@ func pySpace(r rune) bool { return unicode.IsSpace(r) || r >= 0x1c && r <= 0x1f 
 // sys.path, read as site.py reads them (a line starting "#" or "import"
 // as written is not one; trailing white space dropped; relative ones taken
 // from dir); whole is false when a .pth there was not read whole.
-func pthPaths(dir string) (out []string, whole bool) {
-	ents, err := os.ReadDir(dir)
+func pthPaths(src hostenv.Source, dir string) (out []string, whole bool) {
+	hp := hostPaths() // the host's path spelling (S-272-2)
+	ents, err := lsDir(src, dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, false
 	}
 	for _, e := range ents {
-		if !strings.HasSuffix(e.Name(), ".pth") {
+		if !strings.HasSuffix(e.name, ".pth") {
 			continue
 		}
-		if !e.Type().IsRegular() {
+		if !e.isRegular() {
 			return nil, false
 		}
-		b, ok := readHead(filepath.Join(dir, e.Name()), sitePkgHead+1)
+		b, ok := readHead(src, hp.Join(dir, e.name), sitePkgHead+1)
 		if !ok || len(b) > sitePkgHead {
 			return nil, false
 		}
@@ -491,38 +520,102 @@ var rootOnly = rootOnlyFile
 // osManagedPrefixes), the folder, the .pth and the module are root's and
 // no one else can write them, as the package manager installed them.
 func systemOwned(dir, name, rel string) bool {
-	return systemModule(dir, rel) && rootOnly(filepath.Join(dir, name), false)
+	hp := hostPaths() // the host's path spelling (S-272-2)
+	return systemModule(dir, rel) && rootOnly(hp.Join(dir, name), false)
 }
 
 // systemModule: rel in dir is the system package manager's: under its
 // prefixes, the folders up to / and the file root's alone.
 func systemModule(dir, rel string) bool {
-	return managedDir(dir) && rootChain(dir) && rootOnly(filepath.Join(dir, filepath.FromSlash(rel)), false)
+	hp := hostPaths() // the host's path spelling (S-272-2)
+	return managedDir(dir) && rootChain(dir) && rootOnly(hp.Join(dir, hp.FromSlash(rel)), false)
 }
 
 // recordHas: a dist-info matching glob in dir lists rel in its RECORD, and
 // the file there now has the sha256 RECORD gives; rec is that RECORD.
-func recordHas(dir, glob, rel string) (rec string, ok bool) {
-	ms, _ := filepath.Glob(filepath.Join(dir, glob))
-	for _, m := range ms {
-		b, ok := readHead(filepath.Join(m, "RECORD"), 4<<20)
+// recordRow is a RECORD line: a file's path and its sha256 ("" if none).
+type recordRow struct{ path, sha256 string }
+
+// recordRows reads a RECORD as the CSV it is (PEP 376): a path with a
+// comma or a quote is quoted (S-272-5: a split at ",sha256=" kept the
+// quotes, and such a file was never matched). A line it cannot parse (a
+// bare quote, a RECORD cut at its size cap) is skipped and the rest read:
+// stopping there would leave the files after it unverified (S-285-1).
+func recordRows(b []byte) []recordRow {
+	r := csv.NewReader(bytes.NewReader(b))
+	r.FieldsPerRecord = -1
+	var out []recordRow
+	for {
+		f, err := r.Read()
+		var pe *csv.ParseError
+		if errors.As(err, &pe) {
+			continue
+		}
+		if err != nil {
+			return out // io.EOF
+		}
+		if len(f) < 2 {
+			continue
+		}
+		h, _ := strings.CutPrefix(f[1], "sha256=")
+		if h == f[1] {
+			h = "" // another algorithm, or none: not verified
+		}
+		out = append(out, recordRow{f[0], h})
+	}
+}
+
+func recordHas(src hostenv.Source, dir, glob, rel string) (rec string, ok bool) {
+	// glob is one name (a dist-info folder): matched against dir's entries,
+	// so the host's path form does not matter (hostenv.Glob is POSIX-only:
+	// on a Windows host no RECORD was found, and a setuptools .pth was
+	// listed as one to look at).
+	// On Windows, whose file names are matched without case, the name and
+	// RECORD's path are too, and RECORD's \ (an old pip's) is read as /.
+	win := src.Info().GOOS == "windows"
+	fold := func(s string) string {
+		if win {
+			return strings.ToLower(s)
+		}
+		return s
+	}
+	names, _ := src.ReadDir(dir)
+	for _, n := range names {
+		if m, _ := path.Match(fold(glob), fold(n)); !m {
+			continue
+		}
+		recp := hostJoin(src, dir, n, "RECORD")
+		b, ok := readHead(src, recp, 4<<20)
 		if !ok {
 			continue
 		}
-		for _, l := range strings.Split(string(b), "\n") {
-			want, ok := strings.CutPrefix(strings.TrimRight(l, "\r"), rel+",sha256=")
-			if !ok {
+		for _, row := range recordRows(b) {
+			p, want := row.path, row.sha256
+			if win {
+				p = strings.ReplaceAll(p, `\`, "/")
+			}
+			if want == "" || fold(p) != fold(rel) {
 				continue
 			}
-			want, _, _ = strings.Cut(want, ",")
-			b, ok := readHead(filepath.Join(dir, filepath.FromSlash(rel)), 4<<20)
+			b, ok := readHead(src, hostJoin(src, dir, rel), 4<<20)
 			sum := sha256.Sum256(b)
 			if ok && want != "" && base64.RawURLEncoding.EncodeToString(sum[:]) == want {
-				return filepath.Join(m, "RECORD"), true
+				return recp, true
 			}
 		}
 	}
 	return "", false
+}
+
+// hostJoin joins dir and the slash-separated names after it as the host
+// source writes paths: with \ on Windows, / elsewhere, whichever OS runs
+// the check.
+func hostJoin(src hostenv.Source, dir string, names ...string) string {
+	rel := path.Join(names...)
+	if src.Info().GOOS != "windows" {
+		return path.Join(dir, rel)
+	}
+	return strings.TrimRight(dir, `\`) + `\` + strings.ReplaceAll(rel, "/", `\`)
 }
 
 // editableLine is setuptools' editable-install finder line; the module it
@@ -569,6 +662,7 @@ func pthLines(raw string) []string {
 
 // pthPathLines are the folders b's path lines add (pthPaths, one file).
 func pthPathLines(dir string, b []byte) []string {
+	hp := hostPaths() // the host's path spelling (S-272-2)
 	var out []string
 	for _, l := range pthLines(strings.TrimPrefix(string(b), "\ufeff")) {
 		if strings.HasPrefix(l, "#") || strings.HasPrefix(l, "import ") || strings.HasPrefix(l, "import\t") {
@@ -577,10 +671,10 @@ func pthPathLines(dir string, b []byte) []string {
 		if l = strings.TrimRightFunc(l, pySpace); l == "" {
 			continue
 		}
-		if !filepath.IsAbs(l) {
-			l = filepath.Join(dir, l)
+		if !hp.IsAbs(l) {
+			l = hp.Join(dir, l)
 		}
-		out = append(out, filepath.Clean(l))
+		out = append(out, hp.Clean(l))
 	}
 	return out
 }
@@ -589,6 +683,7 @@ func pthPathLines(dir string, b []byte) []string {
 // "import " or "import\t", a UTF-8 BOM dropped, lines split as pthLineEnd
 // says); ok is false when there are none.
 func pthImports(dir, name string, b []byte) (PthFile, bool) {
+	hp := hostPaths() // the host's path spelling (S-272-2)
 	var f PthFile
 	var lines []string
 	raw := strings.TrimPrefix(string(b), "\ufeff")
@@ -623,7 +718,7 @@ func pthImports(dir, name string, b []byte) (PthFile, bool) {
 		files := k.record(dir, name, lines, b)
 		switch {
 		case files == nil:
-		case rootChain(dir) && rootOnly(filepath.Join(dir, name), false) && allRootOnly(files):
+		case rootChain(dir) && rootOnly(hp.Join(dir, name), false) && allRootOnly(files):
 			f.Known = k.label
 		case k.info:
 			f.Unproven = k.label
@@ -632,3 +727,7 @@ func pthImports(dir, name string, b []byte) (PthFile, bool) {
 	}
 	return f, true
 }
+
+// hostPaths are the path operations of the host read: a Linux host's paths
+// keep "/" read on any machine (S-272-2).
+func hostPaths() hostenv.PathOps { return hostenv.PathFor(hostSource()) }

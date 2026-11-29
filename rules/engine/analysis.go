@@ -34,7 +34,14 @@ type entry struct {
 	raw   bool // the value came from input, even through a sanitizer ($n = basename($_GET['n']))
 	emb   bool // the input is embedded in a larger string ("WHERE id = " . $id), not passed as is
 	weak  bool // all the input came through the result of a call the analysis does not know (get_post($id))
+	arr   bool // PHP: the value is an array, on every path that taints it (array(...), [...], explode()): maybe_unserialize() returns it as is
 	keys  bool // an array tainted only by what was written under literal keys ($q['a'] = $in): another literal key it does not hold reads clean (get)
+	ext   bool // tainted only by extract() of input, which sets strings and arrays: a property of it ($wpdb->prefix) holds no input (postfix)
+	// litKeys (PHP): an array every key of which is a literal (['db.host' =>
+	// $in], array(...), [], written by literal key since), on every path, with
+	// input in it or not: a foreach over it binds keys that are no input (loop).
+	// Any write under a computed key clears it.
+	litKeys bool
 }
 
 type state map[string]entry
@@ -55,7 +62,7 @@ func (s state) get(key string) (entry, bool) {
 	for k := key; k != ""; {
 		if e, ok := s[k]; ok {
 			if e.keys && e.taint && strings.HasPrefix(below, "[") && below != "[*]" {
-				e.taint, e.raw, e.emb, e.weak = false, false, false, false
+				e.taint, e.raw, e.emb, e.weak, e.arr = false, false, false, false, false
 			}
 			return e, true
 		}
@@ -92,12 +99,17 @@ func mergeInto(x, y state) state {
 		if e, ok := s.get(k); ok {
 			return e
 		}
+		if x, ok := extractEntry(s, k); ok {
+			return x // a variable extract() of input may have set on that path (context.go)
+		}
 		return entry{taint: src, src: src, raw: src}
 	}
 	both := func(a, b entry) entry {
 		return entry{taint: a.taint || b.taint, src: a.src || b.src, sep: a.sep && b.sep, san: a.san && b.san, pre: a.pre && b.pre,
-			raw: a.raw || b.raw, emb: a.emb || b.emb, weak: weakOf(a.taint, a.weak, b.taint, b.weak),
-			keys: (a.taint || b.taint) && (!a.taint || a.keys) && (!b.taint || b.keys)} // tainted only under literal keys on every path that taints it
+			raw: a.raw || b.raw, emb: a.emb || b.emb, weak: weakOf(a.taint, a.weak, b.taint, b.weak), arr: weakOf(a.taint, a.arr, b.taint, b.arr),
+			keys:    (a.taint || b.taint) && (!a.taint || a.keys) && (!b.taint || b.keys), // tainted only under literal keys on every path that taints it
+			ext:     (a.taint || b.taint) && (!a.taint || a.ext) && (!b.taint || b.ext),
+			litKeys: a.litKeys && b.litKeys} // every path, not only the tainted ones: $u = [] then $u[$k] = 1 on one
 	}
 	type add struct {
 		k string
@@ -122,7 +134,7 @@ func mergeInto(x, y state) state {
 	return x
 }
 
-type val struct{ taint, san, pre, raw, emb, weak bool } // pre, raw: see entry; set by assign only
+type val struct{ taint, san, pre, raw, emb, weak, arr, litKeys bool } // pre, raw: see entry; set by assign only; arr: as weak, every tainted part; litKeys: every part
 
 // weakOf is the weak flag of a value with two tainted-or-not parts: weak when
 // some part is tainted and every tainted part is weak.
@@ -180,17 +192,23 @@ type analysis struct {
 	cparents map[string]string
 	cproj    *Project // the project, for those classes' parents in other files, also in the pass that follows no calls
 
-	lits   map[string][]Token // values written in the code, kept for argument conditions (context.go)
-	locals map[string]bool    // names of the file's own functions and methods (context.go)
-	defs   map[string]string  // PHP: define('NAME', 'text') in this file (context.go)
-	fname  string             // name of the function being analysed
+	lits    map[string][]Token // values written in the code, kept for argument conditions (context.go)
+	extLits map[string]bool    // a name every value written in the code gives is an extension ('.png'): fixedExtEnd
+	arrRef  map[string]bool    // names whose arr mark cannot be believed (arrUnsure)
+	atsDefs map[string][]Token // $r = shortcode_atts(<array>, ...): the array, for extract($r) (context.go)
+	arrs    map[string][]Token // x = <value with no input> in the function being analysed, for litArray (context.go)
+	locals  map[string]bool    // names of the file's own functions and methods (context.go)
+	defs    map[string]string  // PHP: define('NAME', 'text') in this file (context.go)
+	fname   string             // name of the function being analysed
 
 	file  string            // the file analysed, for findings and for calls into other files
 	proj  *Project          // the project the file belongs to, or nil (project.go)
 	types map[string]string // variable → class of the object assigned to it ($x = new Foo)
 
 	ftoks  []Token              // the file's tokens, for the receiver condition (receiver.go)
+	fflags *fileFlags           // what ftoks says of the file, shared by every analysis of it (fileFlags)
 	rdefs  map[string][][]Token // what names of the file are assigned or annotated with, built on first use
+	hprops *handleProps         // the file's property table for the handle condition, built on first use (handle.go)
 	rcls   map[string][]string  // PHP: variables the file binds only to new objects, and their classes (recvClasses), built on first use
 	colls  map[string]bool      // names the file binds once, at the top, to a collection (urlguard.go collectionName), built on use
 	fregs  *fnRegions           // the file's function literals (urlcapture.go), built on use
@@ -303,11 +321,14 @@ func (a *analysis) stmt(s *stmt, st state) (state, uint8) {
 		a.markAssign(st, s.toks)
 		a.extractStmt(st, s.toks)
 		a.unsetStmt(st, s.toks)
+		a.outParamStmt(st, s.toks)
 		a.recordLit(st, s.toks)
+		a.atsAssign(st, s.toks)
 		return st, a.exitOf(s.toks)
 	case sIf:
 		a.sinks(st, s.toks)
 		a.condAssign(st, s.toks)
+		a.outParamStmt(st, s.toks)
 		t1, _ := a.refine(st, s.toks, true)
 		a.nonceCond(t1, s.toks, true)
 		// request aliases (reqalias.go): each branch starts from what held
@@ -395,6 +416,28 @@ func (a *analysis) stmt(s *stmt, st state) (state, uint8) {
 	return st, noExit
 }
 
+// closureScope: a PHP closure has a scope of its own, which sees only the
+// variables of its use (...): what extract() of input may have set around it
+// reaches the closure through those, and its own parameters and other names
+// are not the input (the markers are dropped).
+func closureScope(x state, f *fn) {
+	for _, u := range f.uses {
+		if u.Kind != Var {
+			continue
+		}
+		if _, ok := x[u.Text]; !ok {
+			if e, ok := extractEntry(x, u.Text); ok {
+				x[u.Text] = e
+			}
+		}
+	}
+	for k := range x {
+		if strings.HasPrefix(k, extractKey) {
+			delete(x, k)
+		}
+	}
+}
+
 // try: the body may stop at any statement, so a handler starts from what the
 // state was before or after it; the code after continues from every path that
 // did not exit.
@@ -411,8 +454,12 @@ func (a *analysis) try(s *stmt, st state) (state, uint8) {
 	} else {
 		exit = min(exit, e1)
 	}
-	for _, h := range s.handlers {
-		sh, eh := a.block(h, from.clone())
+	for i, h := range s.handlers {
+		in := from.clone()
+		if i < len(s.catchVars) && s.catchVars[i] != "" {
+			a.setTarget(in, []Token{{Kind: Var, Text: s.catchVars[i]}}, val{}, "=", false) // the exception object the catch binds
+		}
+		sh, eh := a.block(h, in)
 		if eh == noExit {
 			outs = append(outs, sh)
 		} else {
@@ -489,6 +536,9 @@ func (a *analysis) function(f *fn, st state) {
 	x := state{}
 	if !f.fresh {
 		x = st.clone()
+		if a.php && !f.arrow {
+			closureScope(x, f)
+		}
 	}
 	for _, p := range f.params {
 		if p.Kind == Var || p.Kind == Ident {
@@ -501,11 +551,24 @@ func (a *analysis) function(f *fn, st state) {
 			if e, ok := x[name]; ok && e.taint && !v.taint {
 				continue // two seeds of one parameter: the tainted one holds
 			}
-			x[name] = entry{taint: v.taint, san: v.san, pre: v.pre, raw: v.raw, emb: v.emb, weak: v.weak}
+			x[name] = entry{taint: v.taint, san: v.san, pre: v.pre, raw: v.raw, emb: v.emb, weak: v.weak} // no arr: a callback is given the collection's values, not the collection
 		}
 	}
 	a.seed = nil
+	if a.php && !f.fresh {
+		for _, p := range fnParamNames(f) {
+			if _, ok := x[p]; !ok && p != "" {
+				x[p] = entry{} // a parameter is the caller's value, not what extract() set around the closure
+			}
+		}
+	}
 	curParams, curMoved := a.curParams, a.curMoved
+	arrs, atsDefs := a.arrs, a.atsDefs // what a function assigns is its own: another function's $defaults says nothing here
+	a.arrs, a.atsDefs = nil, nil       // a PHP named function sees nothing of the code around it
+	if !f.fresh {
+		a.arrs, a.atsDefs = maps.Clone(arrs), maps.Clone(atsDefs) // a closure or arrow function sees the enclosing scope's
+	}
+	defer func() { a.arrs, a.atsDefs = arrs, atsDefs }()
 	a.curParams = fnParamNames(f)
 	a.curMoved = paramsMoved(f.body, a.curParams)
 	defer func() { a.curParams, a.curMoved = curParams, curMoved }()
@@ -580,8 +643,12 @@ func (a *analysis) loop(s *stmt, st state) state {
 	bind := func(x state) {
 		for k, t := range tl {
 			v := iv
-			if k == 0 && keyed && a.keysTainted(x, iter) {
+			v.arr = false // a key or one value of the collection, of any kind
+			switch {
+			case k == 0 && keyed && a.keysTainted(x, iter):
 				v = val{taint: true} // the keys of a cleaned array are still the input's (context.go)
+			case k == 0 && keyed && iv.litKeys && a.litKeysSure(iter):
+				v = val{} // ['db.host' => $in]: the keys are the code's literals, only the values input
 			}
 			a.setTarget(x, t, v, "=", false)
 		}
@@ -702,8 +769,18 @@ func (a *analysis) assign(st state, t []Token) (val, bool) {
 		}
 	}
 	cls := a.newClass(rhs)
-	for _, tg := range a.targetList(lhs) {
-		a.setTarget(st, tg, v, t[k].Text, sep)
+	tl := a.targetList(lhs)
+	tv := v
+	if len(tl) != 1 || isOpen(lhs[0]) || lhs[0].word("list") || lhs[0].word("array") {
+		tv.arr = false // [$a, $b] = $arr: each one value of it, of any kind
+	}
+	for _, tg := range tl {
+		a.setTarget(st, tg, tv, t[k].Text, sep)
+		if len(a.r.handleRaw) > 0 {
+			if key, _, ok := a.pathKey(tg); ok {
+				a.handleAssign(st, key, rhs, t[k].Text)
+			}
+		}
 		a.sourceParts(st, tg, rhs, t[k].Text)
 		a.sourceNot(st, tg, rhs, t[k].Text)
 		if key, _, ok := a.pathKey(tg); ok {
@@ -848,17 +925,18 @@ func (a *analysis) setTarget(st state, tg []Token, v val, op string, sep bool) {
 		if v.taint {
 			keys = (!e.taint || e.keys) && !strings.HasSuffix(key, "[*]")
 		}
-		st[container] = entry{taint: e.taint || v.taint, raw: e.raw || v.raw, emb: e.emb || v.emb, weak: weakOf(e.taint, e.weak, v.taint, v.weak), keys: keys}
+		st[container] = entry{taint: e.taint || v.taint, raw: e.raw || v.raw, emb: e.emb || v.emb, weak: weakOf(e.taint, e.weak, v.taint, v.weak), arr: a.php && weakOf(e.taint, e.arr, v.taint, true), keys: keys,
+			litKeys: e.litKeys && !strings.HasSuffix(key, "[*]")} // $a['k'] = $x keeps the keys literal; $a[$k] = $x, input or not, does not
 		if strings.HasSuffix(key, "[*]") && v.taint {
-			st.del(container) // $a[$i] = input may overwrite any key: forget what was known per key
-			st[container] = entry{taint: true, raw: true, emb: v.emb, weak: v.weak}
+			st.del(container)                                                                                          // $a[$i] = input may overwrite any key: forget what was known per key
+			st[container] = entry{taint: true, raw: true, emb: v.emb, weak: v.weak, arr: a.php && (!e.taint || e.arr)} // written by key: an array, unless it held input of another kind
 		}
 		if !strings.HasSuffix(key, "[*]") {
 			// $args['limit'] = absint(...): the key itself is known; reading another key
 			// or the whole array still sees the container.
 			if op == "=" {
 				st.del(key)
-				st[key] = entry{taint: v.taint, san: v.san, sep: sep, pre: v.pre, raw: v.raw, emb: v.emb, weak: v.weak}
+				st[key] = entry{taint: v.taint, san: v.san, sep: sep, pre: v.pre, raw: v.raw, emb: v.emb, weak: v.weak, arr: v.arr}
 			} else {
 				ek, _ := st.get(key) // $q['w'] .= $input taints the key it appends to
 				st[key] = entry{taint: ek.taint || v.taint, sep: sep, pre: ek.pre, raw: ek.raw || v.raw, emb: ek.emb || v.taint,
@@ -869,7 +947,7 @@ func (a *analysis) setTarget(st state, tg []Token, v val, op string, sep bool) {
 	}
 	if op == "=" || op == ":=" {
 		st.del(key)
-		st[key] = entry{taint: v.taint, san: v.san, sep: sep, pre: v.pre, raw: v.raw, emb: v.emb, weak: v.weak}
+		st[key] = entry{taint: v.taint, san: v.san, sep: sep, pre: v.pre, raw: v.raw, emb: v.emb, weak: v.weak, arr: v.arr, litKeys: v.litKeys}
 		return
 	}
 	e, _ := st.get(key)
@@ -1306,18 +1384,23 @@ func (a *analysis) expr(st state, t []Token, whole bool) val {
 		v.taint = v.taint || tv.taint
 		v.emb = v.emb || tv.emb
 		v.san = tv.san
+		v.arr = tv.arr
+		v.litKeys = tv.litKeys
 		terms++
 		i = max(e, i+1)
 	}
 	if terms != 1 {
 		v.san = false
+		v.arr = false // "a" . $arr, $n + 1: a string or a number (array + array is rare enough to report)
+		v.litKeys = false
 		v.emb = v.emb || v.taint // "SELECT " . $x, "a" + x, "%s" % x
 	}
 	return v
 }
 
 func or(x, y val) val {
-	return val{taint: x.taint || y.taint, emb: x.emb || y.emb, weak: weakOf(x.taint, x.weak, y.taint, y.weak)}
+	return val{taint: x.taint || y.taint, emb: x.emb || y.emb, weak: weakOf(x.taint, x.weak, y.taint, y.weak), arr: weakOf(x.taint, x.arr, y.taint, y.arr),
+		litKeys: x.litKeys && y.litKeys}
 }
 
 func (a *analysis) anyOf(st state, parts [][]Token, whole bool) val {
@@ -1406,12 +1489,17 @@ func (a *analysis) term(st state, t []Token, i int, whole bool) (val, int) {
 				_, e := a.term(st, t, c+1, false)
 				return val{}, e // (int) $x: a number carries no injection
 			}
-			return a.term(st, t, c+1, whole) // (string) $x, (array) $x: the value passes through
+			v, e := a.term(st, t, c+1, whole) // (string) $x, (array) $x: the value passes through
+			v.arr = v.taint && strings.EqualFold(inner[0].Text, "array")
+			return v, e
 		}
 		return a.postfix(st, t, i, c+1, a.expr(st, inner, whole), whole)
 	case tk.op("[") || tk.op("{"):
 		c := closeOf(t, i)
-		return a.postfix(st, t, i, c+1, a.literal(st, inside(t, i, c), tk.Text, whole), whole)
+		lv := a.literal(st, inside(t, i, c), tk.Text, whole)
+		lv.arr = a.php && tk.op("[") && lv.taint // [$_POST['a']]: an array
+		lv.litKeys = a.php && tk.op("[") && allLitKeys(inside(t, i, c))
+		return a.postfix(st, t, i, c+1, lv, whole)
 	case a.php && tk.word("match") && i+1 < len(t) && t[i+1].op("(") && closeOf(t, i+1)+1 < len(t) && t[closeOf(t, i+1)+1].op("{") &&
 		(i == 0 || !memberOp(true, t[i-1])):
 		return a.matchExpr(st, t, i, whole)
@@ -1486,6 +1574,7 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 	}
 	srcEnd := -1
 	byKeys, litIdx := false, false // the value so far is an array tainted only under literal keys; the last access is a literal index
+	ext := false                   // the value so far is tainted only by extract(): a string or an array
 	source := func(pos int) {
 		if a.noSrc {
 			return
@@ -1502,10 +1591,15 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 		}
 		if key != "" {
 			if e, ok := st[key]; ok {
-				v = val{taint: e.taint || a.raw && e.raw, san: e.san, emb: e.emb, weak: e.weak}
+				v = val{taint: e.taint || a.raw && e.raw, san: e.san, emb: e.emb, weak: e.weak, arr: e.arr && arrPath(key) && !a.arrUnsure(t[start].Text),
+					litKeys: e.litKeys && key == t[start].Text && !a.arrUnsure(t[start].Text)} // $b = $u after fill($u): $b holds no more than $u
 				byKeys = e.keys && e.taint
+				ext = e.ext && e.taint
 			} else if byKeys && litIdx {
 				v, byKeys = val{}, false // a literal key an array tainted only under other literal keys does not hold
+			} else if x, ok := extractEntry(st, key); ok && a.php && pos == baseEnd {
+				v = val{taint: x.taint, raw: x.raw, emb: x.emb, weak: x.weak} // a variable extract() of input may have defined (context.go)
+				ext = true
 			}
 		}
 	}
@@ -1527,6 +1621,10 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 		}
 		switch {
 		case memberOp(a.php, tk) && j+1 < len(t) && (t[j+1].Kind == Ident || t[j+1].Kind == Var):
+			if ext {
+				v, ext = val{}, false // a property or method of a string or an array extract() set: no value from the input
+			}
+			v.arr, v.litKeys = false, false
 			// flask.request.form, self.request.GET: a source can start at a member.
 			source(j + 1)
 			if key != "" {
@@ -1538,6 +1636,7 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 			continue
 		case tk.op("["):
 			c := closeOf(t, j)
+			v.arr, v.litKeys = false, false // one value of the array, of any kind; a key the state holds gives its own below
 			if key != "" {
 				ik := a.idxOf(key, inside(t, j, c))
 				key += sepCh + "[" + ik + "]"
@@ -1583,6 +1682,8 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 					// through it is the input, not a guess.
 					weak: !(t[start].Kind == Str || formatFuncs[name] || a.passes(t, start, j-1) || key != "" && !a.returnsUnknown(key))}
 			}
+			v.arr = v.taint && sum == nil && fn != "" && arrayFuncs[strings.ToLower(fn)] // explode($s): an array whatever it is given
+			v.litKeys = a.php && sum == nil && strings.EqualFold(fn, "array") && allLitKeys(inside(t, j, c))
 			if key != "" {
 				key += sepCh + "()"
 			}
@@ -1761,13 +1862,26 @@ func (a *analysis) argsTaint(st state, inner []Token, fn string) bool {
 	return false
 }
 
+// arrayFuncs are the PHP functions that never return a string, whatever they
+// are given: an array (false or null on bad arguments). What one returns is an
+// array to maybe_unserialize(), which unserializes strings only; array(...)
+// is read as a call to array. Left out:
+// those that return one value of an array (array_pop, array_shift, current,
+// reset, end) and those that return what was stored or filtered, which may be
+// a string (apply_filters, get_option, get_post_meta). rules/README.md gives
+// each one's reason.
+var arrayFuncs = words("array explode str_split mb_str_split preg_split str_getcsv array_map array_filter array_values array_keys " +
+	"array_merge array_slice array_unique array_reverse array_combine array_flip array_chunk array_column array_diff " +
+	"array_intersect array_replace array_fill_keys compact wp_parse_args wp_parse_list wp_list_pluck")
+
 // passFuncs return their input reshaped but whole (decoded, trimmed, case or
 // slashes changed): input through them is still the input, not a guess, so a
 // webshell's system(base64_decode($c)) is followed into other functions.
 var passFuncs = map[string]map[string]bool{
 	"php": words("trim ltrim rtrim base64_decode urldecode rawurldecode stripslashes stripcslashes strtolower strtoupper " +
 		"ucfirst ucwords lcfirst str_replace str_ireplace substr strrev str_pad hex2bin html_entity_decode " +
-		"htmlspecialchars_decode wp_unslash gzinflate gzuncompress gzdecode str_rot13 convert_uudecode strval"),
+		"htmlspecialchars_decode wp_unslash gzinflate gzuncompress gzdecode str_rot13 convert_uudecode strval " +
+		"array"), // array(...): the values themselves, as [...] holds them
 	"python": words("unquote unquote_plus b64decode urlsafe_b64decode decode str bytes"),
 	"js":     words("decodeURIComponent decodeURI unescape atob String trim from"),
 }
@@ -1812,10 +1926,13 @@ func (a *analysis) argVal(st state, arg []Token, whole bool) val {
 	if len(arg) > 1 && arg[0].Kind == Ident && (a.py && arg[1].op("=") || a.php && arg[1].op(":")) {
 		arg = arg[2:]
 	}
+	spread := false
 	for len(arg) > 0 && (arg[0].op("...") || arg[0].op("*") || arg[0].op("**")) {
-		arg, whole = arg[1:], false
+		arg, whole, spread = arg[1:], false, true
 	}
-	return a.expr(st, arg, whole)
+	v := a.expr(st, arg, whole)
+	v.arr = v.arr && !spread // f(...$arr): its values, of any kind, are the arguments
+	return v
 }
 
 func (a *analysis) strVal(st state, tk Token) val {
@@ -1979,7 +2096,7 @@ var predicates = map[string]bool{"in_array": true, "array_key_exists": true, "is
 	"wp_http_validate_url": true, "url_has_allowed_host_and_scheme": true, "is_safe_url": true,
 	"allowed_file": true, "is_string": true, "isinstance": true, "wp_check_jsonp_callback": true,
 	"isBasePath": true, "isAbsolute": true, // Symfony Path::isBasePath($base, $path), Path::isAbsolute($path)
-	"isInternal": true} // Joomla Uri::isInternal($url): the URL stays on this site
+	"isInternal": true, "is_serialized_string": true} // Joomla Uri::isInternal($url): the URL stays on this site; WordPress: a serialized string unserializes to a string
 
 // zeroIsMatch reports a call of a zeroMeansMatch function that returns an int
 // (strncmp, strcmp and their kin), not a position or false (strpos, which
@@ -2233,6 +2350,10 @@ func (a *analysis) guardAtom(st state, atom []Token) (pos bool, keys []keyRef) {
 // from "found further on" (a truthy position).
 var posOrFalse = map[string]bool{"strpos": true, "stripos": true}
 
+// registryChecks are WordPress checks that a name is one the code registered
+// (register_taxonomy, register_post_type): a fixed list, as in_array's.
+var registryChecks = map[string]bool{"taxonomy_exists": true, "post_type_exists": true}
+
 // zeroIsValid are checks that return 0 for a valid value and an error code otherwise.
 var zeroIsValid = map[string]bool{"validate_file": true}
 
@@ -2309,6 +2430,22 @@ func (a *analysis) checkKeys(st state, atom []Token) []keyRef {
 		args := splitTop(atom[2:n-1], isComma)
 		if len(args) >= 2 && a.allowlist(st, args[1]) && !(atom[0].word("in_array") && looseNumbers(args)) && !lossyLookup(args[0]) {
 			return a.keysOf(args[0])
+		}
+		return nil
+	}
+	// WordPress taxonomy_exists($x) and post_type_exists($x): $x is the name of
+	// a taxonomy or post type the code registered, a fixed list as in_array's.
+	if a.php && n > 2 && atom[0].Kind == Ident && registryChecks[strings.ToLower(atom[0].Text)] && atom[1].op("(") && closeOf(atom, 1) == n-1 {
+		// only the value itself, no call around it: taxonomy_exists(sanitize_key($t))
+		// says nothing of $t
+		if args := splitTop(atom[2:n-1], isComma); len(args) >= 1 {
+			arg := stripParens(args[0])
+			if slices.ContainsFunc(arg, func(t Token) bool { return t.op("(") }) {
+				return nil
+			}
+			if key, _, ok := a.pathKey(arg); ok {
+				return []keyRef{{key: key}}
+			}
 		}
 		return nil
 	}
@@ -2615,7 +2752,24 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 	if cond != nil && cond.literal && !a.literalArg(st, cond, region, open) {
 		return false
 	}
+	if cond != nil && cond.fixedExt && open >= 0 {
+		if arg, ok := a.condArg(splitTop(region, isComma), cond); ok && a.fixedExtEnd(st, arg) {
+			return false // $basename . '-image' . $ext, $ext only ever '.jpg' or '.png': the stored type is fixed
+		}
+	}
+	if cond != nil && cond.notLiteral && a.literalArg(st, cond, region, open) {
+		return false // os.system("make clean"): a command written out in full
+	}
 	if a.noSources() {
+		if s.member && len(a.r.sanitizers) > 0 && a.expr(st, t[a.chainStart(t, i):i], false).san {
+			return false // SandboxedEnvironment().from_string(x): an object a sanitizer made
+		}
+		if s.member && cond != nil && len(cond.recvFrom) > 0 && !a.recvMadeBy(cond.recvFrom, cond.recvNames, t[a.chainStart(t, i):i]) {
+			return false // Engine().from_string(x): a Django template, not Jinja
+		}
+		if !s.member && cond != nil && len(cond.recvFrom) > 0 && !a.recvMadeBy(cond.recvFrom, nil, t[i:open]) {
+			return false // md5(x) of a function the file does not import from hashlib
+		}
 		a.span = spanText(t, i, end, open)
 		a.report(t[i].Line)
 		return true
@@ -2628,6 +2782,11 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 		if a.ownMethod(t, i+1) {
 			return false // $term_query->query($args): a method of the code's own, followed by its summary
 		}
+		if i+1 < len(t) && a.proj.ownMethodOnly(a.r, t[i+1].Text) {
+			// $Db->find(...) in a project that never names MongoDB and declares a find(): its own (receivers).
+			// Only where calls are followed in the project (proj): a file scanned on its own knows no project.
+			return false
+		}
 		recv = t[a.chainStart(t, i):i]
 		if a.expr(st, recv, false).san {
 			return false // a method of an object a sanitizer made (SandboxedEnvironment().from_string)
@@ -2635,11 +2794,23 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 		if cond != nil && len(cond.receiver) > 0 && !a.recvIs(cond.receiver, recv) {
 			return false // finders.find(path) is not a MongoDB collection
 		}
+		if cond != nil && len(cond.recvFrom) > 0 && !a.recvMadeBy(cond.recvFrom, cond.recvNames, recv) {
+			return false // Engine().from_string(x): a Django template, not Jinja
+		}
 		if cond != nil && len(cond.notReceiver) > 0 && a.recvSurely(cond.notReceiver, recv) {
 			return false // (new WP_Query)->query($args): a query built from an arguments array, not SQL
 		}
 		if cond != nil && len(cond.unlessImports) > 0 && a.importsLeaveOut(cond, recv) {
 			return false // a TypeORM repository on an SQL database: where becomes bound parameters
+		}
+	}
+	if !s.member && cond != nil && len(cond.recvFrom) > 0 && !a.recvMadeBy(cond.recvFrom, nil, t[i:open]) {
+		return false // md5(x) of a function the file does not import from hashlib
+	}
+	if !s.member && cond != nil && cond.handle > 0 {
+		args := splitTop(region, isComma)
+		if open < 0 || cond.handle > len(args) || !a.handleIs(st, cond, args[cond.handle-1]) {
+			return false // fwrite($fp, ...) on a file fopen() opened, or a handle the file does not show the origin of
 		}
 	}
 	whole := cond != nil && cond.whole
@@ -2671,7 +2842,8 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 		if cond != nil && len(cond.context) > 0 {
 			return a.contextTaint(st, t[i], arg, cond.context, cond.markup)
 		}
-		return hit(a.argVal(st, arg, whole)) && !(cond != nil && cond.leading && a.fixedStart(st, arg))
+		v := a.argVal(st, arg, whole)
+		return hit(v) && !(cond != nil && cond.leading && a.fixedStart(st, arg)) && !(cond != nil && cond.notArray && v.arr)
 	}
 	tainted := false
 	switch {
@@ -2679,6 +2851,15 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 		tainted = hit(a.expr(st, recv, false))
 	case open >= 0:
 		args := splitTop(region, isComma)
+		if cond != nil && cond.identPh {
+			for _, k := range a.identArgs(st, args) {
+				if reaches(args[k]) {
+					tainted = true
+					break
+				}
+			}
+			break
+		}
 		if cond != nil && (cond.arg != nil || cond.name != "") {
 			if arg, ok := a.condArg(args, cond); ok {
 				tainted = reaches(arg)

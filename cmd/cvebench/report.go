@@ -11,20 +11,25 @@ import (
 
 // markdown renders the summary and the per-case table. It names rules, files
 // and lines only, never code.
-func markdown(results []caseResult, rs []rules.Rule, now time.Time) string {
+func markdown(results []caseResult, rs []rules.Rule, now time.Time, scanNote string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# CVE bench\n\n%s, %d rules, %d cases.\n\n", now.Format("2006-01-02"), len(rs), len(results))
+	if scanNote != "" {
+		fmt.Fprintf(&b, "%s.\n\n", scanNote)
+	}
 	fmt.Fprintf(&b, "- caught: a rule of the case's class reports within %d lines of a line the fix changed, in the vulnerable release.\n", window)
 	b.WriteString("- fixed FP: a rule that caught the case still reports at the fix in the fixed release; the rate is over caught cases.\n")
 	b.WriteString("- rule source: a rule cites the id in its refs, so the rule was written from it; independent: no rule cites it.\n")
 	b.WriteString("- in fix files: reports of the case's class anywhere in the fix files of the vulnerable release, near the fix or not.\n")
 	b.WriteString("- findings and time: every report of every rule on the whole release, and the time to scan it.\n")
 	b.WriteString("- known gaps: cases the rules cannot catch yet (known_gap says why), run and listed apart, out of the rates.\n")
+	b.WriteString("- with sink lines: as caught and fixed FP, a finding of the class on the very line of the call the fix protects also counting (a case's [[sinks]], one per case, with the upstream fix as its basis). A cross-file flow is reported at the callee's sink, outside the fix files. Shown next to the main verdict, which does not count them. \"shared helper\": other flows reach that line too.\n")
+	b.WriteString("- with reference: as caught and fixed FP, a reference-tier rule (about how a call is made, not about input reaching it) also counting. The main verdict and the with-sink-lines columns leave those rules out; a reference rule's own rows say \"caught (reference)\".\n")
 	b.WriteString("- unfinished files: files a limit cut short, or too big to read; calls cut: files checked to the end whose calls were not all followed (cross-file findings may be missing). Cuts by cause count both.\n\n")
 
 	b.WriteString("## Summary\n\n")
-	b.WriteString("| group | cases | caught | catch rate | fixed FP | fixed FP rate | findings per release (vulnerable / fixed) | scan time per release |\n")
-	b.WriteString("|---|---|---|---|---|---|---|---|\n")
+	b.WriteString("| group | cases | caught | catch rate | fixed FP | fixed FP rate | findings per release (vulnerable / fixed) | scan time per release | caught with sink lines | fixed FP with sink lines | caught with reference | fixed FP with reference |\n")
+	b.WriteString("|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	groups := []struct {
 		name string
 		in   func(caseResult) bool
@@ -46,7 +51,7 @@ func markdown(results []caseResult, rs []rules.Rule, now time.Time) string {
 		}{key, func(r caseResult) bool { return r.Class == key }})
 	}
 	for _, g := range groups {
-		var n, caught, fp, vf, ff int
+		var n, caught, fp, vf, ff, cs, fs, cr, fr int
 		var t time.Duration
 		for _, r := range results {
 			if r.Err != "" || r.KnownGap != "" || !g.in(r) {
@@ -59,6 +64,18 @@ func markdown(results []caseResult, rs []rules.Rule, now time.Time) string {
 			if r.FixedFP {
 				fp++
 			}
+			if r.CaughtSink {
+				cs++
+			}
+			if r.FixedFPSink {
+				fs++
+			}
+			if r.CaughtRef {
+				cr++
+			}
+			if r.FixedFPRef {
+				fr++
+			}
 			vf += len(r.Vuln.Findings)
 			ff += len(r.FixedScan.Findings)
 			t += r.Vuln.Time + r.FixedScan.Time
@@ -66,8 +83,8 @@ func markdown(results []caseResult, rs []rules.Rule, now time.Time) string {
 		if n == 0 {
 			continue
 		}
-		fmt.Fprintf(&b, "| %s | %d | %d | %s | %d | %s | %.1f / %.1f | %.1fs |\n", g.name, n, caught, pct(caught, n), fp, pct(fp, caught),
-			float64(vf)/float64(n), float64(ff)/float64(n), t.Seconds()/float64(2*n))
+		fmt.Fprintf(&b, "| %s | %d | %d | %s | %d | %s | %.1f / %.1f | %.1fs | %d (%s) | %d (%s) | %d (%s) | %d (%s) |\n", g.name, n, caught, pct(caught, n), fp, pct(fp, caught),
+			float64(vf)/float64(n), float64(ff)/float64(n), t.Seconds()/float64(2*n), cs, pct(cs, n), fs, pct(fs, cs), cr, pct(cr, n), fr, pct(fr, cr))
 	}
 
 	var gaps []caseResult
@@ -105,9 +122,34 @@ func markdown(results []caseResult, rs []rules.Rule, now time.Time) string {
 		}
 		fmt.Fprintf(&b, "| %s | %d / %d |\n", c, v, f)
 	}
+	var clocked []string
+	for _, r := range results {
+		if r.Vuln.Clock+r.FixedScan.Clock > 0 {
+			clocked = append(clocked, fmt.Sprintf("| %s | %d / %d |", r.ID, r.Vuln.Clock, r.FixedScan.Clock))
+		}
+	}
+	if len(clocked) > 0 {
+		b.WriteString("\n## Cut by a clock\n\nFiles a clock or the heap cut short: these cases' results depend on how busy the machine was.\n\n| case | files (vulnerable / fixed) |\n|---|---|\n")
+		b.WriteString(strings.Join(clocked, "\n") + "\n")
+	}
+	var held []string
+	php := 0
+	for _, r := range results {
+		if r.Lang != "php" {
+			continue
+		}
+		php++
+		if r.Vuln.NamesIncomplete || r.FixedScan.NamesIncomplete {
+			held = append(held, fmt.Sprintf("| %s | %v / %v |", r.ID, r.Vuln.NamesIncomplete, r.FixedScan.NamesIncomplete))
+		}
+	}
+	if len(held) > 0 {
+		fmt.Fprintf(&b, "\n## Receivers held back\n\n%d of %d PHP cases: a file of the release was left out (a skipped folder, too deep, too big, not read), so no method sink counted as the project's own (receivers).\n\n| case | incomplete (vulnerable / fixed) |\n|---|---|\n", len(held), php)
+		b.WriteString(strings.Join(held, "\n") + "\n")
+	}
 	b.WriteString("\n## Cases\n\n")
-	b.WriteString("| case | package | releases | class | group | rule | vulnerable | fixed | in fix files | findings | unfinished files | scan time | calls cut | cuts by cause |\n")
-	b.WriteString("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+	b.WriteString("| case | package | releases | class | group | rule | vulnerable | fixed | in fix files | findings | unfinished files | scan time | calls cut | cuts by cause | at sink line (vulnerable / fixed) |\n")
+	b.WriteString("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, r := range results {
 		group := "independent"
 		if r.RuleSource {
@@ -116,18 +158,33 @@ func markdown(results []caseResult, rs []rules.Rule, now time.Time) string {
 		pkg := r.Ecosystem + " " + r.Package
 		rel := r.Vulnerable + " → " + r.Fixed
 		if r.Err != "" {
-			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | error | | | | | | | | |\n", r.ID, pkg, rel, r.Class, group)
+			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | error | | | | | | | | | |\n", r.ID, pkg, rel, r.Class, group)
 			continue
 		}
 		for _, rr := range r.Rules {
-			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s | %d | %d / %d | %d / %d | %.1fs / %.1fs | %d / %d | %s / %s |\n",
-				r.ID, pkg, rel, r.Class, group, rr.Rule, mark(rr.Vuln, "caught"), mark(rr.Fixed, "still reports"), r.InFixFiles,
+			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s | %d | %d / %d | %d / %d | %.1fs / %.1fs | %d / %d | %s / %s | %s |\n",
+				r.ID, pkg, rel, r.Class, group, rr.Rule, mark(rr.Vuln, caughtWord(rr)), mark(rr.Fixed, "still reports"), r.InFixFiles,
 				len(r.Vuln.Findings), len(r.FixedScan.Findings), r.Vuln.Unfinished, r.FixedScan.Unfinished,
 				r.Vuln.Time.Seconds(), r.FixedScan.Time.Seconds(), r.Vuln.CallsCut, r.FixedScan.CallsCut,
-				cutCell(r.Vuln.Cuts), cutCell(r.FixedScan.Cuts))
+				cutCell(r.Vuln.Cuts), cutCell(r.FixedScan.Cuts), sinkCell(r, rr))
 		}
 	}
 	return b.String()
+}
+
+// sinkCell is "-" for a case with no sink lines, else whether the rule reports
+// on one in the vulnerable and in the fixed release.
+func sinkCell(r caseResult, rr ruleResult) string {
+	if len(r.Sinks) == 0 {
+		return "-"
+	}
+	out := mark(rr.VulnSink, "caught") + " / " + mark(rr.FixedSink, "still reports")
+	for _, sl := range r.Sinks {
+		if sl.Shared {
+			return out + " (shared helper)"
+		}
+	}
+	return out
 }
 
 // cutCauses lists the causes any release was cut short by, sorted.
@@ -163,6 +220,14 @@ func cutCell(m map[string]int) string {
 		keys[i] = fmt.Sprintf("%s:%d", k, m[k])
 	}
 	return strings.Join(keys, " ")
+}
+
+// caughtWord is a rule's "caught", marked when the main verdict leaves the rule out.
+func caughtWord(rr ruleResult) string {
+	if rr.Reference {
+		return "caught (reference)"
+	}
+	return "caught"
 }
 
 func mark(ok bool, s string) string {

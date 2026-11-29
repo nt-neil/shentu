@@ -20,7 +20,9 @@ import (
 var packageVulns = Tool{
 	Name: "package_vulns",
 	Description: "Checks installed OS packages against the OSV vulnerability database (online, api.osv.dev) and marks vulnerabilities that CISA lists as actively exploited (KEV); fix those first. Without arguments returns affected packages, vulnerability IDs and the exploited ones; with package set, returns the summary, severity and fixed version of that package's vulnerabilities. " +
-		"partial says what could not be checked (an advisory feed or topic that failed): those packages may have fixes pending. ecosystems_not_queried lists ecosystems the host may have that OSV does not carry; ecosystems lists every one queried when there are several (SUSE). kev_unchecked counts vulnerabilities not checked against KEV (lookups failed, or over 300 for one package): exploited ones among them are not marked.",
+		"Without package set, fix_available counts the vulnerabilities a fix is known to be out for; fix_unconfirmed the rest, not known either way (unconfirmed is not \"no fix\"; fix_note says how each is told). " +
+		"partial says what could not be checked (an advisory feed or topic that failed): those packages may have fixes pending. ecosystems_not_queried lists ecosystems the host may have that OSV does not carry; ecosystems lists every one queried when there are several (SUSE). kev_unchecked counts vulnerabilities not checked against KEV (lookups failed, or over 300 for one package): exploited ones among them are not marked. " +
+		"packages_not_checked lists packages the package manager knows but that were not checked, with their state: half-installed or a state not read (no version known to be on the disk), then config-files (only their configuration left); the first 20, packages_not_checked_more counts the rest. Packages not fully installed (unpacked, half-configured...) are checked at the version recorded, and named in partial.",
 	Params: schema(`{"type":"object","properties":{
 		"package":{"type":"string","description":"show details for this package"}}}`),
 	Run: func(ctx context.Context, env *Env, args json.RawMessage) (any, error) {
@@ -37,6 +39,10 @@ var packageVulns = Tool{
 type pkg struct{ Name, Version string }
 
 const osvAPI = "https://api.osv.dev/v1"
+
+// osvMaxPages is how many pages of advisories (1000 each) one package is
+// read to; past it the rest are said not checked.
+const osvMaxPages = 10
 
 // PackageVulns queries OSV for every installed package.
 func PackageVulns(ctx context.Context, hc *http.Client, detailFor string) (map[string]any, error) {
@@ -59,6 +65,9 @@ const surfaceDetail = "\x00surface"
 // surfaceCVELookups bounds the advisories looked up for their CVEs past the
 // KEV check (KEV unavailable, or past its 300 per package).
 const surfaceCVELookups = 3000
+
+// maxNotChecked is how many packages_not_checked lists; the rest are counted.
+const maxNotChecked = 20
 
 func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (map[string]any, []detect.PackageVuln, error) {
 	forSurface := detailFor == surfaceDetail
@@ -119,44 +128,76 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				Name      string `json:"name"`
 				Ecosystem string `json:"ecosystem"`
 			} `json:"package"`
-			Version string `json:"version"`
+			Version   string `json:"version"`
+			PageToken string `json:"page_token,omitempty"`
 		}
 		at := map[string]int{} // package -> index in found (SLES asks one ecosystem per module)
+		var cut []string       // packages OSV had more pages for than are read
 		for _, e := range feed.Ecosystems {
 			for start := 0; start < len(pkgs); start += 500 {
 				chunk := pkgs[start:min(start+500, len(pkgs))]
 				qs := make([]query, len(chunk))
+				idx := make([]int, len(chunk)) // query -> its package in chunk
 				for i, p := range chunk {
 					qs[i].Package.Name, qs[i].Package.Ecosystem, qs[i].Version = p.Name, e, feed.FeedVersion(p.Version)
+					idx[i] = i
 				}
-				var resp struct {
-					Results []struct {
-						Vulns []struct {
-							ID string `json:"id"`
-						} `json:"vulns"`
-					} `json:"results"`
-				}
-				if err := postJSON(ctx, hc, osvAPI+"/querybatch", map[string]any{"queries": qs}, &resp); err != nil {
-					return nil, nil, fmt.Errorf("OSV query failed (is the server online?): %w", err)
-				}
-				for i, r := range resp.Results {
-					if len(r.Vulns) == 0 || i >= len(chunk) {
-						continue
+				// OSV gives at most 1000 advisories a query (the kernel has
+				// more): the rest come on the pages its next_page_token names,
+				// asked again until none is left.
+				for page := 0; len(qs) > 0; page++ {
+					if page == osvMaxPages {
+						for _, i := range idx {
+							cut = append(cut, chunk[i].Name)
+						}
+						break
 					}
-					k, ok := at[chunk[i].Name]
-					if !ok {
-						k = len(found)
-						at[chunk[i].Name] = k
-						found = append(found, affected{Package: chunk[i].Name, Version: chunk[i].Version})
+					var resp struct {
+						Results []struct {
+							Vulns []struct {
+								ID string `json:"id"`
+							} `json:"vulns"`
+							NextPageToken string `json:"next_page_token"`
+						} `json:"results"`
 					}
-					for _, v := range r.Vulns {
-						if !slices.Contains(found[k].IDs, v.ID) {
-							found[k].IDs = append(found[k].IDs, v.ID)
-							total++
+					if err := postJSON(ctx, hc, osvAPI+"/querybatch", map[string]any{"queries": qs}, &resp); err != nil {
+						return nil, nil, fmt.Errorf("OSV query failed (is the server online?): %w", err)
+					}
+					var nqs []query
+					var nidx []int
+					for i, r := range resp.Results {
+						if i >= len(qs) {
+							continue
+						}
+						c := chunk[idx[i]]
+						if r.NextPageToken != "" {
+							q := qs[i]
+							q.PageToken = r.NextPageToken
+							nqs, nidx = append(nqs, q), append(nidx, idx[i])
+						}
+						if len(r.Vulns) == 0 {
+							continue
+						}
+						k, ok := at[c.Name]
+						if !ok {
+							k = len(found)
+							at[c.Name] = k
+							found = append(found, affected{Package: c.Name, Version: c.Version})
+						}
+						for _, v := range r.Vulns {
+							if !slices.Contains(found[k].IDs, v.ID) {
+								found[k].IDs = append(found[k].IDs, v.ID)
+								total++
+							}
 						}
 					}
+					qs, idx = nqs, nidx
 				}
 			}
+		}
+		if len(cut) > 0 {
+			slices.Sort(cut)
+			partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("OSV listed more than %d pages of advisories for %s: the rest not checked", osvMaxPages, strings.Join(slices.Compact(cut), ", ")), "; ")
 		}
 	}
 	out := map[string]any{"ecosystem": eco, "packages_checked": len(pkgs), "affected_packages": len(found), "total_vulns": total}
@@ -171,6 +212,14 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	}
 	if feed.Note != "" {
 		out["ecosystems_note"] = feed.Note
+	}
+	if len(set.NotChecked) > 0 { // known to the package manager, not installed in full: not checked, said
+		nc := set.NotChecked
+		if len(nc) > maxNotChecked { // a long-run host may keep dozens of config-files (old kernels)
+			out["packages_not_checked_more"] = len(nc) - maxNotChecked
+			nc = nc[:maxNotChecked]
+		}
+		out["packages_not_checked"] = nc
 	}
 	up, upWhy := upstreamCompare(ctx, set) // third-party PHP and nginx, against php.net's and nginx.org's advisories
 	thirdPartyOut(out, set, up, upWhy)
@@ -219,6 +268,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			cves := cveRe.FindAllString(strings.ToUpper(id), -1)
 			if len(cves) == 0 {
 				cves, _ = cvesOf(id)
+				cves, _ = releaseCVEs(id, cves, a.IDs)
 			}
 			for _, c := range cves {
 				osvHas[srcCVE{a.Package, c}] = true
@@ -235,6 +285,28 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		}
 	}
 	out["total_vulns"], out["affected_packages"] = total, len(found)+len(newSources)
+	// Of them, those a fix is known to be out for, told without reading each
+	// advisory (I-8): the rest are not known either way, never "no fix".
+	fixed := 0
+	for _, a := range found {
+		fixed += fixKnownCount(a.IDs, advisories)
+	}
+	upFixed := map[srcCVE]bool{}
+	for _, h := range up {
+		for _, id := range h.Affected {
+			if h.Fixed != "" {
+				upFixed[srcCVE{h.Source, id}] = true
+			}
+		}
+	}
+	for _, k := range ups.order {
+		if !osvHas[k] && upFixed[k] {
+			fixed++
+		}
+	}
+	if total > 0 {
+		out["fix_available"], out["fix_unconfirmed"], out["fix_note"] = fixed, total-fixed, fixNote
+	}
 	exploited := map[string][]Exploit{} // package -> KEV matches
 	kev, kevErr := loadKEV(ctx, hc)     // kept for the upstream entries of the surface
 	if err := kevErr; err != nil {
@@ -242,8 +314,21 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	} else {
 		var all []Exploit
 		unchecked := 0
+		var unsureMu sync.Mutex
+		var unsure []string // USNs whose CVEs could not be told to apply here
 		for _, a := range found {
-			list, n := matchKEV(kev, a.IDs, cvesOf)
+			ids := a.IDs
+			list, n := matchKEV(kev, ids, func(id string) ([]string, bool) {
+				c, ok := cvesOf(id)
+				c, u := releaseCVEs(id, c, ids) // a USN's CVEs of other releases are not this host's
+				if u {
+					unsureMu.Lock()
+					unsure = append(unsure, id)
+					unsureMu.Unlock()
+					return nil, false // not checked against KEV: counted in kev_unchecked
+				}
+				return c, ok
+			})
 			unchecked += n
 			for _, e := range list {
 				e.Package, e.Version = a.Package, a.Version
@@ -271,6 +356,10 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		case unchecked > 0:
 			out["kev_unchecked"] = unchecked
 			out["kev"] = fmt.Sprintf("%d vulnerabilities could not be checked against the CISA KEV list (their CVEs could not be looked up, or over 300 for one package): exploited ones among them are not marked", unchecked)
+			if len(unsure) > 0 {
+				slices.Sort(unsure)
+				out["kev"] = out["kev"].(string) + fmt.Sprintf("; for %s, whether its CVEs apply to this release could not be told (the package has no CVE-named advisory to tell by)", strings.Join(slices.Compact(unsure), ", "))
+			}
 		case len(all) == 0:
 			out["kev"] = "none of these vulnerabilities is on the CISA KEV list of actively exploited vulnerabilities"
 		}
@@ -294,7 +383,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			v.CVEs = cveRe.FindAllString(strings.ToUpper(id), -1)
 			if len(v.CVEs) == 0 {
 				cveMu.Lock()
-				v.CVEs = cveMemo[id]
+				v.CVEs = cveMemo[id] // a USN's: this release's kept below
 				cveMu.Unlock()
 				if v.CVEs == nil && advisories != nil {
 					v.CVEs = advisories[id].CVEs
@@ -312,13 +401,30 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		}
 	}
 	surface = append(surface, upstreamSurface(up, kev)...)
+	missing := 0
 	if forSurface {
 		// The KEV check did not look up every advisory's CVEs (the list
 		// unavailable, or past 300 for one package): those it did not,
 		// looked up now; those still unknown are said.
-		if missing := surfaceCVEs(surface, cveMemo, &cveMu, lookup); missing > 0 {
-			out["surface_cves_missing"] = missing
+		missing = surfaceCVEs(surface, cveMemo, &cveMu, lookup)
+	}
+	// A USN's CVEs, from the KEV check or the lookup just made, are every
+	// release's: this release's kept, as for KEV (N-258-1); a USN that
+	// cannot tell is missing.
+	idsOf := map[string][]string{}
+	for _, a := range found {
+		idsOf[a.Package] = a.IDs
+	}
+	for i := range surface {
+		if v := &surface[i]; v.Source == "os" && strings.HasPrefix(v.ID, "USN-") {
+			var u bool
+			if v.CVEs, u = releaseCVEs(v.ID, v.CVEs, idsOf[v.Package]); u {
+				missing++
+			}
 		}
+	}
+	if forSurface && missing > 0 {
+		out["surface_cves_missing"] = missing
 	}
 	for i := range surface {
 		if v := &surface[i]; v.CVE == "" && len(v.CVEs) > 0 {
@@ -349,6 +455,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			Count   int      `json:"vulns"`
 			Sample  []string `json:"sample_ids"`
 			Exploit int      `json:"actively_exploited,omitempty"`
+			Fixed   int      `json:"fix_available"`
 		}
 		var rows []row
 		for i, a := range found {
@@ -356,7 +463,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				out["top"] = "only the 20 packages with the most vulnerabilities are listed; call again with package set for details"
 				break
 			}
-			rows = append(rows, row{a.Package, a.Version, len(a.IDs), a.IDs[:min(3, len(a.IDs))], len(exploited[a.Package])})
+			rows = append(rows, row{a.Package, a.Version, len(a.IDs), a.IDs[:min(3, len(a.IDs))], len(exploited[a.Package]), fixKnownCount(a.IDs, advisories)})
 		}
 		out["affected"] = rows
 		return out, surface, nil
@@ -422,9 +529,38 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			details = append(details, d)
 		}
 	}
+	// The counts are the overview's, of every package: not this one's (S-273-1).
+	delete(out, "fix_available")
+	delete(out, "fix_unconfirmed")
+	delete(out, "fix_note")
 	out["package"] = detailFor
 	out["vulns"] = details
 	return out, surface, nil
+}
+
+// fixPrefixes are advisories that are a distribution's update notice, issued
+// with the fixed package: one listed for the installed version means a fix
+// is out.
+var fixPrefixes = []string{"DSA-", "DLA-", "USN-", "RLSA-", "ALSA-", "SUSE-SU-", "openSUSE-SU-"}
+
+const fixNote = "fix_available: the advisory is a distribution's update notice (DSA, DLA, USN, RLSA, ALSA, SUSE-SU) or an ALAS naming a fixed version newer than the installed one, so a fixed package is out; or php.net or nginx.org has released a fixed version upstream, which the repository the package came from (sury, for one) may not have packaged yet. " +
+	"fix_unconfirmed: whether a fix is out was not read (the overview does not fetch each advisory's OSV record); unconfirmed does not mean there is no fix. Call with package set for each one's fixed_version."
+
+// fixKnownCount counts the advisories of ids a fix is known to be out for:
+// an update notice (fixPrefixes), or an ALAS (listed only when its fixed
+// version is newer than the installed one).
+func fixKnownCount(ids []string, alas map[string]hostenv.Advisory) int {
+	n := 0
+	for _, id := range ids {
+		_, ok := alas[id]
+		for _, p := range fixPrefixes {
+			ok = ok || strings.HasPrefix(id, p)
+		}
+		if ok {
+			n++
+		}
+	}
+	return n
 }
 
 // kevURL is CISA's catalog of vulnerabilities known to be exploited in the wild.
@@ -561,6 +697,38 @@ func matchKEV(kev map[string]kevEntry, ids []string, cves func(id string) ([]str
 		}
 	}
 	return uniq, unchecked
+}
+
+// releaseCVEs are the CVEs of advisory id that apply to the host's release.
+// A USN covers every Ubuntu release it fixed, and its aliases name CVEs only
+// some of them have (USN-7980-1 names CVE-2025-11187, which OSV has for
+// 25.10 and 26.04, not 24.04): of a USN, only the CVEs OSV also lists for
+// this package, as UBUNTU-CVE-... or the CVE itself (ids, the package's
+// advisories), are kept. A CVE of another release is never marked
+// exploited on this host. Other advisories are per release already.
+//
+// unsure: the package has no CVE-named advisory to tell by, so none of the
+// USN's CVEs is known to apply (nor kept: that would bring other releases'
+// back); the caller says so.
+func releaseCVEs(id string, cves, ids []string) (out []string, unsure bool) {
+	if !strings.HasPrefix(id, "USN-") {
+		return cves, false
+	}
+	has := map[string]bool{}
+	for _, x := range ids {
+		for _, c := range cveRe.FindAllString(strings.ToUpper(x), -1) {
+			has[c] = true
+		}
+	}
+	if len(has) == 0 {
+		return nil, len(cves) > 0
+	}
+	for _, c := range cves {
+		if has[c] {
+			out = append(out, c)
+		}
+	}
+	return out, false
 }
 
 // osvCVEs returns the CVEs an OSV advisory covers (aliases and upstream).

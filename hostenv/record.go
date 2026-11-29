@@ -34,7 +34,7 @@ type fixture struct {
 }
 
 type entry struct {
-	Op        string    `json:"op"` // file, dir, link, stat, cmd
+	Op        string    `json:"op"` // file, dir, link, stat, lstat, cmd
 	Path      string    `json:"path,omitempty"`
 	Argv      []string  `json:"argv,omitempty"`
 	Err       string    `json:"err,omitempty"` // not_exist, permission, truncated, timeout, not_allowed, other:<text>
@@ -144,6 +144,35 @@ func (r *Recorder) Stat(path string) (FileStat, error) {
 	return st, err
 }
 
+// Lstat records under its own op: a fixture made before it has none, and
+// its replay says such a path was not recorded (never "not there").
+func (r *Recorder) Lstat(path string) (FileStat, error) {
+	st, err := Lstat(r.Inner, path)
+	e := &entry{Op: "lstat", Path: path, Err: errCode(err)}
+	if err == nil {
+		kept := st
+		kept.ID = "" // device and inode: not for a fixture
+		e.Stat = &kept
+	}
+	r.put(e)
+	return st, err
+}
+
+// ReadFileNoFollowMax records under the same key as ReadFile.
+func (r *Recorder) ReadFileNoFollowMax(path string, max int64) ([]byte, error) {
+	b, err := ReadFileNoFollowMax(r.Inner, path, max)
+	r.put(&entry{Op: "file", Path: path, Err: errCode(err), data: b})
+	return b, err
+}
+
+// ReadFileIfSameMax passes the comparison to Inner and records under the
+// same key as ReadFile.
+func (r *Recorder) ReadFileIfSameMax(path string, want FileStat, max int64) ([]byte, error) {
+	b, err := ReadFileIfSameMax(r.Inner, path, want, max)
+	r.put(&entry{Op: "file", Path: path, Err: errCode(err), data: b})
+	return b, err
+}
+
 // ReadFileMax records under the same key as ReadFile.
 func (r *Recorder) ReadFileMax(path string, max int64) ([]byte, error) {
 	b, err := ReadFileMax(r.Inner, path, max)
@@ -165,6 +194,14 @@ func (r *Recorder) ReadDir(path string) ([]string, error) {
 	return n, err
 }
 
+// ReadDirMax records the names read under the dir key: a replay gives
+// those (it cannot tell there were more).
+func (r *Recorder) ReadDirMax(path string, n int) ([]string, bool, error) {
+	names, more, err := ReadDirMax(r.Inner, path, n)
+	r.put(&entry{Op: "dir", Path: path, Err: errCode(err), Names: names})
+	return names, more, err
+}
+
 func (r *Recorder) Readlink(path string) (string, error) {
 	t, err := r.Inner.Readlink(path)
 	r.put(&entry{Op: "link", Path: path, Err: errCode(err), Target: t})
@@ -175,6 +212,15 @@ func (r *Recorder) Run(ctx context.Context, argv []string) (CmdResult, error) {
 	res, err := r.Inner.Run(ctx, argv)
 	r.put(&entry{Op: "cmd", Argv: append([]string(nil), argv...), Err: errCode(err), data: res.Stdout,
 		ExitCode: res.ExitCode, Stderr: res.Stderr, Truncated: res.Truncated})
+	return res, err
+}
+
+// RunUnmasked passes the output as written on and keeps it masked, line by
+// line, for the fixture.
+func (r *Recorder) RunUnmasked(ctx context.Context, argv []string) (CmdResult, error) {
+	res, err := RunUnmasked(ctx, r.Inner, argv)
+	r.put(&entry{Op: "cmd", Argv: append([]string(nil), argv...), Err: errCode(err), data: maskLines(res.Stdout),
+		ExitCode: res.ExitCode, Stderr: MaskSecrets(res.Stderr), Truncated: res.Truncated})
 	return res, err
 }
 
@@ -251,8 +297,27 @@ func writeNew(path string, data []byte) error {
 // fixture does not hold fails with ErrNotRecorded, so a collector change that
 // asks for new data shows up as "unknown/not_recorded", never as "absent".
 type Replay struct {
-	info SourceInfo
-	byK  map[string]*entry
+	info   SourceInfo
+	byK    map[string]*entry
+	mu     sync.Mutex
+	miss   []string // the requests answered ErrNotRecorded, in order, up to maxMissed
+	missed int      // all of them, those past maxMissed too
+}
+
+// maxMissed bounds Replay.Missed: a check reading a large tree a fixture
+// lacks asks for one entry per file (S-305-3).
+const maxMissed = 1000
+
+// Missed is every request the fixture did not hold, as "op path argv":
+// what a check read that the recording left out.
+func (rp *Replay) Missed() []string {
+	rp.mu.Lock()
+	defer rp.mu.Unlock()
+	out := append([]string(nil), rp.miss...)
+	if n := rp.missed - len(rp.miss); n > 0 {
+		out = append(out, fmt.Sprintf("... and %d more", n))
+	}
+	return out
 }
 
 func LoadReplay(dir string) (*Replay, error) {
@@ -328,7 +393,13 @@ func (rp *Replay) Info() SourceInfo { return rp.info }
 func (rp *Replay) find(op, path string, argv []string) (*entry, error) {
 	e := rp.byK[(&entry{Op: op, Path: path, Argv: argv}).key()]
 	if e == nil {
-		return nil, fmt.Errorf("%w: %s %s%s", ErrNotRecorded, op, path, strings.Join(argv, " "))
+		k := op + " " + path + strings.Join(argv, " ")
+		rp.mu.Lock()
+		if rp.missed++; len(rp.miss) < maxMissed {
+			rp.miss = append(rp.miss, k)
+		}
+		rp.mu.Unlock()
+		return nil, fmt.Errorf("%w: %s", ErrNotRecorded, k)
 	}
 	return e, nil
 }
@@ -343,6 +414,20 @@ func (rp *Replay) ReadFile(path string) ([]byte, error) {
 
 func (rp *Replay) Stat(path string) (FileStat, error) {
 	e, err := rp.find("stat", path, nil)
+	if err != nil {
+		return FileStat{}, err
+	}
+	if e.Stat == nil {
+		return FileStat{}, codeErr(e.Err, path)
+	}
+	return *e.Stat, codeErr(e.Err, path)
+}
+
+// Lstat answers what was recorded; a path not recorded (a fixture made
+// before lstat was, or one the collector never asked) is ErrNotRecorded:
+// unread, not "not there".
+func (rp *Replay) Lstat(path string) (FileStat, error) {
+	e, err := rp.find("lstat", path, nil)
 	if err != nil {
 		return FileStat{}, err
 	}

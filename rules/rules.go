@@ -26,9 +26,18 @@ type Rule struct {
 	Class      string   `toml:"class"`
 	CWE        string   `toml:"cwe"`
 	Severity   string   `toml:"severity"`
-	Tier       string   `toml:"tier"` // "info" (the default): shown in app_code_audit and chat only; "alert": also in the patrol report
+	Tier       string   `toml:"tier"` // "info" (the default): shown in app_code_audit and chat only; "alert": also in the patrol report; "reference" (no sources only): listed last, counted in one line of the daily report, never given to attack detection
 	Title      string   `toml:"title"`
 	Frameworks []string `toml:"frameworks"`
+	// Receivers (PHP method sinks): the names of the library the sinks belong
+	// to, its classes, namespaces and functions (MongoDB, CI_Model, db_select),
+	// and its Composer packages (an entry with a "/": mongodb/mongodb). A
+	// method sink then does not count in a project that never names one of
+	// them (in its PHP, its composer.json or composer.lock, or a vendor/
+	// path), whose own classes declare a method of that name, and whose every
+	// file was read to its end: the call is the project's own method
+	// ($Db->find() of a plugin's SQL helper). See Project.ownMethodOnly.
+	Receivers []string `toml:"receivers"`
 	// RouteInput false: a route handler's parameters are not this rule's
 	// input, only its sources are (a rule for the Host header: the query a
 	// route model makes input is not the host).
@@ -95,12 +104,44 @@ type Args struct {
 	MinLen   int      `toml:"min_len"`  // with literal: the string must be at least this long
 	Exclude  []string `toml:"exclude"`  // with literal: a string matching one of these regular expressions (any case) does not count
 	Receiver []string `toml:"receiver"` // a method sink counts only when its receiver, followed through the file's assignments and annotations, holds one of these
+	// Handle (with receiver, for a function sink): the argument (from 1) that
+	// holds the handle the call works on (fwrite($fp, ...): 1). The call counts
+	// only when that argument, followed back through the file's assignments
+	// ($fp = fsockopen(...), $this->fp = stream_socket_client(...)), was made by
+	// one of receiver. A handle whose origin the file does not show counts as
+	// none: not reported.
+	Handle int `toml:"handle"`
 	// NotReceiver: a method sink does not count on an object surely made by
 	// one of these classes: new Class(...), or a name every assignment of the
 	// file gives such an object ($q = new WP_Query; $q->query($args)). A
 	// receiver the file says nothing about still counts. An entry written as a
 	// variable ($wpdb) names the object itself: WordPress's global wpdb.
 	NotReceiver []string `toml:"not_receiver"`
+	// NotLiteral: the argument arg names must not be one (literal's opposite):
+	// a command or template made from a value the code does not write out.
+	NotLiteral bool `toml:"not_literal"`
+	// FixedExt: the argument arg names does not count when it ends with a fixed
+	// extension: a string written out ('.png') or a variable only ever given
+	// one ($ext = '.jpg' ... $ext = '.gif'), so the stored name's type is the
+	// code's choice ($basename . '-image' . $ext).
+	FixedExt bool `toml:"fixed_ext"`
+	// NotArray (PHP): the argument arg names does not count when it is an
+	// array on every path that gives it input (array(...), [...], a value
+	// written by key, explode()): maybe_unserialize() returns a non-string as is.
+	NotArray bool `toml:"not_array"`
+	// ReceiverFrom (Python method sinks): the call counts on a receiver the
+	// file shows made by one of these (env = jinja2.Environment(), or
+	// Environment imported from jinja2), followed as receiver is. A receiver
+	// the file shows made by a class of another name (Engine()) does not
+	// count; one the file shows nothing about counts when its last name is
+	// one of ReceiverNames (env, app.jinja_env).
+	ReceiverFrom []string `toml:"receiver_from"`
+	// ReceiverNames: see ReceiverFrom.
+	ReceiverNames []string `toml:"receiver_names"`
+	// IdentPlaceholder (a prepare()-style sink, without arg): a value after the
+	// format counts only when the format, written in the first argument, puts
+	// its placeholder inside backticks (`%s`, `%2$s`): an identifier there.
+	IdentPlaceholder bool `toml:"ident_placeholder"`
 	// UnlessAfter: the SQL text (or other text) does not count when every
 	// value from the input in it comes after one of these texts (any case)
 	// in a string written in the call: "... ORDER BY $col" is
@@ -209,6 +250,7 @@ type Route struct {
 	Handler   int      `toml:"handler"`  // the argument (from 1) holding the handler; -1: the last
 	Key       string   `toml:"key"`      // the handler is this key of that argument (register_rest_route's 'callback')
 	Path      bool     `toml:"path"`     // the call counts only when its first argument is a path ('/...')
+	Hooks     []string `toml:"hooks"`    // the call counts only when its first argument is one of these string literals, exactly (not with path)
 	Params    []int    `toml:"params"`   // the handler's parameters (from 1) carrying input; empty: all
 	Template  bool     `toml:"template"` // only the parameters the path template names
 	Members   []string `toml:"members"`  // only these members of the parameters (query, params, body)
@@ -230,6 +272,22 @@ type Route struct {
 	Samples      []Sample            `toml:"samples"`
 
 	File string `toml:"-"`
+}
+
+// check refuses a route model whose fields contradict each other.
+func (r Route) check() error {
+	if r.Path && len(r.Hooks) > 0 {
+		return fmt.Errorf("path and hooks both name the first argument; use one")
+	}
+	if len(r.Hooks) > 0 && len(r.Register) == 0 {
+		return fmt.Errorf("hooks without register")
+	}
+	for _, h := range r.Hooks {
+		if strings.TrimSpace(h) == "" || h != strings.TrimSpace(h) {
+			return fmt.Errorf("hooks: %q is not a hook name", h)
+		}
+	}
+	return nil
 }
 
 // LoadRoutes parses the route models. As with rules, unknown keys are an error.
@@ -255,6 +313,9 @@ func LoadRoutes() ([]Route, error) {
 		}
 		for i := range f.Route {
 			f.Route[i].File = path
+			if err := f.Route[i].check(); err != nil {
+				return fmt.Errorf("%s: route %s: %w", path, f.Route[i].ID, err)
+			}
 		}
 		out = append(out, f.Route...)
 		return nil

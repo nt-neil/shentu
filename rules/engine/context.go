@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -624,11 +625,47 @@ func (a *analysis) unsetStmt(st state, t []Token) {
 	}
 }
 
+// parseStrScope reports whether t[i] starts parse_str($q) or mb_parse_str($q)
+// with one argument: no result array, so the keys become variables of the
+// scope (PHP before 8).
+func parseStrScope(t []Token, i int) bool {
+	return i+1 < len(t) && (wordFold(t[i], "parse_str") || wordFold(t[i], "mb_parse_str")) && t[i+1].op("(") &&
+		(i == 0 || !memberOp(true, t[i-1]) && !t[i-1].op("::")) &&
+		len(splitTop(inside(t, i+1, closeOf(t, i+1)), isComma)) == 1
+}
+
+// callStmt returns the call a statement makes, past what comes before its
+// name and changes nothing: $r = (one assignment to a plain variable), @ and a
+// leading \ (the global namespace).
+func callStmt(t []Token) []Token {
+	if len(t) > 2 && t[0].Kind == Var && t[1].op("=") {
+		t = t[2:]
+	}
+	for len(t) > 0 && (t[0].op("@") || t[0].op(`\`)) {
+		t = t[1:]
+	}
+	return t
+}
+
+// wordFold reports whether tk is the name w in any case: PHP function names
+// are case-insensitive.
+func wordFold(tk Token, w string) bool { return tk.Kind == Ident && strings.EqualFold(tk.Text, w) }
+
 // extractStmt follows extract(shortcode_atts(array('id' => 0, ...), $atts)) and
 // extract(array(...)): each literal key becomes a variable holding what the
 // array holds.
 func (a *analysis) extractStmt(st state, t []Token) {
-	if !a.php || len(t) < 4 || !t[0].word("extract") || !t[1].op("(") {
+	if !a.php {
+		return
+	}
+	t = callStmt(t)
+	if parseStrScope(t, 0) {
+		// parse_str($q) with no result array (before PHP 8) sets a variable of
+		// the scope for each key of the query: extract() with no flags
+		a.extractAny(st, extractMode{overwrite: true, create: true}, a.expr(st, inside(t, 1, closeOf(t, 1)), false), "")
+		return
+	}
+	if len(t) < 4 || !wordFold(t[0], "extract") || !t[1].op("(") {
 		return
 	}
 	c := closeOf(t, 1)
@@ -638,11 +675,17 @@ func (a *analysis) extractStmt(st state, t []Token) {
 	}
 	inner := stripParens(args[0])
 	lit := inner
+	ats := false // shortcode_atts: the keys of its defaults only
 	if len(inner) > 2 && inner[0].word("shortcode_atts") && inner[1].op("(") {
 		if xs := splitTop(inside(inner, 1, closeOf(inner, 1)), isComma); len(xs) > 0 {
-			lit = stripParens(xs[0])
+			lit, ats = a.litArray(st, stripParens(xs[0])), true
+		}
+	} else if len(inner) == 1 && inner[0].Kind == Var {
+		if _, ok := st[atsKey+inner[0].Text]; ok && a.atsDefs[inner[0].Text] != nil {
+			lit, ats = a.litArray(st, a.atsDefs[inner[0].Text]), true // $r = shortcode_atts($defaults, $atts); extract($r)
 		}
 	}
+	m := extractFlags(args)
 	var body []Token
 	switch {
 	case len(lit) > 1 && lit[0].op("["):
@@ -650,14 +693,271 @@ func (a *analysis) extractStmt(st state, t []Token) {
 	case len(lit) > 2 && lit[0].word("array") && lit[1].op("("):
 		body = inside(lit, 1, closeOf(lit, 1))
 	default:
+		keep := ""
+		if ats && len(lit) == 1 && lit[0].Kind == Var {
+			keep = lit[0].Text // its keys are not known here, but none of them is the defaults variable itself
+		}
+		a.extractAny(st, m, a.expr(st, inner, false), keep)
 		return
 	}
 	v := a.expr(st, inner, false)
 	for _, item := range splitTop(body, isComma) {
 		if len(item) > 2 && item[0].Kind == Str && len(item[0].Parts) == 0 && item[1].op("=>") && isIdentName(item[0].Text) {
-			a.setTarget(st, []Token{{Kind: Var, Text: "$" + item[0].Text, Line: t[0].Line}}, v, "=", false)
+			if name := m.target(item[0].Text, a.defined(st, "$"+item[0].Text)); name != "" {
+				a.setTarget(st, []Token{{Kind: Var, Text: "$" + name, Line: t[0].Line}}, v, "=", false)
+			}
 		}
 	}
+	if (m.prefixAll || m.prefixSame || m.prefixIfExists) && m.prefix == "" {
+		a.extractAny(st, extractMode{prefixAll: true}, v, "") // prefix_key with a prefix not written out
+	}
+}
+
+// extractMode is what extract()'s flags make it do with a key: overwrite a
+// variable already defined, create one not defined, or set prefix_key instead.
+type extractMode struct {
+	overwrite, create bool   // the key's own name, when defined / when not
+	prefix            string // the prefix (third argument) when written out
+	prefixAll         bool   // EXTR_PREFIX_ALL: every key as prefix_key
+	prefixSame        bool   // EXTR_PREFIX_SAME: a defined name as prefix_key
+	prefixIfExists    bool   // EXTR_PREFIX_IF_EXISTS: a defined name as prefix_key, nothing else
+}
+
+// extractFlags reads extract()'s second and third arguments. A flag not
+// written as one of PHP's constants counts as the default, EXTR_OVERWRITE.
+func extractFlags(args [][]Token) extractMode {
+	m := extractMode{overwrite: true, create: true}
+	if len(args) > 1 {
+		for _, tk := range args[1] {
+			switch tk.Text {
+			case "EXTR_SKIP":
+				m.overwrite = false
+			case "EXTR_PREFIX_SAME":
+				m.overwrite, m.prefixSame = false, true
+			case "EXTR_PREFIX_ALL":
+				m.overwrite, m.create, m.prefixAll = false, false, true
+			case "EXTR_IF_EXISTS":
+				m.create = false
+			case "EXTR_PREFIX_IF_EXISTS":
+				m.overwrite, m.create, m.prefixIfExists = false, false, true
+			}
+		}
+	}
+	if len(args) > 2 && len(args[2]) == 1 && args[2][0].Kind == Str && len(args[2][0].Parts) == 0 && isIdentName(args[2][0].Text) {
+		m.prefix = args[2][0].Text
+	}
+	return m
+}
+
+// target is the variable a key sets, without its "$" ("" for none), given
+// whether a variable of the key's name is defined.
+func (m extractMode) target(key string, defined bool) string {
+	switch {
+	case m.prefixAll || m.prefixIfExists && defined || m.prefixSame && defined:
+		if m.prefix == "" {
+			return ""
+		}
+		return m.prefix + "_" + key
+	case defined && m.overwrite || !defined && m.create:
+		return key
+	}
+	return ""
+}
+
+// defined reports whether a variable is defined here: in the state, or a
+// parameter of the function being analysed.
+func (a *analysis) defined(st state, name string) bool {
+	if _, ok := st[name]; ok {
+		return true
+	}
+	return slices.Contains(a.curParams, name)
+}
+
+// atsKey marks a variable assigned shortcode_atts($defaults, ...): it holds the
+// keys of $defaults only; the defaults expression is kept in a.atsDefs.
+const atsKey = "\x00ats:"
+
+// litArray returns t, or the array a variable holds when recordLit knows it
+// ($defaults = array(...); shortcode_atts($defaults, $atts)), from the function
+// being analysed only (a.arrs), so another function's $defaults in the file
+// does not make its keys unknown.
+func (a *analysis) litArray(st state, t []Token) []Token {
+	if len(t) == 1 && t[0].Kind == Var {
+		if _, ok := st[litKey+t[0].Text]; ok && a.arrs[t[0].Text] != nil {
+			if d := stripParens(a.arrs[t[0].Text]); len(d) > 1 && d[0].op("[") || len(d) > 2 && d[0].word("array") && d[1].op("(") {
+				return d // only an array written out; a call's value ($defaults = apply_filters(...)) is no known keys
+			}
+		}
+	}
+	return t
+}
+
+// atsAssign records $r = shortcode_atts(<array written out, or a variable>, ...)
+// for extract($r); any other assignment to $r forgets it.
+func (a *analysis) atsAssign(st state, t []Token) {
+	if !a.php || len(t) < 4 || t[0].Kind != Var || !t[1].op("=") {
+		return
+	}
+	delete(st, atsKey+t[0].Text)
+	rhs := t[2:]
+	if n := len(rhs); n > 0 && rhs[n-1].op(";") {
+		rhs = rhs[:n-1]
+	}
+	if len(rhs) < 3 || !rhs[0].word("shortcode_atts") || !rhs[1].op("(") || closeOf(rhs, 1) != len(rhs)-1 {
+		return
+	}
+	xs := splitTop(inside(rhs, 1, len(rhs)-1), isComma)
+	if len(xs) == 0 {
+		return
+	}
+	d := stripParens(xs[0])
+	if !(len(d) == 1 && d[0].Kind == Var || len(d) > 1 && d[0].op("[") || len(d) > 2 && d[0].word("array") && d[1].op("(")) {
+		return // the defaults are an array written out or a variable (its array looked up at extract())
+	}
+	if a.atsDefs == nil {
+		a.atsDefs = map[string][]Token{}
+	}
+	if old, seen := a.atsDefs[t[0].Text]; seen && (old == nil || !tokensEqual(old, d)) {
+		a.atsDefs[t[0].Text] = nil // two different arrays: not known
+		return
+	}
+	a.atsDefs[t[0].Text] = d
+	st[atsKey+t[0].Text] = entry{}
+}
+
+// extractKey marks, in a state, that extract() of input defined variables whose
+// names are not known here: a plain variable the state does not hold reads as
+// that input (postfix). Joined across paths like any key.
+const extractKey = "\x00extract"
+
+// extractAny follows extract($arr) of an array not written out: it may define a
+// variable for any key ($team_id, never assigned here, after extract($opts)) and,
+// as its flags say, overwrite the ones already defined ($template_name after
+// extract($args) in a template loader): EXTR_SKIP and the EXTR_PREFIX_* flags
+// overwrite none, EXTR_IF_EXISTS and EXTR_PREFIX_ALL create no variable of a
+// key's own name, and a prefix creates only prefix_ names.
+// wp_parse_args($in, $defaults) keeps the keys of $in, so it lands here too.
+// Superglobals and $this are not variables extract() can set.
+func (a *analysis) extractAny(st state, m extractMode, v val, keep string) {
+	if !v.taint {
+		return
+	}
+	add := entry{taint: true, raw: v.raw, emb: v.emb, weak: v.weak, ext: true}
+	join := func(e entry) entry {
+		return entry{taint: true, raw: e.raw || add.raw, emb: e.emb || add.emb, weak: weakOf(e.taint, e.weak, true, add.weak), ext: !e.taint || e.ext}
+	}
+	mark := func(k string) {
+		if e, ok := st[k]; ok {
+			st[k] = join(e)
+		} else {
+			st[k] = add
+		}
+	}
+	if m.overwrite {
+		for k, e := range st {
+			if extractable(k) && (keep == "" || k != keep && !strings.HasPrefix(k, keep+sepCh)) {
+				st[k] = join(e)
+			}
+		}
+		for _, p := range a.curParams {
+			if _, ok := st[p]; !ok && extractable(p) && p != keep && !m.create {
+				st[p] = add // EXTR_IF_EXISTS: a parameter is defined
+			}
+		}
+	}
+	if m.create {
+		mark(extractKey)
+	}
+	if m.prefixAll || m.prefixSame || m.prefixIfExists {
+		p := anyPrefix // the prefix not written out: any name with a "_" after its first letter may be prefix_key
+		if m.prefix != "" {
+			p = m.prefix + "_"
+		}
+		mark(extractKey + ":" + p) // prefix_key for any key (a defined one, for the IF_EXISTS form)
+	}
+}
+
+// anyPrefix is the extractKey suffix for a prefix extract() was given but not
+// written out (extract($_GET, EXTR_PREFIX_ALL, $px)).
+const anyPrefix = "*"
+
+// outParams are PHP functions that write a variable passed by reference, by
+// the argument written (from 1).
+var outParams = map[string][]int{"preg_match": {3}, "preg_match_all": {3}, "parse_str": {2}, "exec": {2, 3}}
+
+// outSubject is the argument (from 1) each of outParams reads.
+var outSubject = map[string]int{"preg_match": 2, "preg_match_all": 2, "parse_str": 1, "exec": 1}
+
+// outParamStmt: after preg_match($p, $s, $m), parse_str($q, $out) or
+// exec($c, $output), the variable written is defined by the call, so what it
+// held before (a value extract() set, say) is gone. Whether it holds parts of
+// the subject's input is not followed, as before: it reads as clean, unless
+// the variable written is the subject itself (preg_match($p, $m, $m),
+// parse_str($q, $q)): then it keeps what it held.
+func (a *analysis) outParamStmt(st state, t []Token) {
+	if !a.php {
+		return
+	}
+	for i := 0; i+1 < len(t); i++ {
+		w, ok := outParams[t[i].Text]
+		if !ok || t[i].Kind != Ident || !t[i+1].op("(") || i > 0 && (memberOp(true, t[i-1]) || t[i-1].word("function")) {
+			continue
+		}
+		c := closeOf(t, i+1)
+		if c < 0 {
+			continue
+		}
+		args := splitTop(inside(t, i+1, c), isComma)
+		var subj []Token
+		if n := outSubject[t[i].Text]; len(args) >= n {
+			subj = stripParens(args[n-1])
+		}
+		for _, x := range w {
+			if len(args) < x {
+				continue
+			}
+			if tg := stripParens(args[x-1]); len(tg) == 1 && tg[0].Kind == Var && !(len(subj) == 1 && subj[0].Kind == Var && subj[0].Text == tg[0].Text) {
+				a.setTarget(st, tg, val{}, "=", false)
+			}
+		}
+	}
+}
+
+// extractEntry is what a variable the state does not hold reads as after
+// extract() of input set variables whose names are not known: the input, when
+// an extractKey marker covers its name.
+func extractEntry(s state, k string) (entry, bool) {
+	if !extractable(k) {
+		return entry{}, false
+	}
+	if e, ok := s[extractKey]; ok {
+		return e, true
+	}
+	root := k
+	if i := strings.Index(k, sepCh); i >= 0 {
+		root = k[:i]
+	}
+	for i := 2; i < len(root); i++ {
+		if root[i] == '_' {
+			if e, ok := s[extractKey+":"+root[1:i+1]]; ok {
+				return e, true
+			}
+			if e, ok := s[extractKey+":"+anyPrefix]; ok {
+				return e, true
+			}
+		}
+	}
+	return entry{}, false
+}
+
+// extractable reports whether a state key is a plain PHP variable or a path
+// under one, which extract() can set.
+func extractable(k string) bool {
+	root := k
+	if i := strings.Index(k, sepCh); i >= 0 {
+		root = k[:i]
+	}
+	return len(root) > 1 && root[0] == '$' && root != "$this" && root != "$GLOBALS" && !strings.HasPrefix(root, "$_")
 }
 
 func isIdentName(s string) bool {
@@ -685,6 +985,14 @@ func (a *analysis) recordLit(st state, t []Token) {
 	for len(t) > 0 && t[0].Kind == Ident && declWords[t[0].Text] {
 		t = t[1:]
 	}
+	if len(t) >= 2 && (t[0].Kind == Var || t[0].Kind == Ident) && t[1].Kind == Op && t[1].Text != "=" && phpAssignOps[t[1].Text] {
+		// $name .= ...: its end, or its value, is no longer known
+		delete(st, extKey+t[0].Text)
+		delete(st, litKey+t[0].Text)
+		if a.extLits != nil {
+			a.extLits[t[0].Text] = false
+		}
+	}
 	if len(t) < 3 || !(t[0].Kind == Var || t[0].Kind == Ident && !a.kw[t[0].Text]) || !t[1].op("=") {
 		return
 	}
@@ -692,6 +1000,11 @@ func (a *analysis) recordLit(st state, t []Token) {
 	rhs := t[2:]
 	if n := len(rhs); n > 0 && rhs[n-1].op(";") {
 		rhs = rhs[:n-1]
+	}
+	if len(rhs) > 0 && len(rhs) <= 256 && a.fixedExtEnd(st, rhs) {
+		st[extKey+name] = entry{san: true} // $basename = $base . '-image' . $ext: ends with a fixed extension
+	} else {
+		delete(st, extKey+name)
 	}
 	if len(rhs) == 0 || len(rhs) > 256 || len(rhs) == 1 && rhs[0].Text == name || a.rawInput(st, rhs) {
 		if _, ok := st[litKey+name]; ok {
@@ -707,8 +1020,143 @@ func (a *analysis) recordLit(st state, t []Token) {
 	} else {
 		a.lits[name] = rhs
 	}
+	if a.extLits == nil {
+		a.extLits = map[string]bool{}
+	}
+	isExt := len(rhs) == 1 && rhs[0].Kind == Str && len(rhs[0].Parts) == 0 && fixedExtRe.MatchString(rhs[0].Text)
+	if prev, seen := a.extLits[name]; seen {
+		isExt = isExt && prev
+	}
+	a.extLits[name] = isExt
+	if a.arrs == nil {
+		a.arrs = map[string][]Token{}
+	}
+	if old, seen := a.arrs[name]; seen && (old == nil || !tokensEqual(old, rhs)) {
+		a.arrs[name] = nil // the same, within the function (litArray)
+	} else {
+		a.arrs[name] = rhs
+	}
 	st[litKey+name] = entry{san: true}
 }
+
+// fixedExtRe is an extension written out at the end of a name, of a type a web
+// server serves as data: '.png', '-a.pdf'. One it may run or treat as markup
+// (.php, .phtml, .phar, .html, .svg, .htaccess) is not one.
+var fixedExtRe = regexp.MustCompile(`(?i)\.(jpe?g|png|gif|webp|avif|bmp|ico|tiff?|txt|csv|tsv|json|pdf|zip|gz|tgz|7z|mp3|mp4|m4a|ogg|oga|wav|webm|mov|avi|docx?|xlsx?|pptx?|odt|ods|rtf|epub)$`)
+
+// fixedExtEnd reports whether a name built in arg ends with a fixed
+// extension: its last operand is a string written out ending in one, or a
+// variable holding a value written in the code on every path, every value the
+// file gives it being one (extLits).
+func (a *analysis) fixedExtEnd(st state, arg []Token) bool {
+	join := "+"
+	if a.php {
+		join = "."
+	}
+	ops := splitTop(arg, isOp(join))
+	if len(ops) == 0 {
+		return false
+	}
+	last := stripParens(ops[len(ops)-1])
+	if len(last) != 1 {
+		return false
+	}
+	switch tk := last[0]; {
+	case tk.Kind == Str:
+		return len(tk.Parts) == 0 && fixedExtRe.MatchString(tk.Text)
+	case tk.Kind == Var || tk.Kind == Ident:
+		if a.writtenOtherwise(tk.Text) {
+			return false // foreach (... as $ext), &$ext, list($ext) = ..., extract(): not read
+		}
+		if e, ok := st[extKey+tk.Text]; ok && e.san {
+			return true // assigned a name ending with one on every path
+		}
+		e, ok := st[litKey+tk.Text]
+		return ok && e.san && a.extLits[tk.Text]
+	}
+	return false
+}
+
+// writtenOtherwise reports whether the file writes name some way recordLit
+// does not follow: a foreach target, a reference, a destructuring, or any
+// extract() (which may set it). Worked out once per name.
+func (a *analysis) writtenOtherwise(name string) bool {
+	fl := a.flags()
+	if v, ok := fl.wrote[name]; ok {
+		return v
+	}
+	t := a.ftoks
+	w := a.setsAnyName()
+	for i := 0; i < len(t) && !w; i++ {
+		if t[i].Text == name && (t[i].Kind == Var || t[i].Kind == Ident) && i > 0 {
+			p := t[i-1]
+			w = p.op("&") || p.word("as") || (p.op("[") || p.op(",") || p.op("(")) && destructuredAt(t, i)
+		}
+	}
+	fl.wrote[name] = w
+	return w
+}
+
+// setsAnyName reports whether the file calls extract() or parse_str() with
+// one argument, which may set any variable: worked out once per file, not
+// once per name (writtenOtherwise).
+//
+// fileFlags holds what only the file's tokens decide (writtenOtherwise,
+// setsAnyName, arrDynamic): one per scanned file, shared by the analysis of
+// every rule and every summary of it, as they read the same ftoks.
+type fileFlags struct {
+	wrote   map[string]bool // names the file writes some way recordLit does not follow
+	setsAny *bool           // the file calls extract() or one-argument parse_str()
+	arrDyn  *bool           // the file writes variables by a computed name or through $GLOBALS
+}
+
+// flags returns the analysis's fileFlags, made for it alone when the file's
+// scan gave none.
+func (a *analysis) flags() *fileFlags {
+	if a.fflags == nil {
+		a.fflags = &fileFlags{}
+	}
+	if a.fflags.wrote == nil {
+		a.fflags.wrote = map[string]bool{}
+	}
+	return a.fflags
+}
+func (a *analysis) setsAnyName() bool {
+	fl := a.flags()
+	if fl.setsAny == nil {
+		t, w := a.ftoks, false
+		for i := 0; i < len(t) && !w; i++ {
+			w = wordFold(t[i], "extract") && i+1 < len(t) && t[i+1].op("(") || parseStrScope(t, i)
+		}
+		fl.setsAny = &w
+	}
+	return *fl.setsAny
+}
+
+// destructuredAt reports whether the name at t[i] is an item of a [...] or
+// list(...) that is assigned to.
+func destructuredAt(t []Token, i int) bool {
+	depth := 0
+	for j := i - 1; j >= 0 && i-j < 256; j-- {
+		switch {
+		case isClose(t[j]):
+			depth++
+		case isOpen(t[j]) && depth > 0:
+			depth--
+		case isOpen(t[j]):
+			if t[j].op("[") && j > 0 && (t[j-1].Kind == Var || t[j-1].Kind == Ident || t[j-1].op("]") || t[j-1].op(")")) {
+				return false // $a[$ext]: an index, read
+			}
+			c := closeOf(t, j)
+			return c+1 < len(t) && t[c+1].op("=") && (t[j].op("[") || t[j].op("(") && j > 0 && t[j-1].word("list"))
+		}
+	}
+	return false
+}
+
+// extKey marks, in a state, that a variable holds a name ending with a fixed
+// extension (fixedExtEnd) on every path that reaches here.
+const extKey = "\x00ext:"
 
 // expandLits returns region with each argument that is a variable recorded by
 // recordLit replaced by its value, so when and unless see the options it holds.

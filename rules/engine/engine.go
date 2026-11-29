@@ -33,7 +33,7 @@ type Finding struct {
 	Title    string `json:"title"`
 	CWE      string `json:"cwe"`
 	Fix      string `json:"fix"`
-	Tier     string `json:"tier"` // the rule's tier: "info" or "alert"
+	Tier     string `json:"tier"` // the rule's tier: "info", "alert" or "reference"
 	// Routes: the routes registering the handler the sink sits in, when the
 	// file says so for certain (routerefs.go); absent otherwise.
 	Routes []RouteRef `json:"routes,omitempty"`
@@ -46,6 +46,10 @@ type Finding struct {
 // Engine holds compiled rules. It is safe for concurrent use.
 type Engine struct {
 	byLang map[string][]*crule
+	// handleRaw: the receivers of every PHP rule's handle condition (handle.go),
+	// compiled as handlePats; none, and a project keeps no property table.
+	handleRaw  []string
+	handlePats []*pat
 	// yieldLevel orders the second pass so that a rule comes before the rules
 	// it yields to (yields.go): a rule no other rule yields to is at 0, one
 	// that is yielded to is one past the rules yielding to it.
@@ -78,8 +82,12 @@ type crule struct {
 	textSources, textSinks []*pat // text inside string literals
 	sanitizers             []*pat
 	args                   map[*pat]*argCond
+	handleRaw              []string            // the receivers of the rule's handle conditions, as written (handle.go); none: no state is kept
+	handlePats             []*pat              // handleRaw compiled
 	argsMore               map[*pat][]*argCond // a sink's further [[args]] blocks: a finding when any one holds
 	leading                bool                // some sink needs a fixed prefix, so values track raw input
+	recvNames, recvPkgs    []string            // receivers: names (lower case) and Composer packages (Project.ownMethodOnly)
+	notArray               bool                // some sink's argument does not count as an array (not_array): summaries record it (sinkArr)
 	ctypes                 bool                // some args block has unless_content_type: record Content-Type statements (ctype.go)
 	srcScope               map[*pat][]string   // sources of a route model that count on $this only in a class extending one of these (routes.go)
 	srcThis                map[*pat]bool       // sources of a route model that count only on $this or $this->parent (this_only)
@@ -94,13 +102,21 @@ type argCond struct {
 	context        []uint8 // output contexts that count (ctxHTML ...); empty: any
 	markup         bool    // context: only input after markup written in the same value (contextTaint)
 	literal        bool
+	notLiteral     bool   // the argument must not be what literal accepts
+	fixedExt       bool   // the argument does not count when it ends with a fixed extension (fixedExtEnd)
+	notArray       bool   // the argument does not count when it is an array on every path (val.arr)
 	key            string // the value under this key of an object argument (keyValue)
 	keys           bool   // an array, object or dict literal argument counts by its keys (keysVal)
 	minLen         int    // literal: the shortest string that counts
 	exclude        []*regexp.Regexp
 	unlessAt       string   // where unless looks: "" anywhere, "start", "top" (rules.Args.UnlessAt)
 	receiver       []*pat   // a method sink counts only on a receiver these name (receiver.go)
+	handle         int      // with receiver, for a function sink: the argument (from 1) holding the handle (handle.go)
+	handleRecv     []string // with handle: receiver as written, one per pattern of receiver
 	notReceiver    []*pat   // nor on an object surely of one of these classes (receiver.go)
+	recvFrom       []*pat   // only on a receiver made by one of these, or of one of recvNames (recvMadeBy)
+	recvNames      []string // the names recvFrom takes when the file does not show what made the receiver
+	identPh        bool     // a value after the format counts only for a placeholder in backticks (identArgs)
 	unlessCT       []string // nor once the response's Content-Type is one of these on every path (ctype.go)
 	unlessImports  []string // nor in a file importing one of these modules (imports.go)
 	importsNot     []string // ... unless the file or the receiver names one of these
@@ -117,6 +133,14 @@ func New(rs []rules.Rule) (*Engine, error) {
 			return nil, fmt.Errorf("%s: %w", r.ID, err)
 		}
 		e.byLang[r.Lang] = append(e.byLang[r.Lang], c)
+		if r.Lang == "php" {
+			for k, raw := range c.handleRaw {
+				if !slices.Contains(e.handleRaw, raw) {
+					e.handleRaw = append(e.handleRaw, raw)
+					e.handlePats = append(e.handlePats, c.handlePats[k])
+				}
+			}
+		}
 		for _, ac := range c.args {
 			for _, m := range ac.unlessImports {
 				e.watchFor("m:" + m)
@@ -252,9 +276,22 @@ func compileRule(r rules.Rule) (*crule, error) {
 	}
 	foldMembers(c.sinks)
 	foldMembers(c.sanitizers)
+	for _, n := range r.Receivers {
+		if r.Lang != "php" {
+			return nil, fmt.Errorf("receivers: PHP rules only")
+		}
+		if n = strings.ToLower(strings.Trim(n, `\`)); strings.Contains(n, "/") {
+			c.recvPkgs = append(c.recvPkgs, n)
+		} else if n != "" {
+			c.recvNames = append(c.recvNames, n)
+		}
+	}
 	for _, a := range r.Args {
-		ac := &argCond{arg: a.Arg, name: a.Name, whole: a.Whole, leading: a.Leading, literal: a.Literal, key: a.Key, keys: a.Keys, minLen: a.MinLen, unlessAt: a.UnlessAt,
-			unlessImports: a.UnlessImports, importsNot: a.UnlessImportsNot, markup: a.Markup}
+		ac := &argCond{arg: a.Arg, name: a.Name, whole: a.Whole, leading: a.Leading, literal: a.Literal, notLiteral: a.NotLiteral, fixedExt: a.FixedExt, notArray: a.NotArray, recvNames: a.ReceiverNames, identPh: a.IdentPlaceholder, key: a.Key, keys: a.Keys, minLen: a.MinLen, unlessAt: a.UnlessAt,
+			unlessImports: a.UnlessImports, importsNot: a.UnlessImportsNot, markup: a.Markup, handle: a.Handle}
+		if a.Handle > 0 {
+			ac.handleRecv = a.Receiver
+		}
 		switch {
 		case a.UnlessAt != "" && a.UnlessAt != "start" && a.UnlessAt != "top":
 			return nil, fmt.Errorf("args: unless_at %q is not start or top", a.UnlessAt)
@@ -264,6 +301,12 @@ func compileRule(r rules.Rule) (*crule, error) {
 			return nil, fmt.Errorf("args: unless_imports_not needs unless_imports")
 		case a.Markup && len(a.Context) == 0:
 			return nil, fmt.Errorf("args: markup needs context")
+		case a.Handle < 0:
+			return nil, fmt.Errorf("args: handle %d is not an argument", a.Handle)
+		case a.Handle > 0 && len(a.Receiver) == 0:
+			return nil, fmt.Errorf("args: handle needs receiver")
+		case a.NotArray && a.Arg == nil && a.Name == "":
+			return nil, fmt.Errorf("args: not_array needs arg or name")
 		}
 		for _, ct := range a.UnlessContentType {
 			ac.unlessCT = append(ac.unlessCT, strings.ToLower(ct))
@@ -271,6 +314,9 @@ func compileRule(r rules.Rule) (*crule, error) {
 		}
 		if (a.MinLen != 0 || len(a.Exclude) > 0) && !a.Literal {
 			return nil, fmt.Errorf("args: min_len and exclude need literal")
+		}
+		if a.NotLiteral && (a.Arg == nil || a.Literal) {
+			return nil, fmt.Errorf("args: not_literal needs arg, and not literal")
 		}
 		for _, x := range a.Exclude {
 			re, err := regexp.Compile("(?i)" + x)
@@ -287,6 +333,7 @@ func compileRule(r rules.Rule) (*crule, error) {
 			ac.context = append(ac.context, cs...)
 		}
 		c.leading = c.leading || a.Leading
+		c.notArray = c.notArray || a.NotArray
 		for _, raw := range a.UnlessAfter {
 			p, err := compilePattern(r.Lang, raw, true)
 			if err != nil {
@@ -297,7 +344,7 @@ func compileRule(r rules.Rule) (*crule, error) {
 		for _, list := range []struct {
 			raw []string
 			out *[]*pat
-		}{{a.When, &ac.when}, {a.Unless, &ac.unless}, {a.Receiver, &ac.receiver}, {a.NotReceiver, &ac.notReceiver}, {a.UnlessSubscript, &ac.unlessSub}} {
+		}{{a.When, &ac.when}, {a.Unless, &ac.unless}, {a.Receiver, &ac.receiver}, {a.NotReceiver, &ac.notReceiver}, {a.ReceiverFrom, &ac.recvFrom}, {a.UnlessSubscript, &ac.unlessSub}} {
 			for _, raw := range list.raw {
 				p, err := compilePattern(r.Lang, raw, false)
 				if err != nil {
@@ -333,6 +380,12 @@ func compileRule(r rules.Rule) (*crule, error) {
 		for _, x := range ac.context {
 			if x == ctxURL {
 				c.leading = true // track fixed prefixes: a value that starts with one cannot pick a scheme
+			}
+		}
+		for k, raw := range ac.handleRecv {
+			if !slices.Contains(c.handleRaw, raw) {
+				c.handleRaw = append(c.handleRaw, raw)
+				c.handlePats = append(c.handlePats, ac.receiver[k])
 			}
 		}
 	}
@@ -462,6 +515,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 	}
 	b := newBudget(e.Limits)
 	toks := lex(lang, string(src), b)
+	fl := &fileFlags{} // what toks says of the file, for every rule's analysis of it
 	if b.hit {
 		return nil, b.timeHit, cutErr(ErrLimit, b.cut())
 	}
@@ -474,7 +528,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 	mws := koaMiddleware(base, toks, tree, ff, proj) // Koa's app.use(fn): fn's context is followed as a handler's (reqalias.go)
 	defs := phpDefines(base, toks)
 	if proj != nil {
-		proj.keep(path, &fileCtx{lang: base, tree: tree, ff: ff, tokens: len(toks), rdefs: fileRecvDefs(base, toks), rcls: fileRecvClasses(base, toks), ifacts: e.importFacts(base, toks), defs: defs})
+		proj.keep(path, &fileCtx{lang: base, tree: tree, ff: ff, tokens: len(toks), rdefs: fileRecvDefs(base, toks), hprops: e.fileHandleProps(base, toks), rcls: fileRecvClasses(base, toks), ifacts: e.importFacts(base, toks), defs: defs})
 	}
 	var out []Finding
 	add := func(r *crule, lines ...[]loc) {
@@ -541,7 +595,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 		}
 		ruleList = append(ruleList, r)
 		if hs && !callsOnly {
-			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b, kw: keywords[base], seen: map[loc]bool{}, defs: defs, file: path, ftoks: toks, routes: routeFns, mws: mws, cproj: proj,
+			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b, kw: keywords[base], seen: map[loc]bool{}, defs: defs, file: path, ftoks: toks, fflags: fl, routes: routeFns, mws: mws, cproj: proj,
 				sinkSpans: spansOf(r)}
 			a.block(tree, state{})
 			direct[r] = a.lines
@@ -620,7 +674,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 				proj.sums[key] = sc
 			}
 			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b2, kw: keywords[base], seen: map[loc]bool{}, sc: sc,
-				defs: defs, file: path, proj: proj, ftoks: toks, routes: routeFns, mws: mws, sinkSpans: spansOf(r)}
+				defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, mws: mws, sinkSpans: spansOf(r)}
 			if !e.Library && !a.r.output && !viaProject && !forced[r.rule.ID] && !a.crossNeeded(tree) && !(proj != nil && proj.laravel && a.php && r.memberWild) {
 				// no call can change this rule's result: the first pass stands. Output
 				// rules read calls to the file's own functions in this pass only
@@ -637,7 +691,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 			}
 			a.block(tree, state{})
 			if e.Library && libClasses[r.rule.Class] && !testPath(path) && !b2.hit {
-				l := &analysis{r: r, php: a.php, py: a.py, js: a.js, b: b2, kw: a.kw, seen: a.seen, sc: sc, lib: true, defs: defs, file: path, proj: proj, ftoks: toks, routes: routeFns, mws: mws,
+				l := &analysis{r: r, php: a.php, py: a.py, js: a.js, b: b2, kw: a.kw, seen: a.seen, sc: sc, lib: true, defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, mws: mws,
 					sinkSpans: a.sinkSpans}
 				l.block(tree, state{})
 				a.lines = append(a.lines, l.lines...)

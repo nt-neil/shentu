@@ -5,10 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"io/fs"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -17,7 +15,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/nt-neil/shentu/internal/osutil"
+	"github.com/nt-neil/shentu/hostenv"
 )
 
 var appVulns = Tool{
@@ -34,7 +32,7 @@ var appVulns = Tool{
 		}
 		roots := env.AppPaths
 		if a.Path != "" {
-			clean := filepath.Clean(a.Path)
+			clean := hostPaths().Clean(a.Path) // the host's spelling (S-280-1)
 			if !insideAny(clean, env.AppPaths) {
 				return nil, fmt.Errorf("path is not inside the app paths: %s", strings.Join(env.AppPaths, ", "))
 			}
@@ -68,30 +66,44 @@ var lockParsers = map[string]struct {
 var skipDirs = map[string]bool{"node_modules": true, ".git": true, "vendor": true, "venv": true, ".venv": true,
 	"__pycache__": true, "site-packages": true, ".cache": true, "proc": true}
 
-// FindLockfiles walks roots (at most 6 levels deep) and returns up to 100 lock files.
+// FindLockfiles walks roots (at most 6 levels deep) through the host source
+// and returns up to 100 lock files.
 func FindLockfiles(roots []string) []Lockfile {
+	out, _ := findLockfiles(roots)
+	return out
+}
+
+// findLockfiles is FindLockfiles, and the lock files skipped as no regular
+// file (S-257-3).
+func findLockfiles(roots []string) ([]Lockfile, notRegularCount) {
 	var out []Lockfile
+	var skipped notRegularCount
+	src := hostSource()
 	for _, root := range roots {
-		base := strings.Count(filepath.Clean(root), string(filepath.Separator))
-		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		hp := hostPaths() // the host's spelling (S-272-2)
+		base := strings.Count(hp.Clean(root), hp.Sep)
+		hostenv.Walk(src, root, func(p string, st hostenv.FileStat, err error) error {
 			if err != nil {
 				return nil
 			}
-			if d.IsDir() {
-				if skipDirs[d.Name()] || strings.Count(p, string(filepath.Separator))-base > 6 {
+			name := filepath.Base(p)
+			if st.Mode.IsDir() {
+				if skipDirs[name] || strings.Count(p, hp.Sep)-base > 6 {
 					return filepath.SkipDir
 				}
 				return nil
 			}
-			lp, ok := lockParsers[d.Name()]
-			if !ok || !d.Type().IsRegular() {
+			lp, ok := lockParsers[name]
+			if !ok {
 				return nil
 			}
-			seen, err := d.Info() // lstat from the walk
-			if err != nil {
+			if !st.Mode.IsRegular() {
+				if st.Mode&fs.ModeSymlink == 0 { // a link is not followed by design
+					skipped.add(p)
+				}
 				return nil
 			}
-			b, ok := readSmallRegular(p, 20<<20, seen)
+			b, ok := readAt(src, p, 20<<20, st) // the file the walk's lstat saw
 			if !ok {
 				return nil
 			}
@@ -102,28 +114,18 @@ func FindLockfiles(roots []string) []Lockfile {
 			return nil
 		})
 	}
-	return out
+	return out, skipped
 }
 
-// readSmallRegular reads a file that app users may control: it does not follow a
-// symlink swapped in after the walk, checks the open file itself, and reads at most max.
-// When seen is set, the opened file must be the same file the walk saw, so a parent
-// folder swapped for a symlink in between cannot redirect the read.
-func readSmallRegular(p string, max int64, seen os.FileInfo) ([]byte, bool) {
-	f, err := osutil.OpenNoFollow(p, os.O_RDONLY, 0, true)
-	if err != nil {
+// readAt reads, through src, the regular file at p a walk's Lstat saw (st):
+// not past a link, only if it is still that file, at most max bytes; as
+// v0.2.5 readSmallRegular did on the machine.
+func readAt(src hostenv.Source, p string, max int64, st hostenv.FileStat) ([]byte, bool) {
+	if !st.Mode.IsRegular() || st.Size > max {
 		return nil, false
 	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() || st.Size() > max || (seen != nil && !os.SameFile(seen, st)) {
-		return nil, false
-	}
-	b, err := io.ReadAll(io.LimitReader(f, max+1))
-	if err != nil || int64(len(b)) > max {
-		return nil, false
-	}
-	return b, true
+	b, err := hostenv.ReadFileIfSameMax(src, p, st, max)
+	return b, err == nil
 }
 
 // safeParse keeps one malformed lock file from stopping the scan or the patrol.
@@ -168,10 +170,16 @@ func AppVulns(ctx context.Context, hc *http.Client, roots []string) (map[string]
 }
 
 func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system bool) (map[string]any, error) {
-	files := FindLockfiles(roots)
+	files, skipped := findLockfiles(roots)
 	nLock := len(files)
-	siteDirs, partial := findSitePackages(roots, system)
-	walked := len(partial) == 0 // every site-packages folder found
+	siteDirs, siteNotes := findSitePackages(roots, system)
+	// every site-packages folder found: findSitePackages' own word, never
+	// told from partial's length, which other notes add to (N-279-1)
+	walked := len(siteNotes) == 0
+	partial := append([]string(nil), siteNotes...)
+	if note := skipped.noteZh("沒有檢查"); note != "" { // lock files no regular file (S-257-3)
+		partial = append(partial, note)
+	}
 	var pth []PthFile
 	for _, d := range siteDirs {
 		sd := readSitePackages(d)
@@ -180,6 +188,12 @@ func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system boo
 		if len(sd.pkgs) > 0 {
 			files = append(files, Lockfile{Path: d, Ecosystem: "PyPI", pkgs: sd.pkgs, kind: "site-packages"})
 		}
+	}
+	var img imageScan
+	if system { // the host's Docker images: the whole host's check, not a path asked about
+		img = scanImages(ctx, hostSource())
+		files = append(files, img.files...)
+		pth = append(pth, img.pth...)
 	}
 	if unverifiedDistutilsHack(siteDirs, walked) {
 		for i := range pth {
@@ -232,10 +246,27 @@ func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system boo
 		results = append(results, r)
 	}
 	out := map[string]any{"searched": roots, "lock_files": nLock, "site_packages": len(siteDirs), "total_vulns": total, "files": results}
+	if system {
+		out["docker_images"] = img.images
+		if img.none != "" {
+			out["docker_images_note"] = img.none // nothing to check: not a part left out
+		}
+	}
 	if len(pth) > 0 {
 		out["pth"] = pth // .pth files that run code at every Python start; Known: a tool's own
 	}
-	if len(partial) > 0 {
+	if img.containerd != "" {
+		out["docker_images_containerd"] = img.containerd
+	}
+	if len(img.partial) > 0 {
+		out["docker_images_partial"] = img.partial // one line each in the daily report, never cut with the rest
+	}
+	// partial says all of it: what was found in part, containerd's store,
+	// then the images'.
+	if img.containerd != "" {
+		partial = append(partial, img.containerd)
+	}
+	if partial = append(partial, img.partial...); len(partial) > 0 {
 		out["partial"] = strings.Join(partial, "；")
 	}
 	if len(files) == 0 {

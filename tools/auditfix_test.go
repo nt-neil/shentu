@@ -74,21 +74,23 @@ func TestAppCodeAuditWalkCut(t *testing.T) {
 func TestAppCodeAuditStopsBeforeCtx(t *testing.T) {
 	isolateAudit(t)
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
-	// Each file takes 20ms, well under the 150ms the rules leave (a tenth of
+	// Each file takes 40ms, well under the 500ms the rules leave (a tenth of
 	// the caller's time), so a file begun just before their time is up still
-	// ends in time on a busy machine. All of them take 20s over the workers,
-	// so the rules do run out of time, and an audit that did not stop would
-	// be seconds late.
+	// ends in time on a busy machine; the wrap-up after them takes 120-160ms
+	// here. All of them take 40s over the workers (10s over 4), so the rules
+	// do run out of time, and an audit that did not stop would be seconds
+	// late. 5s, not 1.5s: a shared CI runner missed 1.5s once (#270) with the
+	// same code that keeps it locally.
 	for i := range 1000 {
 		os.WriteFile(filepath.Join(dir, fmt.Sprintf("a%03d.php", i)), []byte("<?php\nsystem($_GET['a']);\n"), 0o644)
 	}
 	scan := engineScan
 	defer func() { engineScan = scan }()
 	engineScan = func(e *engine.Engine, lang, p string, b []byte) ([]engine.Finding, bool, error) {
-		time.Sleep(20 * time.Millisecond)
+		time.Sleep(40 * time.Millisecond)
 		return scan(e, lang, p, b)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	res := AppCodeAudit(ctx, []string{dir}, nil)
 	if ctx.Err() != nil {
@@ -475,18 +477,22 @@ func TestSetDepsReplaces(t *testing.T) {
 }
 
 // When the list is full, alerts outrank info-tier injection findings (and
-// those in test or generated code) whatever their severity (N10).
+// those in test or generated code) whatever their severity (N10), and those
+// outrank reference-tier ones.
 func TestListRank(t *testing.T) {
 	alertCrit := CodeFinding{Kind: "injection", Severity: "critical", Tier: "alert", Rule: "r"}
 	infoCrit := CodeFinding{Kind: "injection", Severity: "critical", Tier: "info", Rule: "r"}
 	testCrit := CodeFinding{Kind: "injection", Severity: "critical", Tier: "alert", Rule: "r", TestPath: true}
 	minCrit := CodeFinding{Kind: "injection", Severity: "critical", Tier: "alert", Rule: "r", Generated: true}
+	refCrit := CodeFinding{Kind: "injection", Severity: "critical", Tier: "reference", Rule: "r"}
+	infoWarn := CodeFinding{Kind: "injection", Severity: "warning", Tier: "info", Rule: "r"}
 	secret := CodeFinding{Kind: "secret", Severity: "warning"}
 	exposed := CodeFinding{Kind: "exposed", Severity: "critical"}
 	if !(listRank(exposed) == listRank(alertCrit) && listRank(alertCrit) < listRank(secret) && listRank(secret) < listRank(infoCrit) &&
-		listRank(infoCrit) == listRank(testCrit) && listRank(testCrit) == listRank(minCrit)) {
-		t.Errorf("ranks: alert %d, exposed %d, secret %d, info %d, test %d, minified %d", listRank(alertCrit), listRank(exposed),
-			listRank(secret), listRank(infoCrit), listRank(testCrit), listRank(minCrit))
+		listRank(infoCrit) == listRank(testCrit) && listRank(testCrit) == listRank(minCrit) && listRank(infoWarn) < listRank(refCrit) &&
+		listRank(refCrit) < len([9]int{})) {
+		t.Errorf("ranks: alert %d, exposed %d, secret %d, info %d, test %d, minified %d, info warning %d, reference %d", listRank(alertCrit), listRank(exposed),
+			listRank(secret), listRank(infoCrit), listRank(testCrit), listRank(minCrit), listRank(infoWarn), listRank(refCrit))
 	}
 }
 
@@ -583,7 +589,9 @@ func TestAppCodeAuditWalkResumes(t *testing.T) {
 	if _, ok := loadWalkPos(walkPosFile(roots)); !ok {
 		t.Error("a cut walk kept no place")
 	}
-	cmp := func(a, b string) int { return pathCmp(filepath.FromSlash(a), filepath.FromSlash(b)) }
+	cmp := func(a, b string) int {
+		return pathCmp(filepath.FromSlash(a), filepath.FromSlash(b), string(filepath.Separator))
+	}
 	if cmp("/r/a/b", "/r/a-c") >= 0 || cmp("/r/a", "/r/a/b") >= 0 || cmp("/r/b", "/r/a/z") <= 0 {
 		t.Error("pathCmp does not follow WalkDir's order")
 	}
@@ -696,7 +704,7 @@ func TestAppCodeAuditWalkResumesRootSpelling(t *testing.T) {
 		{dir, dir + "-other" + sep + "x", false},
 		{filepath.Join(dir, "a"), filepath.Join(dir, "ab", "x"), false},
 	} {
-		if got := walkHolds(c.dir, c.path); got != c.want {
+		if got := walkHolds(c.dir, c.path, sep); got != c.want {
 			t.Errorf("walkHolds(%q, %q) = %v", c.dir, c.path, got)
 		}
 	}
@@ -725,5 +733,57 @@ func TestDropStaleUnreadableIsNotGone(t *testing.T) {
 	}}
 	if bad := st.dropStale(map[string]string{a: "1"}, false); len(bad) != 0 || st.Files[b] == nil {
 		t.Errorf("unreadable b taken as gone: dropped %v, b kept %v", bad, st.Files[b] != nil)
+	}
+}
+
+// A reference-tier finding (MD5) is counted apart from the injection
+// findings, listed after the others, and never given to attack detection.
+func TestAppCodeAuditReference(t *testing.T) {
+	isolateAudit(t)
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	os.WriteFile(filepath.Join(dir, "a.py"), []byte("import hashlib, os\nfrom flask import Flask, request\napp = Flask(__name__)\n\n"+
+		"def f(data):\n    return hashlib.md5(data).hexdigest()\n\n"+
+		"@app.route('/ls')\ndef g():\n    os.system('ls ' + request.args['d'])\n"), 0o644)
+	os.Mkdir(filepath.Join(dir, "tests"), 0o755)
+	os.WriteFile(filepath.Join(dir, "tests", "t.py"), []byte("import hashlib\n\ndef test_h(data):\n    assert hashlib.md5(data).hexdigest()\n"), 0o644)
+	res := AppCodeAudit(context.Background(), []string{dir}, nil)
+	var rules []string
+	for _, f := range res.Findings {
+		if f.Kind == "injection" && f.Rule != "" {
+			rules = append(rules, f.Tier+" "+f.Rule)
+		}
+	}
+	if res.Reference != 2 || res.ReferenceTestPaths != 1 || res.InjectionTestPaths != 0 || len(rules) < 3 || !strings.HasPrefix(rules[len(rules)-1], "reference ") || strings.HasPrefix(rules[0], "reference ") {
+		t.Errorf("reference %d (%d in tests), injection %d (%d in tests), rules %v", res.Reference, res.ReferenceTestPaths, res.Injection, res.InjectionTestPaths, rules)
+	}
+	for _, s := range SurfaceCode(res.Findings) {
+		if strings.HasPrefix(s.Rule, "python-weak-crypto-md5") || s.Rule == "python-cmdi-shell-built" {
+			t.Errorf("a reference finding in the surface: %+v", s)
+		}
+	}
+}
+
+// Reference findings over the cap of one rule in one file are counted with
+// the reference findings only: not as injection findings, and with no note
+// that the list was cut, which the patrol would push (review N-263-2).
+func TestAppCodeAuditReferenceOverCap(t *testing.T) {
+	isolateAudit(t)
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	src := "import hashlib, os\nfrom flask import Flask, request\napp = Flask(__name__)\n\n"
+	for i := range 25 {
+		src += fmt.Sprintf("def h%d(data):\n    return hashlib.md5(data).hexdigest()\n\n", i)
+	}
+	src += "@app.route('/ls')\ndef g():\n    os.system('ls ' + request.args['d'])\n"
+	os.WriteFile(filepath.Join(dir, "a.py"), []byte(src), 0o644)
+	res := AppCodeAudit(context.Background(), []string{dir}, nil)
+	listed := false
+	for _, f := range res.Findings {
+		if f.Kind == "audit" {
+			t.Errorf("a note that would be pushed: %s", f.Detail)
+		}
+		listed = listed || f.Rule == "python-cmdi-shell"
+	}
+	if res.Injection != 1 || res.Reference != 26 || res.Truncated || !listed {
+		t.Errorf("injection %d, reference %d, truncated %v, injection listed %v", res.Injection, res.Reference, res.Truncated, listed)
 	}
 }

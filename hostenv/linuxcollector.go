@@ -221,6 +221,10 @@ func (c LinuxCollector) Packages(ctx context.Context, src Source, osr map[string
 	return set
 }
 
+// maxHalfListed is how many packages not fully installed the partial
+// detail names; the rest are counted.
+const maxHalfListed = 20
+
 // packages is Packages, and on Alpine which OpenRC scripts apk installed
 // (nil: unknown), from the same single pass over apk's database.
 func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]string) (Obs[PackageSet], map[string]bool) {
@@ -245,17 +249,23 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 		set.Feed = &feed
 	}
 	var items []Package
+	var half []string // dpkg: not fully installed
 	var err error
 	var res CmdResult
 	switch LinuxFamily(osr["ID"], osr["ID_LIKE"]) {
 	case "debian":
 		set.Manager = "dpkg"
-		if res, err = src.Run(ctx, dpkgArgv); err == nil && res.ExitCode == 0 {
-			items = ParseDpkgQuery(res.Stdout)
+		if res, err = RunUnmasked(ctx, src, dpkgArgv); err == nil && res.ExitCode == 0 {
+			items, set.NotChecked, half = ParseDpkgQueryStates(res.Stdout)
+			// Not checked and not fully installed first: a list cut short
+			// for its length keeps them, the configuration-only ones after.
+			sort.SliceStable(set.NotChecked, func(i, j int) bool {
+				return !strings.HasSuffix(set.NotChecked[i], "(config-files)") && strings.HasSuffix(set.NotChecked[j], "(config-files)")
+			})
 		}
 	case "rhel", "suse":
 		set.Manager = "rpm"
-		if res, err = src.Run(ctx, rpmArgv); err == nil && res.ExitCode == 0 {
+		if res, err = RunUnmasked(ctx, src, rpmArgv); err == nil && res.ExitCode == 0 {
 			items = ParseRpmQA(res.Stdout)
 		}
 	case "alpine":
@@ -271,7 +281,7 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 	case err != nil:
 		return unknownFrom[PackageSet](set.Manager, err), nil
 	case res.ExitCode != 0:
-		return Unknown[PackageSet](ReasonCommandFailed, fmt.Sprintf("%s exit %d: %s", set.Manager, res.ExitCode, firstLine(res.Stderr))), nil
+		return Unknown[PackageSet](ReasonCommandFailed, fmt.Sprintf("%s exit %d: %s", set.Manager, res.ExitCode, MaskSecrets(firstLine(res.Stderr)))), nil
 	}
 	switch set.Manager {
 	case "dpkg":
@@ -281,12 +291,35 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 	case "apk":
 		set.ThirdParty, set.OriginNotes = apkThirdParty(src)
 	}
+	// dpkg's and rpm's output is parsed as written; what is kept is masked
+	// (N-293-1), after the origins were judged on it.
+	for i := range items {
+		p := &items[i]
+		p.Name, p.Source, p.Version, p.Arch = MaskSecrets(p.Name), MaskSecrets(p.Source), MaskSecrets(p.Version), MaskSecrets(p.Arch)
+		p.Origin = MaskSecrets(p.Origin)
+	}
+	for i := range set.NotChecked {
+		set.NotChecked[i] = MaskSecrets(set.NotChecked[i])
+	}
+	for i := range half { // named in the fact's detail
+		half[i] = MaskSecrets(half[i])
+	}
 	set.Items = items
 	if set.Feed != nil {
 		DropAbsentSLEProducts(set.Feed, src, items)
 	}
 	if extrasErr != "" {
 		return Partial(set, extrasReason, "not fully read: "+extrasErr), apkOwned
+	}
+	// A package not fully installed (unpacked, half-installed...) may be
+	// mid-upgrade: the list is partial. One with only its configuration left
+	// (config-files) has nothing to run; it is listed in NotChecked only.
+	if len(half) > 0 {
+		listed, more := half, ""
+		if len(listed) > maxHalfListed {
+			listed, more = listed[:maxHalfListed], fmt.Sprintf(", and %d more", len(half)-maxHalfListed)
+		}
+		return Partial(set, ReasonNotInstalled, fmt.Sprintf("%d package(s) not fully installed: %s%s", len(half), strings.Join(listed, ", "), more)), apkOwned
 	}
 	return OK(set), apkOwned
 }
@@ -363,7 +396,7 @@ func (LinuxCollector) Processes(src Source, users map[string]string) (Obs[[]Proc
 			p.Name = strings.TrimSpace(string(cb)) // raw, as ps shows it; status escapes some bytes
 		}
 		if cb, err := src.ReadFile(dir + "/cmdline"); err == nil {
-			p.Cmdline = ParseCmdline(cb)
+			p.Cmdline, p.RawCmdline = ParseCmdline(cb), ParseRawCmdline(cb)
 		}
 		if st, err := Stat(src, dir); err == nil {
 			p.Started = st.ModTime.Format(time.RFC3339)
@@ -480,6 +513,7 @@ func (c LinuxCollector) ssh(src Source) Obs[SSHConfig] {
 func (LinuxCollector) SSHD(src Source, config string) Obs[SSHConfig] {
 	cfg := SSHConfig{ConfigPath: config, Settings: SSHDDefaults()}
 	got := map[string]bool{}
+	matchSeen, matchUnknown := false, false
 	h := sha256.New()
 	reason := Reason("")
 	unknown := func(p string, err error) {
@@ -487,6 +521,7 @@ func (LinuxCollector) SSHD(src Source, config string) Obs[SSHConfig] {
 			reason = Classify(err)
 		}
 		cfg.Unread = append(cfg.Unread, p+" ("+whyUnread(err)+")")
+		matchUnknown = true // what was not read may hold a Match
 		for k := range cfg.Settings {
 			if !got[k] {
 				cfg.Settings[k], got[k] = "unknown", true
@@ -508,14 +543,22 @@ func (LinuxCollector) SSHD(src Source, config string) Obs[SSHConfig] {
 		if err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
 				unknown(p, err)
+			} else if depth == 0 {
+				// No main file: no sshd, or one configured elsewhere
+				// (openSUSE's /usr/etc/ssh): nothing to say of Match (N-303-1).
+				matchUnknown = true
 			}
 			return true
 		}
 		h.Write(b)
 		dirs, sawMatch := ParseSSHDConfig(b)
+		matchSeen = matchSeen || sawMatch
 		for _, d := range dirs {
 			if d.Key == "include" {
 				pat := d.Value
+				if strings.ContainsAny(pat, "%~") { // a token sshd expands: which files is not known here
+					matchUnknown = true
+				}
 				if !strings.HasPrefix(pat, "/") {
 					pat = path.Join(path.Dir(config), pat)
 				}
@@ -532,12 +575,22 @@ func (LinuxCollector) SSHD(src Source, config string) Obs[SSHConfig] {
 			}
 			if _, want := cfg.Settings[d.Key]; want && !got[d.Key] {
 				cfg.Settings[d.Key], got[d.Key] = d.Value, true
+				cfg.Set = append(cfg.Set, d.Key)
 			}
 		}
 		return !sawMatch || depth > 0 // an included file's Match ends that file only
 	}
 	read(config, 0)
 	cfg.Hash = hex.EncodeToString(h.Sum(nil))[:16]
+	switch {
+	case matchSeen:
+		cfg.Match = "yes"
+	case matchUnknown:
+		cfg.Match = "unknown"
+	default:
+		cfg.Match = "none"
+	}
+	sort.Strings(cfg.Set)
 	if len(cfg.Unread) > 0 {
 		return Partial(cfg, reason, "some sshd config files unreadable; their settings are \"unknown\"")
 	}
