@@ -33,11 +33,44 @@ var lineBreakPats = func() []*pat {
 	return out
 }()
 
-// lineBreakSanitizerAt is sanitizerAt's match of such a call at t[i], for a
-// crlf rule.
-func (a *analysis) lineBreakSanitizerAt(t []Token, i int) (end int, s *pat, open int, ok bool) {
-	if !a.php || a.r.rule.Class != "crlf" {
-		return 0, nil, -1, false
+// lineBreakStripAt matches such a call at t[i], for a crlf rule: where it
+// ends, and the argument it strips (the subject). Its value is the subject's,
+// marked lb (term): the input with its line breaks removed, which a crlf sink
+// does not count. Only assignment, concatenation, interpolation, an array
+// element and implode() or join() with a literal glue keep the mark: through
+// any other function (a decoder: urldecode, base64_decode, stripcslashes...)
+// the value is the input again. In a file that declares a namespace only
+// \str_replace( and the like are read (an unqualified name may be the
+// namespace's own function), and in one with a use function of the name none.
+func (a *analysis) lineBreakStripAt(t []Token, i int) (end int, subject []Token, ok bool) {
+	if !a.php || a.r.rule.Class != "crlf" || len(a.ftoks) == 0 {
+		return 0, nil, false
+	}
+	fl := a.flags()
+	if fl.lbNS == nil {
+		ns, uses := false, map[string]bool{}
+		for k, tk := range a.ftoks {
+			if tk.word("namespace") && k+1 < len(a.ftoks) && (a.ftoks[k+1].Kind == Ident || a.ftoks[k+1].op("{")) {
+				ns = true
+			}
+			if tk.word("use") && k+1 < len(a.ftoks) && a.ftoks[k+1].word("function") {
+				for q := k + 2; q < len(a.ftoks) && !a.ftoks[q].op(";"); q++ {
+					if a.ftoks[q].Kind == Ident {
+						uses[strings.ToLower(a.ftoks[q].Text)] = true
+					}
+				}
+			}
+		}
+		fl.lbNS, fl.lbUses = &ns, uses
+	}
+	if fl.lbUses[strings.ToLower(t[i].Text)] {
+		return 0, nil, false
+	}
+	if *fl.lbNS && !(i > 0 && t[i-1].op(`\`) && !(i > 1 && t[i-2].Kind == Ident)) {
+		return 0, nil, false // an unqualified name in a namespace: maybe its own function
+	}
+	if i > 0 && (memberOp(true, t[i-1]) || t[i-1].op(`\`) && i > 1 && t[i-2].Kind == Ident) {
+		return 0, nil, false // $o->str_replace(, Str::str_replace(, \Lib\str_replace(
 	}
 	for _, p := range lineBreakPats {
 		if !p.at(t, i, true) {
@@ -45,20 +78,24 @@ func (a *analysis) lineBreakSanitizerAt(t []Token, i int) (end int, s *pat, open
 		}
 		end, open := a.patEnd(t, i, p)
 		if open < 0 {
-			return 0, nil, -1, false
+			return 0, nil, false
 		}
 		c := closeOf(t, open)
 		if c < 0 {
-			return 0, nil, -1, false
+			return 0, nil, false
 		}
 		args := splitTop(t[open+1:c], isComma)
 		name := strings.ToLower(t[i].Text)
-		if stripsLineBreaks(name, args) {
-			return end, p, open, true
+		if !stripsLineBreaks(name, args) {
+			return 0, nil, false
 		}
-		return 0, nil, -1, false
+		k := 2
+		if name == "strtr" {
+			k = 0
+		}
+		return end, args[k], true
 	}
-	return 0, nil, -1, false
+	return 0, nil, false
 }
 
 func stripsLineBreaks(name string, args [][]Token) bool {
@@ -204,9 +241,9 @@ func arrayInner(t []Token) ([]Token, bool) {
 
 // phpLiteral is the value of a PHP string literal written alone as t:
 // '...' with its \\ and \' escapes, "..." with its escapes and nothing
-// interpolated. Anything else: false.
+// interpolated. Anything else, a heredoc or nowdoc too: false.
 func phpLiteral(t []Token) (string, bool) {
-	if len(t) != 1 || t[0].Kind != Str || t[0].Flags&(FlagOpen|FlagShell) != 0 || len(t[0].Parts) > 0 {
+	if len(t) != 1 || t[0].Kind != Str || t[0].Flags&(FlagOpen|FlagShell|flagPHPHeredoc|flagPHPNowdoc) != 0 || len(t[0].Parts) > 0 {
 		return "", false
 	}
 	s := t[0].Text
@@ -360,4 +397,26 @@ func matchesEveryBreak(p string) bool {
 		}
 	}
 	return hasCR && hasLF
+}
+
+// joinsLineBreakFree reports whether implode()'s or join()'s arguments are a
+// literal glue and a variable whose every tainted part had its line breaks
+// removed (lb): the joined string keeps the mark, as a concatenation does.
+func (a *analysis) joinsLineBreakFree(st state, args []Token) bool {
+	parts := splitTop(args, isComma)
+	if len(parts) != 2 {
+		return false
+	}
+	glue, arr := parts[0], parts[1]
+	if _, ok := phpLiteral(glue); !ok {
+		glue, arr = parts[1], parts[0] // the old argument order
+		if _, ok := phpLiteral(glue); !ok {
+			return false
+		}
+	}
+	if len(arr) != 1 || arr[0].Kind != Var {
+		return false // read from the state, not worked out again
+	}
+	e, ok := st[arr[0].Text]
+	return ok && e.taint && e.lb
 }

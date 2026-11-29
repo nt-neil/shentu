@@ -41,8 +41,9 @@ const flagStrClosed uint16 = 1 << 11
 // flagPHPNowdoc a nowdoc, which has none. Other PHP strings ("...", heredoc)
 // have the double-quoted escapes. Their Text keeps the escapes as written.
 const (
-	flagPHPSingle uint16 = 1 << 12
-	flagPHPNowdoc uint16 = 1 << 13
+	flagPHPSingle  uint16 = 1 << 12
+	flagPHPNowdoc  uint16 = 1 << 13
+	flagPHPHeredoc uint16 = 1 << 14 // a heredoc or nowdoc (<<<), which the line-break forms do not read (linebreak.go)
 )
 
 // Token is one lexical unit. Comments are dropped. A string literal keeps its raw

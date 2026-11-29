@@ -133,8 +133,15 @@ How the engine reads them:
   fixed list are checks in every rule: `in_array`, `array_key_exists`,
   `x in ALLOWED`, `ALLOWED.includes(x)`, `ALLOWED.has(x)`.
 - Line breaks: in a rule of class `crlf` (PHP), a call that removes both
-  line-break characters makes its result clean for that rule, and is no
-  sanitizer for any other class. Only the plainest written forms count:
+  line-break characters marks its result as the input with its line breaks
+  removed, which the rule's sinks do not count; for any other class it is
+  nothing. The mark holds through assignment, concatenation, interpolation, an
+  array element and `implode()` or `join()` of such a variable with a literal
+  glue; through any other function (a decoder such as `urldecode`,
+  `base64_decode`, `stripcslashes`, or `trim`, or a function of the project)
+  the value is the input again. In a file that declares a namespace only
+  `\str_replace(` and the like count, and in a file with a `use function` of
+  the name none. Only the plainest written forms count:
   - `str_replace` or `str_ireplace` with a search list of string literals
     holding `"\r"` and `"\n"` as elements of their own, in any order and among
     other elements (`array('"', "\r", "\n")`), and a replacement that is one
@@ -150,7 +157,7 @@ How the engine reads them:
     character nor a back reference, and no limit but `-1`.
   Removing one of the two (`"\n"` alone, `"\r\n"` as one element), a
   single-quoted `'\r'` (a backslash and r), a value that is not a literal or is
-  interpolated, a keyed list, `preg_replace_callback`, and two calls each
+  interpolated, a heredoc or nowdoc, a keyed list, `preg_replace_callback`, and two calls each
   removing one character are not read: the input stays reported.
 - Also built into every rule:
   - PHP 8 `match ($x) { 'a' => 'col_a', default => 'id' }` is one of its arms'

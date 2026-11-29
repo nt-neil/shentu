@@ -8,13 +8,17 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.5.9 (unreleased)
 
-- PHP: in the `crlf` rules, a call that removes both line-break characters makes its result clean:
+- PHP: in the `crlf` rules, a call that removes both line-break characters makes its result no input
+  for their sinks, as long as it only goes through assignment, concatenation, interpolation, array
+  elements and `implode()`/`join()` with a literal glue (through any other function, a decoder such as
+  `urldecode` included, it is the input again):
   `str_replace` or `str_ireplace` with a literal search list holding `"\r"` and `"\n"` in any order
   and among other elements, and literal replacements none of which holds either character; `strtr`
   with literal keys and values, or literal `from` and `to`, on the same terms; `preg_replace` with
   one literal pattern that matches every `\r` and `\n`, no `e` modifier, a literal replacement and
   no limit. Only these written-out forms count, and for that class only; removing one of the two,
-  a single-quoted `'\r'`, or anything not written as a literal leaves the input reported.
+  a single-quoted `'\r'`, a heredoc, or anything not written as a literal leaves the input reported, as
+  does an unqualified `str_replace(` in a file that declares a namespace or a `use function` of it.
 
 ## v0.5.8 — 2026-11-29
 

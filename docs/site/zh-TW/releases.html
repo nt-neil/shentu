@@ -339,7 +339,7 @@
 
 <div class="newest" id="rv-0.5.9" data-groups="1">
   <div class="newest-head"><p class="word">籌備中</p><span class="ver">v0.5.9</span><b class="badge">即將發布</b></div>
-  <div class="grp grp-reach"><h4><i aria-hidden="true"></i>看得更遠</h4><ul><li>PHP：在 <code>crlf</code> 規則裡，把兩種換行字元都拿掉的呼叫，結果不再算輸入：<code>str_replace</code> 或 <code>str_ireplace</code> 的 search 清單是字面值，裡面有 <code>&#34;\r&#34;</code> 和 <code>&#34;\n&#34;</code>（位置不限，也可以和其他字串放在一起），而且每個 replacement 都是不含這兩個字元的字面值；<code>strtr</code> 的 key 和 value 都是字面值，或者 <code>from</code>、<code>to</code> 都是字面值，條件相同；<code>preg_replace</code> 用單一的字面值 pattern 拿掉每個 <code>\r</code> 和 <code>\n</code>，沒有 <code>e</code> modifier，replacement 是字面值，也沒有 limit。只認這幾種寫明的寫法，而且只對這一類規則有效；只拿掉其中一種、單引號的 <code>&#39;\r&#39;</code>，或任何不是字面值的寫法，輸入仍然照報。</li></ul></div>
+  <div class="grp grp-reach"><h4><i aria-hidden="true"></i>看得更遠</h4><ul><li>PHP：在 <code>crlf</code> 規則裡，把兩種換行字元都拿掉的呼叫，結果在這類規則的 sink 不再算輸入，前提是之後只經過指派、串接、放進雙引號字串、寫進 array，以及 glue 是字面值的 <code>implode()</code>／<code>join()</code>（經過其他任何函式，包含 <code>urldecode</code> 這類解碼函式，就再次算輸入）：<code>str_replace</code> 或 <code>str_ireplace</code> 的 search 清單是字面值，裡面有 <code>&#34;\r&#34;</code> 和 <code>&#34;\n&#34;</code>（位置不限，也可以和其他字串放在一起），而且每個 replacement 都是不含這兩個字元的字面值；<code>strtr</code> 的 key 和 value 都是字面值，或者 <code>from</code>、<code>to</code> 都是字面值，條件相同；<code>preg_replace</code> 用單一的字面值 pattern 拿掉每個 <code>\r</code> 和 <code>\n</code>，沒有 <code>e</code> modifier，replacement 是字面值，也沒有 limit。只認這幾種寫明的寫法，而且只對這一類規則有效；只拿掉其中一種、單引號的 <code>&#39;\r&#39;</code>、heredoc，或任何不是字面值的寫法，輸入仍然照報；檔案有 namespace 宣告時沒有加 <code>\</code> 的 <code>str_replace(</code>，或有 <code>use function</code> 指到這個名稱時，也照報。</li></ul></div>
 </div>
 
 
@@ -737,7 +737,7 @@
       <h2><span class="word">籌備中</span> <span class="ver">v0.5.9</span></h2>
     </div>
     <div class="body">
-      <ul class="items"><li>PHP：在 <code>crlf</code> 規則裡，把兩種換行字元都拿掉的呼叫，結果不再算輸入：<code>str_replace</code> 或 <code>str_ireplace</code> 的 search 清單是字面值，裡面有 <code>&#34;\r&#34;</code> 和 <code>&#34;\n&#34;</code>（位置不限，也可以和其他字串放在一起），而且每個 replacement 都是不含這兩個字元的字面值；<code>strtr</code> 的 key 和 value 都是字面值，或者 <code>from</code>、<code>to</code> 都是字面值，條件相同；<code>preg_replace</code> 用單一的字面值 pattern 拿掉每個 <code>\r</code> 和 <code>\n</code>，沒有 <code>e</code> modifier，replacement 是字面值，也沒有 limit。只認這幾種寫明的寫法，而且只對這一類規則有效；只拿掉其中一種、單引號的 <code>&#39;\r&#39;</code>，或任何不是字面值的寫法，輸入仍然照報。</li></ul>
+      <ul class="items"><li>PHP：在 <code>crlf</code> 規則裡，把兩種換行字元都拿掉的呼叫，結果在這類規則的 sink 不再算輸入，前提是之後只經過指派、串接、放進雙引號字串、寫進 array，以及 glue 是字面值的 <code>implode()</code>／<code>join()</code>（經過其他任何函式，包含 <code>urldecode</code> 這類解碼函式，就再次算輸入）：<code>str_replace</code> 或 <code>str_ireplace</code> 的 search 清單是字面值，裡面有 <code>&#34;\r&#34;</code> 和 <code>&#34;\n&#34;</code>（位置不限，也可以和其他字串放在一起），而且每個 replacement 都是不含這兩個字元的字面值；<code>strtr</code> 的 key 和 value 都是字面值，或者 <code>from</code>、<code>to</code> 都是字面值，條件相同；<code>preg_replace</code> 用單一的字面值 pattern 拿掉每個 <code>\r</code> 和 <code>\n</code>，沒有 <code>e</code> modifier，replacement 是字面值，也沒有 limit。只認這幾種寫明的寫法，而且只對這一類規則有效；只拿掉其中一種、單引號的 <code>&#39;\r&#39;</code>、heredoc，或任何不是字面值的寫法，輸入仍然照報；檔案有 namespace 宣告時沒有加 <code>\</code> 的 <code>str_replace(</code>，或有 <code>use function</code> 指到這個名稱時，也照報。</li></ul>
       
       <div class="grow">
         <p><span class="bar" style="--w: 100.0%"></span><b>132</b> 條規則</p>

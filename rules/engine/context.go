@@ -1108,6 +1108,8 @@ type fileFlags struct {
 	wrote   map[string]bool // names the file writes some way recordLit does not follow
 	setsAny *bool           // the file calls extract() or one-argument parse_str()
 	arrDyn  *bool           // the file writes variables by a computed name or through $GLOBALS
+	lbNS    *bool           // the file declares a namespace (lineBreakStripAt)
+	lbUses  map[string]bool // ... and the functions its use function clauses name, lower case
 }
 
 // flags returns the analysis's fileFlags, made for it alone when the file's

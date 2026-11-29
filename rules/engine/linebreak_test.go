@@ -69,12 +69,43 @@ func TestLineBreakStrip(t *testing.T) {
 		{"preg_replace a range in a class", `preg_replace('/[\r-\n]/', '', $_POST['v'])`, true},
 		{"preg_replace a hex escape in a class", `preg_replace('/[\x0d\x0a]/', '', $_POST['v'])`, true},
 		{"preg_replace with i and u", `preg_replace('/[\r\n]+/iu', '', $_POST['v'])`, false},
+		// review 1 of #320
+		{"a nowdoc search list", "str_replace([<<<'A'\n\\r\nA, <<<'B'\n\\n\nB], '', $_POST['v'])", true},
+		{"a heredoc search list", "str_replace([<<<A\n\\r\nA, <<<B\n\\n\nB], '', $_POST['v'])", true},
+		{"urldecode after", `urldecode(str_replace(["\r", "\n"], '', $_POST['v']))`, true},
+		{"rawurldecode after", `rawurldecode(preg_replace('/\R/', '', $_POST['v']))`, true},
+		{"base64_decode after", `base64_decode(str_replace(["\r", "\n"], '', $_POST['v']))`, true},
+		{"stripcslashes after", `stripcslashes(str_replace(["\r", "\n"], '', $_POST['v']))`, true},
+		{"trim after (any function)", `trim(str_replace(["\r", "\n"], '', $_POST['v']))`, true},
 		{"two calls, one break each (known limit)", `str_replace("\r", '', str_replace("\n", '', $_POST['v']))`, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src := "<?php\nfunction f($r, $list, $n, $p) {\n  $v = " + c.call + ";\n  mail('a@example.org', 'S', 'B', 'X-Ref: ' . $v);\n}\nadd_action('wp_ajax_x', 'f');\n"
 			got := false
 			for _, f := range taintOnly(mustScan(t, e, src)) {
+				got = got || f.RuleID == "hdr"
+			}
+			if got != c.want {
+				t.Errorf("reported %v, want %v", got, c.want)
+			}
+		})
+	}
+	// Whole files: a namespace, use function, decoding later, implode.
+	for _, c := range []struct {
+		name, src string
+		want      bool
+	}{
+		{"a namespace with its own str_replace", "<?php\nnamespace App;\nfunction str_replace($a, $b, $c) { return $c; }\nfunction f() {\n  $v = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  mail('a@example.org', 'S', 'B', 'X-Ref: ' . $v);\n}\nadd_action('wp_ajax_x', 'App\\\\f');\n", true},
+		{"use function of str_replace", "<?php\nuse function Lib\\str_replace;\nfunction f() {\n  $v = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  mail('a@example.org', 'S', 'B', 'X-Ref: ' . $v);\n}\nadd_action('wp_ajax_x', 'f');\n", true},
+		{"a namespace calling \\str_replace", "<?php\nnamespace App;\nfunction f() {\n  $v = \\str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  mail('a@example.org', 'S', 'B', 'X-Ref: ' . $v);\n}\n", false},
+		{"decoded later in a variable", "<?php\nfunction f() {\n  $v = str_replace([\"\\r\", \"\\n\"], '', $_POST['v']);\n  $w = urldecode($v);\n  mail('a@example.org', 'S', 'B', 'X-Ref: ' . $w);\n}\nadd_action('wp_ajax_x', 'f');\n", true},
+		{"headers joined with implode", "<?php\nfunction f() {\n  $n = str_replace(array('\"', \"\\r\", \"\\n\"), array(\"'\", '', ''), $_POST['name']);\n  $h = array();\n  $h[] = 'From: \"' . $n . '\" <blog@example.org>';\n  mail('a@example.org', 'S', 'B', implode(\"\\r\\n\", $h));\n}\nadd_action('wp_ajax_x', 'f');\n", false},
+		{"headers joined, then decoded", "<?php\nfunction f() {\n  $n = str_replace([\"\\r\", \"\\n\"], '', $_POST['name']);\n  $h = array();\n  $h[] = 'From: ' . $n;\n  mail('a@example.org', 'S', 'B', urldecode(implode(\"\\r\\n\", $h)));\n}\nadd_action('wp_ajax_x', 'f');\n", true},
+		{"one header raw beside a cleaned one", "<?php\nfunction f() {\n  $n = str_replace([\"\\r\", \"\\n\"], '', $_POST['name']);\n  $h = array();\n  $h[] = 'From: ' . $n;\n  $h[] = 'X-Raw: ' . $_POST['raw'];\n  mail('a@example.org', 'S', 'B', implode(\"\\r\\n\", $h));\n}\nadd_action('wp_ajax_x', 'f');\n", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := false
+			for _, f := range taintOnly(mustScan(t, e, c.src)) {
 				got = got || f.RuleID == "hdr"
 			}
 			if got != c.want {
