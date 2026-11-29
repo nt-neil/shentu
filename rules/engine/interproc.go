@@ -1540,6 +1540,23 @@ func partialArg(st state, arg []Token) map[string]entry {
 	return sub
 }
 
+// litKeysArg reads an argument that is a plain variable holding an array
+// every key of which is a literal (litKeys): its entry, as the parameter's
+// value in keyedSinks, so a foreach over the parameter reads its keys as no
+// input there either ($this->each($u) after $u = ['db.host' => $_POST['h']]).
+// As at a foreach of the caller, the mark holds only where the analysis sees
+// every write of the variable (litKeysSure: no fill(&$u), extract(), $$k...).
+// nil for anything else: the summary for the whole parameter then stands.
+func (a *analysis) litKeysArg(st state, arg []Token) map[string]entry {
+	if len(arg) != 1 || arg[0].Kind != Var || !a.litKeysSure(arg) {
+		return nil
+	}
+	if e, ok := st[arg[0].Text]; ok && e.taint && e.litKeys {
+		return map[string]entry{"": e}
+	}
+	return nil
+}
+
 // keyedSinks returns the sinks parameter p of the function called at t[i]
 // reaches when its argument carries input only under the keys of sub: so
 // wp_get_abilities($args) given $args['category'] from the request does not
@@ -1844,7 +1861,11 @@ func (a *analysis) callSinks(st state, t []Token) {
 					continue // the callee's sinks take no array, and this is one
 				}
 				lines := s.sink[q]
-				if sub := partialArg(st, args[k]); p >= 0 && sub != nil {
+				sub := partialArg(st, args[k])
+				if sub == nil && a.php {
+					sub = a.litKeysArg(st, args[k])
+				}
+				if p >= 0 && sub != nil {
 					if kl, ok := a.keyedSinks(t, i, key, p, sub); ok {
 						lines = kl
 					}

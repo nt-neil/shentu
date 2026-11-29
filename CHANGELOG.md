@@ -8,6 +8,14 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.5.9 (unreleased)
 
+- PHP: an array every key of which is a literal (`['db.host' => $_POST['h']]`) keeps its keys literal
+  when it is given to a function, or to a method of the class no subclass can override (`$this->m($u)`
+  of a private or final method or in a final class, `self::m($u)` in a class that extends nothing; not
+  from inside a closure or arrow function, whose `$this` and scope can be rebound): a
+  `foreach` over the parameter reads its keys as no input there, as it does in the caller; its values
+  are still input. This holds only where the caller shows every write of the array (no `extract()`,
+  no reference parameter of a call before it, no `global`), and a function's own parameter is no
+  longer read as a variable of the global scope.
 - A call's value is now what the call returns. Since v0.2.5 the engine read, after a call, what the
   callee's name held, so a source returned by an arrow or a function expression assigned to a name, or
   by a function a destructured `require` binds, was lost

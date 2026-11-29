@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.5.9 (unreleased)
 
+- PHP：key 全是字面值的 array（`['db.host' => $_POST['h']]`）傳給函式，或傳給子類別無法覆寫的方法時（private 或 final 方法、final 類別裡的 `$this->m($u)`，以及沒有繼承任何類別時的 `self::m($u)`；寫在 closure 或 arrow function 裡的呼叫不算，因為 closure 的 `$this` 和 scope 可以被換掉），key 仍然算字面值：在被呼叫的函式裡對參數跑 `foreach`，取到的 key 不算輸入，和呼叫端一樣；值仍然算輸入。只有在呼叫端看得到這個 array 的每一次寫入時才成立（沒有 `extract()`、沒有在這之前以 reference（`&`）傳進別的函式、沒有 `global`）。另外，函式自己的參數不再被當成 global scope 的變數。
 - 呼叫的值現在是呼叫的回傳值。從 v0.2.5 起，引擎在呼叫之後讀的是被呼叫函式名稱裡存的值，所以指定給名稱的 arrow 或函式運算式，或是解構 `require` 取得的函式，回傳的輸入會被漏掉（`const get = (r) => r.query.x; res.send(get(req))`）。現在所有語言的這類 finding 都會照報。
 - 從整個 import 進來的模組取出的函式，現在和透過 import 的呼叫一樣，會跨進那個模組追蹤：例如先寫 `const utils = require('./utils')`，再寫 `const headerOf = utils.headerOf`、`const { headerOf } = utils`（包括改名），或 `const headerOf = require('./utils').headerOf`。只在檔案不可能把這個名稱改成指向別的函式或值時才這樣做：名稱是模組最上層的 `const`、檔案只呼叫它，而且檔案只提到這個模組一次、只讀取它。其他情況照舊，不追蹤這個呼叫。
 - 程式碼把 sanitizer 的名稱改成指向別的函式或物件時，輸入不會再被當成已經處理過：例如本地的 `def secure_filename(x): return x`、`const path = { basename: (x) => x }`、PHP namespace 自己的 `function basename($x)`、`from os.path import normpath as secure_filename`、同名的參數，或 `use function` 指到別的函式。同一個檔案裡這樣寫會照報，在專案裡任何檔案這樣寫也會照報。專案自己同名的函式，如果是透過模組呼叫真正的 sanitizer（`def secure_filename(x): return werkzeug.utils.secure_filename(x)`），輸入仍然算已經處理過；透過這個 sanitizer 已知的來源模組（`werkzeug.utils`、`html`、`markupsafe`、`os.path`）直接呼叫也一樣，以前這種寫法會報；透過其他模組（`re.escape`、`urllib.parse.quote`）呼叫，輸入仍然照報。
