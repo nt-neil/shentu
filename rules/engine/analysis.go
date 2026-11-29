@@ -432,6 +432,8 @@ func closureScope(x state, f *fn) {
 		if _, ok := x[u.Text]; !ok {
 			if e, ok := extractEntry(x, u.Text); ok {
 				x[u.Text] = e
+			} else {
+				x[u.Text] = entry{} // defined in the closure, null if the enclosing scope never set it: EXTR_SKIP keeps it
 			}
 		}
 	}

@@ -32,6 +32,17 @@ Chinese for the zh-TW pages; keep the two in step.
   `-scanpath product` marks findings
   the same way and counts the fixed FP whose findings at the fix all carry `checked_by` apart; the fixed
   FP count itself is unchanged.
+- PHP: `extract()` with `EXTR_SKIP` keeps a variable already defined. A function's parameter, and in a
+  closure a variable its `use (...)` captures (null if the enclosing scope never set it), count as
+  defined, so `extract($atts, EXTR_SKIP)` no longer makes them input: Code Snippets 3.9.2's fix of
+  CVE-2025-13035 (a shortcode's attributes extracted in a closure that includes the path it
+  captures) is not reported any more, and 3.9.1 still is. `EXTR_IF_EXISTS` replaces a captured
+  variable, as PHP does, and is reported.
+- cvebench: a `github` case (source from the git tag) may be JavaScript or Python as well as
+  TypeScript, and says which with `lang` (`ts`, `js` or `python`, the language of its fix files; a
+  `.jsx` file fits `js` as a `.tsx` file fits `ts`). A
+  `github` case without `lang` is `ts`, as every one was before, so the existing cases load and score
+  the same.
 
 ### Known issues
 

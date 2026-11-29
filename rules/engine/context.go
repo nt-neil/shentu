@@ -842,6 +842,13 @@ func (a *analysis) extractAny(st state, m extractMode, v val, keep string) {
 	if !v.taint {
 		return
 	}
+	// A parameter is defined, input or not: EXTR_SKIP keeps it, EXTR_IF_EXISTS
+	// and the overwriting flags replace it.
+	for _, p := range a.curParams {
+		if _, ok := st[p]; !ok && extractable(p) && p != keep {
+			st[p] = entry{}
+		}
+	}
 	add := entry{taint: true, raw: v.raw, emb: v.emb, weak: v.weak, ext: true}
 	join := func(e entry) entry {
 		return entry{taint: true, raw: e.raw || add.raw, emb: e.emb || add.emb, weak: weakOf(e.taint, e.weak, true, add.weak), ext: !e.taint || e.ext}
