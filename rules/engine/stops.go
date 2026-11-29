@@ -461,7 +461,7 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 			continue
 		}
 		switch {
-		case objectKey(t, j):
+		case fi.Lang == "js" && objectKey(t, j):
 			// { path: "/docs" }, { escape: true }: a key of an object literal binds no name
 		case t[j].Text == name && fi.Lang == "php" && fi.Namespace == "" && at(t, j-1).word("function"):
 			// PHP has one global function per name: function wp_send_json() in a file of no
@@ -492,11 +492,34 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 	return false
 }
 
-// objectKey reports a key of an object literal at t[j]: { name: v } or
-// { a, name: v }, not a destructuring target ({ a: name } = obj puts name after
-// the colon) and not the shorthand { name } (which can be one).
+// objectKey reports a key of a JavaScript object literal at t[j]: { name: v }
+// or { a, name: v }, the innermost open bracket before it a "{" (not a
+// parameter list: function f(a, path: string) in TypeScript binds path). Not a
+// destructuring target ({ a: name } = obj puts name after the colon) and not
+// the shorthand { name } (which can be one). Python is not read so: an
+// annotated parameter (def f(a, path: str)) looks the same.
 func objectKey(t []Token, j int) bool {
-	return (at(t, j-1).op("{") || at(t, j-1).op(",")) && at(t, j+1).op(":")
+	if !(at(t, j-1).op("{") || at(t, j-1).op(",")) || !at(t, j+1).op(":") {
+		return false
+	}
+	depth := 0
+	for k := j - 1; k >= 0; k-- {
+		switch {
+		case t[k].op(")") || t[k].op("]") || t[k].op("}"):
+			depth++
+		case t[k].op("(") || t[k].op("["):
+			if depth == 0 {
+				return false
+			}
+			depth--
+		case t[k].op("{"):
+			if depth == 0 {
+				return true
+			}
+			depth--
+		}
+	}
+	return false
 }
 
 // moduleSpec reports a string naming a module: require('path'), from 'path',

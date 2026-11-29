@@ -29,6 +29,7 @@ func TestSanitizerShadowing(t *testing.T) {
 		{"another function imported under the name", "a.py", "from os.path import normpath as secure_filename\n\nfrom flask import request, send_file\n\n@app.route('/f')\ndef f():\n    return send_file(secure_filename(request.args.get('n')))\n", true},
 		{"the sanitizer a parameter", "a.py", "from flask import request, send_file\n\ndef clean(x, secure_filename):\n    return secure_filename(x)\n\n@app.route('/f')\ndef f():\n    return send_file(clean(request.args.get('n'), lambda v: v))\n", true},
 		{"use function of another basename", "a.php", "<?php\nnamespace App;\nuse function Lib\\basename;\nreadfile(basename($_GET['f']));\n", true},
+		{"a route parameter annotated with the sanitizer's name", "a.py", "from flask import request, send_file\n\n@app.route('/f')\ndef f(n, secure_filename: object = None):\n    return send_file(secure_filename(request.args.get('n')))\n", true},
 		{"no sanitizer (py)", "a.py", "from flask import request, send_file\n\n@app.route('/f')\ndef f():\n    return send_file(request.args.get('n'))\n", true},
 		{"the real secure_filename", "a.py", "from werkzeug.utils import secure_filename\n\nfrom flask import request, send_file\n\n@app.route('/f')\ndef f():\n    return send_file(secure_filename(request.args.get('n')))\n", false},
 		{"the real path.basename", "a.js", "const path = require(\"path\");\n\nmodule.exports = function (app) {\n  app.get(\"/f\", (req, res) => {\n    res.sendFile(path.basename(req.query.name));\n  });\n};\n", false},
