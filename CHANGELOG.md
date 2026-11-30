@@ -115,6 +115,31 @@ Chinese for the zh-TW pages; keep the two in step.
   object is used other than by reading or calling a member (passed to `Object.assign`,
   `Object.defineProperty` or any function). The finding is reported as before. A write on another
   module, or on a file's own `exports`, keeps the annotation.
+- PHP: `unset($p)` leaves `$p` undefined, so a later `extract(..., EXTR_SKIP)` sets it from the array,
+  as does `EXTR_PREFIX_SAME` (no collision then), and input that arrives so is reported: a parameter,
+  a method's, a closure's `use` variable or a local, also when only one branch unsets it. `$p = null`
+  still counts as defined, and so does `$p` assigned again after `unset()`; the other `extract()` flags
+  read as before.
+- PHP: in the XSS output rules (`php-xss-echo-html`, `php-xss-echo-attribute`, `php-xss-echo-url`), an
+  escape function the code may bind to something else no longer hides the input, as in the other rules:
+  in a file that declares a namespace, an unqualified `esc_html(`, `esc_attr(`, `esc_url(` or another
+  escape function is reported when the project declares a function of that name in a namespace, or a
+  `use function` brings in another one. `\esc_html(` is the global one, and in a file of no namespace a
+  function of that name is WordPress's own, as before.
+- Python: an empty string literal (`''`, `b''`) in a file no longer turns off the sanitizers called
+  through their module there (`werkzeug.utils.secure_filename(x)` after `import werkzeug.utils`): the
+  check that the module's name is not bound to anything else read any empty string as that name. A
+  module name bound again (`werkzeug = fake`, `import evil as werkzeug`) is still no sanitizer.
+- Python: a sanitizer the rules write with its module (`html.escape(`, `markupsafe.escape(`,
+  `os.path.basename(`, `tornado.escape.xhtml_escape(`), and an escape function the output rules read
+  so, counts only where the call is of that module as the file imports it from outside the project:
+  `import html`, `import os` or `from os import path` then `path.basename(x)`, `from urllib import
+  parse` then `parse.quote(x)`. A project's own `html.py`, `import re as html`, `import html.parser as
+  html`, `html = re`, a parameter named `html`, the function rewritten (`markupsafe.escape = ...`,
+  `setattr`), a name imported from two different modules, or no import at all leave the input
+  reported, as does a method of an object
+  (`self.escape(x)`). A module imported under another name (`import markupsafe as m`) is reported as
+  before.
 
 ### Known issues
 
@@ -135,7 +160,8 @@ Chinese for the zh-TW pages; keep the two in step.
   installed package is not affected.
 - When the project has a file of the same name as a package a sanitizer is imported from
   (`util/flask.py` beside `from flask import url_for`), that sanitizer is read as bound to something
-  else (engine-sanitizer-shadowing), and the input it stops is reported.
+  else (engine-sanitizer-shadowing), and the input it stops is reported. So is a sanitizer called
+  through its module (`util/html.py` beside `import html`, then `html.escape(x)`).
 - In Python, a member of the same name as a sanitizer in the same file (`n = cfg.secure_filename`), read
   or written, makes that sanitizer read as bound to something else (engine-sanitizer-shadowing), and
   the input it stops is reported.
@@ -161,6 +187,11 @@ Chinese for the zh-TW pages; keep the two in step.
 - JavaScript and PHP, in the XSS output rules: a name bound to an escape function is no escape function
   (`const esc = require("escape-html")`, `const enc = require("he").encode`,
   `const esc = escapeHtml.bind(null)`, PHP `$esc = 'htmlspecialchars';`), and the input is reported.
+- PHP: in a file that declares a namespace, an escape function (`esc_html(` and the like) is no escape
+  function when that file has a class method of the same name, or when another file of the project
+  declares a function of that name in another namespace (or in none); the input is reported.
+- Python: in a file that calls `Markup(...)` after `from markupsafe import Markup`, `Markup.escape(x)` is
+  no escape function there (the call reads as the name bound again), and the input is reported.
 
 ## v0.5.8 — 2026-11-29
 

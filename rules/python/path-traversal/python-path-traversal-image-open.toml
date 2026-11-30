@@ -32,6 +32,7 @@ async def describe(request: Request):
 [[samples]]
 kind = "safe"
 code = '''
+import io
 @api.post("/v1/describe")
 async def describe(request: Request):
     body = await request.json()

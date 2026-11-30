@@ -31,6 +31,7 @@ async def avatar(request):
 [[samples]]
 kind = "safe"
 code = '''
+import html
 async def avatar(request):
     who = html.escape(request.query.get("user", "guest"))
     return web.Response(text='<img class="avatar" title="' + who + '" src="/static/a.png">', content_type="text/html")

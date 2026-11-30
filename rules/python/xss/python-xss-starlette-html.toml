@@ -29,6 +29,7 @@ async def greet(request: Request):
 [[samples]]
 kind = "safe"
 code = '''
+import html
 @app.get("/greet")
 async def greet(request: Request):
     who = request.query_params.get("who", "")
