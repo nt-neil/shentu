@@ -612,7 +612,7 @@ func constReturn(f *fn) bool {
 // so they carry no input, as after an assignment of null. An index that is not
 // a literal ($a[$k]) may name any key and changes nothing.
 func (a *analysis) unsetStmt(st state, t []Token) {
-	if !a.php || len(t) < 4 || !t[0].word("unset") || !t[1].op("(") {
+	if !a.php || len(t) < 4 || !wordFold(t[0], "unset") || !t[1].op("(") {
 		return
 	}
 	c := closeOf(t, 1)
@@ -631,14 +631,18 @@ func (a *analysis) unsetStmt(st state, t []Token) {
 
 // unsetKey marks a plain variable unset($p) left undefined on some path, until
 // it is assigned again. The variable still reads as null (no input); only
-// extract() with EXTR_SKIP reads the mark, as a name it may define (S-325-1).
+// extract() with EXTR_SKIP or EXTR_PREFIX_SAME reads the mark, as a name it may
+// define (S-325-1).
 // Joined across paths like any key, so an unset on one branch counts.
 const unsetKey = "\x00unset:"
 
-// skipOnly reports extract()'s EXTR_SKIP alone: define what is undefined,
-// overwrite nothing, no prefix.
-func (m extractMode) skipOnly() bool {
-	return !m.overwrite && m.create && !m.prefixAll && !m.prefixSame && !m.prefixIfExists
+// readsUnset reports the extract() flags that set a variable of the key's own
+// name only where none is defined: EXTR_SKIP, and EXTR_PREFIX_SAME (no
+// collision with a name unset() removed). EXTR_IF_EXISTS and
+// EXTR_PREFIX_IF_EXISTS would leave such a name unset; they read as before
+// (more reports, a v0.6 todo).
+func (m extractMode) readsUnset() bool {
+	return !m.overwrite && m.create && !m.prefixAll && !m.prefixIfExists
 }
 
 // parseStrScope reports whether t[i] starts parse_str($q) or mb_parse_str($q)
@@ -720,8 +724,8 @@ func (a *analysis) extractStmt(st state, t []Token) {
 	for _, item := range splitTop(body, isComma) {
 		if len(item) > 2 && item[0].Kind == Str && len(item[0].Parts) == 0 && item[1].op("=>") && isIdentName(item[0].Text) {
 			defined := a.defined(st, "$"+item[0].Text)
-			if _, unset := st[unsetKey+"$"+item[0].Text]; unset && m.skipOnly() {
-				defined = false // unset($p) on some path: EXTR_SKIP may set it
+			if _, unset := st[unsetKey+"$"+item[0].Text]; unset && m.readsUnset() {
+				defined = false // unset($p) on some path: EXTR_SKIP, EXTR_PREFIX_SAME may set it
 			}
 			if name := m.target(item[0].Text, defined); name != "" {
 				a.setTarget(st, []Token{{Kind: Var, Text: "$" + name, Line: t[0].Line}}, v, "=", false)
@@ -898,10 +902,10 @@ func (a *analysis) extractAny(st state, m extractMode, v val, keep string) {
 	if m.create {
 		mark(extractKey)
 	}
-	if m.skipOnly() {
+	if m.readsUnset() {
 		for _, k := range slices.Sorted(maps.Keys(st)) {
 			if n, ok := strings.CutPrefix(k, unsetKey); ok && extractable(n) && n != keep {
-				mark(n) // unset($p) on some path: EXTR_SKIP sets it there
+				mark(n) // unset($p) on some path: EXTR_SKIP, EXTR_PREFIX_SAME set it there
 			}
 		}
 	}

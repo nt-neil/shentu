@@ -97,9 +97,10 @@ Chinese for the zh-TW pages; keep the two in step.
   `$q`, its fields and keys, line breaks that `%0d%0a` decodes to included; the one-argument form is not
   followed, as before.
 - PHP: `unset($p)` leaves `$p` undefined, so a later `extract(..., EXTR_SKIP)` sets it from the array,
-  and input that arrives so is reported: a parameter, a method's, a closure's `use` variable or a
-  local, also when only one branch unsets it. `$p = null` still counts as defined, and so does `$p`
-  assigned again after `unset()`; the other `extract()` flags read as before.
+  as does `EXTR_PREFIX_SAME` (no collision then), and input that arrives so is reported: a parameter,
+  a method's, a closure's `use` variable or a local, also when only one branch unsets it. `$p = null`
+  still counts as defined, and so does `$p` assigned again after `unset()`; the other `extract()` flags
+  read as before.
 
 ### Known issues
 
