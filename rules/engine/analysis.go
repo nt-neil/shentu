@@ -927,6 +927,7 @@ func (a *analysis) setTarget(st state, tg []Token, v val, op string, sep bool) {
 	if !ok {
 		return
 	}
+	delete(st, unsetKey+key) // $p = ...: defined again (unsetStmt marks it after this)
 	if container != "" {
 		e, _ := st.get(container)
 		keys := e.keys // tainted only under literal keys: so far, and still after this write
@@ -1708,6 +1709,9 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 					// through it is the input, not a guess.
 					weak: !(t[start].Kind == Str || formatFuncs[name] || a.passesCall(st, t, start, j-1) || ck != "" && !a.returnsUnknown(ck))}
 			}
+			if v.stop != 0 && j-1 == start && t[start].Kind == Ident && a.aliasRewritten(t[start].Text) {
+				v.stop = 0 // const f = b.f, and the project may write b.f elsewhere: no check of b's to show (checked_by)
+			}
 			v.arr = v.taint && sum == nil && fn != "" && arrayFuncs[strings.ToLower(fn)] // explode($s): an array whatever it is given
 			v.litKeys = a.php && sum == nil && strings.EqualFold(fn, "array") && allLitKeys(inside(t, j, c))
 			if key != "" {
@@ -1917,6 +1921,19 @@ var passFuncs = map[string]map[string]bool{
 	"js":     words("decodeURIComponent decodeURI unescape atob String trim from"),
 }
 
+// aliasRewritten reports a call of a member alias (const f = b.f) whose
+// member the project may write outside its module (aliasMemberWritten): the
+// check the module's f makes is then not surely the one that runs, so no Stop
+// is kept for it (S-324-2). The value itself is as before: only the
+// cross-file check annotation (checked_by) can change.
+func (a *analysis) aliasRewritten(name string) bool {
+	pr := a.cproj
+	if pr == nil {
+		pr = a.proj
+	}
+	return pr != nil && pr.aliasMemberWritten(a.file, name)
+}
+
 // passes reports whether the call named at t[n] (the chain starts at start) is
 // one of passFuncs: a bare call, or one on a module known to hold them
 // (base64.b64decode, urllib.parse.unquote, Buffer.from), not validator.trim().
@@ -2064,6 +2081,9 @@ func (a *analysis) sanitizerAt(st state, t []Token, i int) (end int, s *pat, ope
 	for _, s := range a.r.sanitizers {
 		if s.member || !s.at(t, i, true) || a.sanitizerShadowed(t, i, s) == isShadowed {
 			continue // a name the file or the project binds to something else is no sanitizer (stops.go)
+		}
+		if !a.qualifiedSanitizerImported(t, i, s) {
+			continue // html.escape( where html is no import of html (stops.go)
 		}
 		end, open := a.patEnd(t, i, s)
 		if open < 0 && (s.toks[0].op("(") || len(s.toks) == 1 && s.toks[0].word("typeof")) && end < len(t) {
