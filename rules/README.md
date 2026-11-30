@@ -20,7 +20,7 @@ rules/<lang>/<class>/<id>.toml
 | field | values |
 |---|---|
 | `lang` | `php`, `python`, `js` (JavaScript rules also apply to TypeScript, see [TypeScript](#typescript)) |
-| `class` | `sqli`, `cmdi`, `path-traversal` (includes file inclusion), `deserialization`, `code-eval`, `xss`, `ssrf`, `open-redirect`, `xxe`, `ldapi`, `nosqli`, `file-upload`, `weak-crypto`, `hardcoded-secret`, `prototype-pollution`, `crlf` (a line break written into a line-based format: a mail header, a line of a `.env` or configuration file, a network protocol line; not a response header set with `header()`) |
+| `class` | `sqli`, `cmdi`, `path-traversal` (includes file inclusion), `deserialization`, `code-eval`, `xss`, `ssrf`, `open-redirect`, `xxe`, `ldapi`, `nosqli`, `file-upload`, `weak-crypto`, `hardcoded-secret`, `prototype-pollution`, `crlf` (a line break written into a line-based format: a mail header, a line of a `.env` or configuration file, a network protocol line; not a response header set with `header()`), `verify-off` (a signature check turned off or chosen by the input: a token decoded without verifying it, the algorithm taken from the token) |
 
 ## Format
 
@@ -522,6 +522,7 @@ Allowed CWEs per class:
 | `hardcoded-secret` | CWE-798, CWE-259, CWE-321 |
 | `prototype-pollution` | CWE-1321 |
 | `crlf` | CWE-93, CWE-77 |
+| `verify-off` | CWE-347 |
 
 ### Output contexts
 
