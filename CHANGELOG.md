@@ -97,10 +97,12 @@ Chinese for the zh-TW pages; keep the two in step.
   `$q`, its fields and keys, line breaks that `%0d%0a` decodes to included; the one-argument form is not
   followed, as before.
 - app_code_audit's cross-file check annotation (`checked_by`) is no longer given through a member
-  alias (`const f = b.f`) whose member another file of the project may write: `require('./b').f = ...`
-  under any specifier of the module, through a handle on it, or on an object that may be it. The
-  finding is reported as before. A write on another module, or on a file's own `exports`, keeps the
-  annotation.
+  alias (`const f = b.f`) whose member any file of the project may write: `require('./b').f = ...`
+  under any specifier of the module, through a handle on it, with any assignment operator, as a
+  destructuring target or a computed key, on an object that may be it, or wherever the module
+  object is used other than by reading or calling a member (passed to `Object.assign`,
+  `Object.defineProperty` or any function). The finding is reported as before. A write on another
+  module, or on a file's own `exports`, keeps the annotation.
 
 ### Known issues
 
@@ -147,8 +149,6 @@ Chinese for the zh-TW pages; keep the two in step.
 - JavaScript and PHP, in the XSS output rules: a name bound to an escape function is no escape function
   (`const esc = require("escape-html")`, `const enc = require("he").encode`,
   `const esc = escapeHtml.bind(null)`, PHP `$esc = 'htmlspecialchars';`), and the input is reported.
-- JavaScript: a member alias's annotation (`checked_by`) still stands when another file replaces the
-  member with `Object.assign(require('./b'), { f: ... })`.
 
 ## v0.5.8 — 2026-11-29
 
