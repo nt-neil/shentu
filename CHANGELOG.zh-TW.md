@@ -14,6 +14,10 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - app_code_audit 新增跨檔檢查標註（cross-file check annotation）：逐檔讀到的 finding，如果跨檔追蹤呼叫後，流到這一行的輸入是在另一個檔案的 sanitizer 或檢查停下的（例如拒絕 `..` 和絕對路徑的路徑 helper、Tornado base class 的 `self.sanitize_next_url()`），就加上 `checked_by`。這筆 finding 照樣列出、照樣送出通知，嚴重度不變；`checked_by` 寫出那個 sanitizer 或檢查的檔案、行號和種類，說明文字是「跨檔看到檢查，請確認」；同一個檔案裡，這種 finding 排在同嚴重度的其他 finding 之後。不會因此拿掉任何 finding。v0.5.8 的已知問題「檢查寫在另一個檔案時仍然會回報」仍然存在：現在會標註，但仍然列出。sanitizer 的名稱或它所屬的物件，在那個檔案裡只要出現在呼叫和單純的 import 以外的地方，或者專案裡有檔案把它當成成員改寫（例如 `String.prototype.startsWith = ...`），就不會標註；有其他檔案的 flow 沒經過檢查就到達的那一行也不標註；只要有檔案的跨檔呼叫沒有追完，這次稽核就完全不標註。cvebench 的 `-scanpath product` 也用同樣的方式標註，並另外統計「fix 位置的 finding 全部帶 `checked_by` 的 fixed FP」；fixed FP 本身的數字照算。
 - PHP：`extract()` 帶 `EXTR_SKIP` 時，已經定義的變數會保留原值。函式的參數，以及 closure 裡用 `use (...)` 帶進來的變數（外層沒設過時是 null），都算已經定義，所以 `extract($atts, EXTR_SKIP)` 不會再把這些變數當成輸入。Code Snippets 3.9.2 對 CVE-2025-13035 的修正（closure 裡 extract shortcode 的屬性，再 include 它帶進來的路徑）不再被報，3.9.1 仍然會報。`EXTR_IF_EXISTS` 會照 PHP 的行為覆寫帶進來的變數，所以照報。
 - cvebench：`github` 案例（原始碼取自 git tag）除了 TypeScript，現在也可以是 JavaScript 或 Python，用 `lang` 寫明是哪一種（`ts`、`js` 或 `python`，要和修正檔案的語言相同；`.jsx` 檔案算 `js`，和 `.tsx` 算 `ts` 一樣）。沒寫 `lang` 的 `github` 案例當成 `ts`，和以前一樣，所以原來的案例讀取和計分都不變。
+- 規則：新增 `verify-off` 類別（CWE-347），對應沒有檢查簽章的 token，共兩條規則：
+  - `python-verify-off-jwt-unverified`：PyJWT 的 `jwt.decode` 帶 `"verify_signature": False` 或 `verify=False`，以及 python-jose 的 `jwt.get_unverified_claims`。用金鑰解碼、只讀未驗證的 header，或只關掉其他檢查，都不回報；經過 import 別名（`import jwt as pyjwt`）的解碼目前也還讀不到。
+  - `js-verify-off-alg-from-token`：jsonwebtoken 的 `jwt.verify` 的 `algorithms`，取自它正在檢查的那個 token 的 header（用 `jwt.decode` 讀出），token 因此可以自己指定 `none`。`algorithms` 寫死的不回報。
+  - 兩條都是 `info` 等級。新增 4 個 bench 案例：OpenLearnX（CVE-2026-44720）、tugtainer（CVE-2026-87004）、SQLBot（CVE-2025-15598，目前還抓不到：修正的位置離解碼那一行超過 10 行，超出 bench 比對的範圍），以及 parse-server（CVE-2026-27804，不再列為 known gap）。
 - 規則：新增 `crlf` 類別（CWE-93、CWE-77），對應寫進以行為單位的格式裡的換行字元，共兩條 PHP 規則，在量測之前都是 `info` 等級：
   - `php-crlf-mail-header`：請求的輸入（包含 `Host` header）放進 `mail()` 或 `wp_mail()` 的額外 header（第 4 個參數）。
   - `php-crlf-env-write`：請求的輸入出現在 `file_put_contents` 寫進 `.env` 檔案的內容裡。

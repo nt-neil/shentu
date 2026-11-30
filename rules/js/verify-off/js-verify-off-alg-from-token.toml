@@ -1,0 +1,66 @@
+id = "js-verify-off-alg-from-token"
+lang = "js"
+class = "verify-off"
+cwe = "CWE-347"
+severity = "high"
+tier = "info"
+title = "jwt.verify is given the algorithm the token's own unverified header names (alg none or a swapped algorithm passes)"
+sources = ["jwt.decode("]
+sinks = ["jwt.verify("]
+sanitizers = []
+fix = "Pass a fixed list of algorithms to jwt.verify (algorithms: ['RS256']); use the unverified header only to pick the key by kid, never to choose the algorithm."
+refs = ["CVE-2026-27804"]
+
+# jsonwebtoken: jwt.verify(token, key, options); only the algorithms option
+# matters here, the key itself may come from the header's kid.
+[[args]]
+sinks = ["jwt.verify("]
+arg = 3
+key = "algorithms"
+
+[[samples]]
+kind = "vulnerable"
+note = "the algorithm list comes from the header of a token not verified yet"
+code = '''
+const jwt = require('jsonwebtoken');
+function headerOf(token) {
+  return jwt.decode(token, { complete: true }).header;
+}
+function login(token, key) {
+  const { alg } = headerOf(token);
+  return jwt.verify(token, key, { algorithms: alg });
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "the header is read inline and its alg wrapped in a list"
+code = '''
+const jwt = require('jsonwebtoken');
+function login(token, keys) {
+  const { header } = jwt.decode(token, { complete: true });
+  return jwt.verify(token, keys[header.kid], { algorithms: [header.alg] });
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "the header picks the key by kid; the algorithms are fixed"
+code = '''
+const jwt = require('jsonwebtoken');
+function login(token, keys) {
+  const { header } = jwt.decode(token, { complete: true });
+  return jwt.verify(token, keys[header.kid], { algorithms: ['RS256'] });
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "a decoded value is used for the audience, not for the algorithms"
+code = '''
+const jwt = require('jsonwebtoken');
+function login(token, key) {
+  const { aud } = jwt.decode(token);
+  return jwt.verify(token, key, { algorithms: ['ES256'], audience: aud });
+}
+'''
