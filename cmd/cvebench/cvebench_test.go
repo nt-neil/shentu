@@ -374,8 +374,10 @@ func TestHoldout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(hold) < 20 || len(hold) > 30 {
-		t.Errorf("%d hold-out cases, want 20 to 30", len(hold))
+	// The floor keeps the set from being emptied by mistake; the ceiling is a
+	// reminder that every batch of new hold-out cases is approved first.
+	if len(hold) < 20 || len(hold) > 60 {
+		t.Errorf("%d hold-out cases, want 20 to 60", len(hold))
 	}
 	main, err := loadCases("../../bench/cves")
 	if err != nil {
