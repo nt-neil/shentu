@@ -77,6 +77,18 @@ Chinese for the zh-TW pages; keep the two in step.
   `.jsx` file fits `js` as a `.tsx` file fits `ts`). A
   `github` case without `lang` is `ts`, as every one was before, so the existing cases load and score
   the same.
+- Rules: a new class, `verify-off` (CWE-347), for a token whose signature is not checked, with two
+  rules:
+  - `python-verify-off-jwt-unverified`: PyJWT's `jwt.decode` with
+    `"verify_signature": False` or `verify=False`, and python-jose's `jwt.get_unverified_claims`.
+    A decode with the key, the unverified header alone, or another check turned off is not reported;
+    nor yet a decode through an import alias (`import jwt as pyjwt`).
+  - `js-verify-off-alg-from-token`: jsonwebtoken's `jwt.verify` told which algorithms to accept by the
+    header of the token it checks (read with `jwt.decode`), which lets a token name `none`. A fixed
+    list is not reported.
+  - Both are tier `info`. Four new bench cases: OpenLearnX (CVE-2026-44720),
+    tugtainer (CVE-2026-87004), SQLBot (CVE-2025-15598, not caught yet: the fix is further from the
+    decode than the bench reads), and parse-server (CVE-2026-27804, no longer a known gap).
 - Rules: a new class, `crlf` (CWE-93, CWE-77), for a line break written into a line-based format,
   with two PHP rules, both tier `info` until measured:
   - `php-crlf-mail-header`: request input, the `Host` header included, in the extra headers of
@@ -96,6 +108,13 @@ Chinese for the zh-TW pages; keep the two in step.
   flag, a search value or a column name is not reported, as before). `parse_str($q, $out)` now fills `$out` with the input of
   `$q`, its fields and keys, line breaks that `%0d%0a` decodes to included; the one-argument form is not
   followed, as before.
+- app_code_audit's cross-file check annotation (`checked_by`) is no longer given through a member
+  alias (`const f = b.f`) whose member any file of the project may write: `require('./b').f = ...`
+  under any specifier of the module, through a handle on it, with any assignment operator, as a
+  destructuring target or a computed key, on an object that may be it, or wherever the module
+  object is used other than by reading or calling a member (passed to `Object.assign`,
+  `Object.defineProperty` or any function). The finding is reported as before. A write on another
+  module, or on a file's own `exports`, keeps the annotation.
 - PHP: `unset($p)` leaves `$p` undefined, so a later `extract(..., EXTR_SKIP)` sets it from the array,
   as does `EXTR_PREFIX_SAME` (no collision then), and input that arrives so is reported: a parameter,
   a method's, a closure's `use` variable or a local, also when only one branch unsets it. `$p = null`
@@ -107,18 +126,6 @@ Chinese for the zh-TW pages; keep the two in step.
   escape function is reported when the project declares a function of that name in a namespace, or a
   `use function` brings in another one. `\esc_html(` is the global one, and in a file of no namespace a
   function of that name is WordPress's own, as before.
-- Rules: a new class, `verify-off` (CWE-347), for a token whose signature is not checked, with two
-  rules:
-  - `python-verify-off-jwt-unverified`: PyJWT's `jwt.decode` with
-    `"verify_signature": False` or `verify=False`, and python-jose's `jwt.get_unverified_claims`.
-    A decode with the key, the unverified header alone, or another check turned off is not reported;
-    nor yet a decode through an import alias (`import jwt as pyjwt`).
-  - `js-verify-off-alg-from-token`: jsonwebtoken's `jwt.verify` told which algorithms to accept by the
-    header of the token it checks (read with `jwt.decode`), which lets a token name `none`. A fixed
-    list is not reported.
-  - Both are tier `info`. Four new bench cases: OpenLearnX (CVE-2026-44720),
-    tugtainer (CVE-2026-87004), SQLBot (CVE-2025-15598, not caught yet: the fix is further from the
-    decode than the bench reads), and parse-server (CVE-2026-27804, no longer a known gap).
 - Python: an empty string literal (`''`, `b''`) in a file no longer turns off the sanitizers called
   through their module there (`werkzeug.utils.secure_filename(x)` after `import werkzeug.utils`): the
   check that the module's name is not bound to anything else read any empty string as that name. A
@@ -143,10 +150,6 @@ Chinese for the zh-TW pages; keep the two in step.
   arguments; its body is not read, so a helper that checks or rewrites the input is still reported.
   A destructured `require` is now read as `h.pick(x)` already was. Code whose fix is such a helper goes
   from not reported to reported, and carries no `checked_by`, as the check in the other file is not seen.
-- A module named two ways (`require('./b')` and `require('./b.js')`), or one whose member another file
-  rewrites (`require('./b').f = ...`), still has its members followed: the `checked_by` annotation can
-  point to the member as it was before it was rewritten. This affects only the `checked_by` annotation;
-  findings are not affected.
 - A `checked_by` mark of JavaScript or Python may name the sanitizer or check a function had before
   the project bound its name to another one in a way the audit does not read (a rebinding in another
   file, a decorator spanning lines): the finding is still listed, and the note asks to confirm.
