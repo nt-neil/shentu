@@ -927,6 +927,7 @@ func (a *analysis) setTarget(st state, tg []Token, v val, op string, sep bool) {
 	if !ok {
 		return
 	}
+	delete(st, unsetKey+key) // $p = ...: defined again (unsetStmt marks it after this)
 	if container != "" {
 		e, _ := st.get(container)
 		keys := e.keys // tainted only under literal keys: so far, and still after this write

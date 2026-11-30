@@ -86,12 +86,6 @@ Chinese for the zh-TW pages; keep the two in step.
     Two new bench cases: Serendipity (CVE-2026-39971) and ci4ms (CVE-2026-39394), both caught.
     A third, Element Pack Addons for Elementor (CVE-2026-0673), was found by measuring the rules
     on the existing cases after they were written; it is caught, and the rules were not changed for it.
-- PHP: in the XSS output rules (`php-xss-echo-html`, `php-xss-echo-attribute`, `php-xss-echo-url`), an
-  escape function the code may bind to something else no longer hides the input, as in the other rules:
-  in a file that declares a namespace, an unqualified `esc_html(`, `esc_attr(`, `esc_url(` or another
-  escape function is reported when the project declares a function of that name in a namespace, or a
-  `use function` brings in another one. `\esc_html(` is the global one, and in a file of no namespace a
-  function of that name is WordPress's own, as before.
 - PHP: input that goes through an array function inside a function it is given to (`array_merge`,
   `array_values`, `array_slice`, `array_keys`, `array_flip`, `array_combine`, `array_unique`,
   `array_reverse`, `array_chunk`, `array_column`, `array_replace`, `array_fill_keys`, and the first
@@ -102,6 +96,17 @@ Chinese for the zh-TW pages; keep the two in step.
   flag, a search value or a column name is not reported, as before). `parse_str($q, $out)` now fills `$out` with the input of
   `$q`, its fields and keys, line breaks that `%0d%0a` decodes to included; the one-argument form is not
   followed, as before.
+- PHP: `unset($p)` leaves `$p` undefined, so a later `extract(..., EXTR_SKIP)` sets it from the array,
+  as does `EXTR_PREFIX_SAME` (no collision then), and input that arrives so is reported: a parameter,
+  a method's, a closure's `use` variable or a local, also when only one branch unsets it. `$p = null`
+  still counts as defined, and so does `$p` assigned again after `unset()`; the other `extract()` flags
+  read as before.
+- PHP: in the XSS output rules (`php-xss-echo-html`, `php-xss-echo-attribute`, `php-xss-echo-url`), an
+  escape function the code may bind to something else no longer hides the input, as in the other rules:
+  in a file that declares a namespace, an unqualified `esc_html(`, `esc_attr(`, `esc_url(` or another
+  escape function is reported when the project declares a function of that name in a namespace, or a
+  `use function` brings in another one. `\esc_html(` is the global one, and in a file of no namespace a
+  function of that name is WordPress's own, as before.
 - Rules: a new class, `verify-off` (CWE-347), for a token whose signature is not checked, with two
   rules:
   - `python-verify-off-jwt-unverified`: PyJWT's `jwt.decode` with
@@ -172,9 +177,6 @@ Chinese for the zh-TW pages; keep the two in step.
   only in a condition (here, one that sets an error flag): a condition is not read as a check, in any
   form (`if (!is_email($m)) { return; }` neither); only `is_email`'s value used in place of the input
   is.
-- PHP: in a file that declares a namespace, an escape function (`esc_html(` and the like) is no escape
-  function when that file has a class method of the same name, or when another file of the project
-  declares a function of that name in another namespace (or in none); the input is reported.
 - PHP: a field of `parse_str($q, $out)` that a project's own helper then makes clean is still reported:
   `urlencode` applied to each value while a helper builds a query string, `esc_sql` inside a query
   builder's method, or a table name checked against the real tables. The engine does not read the
@@ -182,6 +184,9 @@ Chinese for the zh-TW pages; keep the two in step.
 - JavaScript and PHP, in the XSS output rules: a name bound to an escape function is no escape function
   (`const esc = require("escape-html")`, `const enc = require("he").encode`,
   `const esc = escapeHtml.bind(null)`, PHP `$esc = 'htmlspecialchars';`), and the input is reported.
+- PHP: in a file that declares a namespace, an escape function (`esc_html(` and the like) is no escape
+  function when that file has a class method of the same name, or when another file of the project
+  declares a function of that name in another namespace (or in none); the input is reported.
 - Python: in a file that calls `Markup(...)` after `from markupsafe import Markup`, `Markup.escape(x)` is
   no escape function there (the call reads as the name bound again), and the input is reported.
 
