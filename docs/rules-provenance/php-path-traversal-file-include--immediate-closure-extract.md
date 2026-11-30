@@ -101,6 +101,10 @@ the end), not voided:
 |---|---|---|---|
 | integ ff9fdf7f + this case | caught (`php-path-traversal-file-include`) | - | 2 / 1 |
 
-The finding left in the fixed release is outside the fix file and is in both
-releases; in `class-front-end.php` 3.9.1 reports only `:296` and 3.9.2 reports
-nothing.
+The finding left in the fixed release is `php-code-eval-eval` at
+`php/snippet-ops.php:663`, the `eval( $code )` in `execute_snippet()` that runs a
+snippet an administrator wrote: the plugin's purpose, another class than the
+case's, outside the fix files, and the file is the same in both releases, so
+both report it. It is not a fixed-release report of this case, which counts the
+case's class within 10 lines of the fix. In `class-front-end.php` 3.9.1 reports
+only `:296` (`php-path-traversal-file-include`) and 3.9.2 reports nothing.
