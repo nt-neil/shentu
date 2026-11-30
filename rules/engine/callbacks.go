@@ -311,16 +311,36 @@ func iifeCall(t []Token, f int) int {
 	for l > 0 && r+1 < len(t) && t[l-1].op("(") && t[r+1].op(")") {
 		l, r = l-1, r+1
 	}
-	if r+1 < len(t) && t[r+1].op("(") && (l == 0 || !(t[l-1].Kind == Ident && !iifeLead[strings.ToLower(t[l-1].Text)] || t[l-1].Kind == Var || t[l-1].op(")") || t[l-1].op("]"))) {
+	if r+1 < len(t) && t[r+1].op("(") && (l == 0 || !(t[l-1].Kind == Ident && !leadsExpr(t, l-1) || t[l-1].Kind == Var || t[l-1].op(")") || t[l-1].op("]"))) {
 		return r + 1
 	}
 	return 0
 }
 
-// iifeLead: keywords a parenthesised expression may follow (return (function
-// ...)(...), echo (...)(...)): not a name whose call the "(" would be.
+// iifeLead: the PHP keywords an expression or a statement may follow at once
+// (return (function ...)(...), echo (...)(...)), so that a "(" after them is
+// no call of a name. From php-src's Zend/zend_language_parser.y (master):
+//   - followed by expr, optional_expr or echo_expr_list: return, echo, print,
+//     throw, yield, yield from (T_YIELD_FROM, two words: leadsExpr), case,
+//     clone, include, include_once, require, require_once, break, continue,
+//     and the operators and, or, xor;
+//   - followed by statement: else, do.
+//
+// Left out: keywords whose "(" is their own syntax (if, elseif, while, for,
+// foreach, switch, match, exit, eval, isset, empty, unset, list, array, catch,
+// declare, fn, function) and those followed by no general expression: new and
+// instanceof (class_name_reference: new (expr)(...) constructs, it calls
+// nothing), goto, global, static, const, use, as, default, try, finally.
 var iifeLead = map[string]bool{"return": true, "echo": true, "print": true, "yield": true, "throw": true,
-	"include": true, "include_once": true, "require": true, "require_once": true, "and": true, "or": true, "xor": true}
+	"include": true, "include_once": true, "require": true, "require_once": true, "and": true, "or": true, "xor": true,
+	"case": true, "clone": true, "break": true, "continue": true, "else": true, "do": true}
+
+// leadsExpr reports whether the word at t[k] is one iifeLead lists, or the
+// from of yield from (a function named from( stays a name).
+func leadsExpr(t []Token, k int) bool {
+	w := strings.ToLower(t[k].Text)
+	return iifeLead[w] || w == "from" && k > 0 && t[k-1].Kind == Ident && strings.EqualFold(t[k-1].Text, "yield")
+}
 
 // pcallSeeds finds, in a PHP statement, a closure called where it is written
 // ((function ($a) { ... })($x): seeded like a closure literal below) and

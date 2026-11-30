@@ -23,6 +23,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
   - `php-crlf-env-write`：請求的輸入出現在 `file_put_contents` 寫進 `.env` 檔案的內容裡。
   - 先拿掉換行字元的值不回報，條件見上面換行字元那一項。新增 3 個 bench 案例：Serendipity（CVE-2026-39971）和 ci4ms（CVE-2026-39394），以及 Element Pack Addons for Elementor（CVE-2026-0673），都抓得到。第三個是規則完成之後，用原本的案例量測時找到的，規則沒有為它調整。
 - PHP：輸入在被呼叫的函式裡經過 array 函式（`array_merge`、`array_values`、`array_slice`、`array_keys`、`array_flip`、`array_combine`、`array_unique`、`array_reverse`、`array_chunk`、`array_column`、`array_replace`、`array_fill_keys`，以及 `array_diff`、`array_intersect` 的第一個參數）時，現在會繼續追蹤，和在讀取輸入的函式本身裡一樣：`g($_POST)` 呼叫 `function g($u) { foreach (array_flip($u) as $k => $v)`，再把 `$k` 放進信件 header，會照報。函式自己讀取輸入、再經過這些函式回傳時也一樣，但只限輸入在值或 key 裡；輸入只在位移、長度、flag、比對的值或欄位名稱時，和以前一樣不報。`parse_str($q, $out)` 現在會把 `$q` 的輸入放進 `$out`，欄位和 key 都算，`%0d%0a` 解碼出的換行也算；只有一個參數的寫法和以前一樣不追蹤。
+- PHP：寫出來就立刻呼叫的 closure，現在在 PHP 語法可以接運算式的每一個關鍵字後面都會追蹤（依據 php-src 的 `zend_language_parser.y`）：`clone`、`yield from`、`break`、`continue`，加上原有的 `return`、`echo`、`print`、`throw`、`yield`、`include`/`require` 和 `and`/`or`/`xor`，不分大小寫。同名的函式或 method 以 closure 為參數呼叫時，仍然不算。
 
 ### 已知問題
 
@@ -38,6 +39,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - CVE-2026-0673 的修正版 Element Pack Addons for Elementor 8.3.16 仍然會被回報（`php-crlf-mail-header`），原因有三個，每一個單獨存在都會讓它被回報：檔案有 namespace 宣告，所以沒有加 `\` 的 `str_replace(` 不會被當成拿掉換行字元，見上面換行字元那一項；header 先組在變數裡、再傳給 `wp_mail` 時，標記沒有保留，因為引擎不知道 `wp_mail` 不會改寫參數（傳給 `mail`，或直接放在參數裡，就會保留）；header 裡的 email 只在條件裡用 `is_email` 檢查（這裡是設定一個表示錯誤的變數）：任何形式的條件都不算檢查（`if (!is_email($m)) { return; }` 也一樣），只有把 `is_email` 的回傳值當成新的值來用，才算。
 - PHP：`parse_str($q, $out)` 取出的欄位，之後在專案自己的 helper 裡被處理過時，仍然照報：例如 helper 組 query string 時對每個值做 `urlencode`、query builder 的 method 裡用 `esc_sql`，或表名先對照實際存在的資料表。引擎讀不出這類 helper 內部的處理。
 - JavaScript 和 PHP 的 XSS 輸出規則：綁定到 escape 函式的名稱不算 escape 函式（`const esc = require("escape-html")`、`const enc = require("he").encode`、`const esc = escapeHtml.bind(null)`、PHP 的 `$esc = 'htmlspecialchars';`），輸入照報。
+- PHP：`case` 後面的運算式不會被讀取（parser 會直接跳過），所以在那裡立刻呼叫的 closure，或其中的 sink，都不會照報。
 
 ## v0.5.8 — 2026-11-29
 
