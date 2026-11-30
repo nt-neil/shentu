@@ -17,8 +17,6 @@ func TestIIFEAfterKeyword(t *testing.T) {
 		{"clone", "function f() {\n  $o = clone " + iife + ";\n}\nf();", true},
 		{"yield from", "function f() {\n  yield from " + iife + ";\n}\nforeach (f() as $v) {}", true},
 		{"YIELD FROM in capitals", "function f() {\n  YIELD FROM " + iife + ";\n}\nforeach (f() as $v) {}", true},
-		{"break (the grammar's optional_expr)", "function f() {\n  while (true) {\n    break " + iife + ";\n  }\n}\nf();", true},
-		{"continue (the grammar's optional_expr)", "function f() {\n  while (true) {\n    continue " + iife + ";\n  }\n}\nf();", true},
 		{"else (a statement)", "function f($c) {\n  if ($c) { echo 1; } else " + iife + ";\n}\nf(0);", true},
 		{"do (a statement)", "function f() {\n  do " + iife + "; while (false);\n}\nf();", true},
 		// in iifeLead before
@@ -27,6 +25,21 @@ func TestIIFEAfterKeyword(t *testing.T) {
 		// a limit: the parser skips a case label's expression, any expression,
 		// so nothing in it is read (as on integ; a v0.6 todo)
 		{"case (limit: case labels are not read)", "function f($x) {\n  switch ($x) {\n    case " + iife + ":\n      break;\n  }\n}\nf(1);", false},
+		// a method or a static named like a keyword: a call of it, then of what
+		// it returns (review 1 of #340, N-340-1; ->return was reported on integ)
+		{"$o->clone", "function f($o) {\n  $o->clone" + iife + ";\n}\nf(null);", false},
+		{"$o->do", "function f($o) {\n  $o->do" + iife + ";\n}\nf(null);", false},
+		{"$o->case", "function f($o) {\n  $o->case" + iife + ";\n}\nf(null);", false},
+		{"$o->else", "function f($o) {\n  $o->else" + iife + ";\n}\nf(null);", false},
+		{"$o->Do (case mixed)", "function f($o) {\n  $o->Do" + iife + ";\n}\nf(null);", false},
+		{"$o?->clone", "function f($o) {\n  $o?->clone" + iife + ";\n}\nf(null);", false},
+		{"Foo::do", "function f() {\n  Foo::do" + iife + ";\n}\nf();", false},
+		{"Foo::clone", "function f() {\n  Foo::clone" + iife + ";\n}\nf();", false},
+		{"$o->return", "function f($o) {\n  $o->return" + iife + ";\n}\nf(null);", false},
+		{"$o->print", "function f($o) {\n  $o->print" + iife + ";\n}\nf(null);", false},
+		{"$o->yield", "function f($o) {\n  $o->yield" + iife + ";\n}\nf(null);", false},
+		// break and continue: not in iifeLead (PHP accepts only an integer there)
+		{"break", "function f() {\n  while (true) {\n    break " + iife + ";\n  }\n}\nf();", false},
 		// no closure called where it is written: as before
 		{"a function named wrap", "function f() {\n  wrap" + iife + ";\n}\nf();", false},
 		{"a function named from", "function f() {\n  from" + iife + ";\n}\nf();", false},

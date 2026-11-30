@@ -109,9 +109,10 @@ Chinese for the zh-TW pages; keep the two in step.
   `$q`, its fields and keys, line breaks that `%0d%0a` decodes to included; the one-argument form is not
   followed, as before.
 - PHP: a closure called where it is written is followed after every keyword the PHP grammar lets an
-  expression follow (php-src's `zend_language_parser.y`): `clone`, `yield from`, `break` and `continue`
-  join `return`, `echo`, `print`, `throw`, `yield`, `include`/`require` and `and`/`or`/`xor`, in any
-  case. A function or method of that name called with a closure is still no such call.
+  expression follow (php-src's `zend_language_parser.y`): `clone` and `yield from` join `return`,
+  `echo`, `print`, `throw`, `yield`, `include`/`require` and `and`/`or`/`xor`, in any case. A method or
+  static of a keyword's name (`$o->return(...)(...)`, `$o->do(...)`, `Foo::clone(...)`) is a call of it,
+  and no longer reported as such a closure; a function of that name neither.
 
 ### Known issues
 

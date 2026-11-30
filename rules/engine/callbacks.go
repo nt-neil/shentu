@@ -322,8 +322,10 @@ func iifeCall(t []Token, f int) int {
 // no call of a name. From php-src's Zend/zend_language_parser.y (master):
 //   - followed by expr, optional_expr or echo_expr_list: return, echo, print,
 //     throw, yield, yield from (T_YIELD_FROM, two words: leadsExpr), case,
-//     clone, include, include_once, require, require_once, break, continue,
-//     and the operators and, or, xor;
+//     clone, include, include_once, require, require_once, and the operators
+//     and, or, xor (break and continue take optional_expr too, but PHP's
+//     compiler accepts only a positive integer there: left out, review 1 of
+//     #340, S-340-1);
 //   - followed by statement: else, do.
 //
 // Left out: keywords whose "(" is their own syntax (if, elseif, while, for,
@@ -333,11 +335,15 @@ func iifeCall(t []Token, f int) int {
 // nothing), goto, global, static, const, use, as, default, try, finally.
 var iifeLead = map[string]bool{"return": true, "echo": true, "print": true, "yield": true, "throw": true,
 	"include": true, "include_once": true, "require": true, "require_once": true, "and": true, "or": true, "xor": true,
-	"case": true, "clone": true, "break": true, "continue": true, "else": true, "do": true}
+	"case": true, "clone": true, "else": true, "do": true}
 
 // leadsExpr reports whether the word at t[k] is one iifeLead lists, or the
-// from of yield from (a function named from( stays a name).
+// from of yield from (a function named from( stays a name); never a member's
+// name, which PHP 7 allows to be a keyword ($o->do(...), Foo::return(...)).
 func leadsExpr(t []Token, k int) bool {
+	if k > 0 && (t[k-1].op("->") || t[k-1].op("?->") || t[k-1].op("::")) {
+		return false // $o->do(...), Foo::clone(...): a method of that name (review 1 of #340, N-340-1)
+	}
 	w := strings.ToLower(t[k].Text)
 	return iifeLead[w] || w == "from" && k > 0 && t[k-1].Kind == Ident && strings.EqualFold(t[k-1].Text, "yield")
 }
