@@ -98,6 +98,20 @@ Chinese for the zh-TW pages; keep the two in step.
     Two new bench cases: Serendipity (CVE-2026-39971) and ci4ms (CVE-2026-39394), both caught.
     A third, Element Pack Addons for Elementor (CVE-2026-0673), was found by measuring the rules
     on the existing cases after they were written; it is caught, and the rules were not changed for it.
+- Python: an empty string literal (`''`, `b''`) in a file no longer turns off the sanitizers called
+  through their module there (`werkzeug.utils.secure_filename(x)` after `import werkzeug.utils`): the
+  check that the module's name is not bound to anything else read any empty string as that name. A
+  module name bound again (`werkzeug = fake`, `import evil as werkzeug`) is still no sanitizer.
+- Python: a sanitizer the rules write with its module (`html.escape(`, `markupsafe.escape(`,
+  `os.path.basename(`, `tornado.escape.xhtml_escape(`), and an escape function the output rules read
+  so, counts only where the call is of that module as the file imports it from outside the project:
+  `import html`, `import os` or `from os import path` then `path.basename(x)`, `from urllib import
+  parse` then `parse.quote(x)`. A project's own `html.py`, `import re as html`, `import html.parser as
+  html`, `html = re`, a parameter named `html`, the function rewritten (`markupsafe.escape = ...`,
+  `setattr`), a name imported from two different modules, or no import at all leave the input
+  reported, as does a method of an object
+  (`self.escape(x)`). A module imported under another name (`import markupsafe as m`) is reported as
+  before.
 - PHP: input that goes through an array function inside a function it is given to (`array_merge`,
   `array_values`, `array_slice`, `array_keys`, `array_flip`, `array_combine`, `array_unique`,
   `array_reverse`, `array_chunk`, `array_column`, `array_replace`, `array_fill_keys`, and the first
@@ -132,7 +146,8 @@ Chinese for the zh-TW pages; keep the two in step.
   installed package is not affected.
 - When the project has a file of the same name as a package a sanitizer is imported from
   (`util/flask.py` beside `from flask import url_for`), that sanitizer is read as bound to something
-  else (engine-sanitizer-shadowing), and the input it stops is reported.
+  else (engine-sanitizer-shadowing), and the input it stops is reported. So is a sanitizer called
+  through its module (`util/html.py` beside `import html`, then `html.escape(x)`).
 - In Python, a member of the same name as a sanitizer in the same file (`n = cfg.secure_filename`), read
   or written, makes that sanitizer read as bound to something else (engine-sanitizer-shadowing), and
   the input it stops is reported.
@@ -151,6 +166,8 @@ Chinese for the zh-TW pages; keep the two in step.
   only in a condition (here, one that sets an error flag): a condition is not read as a check, in any
   form (`if (!is_email($m)) { return; }` neither); only `is_email`'s value used in place of the input
   is.
+- Python: in a file that calls `Markup(...)` after `from markupsafe import Markup`, `Markup.escape(x)` is
+  no escape function there (the call reads as the name bound again), and the input is reported.
 - PHP: a field of `parse_str($q, $out)` that a project's own helper then makes clean is still reported:
   `urlencode` applied to each value while a helper builds a query string, `esc_sql` inside a query
   builder's method, or a table name checked against the real tables. The engine does not read the
