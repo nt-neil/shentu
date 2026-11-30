@@ -5,7 +5,12 @@ vulnerabilities. For each case in `cves/` it downloads the last vulnerable and
 the first fixed release of the package, scans both with `rules/engine`, and
 writes a Markdown table: which rule caught which case, the catch rate, the
 false-positive rate on fixed releases, and how many findings and how much time
-each release took. `baseline.md` is the first run; compare later runs with it.
+each release took. `baseline.md` (cves), `baseline-holdout.md` and
+`baseline-cves-ts.md` are the runs to compare later ones with: integ e0d8f79d
+on 2026-11-28, on the product scan path (the default since then; each report's
+header names it). The first run (2026-11-09, 59 cases) scanned file by file (as
+`-scanpath per-file` now) and is in the history of `baseline.md`; compare it only
+with a `-scanpath per-file` run.
 
 The tool runs on a developer machine only. It is not built into the released
 binary (`.goreleaser.yaml` builds the root package alone).
@@ -25,16 +30,16 @@ binary (`.goreleaser.yaml` builds the root package alone).
 
 ## Cases
 
-One file per vulnerability, `cves/<id>.toml` (TypeScript cases in `cves-ts/`, run with `-cases bench/cves-ts`). A case holds facts, never code:
+One file per vulnerability, `cves/<id>.toml` (TypeScript cases in `cves-ts/`, run with `-cases bench/cves-ts`; a `github` case in JavaScript or Python goes in `cves/` with the others of its language). A case holds facts, never code:
 
 | field | |
 |---|---|
 | `id` | CVE or GHSA id, also the file name |
-| `ecosystem` | `wordpress-plugin`, `composer`, `pypi`, `npm` or `github` (TypeScript projects: npm packages ship compiled JavaScript, so the source comes from the git tag) |
+| `ecosystem` | `wordpress-plugin`, `composer`, `pypi`, `npm` or `github` (a project whose source is taken from the git tag: TypeScript, whose npm packages ship compiled JavaScript, or a JavaScript or Python application not published as a package) |
 | `package` | plugin slug, `owner/repo` on GitHub for Composer and github, or the registry name |
 | `vulnerable`, `fixed` | the last vulnerable and the first fixed release (git tag for Composer and github) |
 | `class` | one of the rule classes: `sqli`, `cmdi`, `code-eval`, `deserialization`, `path-traversal`, `xss`, `ssrf`, `open-redirect`, `xxe`, `ldapi`, `nosqli`, `file-upload`, `weak-crypto`, `hardcoded-secret` |
-| `lang` | `php`, `python`, `js` or `ts` (checked with the js rules) |
+| `lang` | `php`, `python`, `js` or `ts` (checked with the js rules); it must fit the ecosystem: a `github` case names `ts`, `js` or `python`, the one its fix files are written in (a `github` case without `lang` is `ts`) |
 | `[[fix_files]]` | each file the fix commit or changeset changed: `path` from the package root, and `vulnerable` / `fixed` lists of `[first, last]` lines it changed in each release |
 | `source_url` | the advisory on CVE.org, NVD, GitHub Advisory or OSV |
 | `note` | one plain sentence in our own words |
@@ -48,7 +53,7 @@ commit), and check the line numbers against the released files: a fix made on
 trunk can sit at other lines in the tagged release. The tool fails a case
 whose file or range is not in the release.
 
-A case whose id a rule cites in `refs` counts in the "rule source" group, the
+A case whose id a rule or a route model (`rules/routes/`) cites in `refs` counts in the "rule source" group, the
 rest in "independent", so rules are not graded on the advisories they were
 written from. A rule designed from a case of `cves/` (its miss read in the
 vulnerable release and the fix) cites that case in `refs`, so the case moves to
@@ -81,13 +86,20 @@ does for a user: a check written in another file (a base class's method) leaves
 the fixed release reported. The project caps are the engine's defaults, written
 in the report's header; there is no audit clock (app_code_audit goes on in the
 next audit where its clock stopped) and no cap on the findings listed. Files a
-clock or the heap still cut short are listed under "Cut by a clock": those
-numbers depend on how busy the machine was. `-scanpath project` scans with
-`Project.Scan`, which decides each flow with the calls across files, so such a
-check takes the finding away: it is kept to compare with, as the most a
-project-level check could take away, not as the verdict. Runs before v0.5.8
-used it; compare those only with a `-scanpath project` run. `-per-file`
-(`-scanpath per-file`) follows no calls across files.
+clock or the heap still cut short are listed under "Cut by a clock" (the product
+path only: `Project.Scan` does not say when its clock stopped it, so a project
+run's cuts show only in the unfinished and calls-cut columns): those numbers
+depend on how busy the machine was. Which files are read is cvebench's own:
+vendor, node_modules and .git are skipped, but not the virtual environments,
+site-packages or caches app_code_audit skips, and there is no folder depth cap.
+`-scanpath project` scans with `Project.Scan`, which decides each flow with the
+calls across files, so such a check takes the finding away: it is kept to
+compare with, as the most a project-level check could take away, not as the
+verdict. A product run usually reports more than a project run, so its catches
+and its fixed false positives can both be higher; that is a measured result, not
+a guarantee (the two paths stop differently at a project cap). Runs before
+v0.5.8 used the project path; compare those only with a `-scanpath project`
+run. `-per-file` (`-scanpath per-file`) follows no calls across files.
 
 ## Verdicts
 

@@ -169,7 +169,7 @@ var typedNameEvents = map[int]bool{4625: true, 4648: true, 4768: true, 4771: tru
 
 // typedNameFields are dropped from those events.
 var typedNameFields = map[string]bool{"TargetUserName": true, "TargetDomainName": true, "TargetOutboundUserName": true,
-	"TargetOutboundDomainName": true, "Workstation": true}
+	"TargetOutboundDomainName": true, "Workstation": true, "WorkstationName": true} // WorkstationName: the client's own (S-294-1)
 
 // sshNameWord starts the part of an OpenSSH message that names a user
 // ("for X", "user X"); sshAddr is the source address and port.
@@ -206,6 +206,36 @@ func sshSkeleton(v string) string {
 // searching, and MaskSecrets takes the credentials out). What someone
 // typed at a failed logon never appears: the typed-name fields of
 // typedNameEvents are dropped, and OpenSSH's messages that name a user are
+// splitMarker is a "[REDACTED <KIND>]" marker the key=value rule cut after
+// its first word: only the kinds secretRules write (S-304-1: a value's own
+// capitals, "hunter2Abc CORRECT HORSE]", are not one).
+var splitMarker = func() *regexp.Regexp {
+	var kinds []string
+	seen := map[string]bool{}
+	for _, r := range secretRules {
+		if m := markerKind.FindStringSubmatch(r.repl); m != nil && !seen[m[1]] {
+			seen[m[1]] = true
+			kinds = append(kinds, regexp.QuoteMeta(m[1]))
+		}
+	}
+	return regexp.MustCompile(`\[REDACTED\] (` + strings.Join(kinds, "|") + `)\]`)
+}()
+
+var markerKind = regexp.MustCompile(`^\[REDACTED ([A-Z][A-Z ]*[A-Z])\]$`)
+
+// wholeMarkers puts back whole the markers the value's own masking wrote
+// (in masked) and the second pass cut; a cut-looking text that was there
+// before is left as it reads.
+func wholeMarkers(out, masked string) string {
+	return splitMarker.ReplaceAllStringFunc(out, func(m string) string {
+		whole := "[REDACTED " + splitMarker.FindStringSubmatch(m)[1] + "]"
+		if strings.Contains(masked, whole) {
+			return whole
+		}
+		return m
+	})
+}
+
 // cut to a skeleton (sshSkeleton).
 func ParseEventText(s string) (string, error) {
 	var x eventXML
@@ -223,7 +253,17 @@ func ParseEventText(s string) (string, error) {
 		if ssh {
 			value = sshSkeleton(value)
 		}
-		fmt.Fprintf(&b, " %s=%s", name, value)
+		// Each field masked on its own (S-294-1): an unclosed key BEGIN in
+		// one a client sent (a logon's names) masked every field after it,
+		// the source address among them. The value first (a program at its
+		// start: CommandLine=mysql -p..., whose name the = before it would
+		// hide), then name and value together (a field named for a secret,
+		// as key=value).
+		// The second pass may take the first's marker for a key's value
+		// (Password=[REDACTED PRIVATE KEY] -> [REDACTED] PRIVATE KEY]): put
+		// the marker back whole; it held no secret (S-298-1).
+		masked := MaskSecrets(value)
+		b.WriteString(" " + wholeMarkers(MaskSecrets(name+"="+masked), masked))
 	}
 	for _, d := range x.EventData.Data {
 		field(d.Name, d.Value)
@@ -231,7 +271,7 @@ func ParseEventText(s string) (string, error) {
 	for _, d := range x.UserData.Inner.Fields {
 		field(d.XMLName.Local, d.Value)
 	}
-	return MaskSecrets(b.String()), nil
+	return b.String(), nil
 }
 
 type taskXML struct {
@@ -299,7 +339,13 @@ func ParseTaskXML(path string, b []byte) (WinTask, error) {
 		t.Actions = append(t.Actions, capCmdline(cmd))
 	}
 	for _, c := range x.Actions.ComHandler {
-		t.Actions = append(t.Actions, "com:"+strings.TrimSpace(c.ClassID))
+		t.Actions = append(t.Actions, "com:"+MaskSecrets(strings.TrimSpace(c.ClassID)))
+	}
+	// The XML is read as written (a mask first could break it); what
+	// leaves is masked: the actions above, the account and the triggers.
+	t.RunAs = MaskSecrets(t.RunAs)
+	for i := range t.Triggers {
+		t.Triggers[i] = MaskSecrets(t.Triggers[i])
 	}
 	return t, nil
 }

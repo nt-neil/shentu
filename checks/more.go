@@ -111,7 +111,7 @@ func exeDir(p string) string {
 }
 
 func isMiner(p hostenv.Process) bool {
-	exe := p.Exe
+	exe := p.MatchExe() // as written where the source masked it (N-293-1)
 	if exe == "" {
 		exe = p.Name
 	}
@@ -124,7 +124,7 @@ func isMiner(p hostenv.Process) bool {
 	if d := exeDir(exe); p.ExeExists && minerViewers[base] && (d == "/usr/bin" || d == "/bin") {
 		return false
 	}
-	return minerArgs.MatchString(p.Cmdline)
+	return minerArgs.MatchString(p.MatchCmdline()) // as written: a mask must not hide its options (N-286-1)
 }
 
 func miner(f *hostenv.Facts) []Finding {
@@ -162,7 +162,7 @@ func shellAsWebUser(f *hostenv.Facts) []Finding {
 	}
 	var out []Finding
 	for _, p := range o.Value {
-		exe := p.Exe
+		exe := p.MatchExe() // as written where the source masked it (N-293-1)
 		if exe == "" {
 			exe = p.Name
 		}

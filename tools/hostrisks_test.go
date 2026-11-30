@@ -26,11 +26,15 @@ func TestSurveySudoReboot(t *testing.T) {
 		"/run/reboot-required.pkgs": "linux-image-6.8.0-90-generic\n",
 	}}})
 	got := map[string]Risk{}
-	for _, r := range Survey(context.Background(), &Env{}).Risks {
+	p := Survey(context.Background(), &Env{})
+	for _, r := range p.Risks {
 		got[r.Key] = r
 	}
 	if r := got["sudo:nopasswd"]; r.Severity != "warning" || !strings.Contains(r.Summary, "/etc/sudoers.d/99-ops: admin (every command, as any user)") {
 		t.Errorf("sudo: %+v (risks %v)", r, got)
+	}
+	if p.Cooling["sudo:nopasswd"] == "" { // S2: the patrol's cooldown gets the rules
+		t.Errorf("no cooling for sudo:nopasswd: %v", p.Cooling)
 	}
 	if r := got["reboot:pending"]; r.Severity != "warning" || !strings.Contains(r.Summary, "linux-image-6.8.0-90-generic") {
 		t.Errorf("reboot: %+v (risks %v)", r, got)
@@ -51,7 +55,7 @@ func TestSudoRisksBySource(t *testing.T) {
 			h.memHost[p] = c
 		}
 		got := map[string]Risk{}
-		for _, r := range sudoRisks(hostenv.SudoNopasswd(h)) {
+		for _, r := range sudoRisks(hostenv.SudoNopasswd(h), "unknown") {
 			got[r.Key] = r
 		}
 		return got
@@ -103,15 +107,15 @@ func TestSudoRebootRisks(t *testing.T) {
 	for _, f := range []string{"a", "b", "c", "d"} {
 		rules = append(rules, hostenv.SudoRule{File: f, Line: "1", Cmds: []string{"/x"}})
 	}
-	r := sudoRisks(hostenv.SudoNoPass{Rules: rules, Unread: []string{"/etc/sudoers.d (permission denied)"}})
-	if len(r) != 2 || r[0].Key != "sudo:nopasswd:some" || r[0].Severity != "info" || !strings.Contains(r[0].Summary, "a:  (only /x, as root); b:  (only /x, as root); c:  (only /x, as root) (and 1 more)") ||
+	r := sudoRisks(hostenv.SudoNoPass{Rules: rules, Unread: []string{"/etc/sudoers.d (permission denied)"}}, "unknown")
+	if len(r) != 2 || r[0].Key != "sudo:nopasswd:some" || r[0].Severity != "info" || !strings.Contains(r[0].Summary, "a: (someone) (only /x, as root); b: (someone) (only /x, as root); c: (someone) (only /x, as root) (and 1 more)") ||
 		!Unchecked(r[1]) || NotYet(r[1]) || !strings.Contains(r[1].Summary, "run Shentu as root") {
 		t.Errorf("%+v", r)
 	}
 	if r := rebootRisks(hostenv.RebootPending{Unread: "/boot (permission denied)"}); len(r) != 1 || r[0].Key != "unchecked:reboot" || !Unchecked(r[0]) {
 		t.Errorf("%+v", r)
 	}
-	if r := append(sudoRisks(hostenv.SudoNoPass{}), rebootRisks(hostenv.RebootPending{})...); len(r) != 0 {
+	if r := append(sudoRisks(hostenv.SudoNoPass{}, "unknown"), rebootRisks(hostenv.RebootPending{})...); len(r) != 0 {
 		t.Errorf("nothing to say: %+v", r)
 	}
 }
@@ -123,17 +127,66 @@ func TestSudoPushedTextNotMasked(t *testing.T) {
 		"/etc/sudoers":             "@includedir /etc/sudoers.d\n",
 		"/etc/sudoers.d/90-admins": "%admin ALL=NOPASSWD: ALL\ndeploy ALL=NOPASSWD: /usr/bin/systemctl restart app\nDefaults:backup !authenticate\n",
 	}}}
-	for _, r := range sudoRisks(hostenv.SudoNopasswd(h)) {
+	for _, r := range sudoRisks(hostenv.SudoNopasswd(h), "unknown") {
 		if got := hostenv.MaskSecrets(r.Summary); got != r.Summary || strings.Contains(r.Summary, "PASSWD") {
 			t.Errorf("%s: masked to %q", r.Key, got)
 		}
 	}
-	got := sudoRisks(hostenv.SudoNopasswd(h))
+	got := sudoRisks(hostenv.SudoNopasswd(h), "unknown")
 	want := []string{"/etc/sudoers.d/90-admins: %admin (every command, as root)", "/etc/sudoers.d/90-admins: Defaults !authenticate for backup (every command, as root)", "/etc/sudoers.d/90-admins: deploy (only /usr/bin/systemctl restart app, as root)"}
 	all := got[0].Summary + got[len(got)-1].Summary
 	for _, w := range want {
 		if !strings.Contains(all, w) {
 			t.Errorf("missing %q in %q", w, all)
 		}
+	}
+}
+
+// A secret in a sudo command's arguments or in a run-as list never
+// reaches site_profile (it goes to the model whole), nor does a long
+// run-as list run on (S-280-3).
+func TestSudoRiskTextMasksSecrets(t *testing.T) {
+	pw := strings.Join([]string{"hunter", "2", "Sekr", "1t"}, "")
+	tok := strings.Join([]string{"tok", "en", "Value", "77"}, "")
+	key := "-----BEGIN RSA PRIVATE " + "KEY-----\nMIIB" + strings.Repeat("x", 40) + "\n-----END RSA PRIVATE " + "KEY-----"
+	h := dirHost{scriptHost{memHost: memHost{
+		"/etc/sudoers": "bob ALL=(root) NOPASSWD: /usr/bin/mysql --password=" + pw + ", /usr/bin/curl -H token=" + tok + "\n" +
+			"Runas_Alias DB = " + strings.Repeat("dbuser,", 30) + "dbuser\nann ALL=(" + strings.Repeat("svc", 40) + ") NOPASSWD: /bin/ls\n",
+		"/etc/sudoers.d/k": "carl ALL=(root) NOPASSWD: /usr/bin/printf " + strings.ReplaceAll(key, "\n", " ") + "\n",
+	}}}
+	withHost(t, h)
+	var all []string
+	for _, r := range sudoRisks(hostenv.SudoNopasswd(h), "unknown") {
+		all = append(all, r.Summary)
+	}
+	s := strings.Join(all, "\n")
+	for _, secret := range []string{pw, tok, "MIIB" + strings.Repeat("x", 40)} {
+		if strings.Contains(s, secret) {
+			t.Errorf("secret %q in %q", secret, s)
+		}
+	}
+	if strings.Contains(s, strings.Repeat("svc", 40)) {
+		t.Errorf("run-as list not cut: %q", s)
+	}
+}
+
+// S2: sudo:nopasswd's cooling is every rule of it, in any order: a fourth
+// rule (not in the summary, which shows three) changes it.
+func TestSudoCoolingAllRules(t *testing.T) {
+	rule := func(f string) hostenv.SudoRule {
+		return hostenv.SudoRule{File: f, Line: "%x ALL=(ALL) NOPASSWD: ALL", Who: "%x", All: true}
+	}
+	three := hostenv.SudoNoPass{Rules: []hostenv.SudoRule{rule("/etc/sudoers.d/a"), rule("/etc/sudoers.d/b"), rule("/etc/sudoers.d/c")}}
+	four := hostenv.SudoNoPass{Rules: append(append([]hostenv.SudoRule(nil), three.Rules...), rule("/etc/sudoers.d/99-ops"))}
+	turned := hostenv.SudoNoPass{Rules: []hostenv.SudoRule{three.Rules[2], three.Rules[0], three.Rules[1]}}
+	a, b, c := sudoCooling(three)["sudo:nopasswd"], sudoCooling(four)["sudo:nopasswd"], sudoCooling(turned)["sudo:nopasswd"]
+	if a == "" || a == b || a != c {
+		t.Errorf("three %q, four %q, reordered %q", a, b, c)
+	}
+	if sudoRisks(three, "unknown")[0].Summary == sudoRisks(four, "unknown")[0].Summary && a == b {
+		t.Error("the fourth rule is told by neither")
+	}
+	if sudoCooling(hostenv.SudoNoPass{}) != nil {
+		t.Error("no rules, a cooling")
 	}
 }

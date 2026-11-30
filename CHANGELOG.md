@@ -6,7 +6,160 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
-## v0.5.8 (unreleased)
+## v0.5.9 (unreleased)
+
+- PHP: in the `crlf` rules, a call that removes both line-break characters makes its result no input
+  for their sinks, as long as it only goes through assignment, concatenation and interpolation, on a
+  local variable (not a property) no reference, `extract()` or `global` may rewrite (through any function, `implode()` and a
+  decoder such as `urldecode` included, it is the input again):
+  `str_replace` or `str_ireplace` with a literal search list holding `"\r"` and `"\n"` in any order
+  and among other elements, and literal replacements none of which holds either character; `strtr`
+  with literal keys and values, or literal `from` and `to`, on the same terms; `preg_replace` with
+  one literal pattern that matches every `\r` and `\n`, no `e` modifier, a literal replacement and
+  no limit. Only these written-out forms count, and for that class only; removing one of the two,
+  a single-quoted `'\r'`, a heredoc, or anything not written as a literal leaves the input reported, as
+  does an unqualified `str_replace(` in a file that declares a namespace or a `use function` of it.
+- PHP: in the `crlf` rules, a value with its line breaks removed stays so when it is interpolated
+  (`"KEY={$v}"`, `"KEY=$v"`) or appended with `.=`, as it already did through concatenation; the
+  string is free of line breaks only if every part holding input is, so `"{$clean}\r\n{$_GET['x']}"`
+  and `$h = $clean; $h .= $_GET['x'];` are reported. A property interpolated (`{$this->v}`) is
+  reported as before.
+- PHP: an array every key of which is a literal (`['db.host' => $_POST['h']]`) keeps its keys literal
+  when it is given to a function, or to a method of the class no subclass can override (`$this->m($u)`
+  of a private or final method or in a final class, `self::m($u)` in a class that extends nothing; not
+  from inside a closure or arrow function, whose `$this` and scope can be rebound): a
+  `foreach` over the parameter reads its keys as no input there, as it does in the caller; its values
+  are still input. This holds only where the caller shows every write of the array (no `extract()`,
+  no reference parameter of a call before it, no `global`), and a function's own parameter is no
+  longer read as a variable of the global scope.
+- A call's value is now what the call returns. Since v0.2.5 the engine read, after a call, what the
+  callee's name held, so a source returned by an arrow or a function expression assigned to a name, or
+  by a function a destructured `require` binds, was lost
+  (`const get = (r) => r.query.x; res.send(get(req))`). Such findings are now reported, in every
+  language.
+- A function taken from a module the file imports whole is now followed into that module, as a call
+  through an import already was: `const headerOf = utils.headerOf`, `const { headerOf } = utils` (also
+  renamed) and `const headerOf = require('./utils').headerOf`, after `const utils = require('./utils')`.
+  Only where the file cannot bind the name to anything else: a top-level `const` the file only calls, of
+  a module the file names once and only reads. Otherwise the call is not followed, as before.
+- A sanitizer the code binds to something else of the same name no longer hides the input: a local
+  `def secure_filename(x): return x`, `const path = { basename: (x) => x }`, a PHP namespace's own
+  `function basename($x)`, `from os.path import normpath as secure_filename`, a parameter of that name,
+  or `use function` of another one, in the file itself and, in a project, in any file. A project's
+  function of the sanitizer's name that calls the real one through its module
+  (`def secure_filename(x): return werkzeug.utils.secure_filename(x)`) still cleans, as does a call of a
+  bare-name sanitizer through a module it is known to come from (`werkzeug.utils`, `html`, `markupsafe`,
+  `os.path`), which was reported before; through any other module (`re.escape`, `urllib.parse.quote`)
+  the input stays reported.
+- app_code_audit marks a finding with `checked_by` (cross-file check annotation) when following the
+  calls of its file into the project's other files reaches that sink only with the input stopped at a
+  sanitizer or check there (a path helper in another file that refuses `..` and absolute paths, a
+  Tornado base class's `self.sanitize_next_url()`). The finding is still listed and pushed, with its
+  severity unchanged; `checked_by` gives the file, line and kind of that sanitizer or check, its note
+  says a check was seen and asks to confirm it covers the flow, and in a file such findings come after
+  the others of the same severity. No finding is left out for it. The v0.5.8 known issue "A redirect
+  target checked in another file ... is still reported" stands: such a finding is now marked, and still
+  listed. A sanitizer whose name, or the object it is called on, appears in its file other than in
+  calls and plain imports, or that some file of the project writes as a member
+  (`String.prototype.startsWith = ...`), marks nothing; nor does a line some other file's flow reaches
+  unchecked, and an audit that could not follow every file's calls marks none. cvebench's
+  `-scanpath product` marks findings
+  the same way and counts the fixed FP whose findings at the fix all carry `checked_by` apart; the fixed
+  FP count itself is unchanged.
+- PHP: `extract()` with `EXTR_SKIP` keeps a variable already defined. A function's parameter, and in a
+  closure a variable its `use (...)` captures (null if the enclosing scope never set it), count as
+  defined, so `extract($atts, EXTR_SKIP)` no longer makes them input: Code Snippets 3.9.2's fix of
+  CVE-2025-13035 (a shortcode's attributes extracted in a closure that includes the path it
+  captures) is not reported any more, and 3.9.1 still is. `EXTR_IF_EXISTS` replaces a captured
+  variable, as PHP does, and is reported.
+- cvebench: a `github` case (source from the git tag) may be JavaScript or Python as well as
+  TypeScript, and says which with `lang` (`ts`, `js` or `python`, the language of its fix files; a
+  `.jsx` file fits `js` as a `.tsx` file fits `ts`). A
+  `github` case without `lang` is `ts`, as every one was before, so the existing cases load and score
+  the same.
+- Rules: a new class, `verify-off` (CWE-347), for a token whose signature is not checked, with two
+  rules:
+  - `python-verify-off-jwt-unverified`: PyJWT's `jwt.decode` with
+    `"verify_signature": False` or `verify=False`, and python-jose's `jwt.get_unverified_claims`.
+    A decode with the key, the unverified header alone, or another check turned off is not reported;
+    nor yet a decode through an import alias (`import jwt as pyjwt`).
+  - `js-verify-off-alg-from-token`: jsonwebtoken's `jwt.verify` told which algorithms to accept by the
+    header of the token it checks (read with `jwt.decode`), which lets a token name `none`. A fixed
+    list is not reported.
+  - Both are tier `info`. Four new bench cases: OpenLearnX (CVE-2026-44720),
+    tugtainer (CVE-2026-87004), SQLBot (CVE-2025-15598, not caught yet: the fix is further from the
+    decode than the bench reads), and parse-server (CVE-2026-27804, no longer a known gap).
+- Rules: a new class, `crlf` (CWE-93, CWE-77), for a line break written into a line-based format,
+  with two PHP rules, both tier `info` until measured:
+  - `php-crlf-mail-header`: request input, the `Host` header included, in the extra headers of
+    `mail()` or `wp_mail()` (their 4th argument).
+  - `php-crlf-env-write`: request input in what `file_put_contents` writes to a `.env` file.
+  - A value whose line breaks are removed first is not reported, as the line-break entry above says.
+    Two new bench cases: Serendipity (CVE-2026-39971) and ci4ms (CVE-2026-39394), both caught.
+    A third, Element Pack Addons for Elementor (CVE-2026-0673), was found by measuring the rules
+    on the existing cases after they were written; it is caught, and the rules were not changed for it.
+- PHP: input that goes through an array function inside a function it is given to (`array_merge`,
+  `array_values`, `array_slice`, `array_keys`, `array_flip`, `array_combine`, `array_unique`,
+  `array_reverse`, `array_chunk`, `array_column`, `array_replace`, `array_fill_keys`, and the first
+  argument of `array_diff` and `array_intersect`) is now followed there, as it already was in the
+  function that reads the input: `g($_POST)` with `function g($u) { foreach (array_flip($u) as $k => $v)`
+  putting `$k` into a mail header is reported. So is a function that reads input itself and returns it
+  through one of them, when the input is among the values or keys (input only in an offset, a length, a
+  flag, a search value or a column name is not reported, as before). `parse_str($q, $out)` now fills `$out` with the input of
+  `$q`, its fields and keys, line breaks that `%0d%0a` decodes to included; the one-argument form is not
+  followed, as before.
+
+### Known issues
+
+- A sanitizer kept in a variable (`const clean = escapeHtml; res.send(clean(req.query.x))`) no longer
+  cleans, and a name given a clean function after holding a source (`let f = <source>; f = () => ...`)
+  is read as both: the input is reported.
+- A function imported from another file, a destructured `require` too, gives its call the taint of its
+  arguments; its body is not read, so a helper that checks or rewrites the input is still reported.
+  A destructured `require` is now read as `h.pick(x)` already was. Code whose fix is such a helper goes
+  from not reported to reported, and carries no `checked_by`, as the check in the other file is not seen.
+- A module named two ways (`require('./b')` and `require('./b.js')`), or one whose member another file
+  rewrites (`require('./b').f = ...`), still has its members followed: the `checked_by` annotation can
+  point to the member as it was before it was rewritten. This affects only the `checked_by` annotation;
+  findings are not affected.
+- A `checked_by` mark of JavaScript or Python may name the sanitizer or check a function had before
+  the project bound its name to another one in a way the audit does not read (a rebinding in another
+  file, a decorator spanning lines): the finding is still listed, and the note asks to confirm.
+- When a framework's own source is scanned, a sanitizer or check it imports from one of its own
+  modules is read as bound to something else (engine-sanitizer-shadowing): an `if` check such as
+  `url_has_allowed_host_and_scheme` no longer stops the input, and findings are over-reported;
+  `safe_join` is over-reported on some call paths too. An application that imports them from the
+  installed package is not affected.
+- When the project has a file of the same name as a package a sanitizer is imported from
+  (`util/flask.py` beside `from flask import url_for`), that sanitizer is read as bound to something
+  else (engine-sanitizer-shadowing), and the input it stops is reported.
+- In Python, a member of the same name as a sanitizer in the same file (`n = cfg.secure_filename`), read
+  or written, makes that sanitizer read as bound to something else (engine-sanitizer-shadowing), and
+  the input it stops is reported.
+- Serendipity 2.6.0, the fixed release of CVE-2026-39971, is still reported
+  (`php-crlf-mail-header`): its headers have their line breaks removed, but they are then passed by
+  reference through a plugin hook and joined with `implode()`, and either one makes them input again.
+- ci4ms 0.31.4.0, the fixed release of CVE-2026-39394, is still reported (`php-crlf-env-write`): the
+  value has its line breaks removed, but it then goes into the file through `preg_replace`, and any
+  function makes it input again.
+- Element Pack Addons for Elementor 8.3.16, the fixed release of CVE-2026-0673, is still reported
+  (`php-crlf-mail-header`) for three reasons, each enough on its own. The file declares a
+  namespace, so its unqualified `str_replace(` removing the line breaks is not read, as the
+  line-break entry above says. Headers built in a variable and then given to `wp_mail` lose the
+  mark, since `wp_mail` is not known to take its arguments by value (given to `mail`, or passed
+  straight as the argument, they keep it). And the email in the header is checked with `is_email`
+  only in a condition (here, one that sets an error flag): a condition is not read as a check, in any
+  form (`if (!is_email($m)) { return; }` neither); only `is_email`'s value used in place of the input
+  is.
+- PHP: a field of `parse_str($q, $out)` that a project's own helper then makes clean is still reported:
+  `urlencode` applied to each value while a helper builds a query string, `esc_sql` inside a query
+  builder's method, or a table name checked against the real tables. The engine does not read the
+  cleaning inside such helpers.
+- JavaScript and PHP, in the XSS output rules: a name bound to an escape function is no escape function
+  (`const esc = require("escape-html")`, `const enc = require("he").encode`,
+  `const esc = escapeHtml.bind(null)`, PHP `$esc = 'htmlspecialchars';`), and the input is reported.
+
+## v0.5.8 — 2026-11-29
 
 - A new rule tier, `reference`, for a rule about how a call is made rather than about input reaching
   it (only a rule with `sources = []` may have it). app_code_audit and chat list its findings after
@@ -86,6 +239,10 @@ Chinese for the zh-TW pages; keep the two in step.
   a CVE entry of Debian's or Ubuntu's tracker, are unconfirmed: the overview does not fetch each
   advisory to tell, and `fix_note` says that unconfirmed is not "no fix". Until now the count
   mixed them; `package` set still gives each one's `fixed_version`, without the counts.
+- The patrol's cooldown of `sudo:nopasswd` compares its rules too, every one (not only the three
+  its text shows): when a no-password rule is added or removed while the risk is already reported,
+  it is pushed again within the cooldown; the same rules stay quiet as before. After upgrading, the first patrol
+  pushes a `sudo:nopasswd` already reported once more (its cooldown is kept under a new key).
 - site_profile on Linux and macOS says two more risks. `sudo:nopasswd` (a warning): sudoers lets
   someone run every command with no password: `ALL` anywhere among the commands a NOPASSWD tag
   covers (it holds up to a PASSWD tag), a command alias that is ALL or cannot be told, a command
@@ -113,7 +270,9 @@ Chinese for the zh-TW pages; keep the two in step.
 - file_changes and log_search's hard-link check read the host as the other checks do, through the
   host source: a replay or another host's survey reads that host's files, not the machine running
   the check, a Linux or macOS host's recording read on a Windows machine too (its paths keep their
-  "/": the walks, the log allowlist and the site-packages search spell them as the host does). The host source's file details now carry the status-change time (ctime, which
+  "/": the walks, the log allowlist, the site-packages search, the WordPress plugin search,
+  app_vulns' and app_code_audit's path argument, and the audit resuming where it stopped spell them
+  as the host does). The host source's file details now carry the status-change time (ctime, which
   file_changes counts as before: a file whose mtime was set back still shows) and the hard links;
   these checks are made on Unix only (on Windows the details say they do not apply, never 0).
 - A file app_code_audit, app_vulns' lock-file search or the WordPress plugin search would read that
@@ -121,6 +280,64 @@ Chinese for the zh-TW pages; keep the two in step.
   on the disk) is said rather than skipped quietly: the audit's `not_checked` and app_vulns'
   `partial` count them and name the first three; a plugin's `.php` file of that kind is named among
   what was not read when no header was found. A link is not followed, as before, and not counted.
+- A refused connection to a model outside this host is said "connection refused" on Windows too;
+  it was said "connection failed" there (Windows gives WSAECONNREFUSED).
+- sudo's risk texts say each rule by its file, whom it is for, what it runs and as whom
+  (`/etc/sudoers.d/90-admins: %admin (every command, as root)`), not by its line: a pushed text
+  is no longer masked to `[REDACTED]`. A secret in a command's arguments or a run-as list,
+  written as `key=value` or in one of the forms below, is masked in the text itself, so the
+  survey's own output (onboard, the saved profile) does not hold it either.
+- `hostfacts -record` records what site_profile reads of the host as well as the facts:
+  cloud-init's configuration (whose default user's sudo rule is told apart), the web servers'
+  package queries, `/run/reboot-required`, Docker's and Podman's sockets. A replay of the
+  recording no longer loses `sudo:nopasswd:cloud-init`.
+- The secret masking (fixtures, logs, what the model is given, Windows checks' command lines)
+  now also masks a password given as a command's own argument: `-p<secret>` after a program of
+  the mysql family (`mysql`, `mysqldump`, `mysqlcheck`, `mysqladmin`, `mysqlbinlog` and the
+  others, `mariadb` and its tools, in any case, `.exe` too), `--password <secret>` or
+  `--passwd <secret>` as the next argument, and curl's or wget's `-u user:<secret>` /
+  `--user user:<secret>`; also in a JSON argv on one line (`["mysqladmin","ping","-p<secret>"]`,
+  `"--password", "<secret>"`, `"-u", "user:<secret>"`, as docker inspect and a healthcheck write
+  them). `key=value` was masked before. A process's command line (`/proc`, `ps`, Windows') is
+  masked argument by argument, so a `;`, `|` or `&` in a password is masked with it; in other text
+  (a log line, a shell's history) a command reaches only to an unquoted `;`, `|` or `&`, so a git
+  refspec (`git push -u main:main`) or `tar -pcf` after it is left. `-P 3306`, `docker run -p
+  8080:80`, the `mysqld` and `mariadbd` daemons' `-port=`, `--password-file=/path` and a bare `-p`
+  are left as they are.
+- The host survey parses commands' output as written, not masked first (packages and rpm vendors,
+  the firewall's rules, macOS's platform, accounts, processes, listeners, pf and protections): an unclosed private key marker in one process's path, or in
+  an iptables rule's comment, no longer hides the processes or rules after it. The output is
+  parsed as written; the fields kept from it are masked, and so is a command's error text in a
+  message. nginx's and PHP's package queries are read masked (the package manager's text).
+- The cryptominer check matches a process's command line as written (Linux, macOS, Windows): a
+  renamed miner whose options follow a password the mask takes whole (`mysql -p' -o stratum+tcp://…
+  '`) is still found. Its evidence, and what the model is given, stay masked.
+- Attack detection reads PHP's error logs and journald's messages as written, not masked first:
+  a request's text echoed before PHP's location (an unclosed private key marker) no longer takes
+  the location with it, so the sink keeps its error-log evidence. The events keep only times and
+  locations, and nothing from them is output. That evidence counts only from a source the web
+  account cannot write: a journald message from a unit's root process while the application
+  cannot run as root. An error log file (nginx's, Apache's, PHP-FPM's) and PHP's own messages,
+  which FPM's workers write (to a file, syslog or stdout), never count: on a PHP-FPM host a
+  request does not reach L3 by them.
+- rpm's changelog, searched for a CVE's fix backported by the package (nginx, PHP, a bundled
+  library), is read as written: an unclosed private key marker in an entry no longer hides the
+  entries after it, so a backported fix is no longer reported as open.
+- On Windows, log_search masks a field's value on its own before its name and value together: a
+  value starting with a program (`CommandLine=mysql -u root -p<secret>`) is masked; masked only as
+  `Name=value`, the `=` before it hid the program. A masked value's marker stays whole after its
+  field's name (`Password=[REDACTED PRIVATE KEY]`, not `[REDACTED] PRIVATE KEY]`).
+- sudo's rule for cloud-init's default user (every command, no password) is a warning, not info,
+  when sshd lets every user log in with a password: PasswordAuthentication yes, or sshd's default
+  on a known distribution, and no Match block in any sshd config file (every file read; an
+  Include with a %-token or ~ counts as maybe one; with no main sshd_config, as with no sshd or
+  openSUSE's /usr/etc/ssh alone, it is not raised). If that user has a password set (cloud-init
+  locks it by default), whoever guesses it is then root at once. The survey's sshd facts say whether a Match block may change a setting (`match`)
+  and which settings a file sets (`set`).
+- On Windows the checks read a service's command line, a registry string and a scheduled task's
+  XML as written, not masked first: an unclosed private key marker in a service's path, a home's
+  path or a task's description no longer hides an unquoted service path, a startup folder or the
+  task. What they output stays masked.
 - The site's home page: a section that rises into view (the tally, open source, the latest release
   with the river) no longer stays blank when the page is reached in its middle, as from a link to
   an anchor, by going back to the page, or by a jump. A section shows once any part of it is in the
@@ -172,14 +389,115 @@ Chinese for the zh-TW pages; keep the two in step.
   `fs.createWriteStream()`, `fs.writeFile()`, `fs.writeFileSync()` or `fs.promises.writeFile()` under
   the name the client sent (multer's `file.originalname`) is reported. express-fileupload's `.name` is
   not read.
+- Route models can name the hook a call registers (`hooks`): the call counts only when its first
+  argument is one of those names, written out as one string; a variable, a constant or a joined
+  string there does not count. `path` and `hooks` cannot be used together.
+- PHP rules: the editor data Elementor passes to `elementor/editor/after_save` callbacks (the second
+  parameter, every element's settings, which contributors and up write) is request input. Before,
+  a URL read from a widget's settings there and fetched (`getimagesize()`) was not reported.
 - cvebench scans as app_code_audit does by default (`-scanpath product`): each file on its own,
   then the calls across files, merged. Before, it decided each flow with the calls across files
   (`Project.Scan`, now `-scanpath project`), so a check written in another file took a finding away
-  that app_code_audit still shows. The rules are the same; the bench's fixed false positives can
-  only rise, to what a user sees. The report's header names the scan path and the project caps.
+  that app_code_audit still shows. The rules are the same; the bench's fixed false positives
+  usually rise, closer to what a user sees (measured on v0.5.8's cases: nothing reported
+  fewer). The report's header names the scan path and the project caps.
+- bench: the baselines are rerun on the product scan path (`baseline.md` for cves, and now
+  `baseline-holdout.md`, `baseline-cves-ts.md`); the one before was the first run, on 59 cases,
+  scanned file by file.
+- `php-nosqli-mongo-query` and the CodeIgniter, Doctrine, Drupal, Joomla and Yii SQL rules: a
+  method sink (`$Db->find(...)`, `->where(...)`) reached from another file is not reported when the
+  project's own classes declare a method of that name and nothing app_code_audit reads names the
+  library: not its PHP code, a string in it, composer.json, composer.lock, nor the name of a package
+  under vendor/ (whose files it does not read). The call is the project's own (a WordPress plugin's
+  SQL helper). Before, a method of that name counted on any object. It stays reported when anything
+  names the library, when no class of the project declares the method, and whenever app_code_audit
+  left a file out: a folder it skips (node_modules/, .git/), one more than 8 levels deep, a PHP
+  file over 1 MiB or not readable (a script or another language's file left out does not count),
+  more than 20,000 files, a walk cut short, or composer.json, composer.lock or vendor/ not read. A
+  call found in the file it is written in is reported as before.
+- `php-deserialization-wp-maybe-unserialize`: an argument that is an array on every path is not
+  reported (`maybe_unserialize(array('fields' => $_POST['f']))`, an array written by key, `explode()`),
+  also when a function of the code's own passes its parameter on as is: `maybe_unserialize()`
+  unserializes strings only and returns an array as is. Before, the input in the array counted. One
+  value of the array, a string made from it, and a path where the input arrives as a string are
+  still reported, and so is an array the code may write some way the engine does not follow: a
+  variable of the global scope or declared `global`, a file with `$$name`, `${...}` or `$GLOBALS`,
+  or one passed whole to a method, a computed callee, a PHP function that takes it by reference, or
+  a function the project does not declare (WordPress's own, but for a few that take it by value) or
+  declares with a parameter by reference. An object's property or what a call returned is never
+  taken as an array (`$this->x`, `$o->p`, `self::$x`), nor an index of a variable assigned an object
+  with `new` (ArrayAccess); only a variable of the function or an index of it.
+
+- Rule patterns: a sanitizer, source or sink written as a call that holds an unclosed inner call
+  (`str_replace(array("\r", "\n"`) matches the whole outer call, as the `[...]` form does. Before,
+  it covered only the inner `array(...)`, so such a sanitizer cleaned nothing. No rule shipped uses
+  one; `php-nosqli-mongo-query`'s `json_decode(file_get_contents('php://input'` source now spans the
+  whole `json_decode(...)` and reports as before.
+- Rules: a function sink's `[[args]]` can name the argument holding a handle (`handle`, with
+  `receiver`): `fwrite($fp, ...)` then counts only when `$fp` was made by one of `receiver`
+  (`fsockopen()` say): in place, by the nearest assignment before the call in the same function, or,
+  for `$this->fp`, by an assignment to the property elsewhere in its class's file. A handle whose
+  origin the code does not show does not count (a parameter, `STDOUT`, a method's return value, a
+  static property set in another method, an array element or a `foreach` variable). A file with
+  more than 4096 property assignments is given up for this (its scan records the cut
+  `handle-table`). Nothing is kept unless a rule uses it, and no shipped rule uses it yet.
+- PHP: a `foreach ($a as $k => $v)` over an array whose every key is written in the code
+  (`['db.host' => $_POST['h']]`, `array('a' => ...)`, a list, later writes by literal key only) gives
+  `$k` no input: only the values are input. A key header (`"X-Key: {$k}"`) or query part built from
+  such a `$k` was reported. The key is still input when the array is written under a computed key,
+  given input whole (`$a = $_POST`), redefined by `extract()`, passed by reference to a function that
+  may write it, not a literal on one path, or holds a computed key or a spread (`...$a`).
+- PHP: a closure called where it is written (`(function ($atts) use ($path) { ... })($atts)`, also
+  `static function` and more parentheses around) gets each argument in the parameter of its place,
+  as a helper function does: input passed there that reaches a sink, or an `extract()` of it inside,
+  is reported. The parameter was not tied to the argument, so nothing passed in was input. A closure
+  returned by another and then called (`(function () { return function ($a) { ... }; })()($x)`) is
+  not followed yet.
+- PHP: `parse_str($q)` and `mb_parse_str($q)` with no result array (before PHP 8 they set a variable
+  of the scope for each key) are followed as `extract()` with no flags: a variable defined before is
+  input after it. A result array, a method of that name or a string with no input sets none. Both
+  calls and `extract()` are read in any case, after `@`, a leading `\` or `$r =`.
 
 ### Known issues
 
+- A recording (`hostfacts -record`) holds what the facts and site_profile read through the host
+  source. What a check reads of the machine directly is not in it: certbot's certificates
+  (cert_expiry), Docker's and containerd's image stores. A test holds the list of such reads in
+  tools and checks, line by line, so a new one is told; hostenv (the host source itself) and attack
+  detection are not scanned. Only Linux fixtures are checked this way so far, and the survey is recorded with
+  no app paths (lock files under `APP_PATHS` are not recorded).
+- A Python package's `RECORD` with a line that opens a quote and never closes it is read as one
+  field from there to its end: the rows after that line are not used, and a `.pth` file they would
+  prove a tool's (setuptools, virtualenv, an editable install) is listed as not proven (reported
+  more, never hidden).
+- A command's own password is not masked when it is only JSON punctuation (`, : { } [ ]` and
+  spaces), past a space in it (a command line joins argv with spaces; quoted in a shell line it is
+  masked whole), past an unquoted `;`, `|` or `&` in a log line or a shell's
+  history, in a JSON argv printed over several lines or after a string holding `]`, or given to
+  another program's option (`sshpass -p`, `redis-cli -a`, `ldapsearch -w`,
+  `smbclient -U user%<secret>`, `mongosh -p`, `htpasswd -b`, curl's `--pass` and
+  `-E cert:<secret>`).
+- The cloud-init sudo warning reads PasswordAuthentication only: it is raised although
+  `AuthenticationMethods publickey` allows keys alone, and not raised when PasswordAuthentication is
+  no but `KbdInteractiveAuthentication yes` with `UsePAM yes` still takes a password.
+- Drupal installed without Composer (no `composer.lock`) has no host check yet for core's installer
+  advisories (SA-CORE-2026-017, SA-CORE-2026-019); one installed with Composer is reported by
+  app_vulns through OSV, and marked as exploited when CISA's KEV catalog lists it.
+- Some checks still read texts masked when read in: on Windows event data (each field masked on
+  its own; log_search's text of an event is masked field by field).
+- A secret whose name and value an event gives in two fields (a name in one, the value in the next)
+  is not masked in log_search's text; Windows' own events give none so (CommandLine, ImagePath and
+  ScriptBlockText are one field each).
+- A user's name of `mysql` given to an option in text (a log line, a shell's history, a cron line:
+  `--user mysql -p5432`, `psql -U mysql -p5432`) is read as the program, and the `-p` after it is
+  masked (a process's command line, judged argument by argument, is not); a file named `.mysql`
+  (`psql -f backup.mysql -p5432`) is read so in text and in a process's command line alike.
+- log_search matches the masked text: what the mask covers cannot be found. A pattern matched
+  against the text as written would tell, match by match, what a masked secret is.
+- A recording (a fixture) holds the masked text only, so a check replayed from it can decide
+  otherwise than on the live host: the cryptominer check, on options the mask covered, and attack
+  detection, which can have less error-log evidence (an error log or journald message whose
+  location the mask covered).
 - A redirect target checked in another file (a Tornado base class's `self.sanitize_next_url()`) is
   still reported: app_code_audit reads each file on its own first, and that finding stays when the
   calls across files show the check.
@@ -206,6 +524,23 @@ Chinese for the zh-TW pages; keep the two in step.
   (`h.env.from_string(s)`) is known by its name only, even where the file assigns it
   (`h.env = Engine()`). `o.system(cmd)` after `import os as o`, and a function imported under
   another name (`m(x)` after `from hashlib import md5 as m`), are not reported.
+- On a non-Windows machine replaying a Windows host's recording, the code audit's ASP check, its
+  web-root ACL check and its case-insensitive path comparison are not turned on yet, and
+  app_vulns' and app_code_audit's path argument is refused unless it is one of the app paths
+  exactly (v0.5.9).
+- A route model reads a handler only in the file that registers it: an
+  `elementor/editor/after_save` callback written in another file than its `add_action()` (the hook in
+  the main plugin file, the function in an include) is not read as one, so a fetch there is not
+  reported. The other route models share the limit.
+- Code scanning takes more CPU than in v0.5.7. On the E7 corpora (six frameworks, each file on its
+  own and then the calls across files, the same way in both versions) it is about 10% more (bench VM,
+  180-183 to 199 user seconds), with about the same memory (1.24-1.30 GB at most). Two costs make
+  most of it: the larger per-variable state the newer checks keep (allocating and clearing it, about
+  7%) and the record of how a literal is built (`rawInput`, about 1%). Each is spread over many calls,
+  with no one cheap fix; both are planned for v0.5.9. The CVE bench's cves suite takes 24% more CPU
+  than v0.5.7's (1280 to 1583 user seconds), but that is not all a slowdown: v0.5.8's bench scans as
+  app_code_audit does, each file on its own and then the calls across files, one more pass than
+  v0.5.7's bench made.
 
 ## v0.5.7 — 2026-11-26
 

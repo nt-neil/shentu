@@ -35,9 +35,9 @@
 <form class="filters" onsubmit="return false" role="search">
   <label>Filter <input id="q" type="search" placeholder="id, CWE or words"></label>
   <label>Language <select id="fl"><option value="">All</option><option value="php">PHP</option><option value="python">Python</option><option value="js">JavaScript / TypeScript</option></select></label>
-  <label>Class <select id="fc"><option value="">All</option><option value="cmdi">Command injection</option><option value="code-eval">Code evaluation</option><option value="deserialization">Unsafe deserialization</option><option value="file-upload">Dangerous file upload</option><option value="hardcoded-secret">Hard-coded credentials</option><option value="ldapi">LDAP injection</option><option value="nosqli">NoSQL injection</option><option value="open-redirect">Open redirect</option><option value="path-traversal">Path traversal</option><option value="sqli">SQL injection</option><option value="ssrf">Server-side request forgery</option><option value="weak-crypto">Weak cryptography</option><option value="xss">Cross-site scripting</option><option value="xxe">XML external entities</option></select></label>
+  <label>Class <select id="fc"><option value="">All</option><option value="cmdi">Command injection</option><option value="code-eval">Code evaluation</option><option value="crlf">CRLF / line injection</option><option value="deserialization">Unsafe deserialization</option><option value="file-upload">Dangerous file upload</option><option value="hardcoded-secret">Hard-coded credentials</option><option value="ldapi">LDAP injection</option><option value="nosqli">NoSQL injection</option><option value="open-redirect">Open redirect</option><option value="path-traversal">Path traversal</option><option value="sqli">SQL injection</option><option value="ssrf">Server-side request forgery</option><option value="verify-off">Signature check turned off</option><option value="weak-crypto">Weak cryptography</option><option value="xss">Cross-site scripting</option><option value="xxe">XML external entities</option></select></label>
   <label>Severity <select id="fs"><option value="">All</option><option value="critical">critical</option><option value="high">high</option><option value="medium">medium</option><option value="low">low</option></select></label>
-  <p class="count" aria-live="polite"><strong id="shown">132</strong> / 132 rules</p>
+  <p class="count" aria-live="polite"><strong id="shown">136</strong> / 136 rules</p>
 </form>
 <section class="routes">
   <h2>Route models</h2>
@@ -189,6 +189,53 @@ class GreetingController extends AbstractController
 }</code></pre></div>
     </div>
     <p class="fix"><strong>Fix</strong> Never compile text from a request as a template: render a fixed template file and pass the input as a variable ($twig-&gt;render(&#39;page.html.twig&#39;, [&#39;name&#39; =&gt; $name]), view(&#39;page&#39;, [&#39;name&#39; =&gt; $name])), where it is escaped as data.</p>
+  </details>
+  
+</section>
+
+<section class="group" data-lang="php" data-class="crlf">
+  <h2><span class="g-lang">PHP</span> CRLF / line injection</h2>
+  
+  <details class="rule" id="php-crlf-env-write" data-rule-id="php-crlf-env-write" data-lang="php" data-class="crlf" data-sev="high" data-text="php-crlf-env-write CWE-93 Request input written into a .env file (a line break in it adds a setting)">
+    <summary><span class="sev high"><i aria-hidden="true">高</i><b>high</b></span><span class="head"><code class="rid">php-crlf-env-write</code> <span class="cwe">CWE-93</span><span class="title">Request input written into a .env file (a line break in it adds a setting)</span></span></summary>
+    
+    <div class="samples">
+      <div class="sample bad-s"><h3 class="bad">Reported</h3><p class="note">an installer writes the database host from the form into .env</p><pre><code>&lt;?php
+class Install {
+    public function save() {
+        $host = $this-&gt;request-&gt;getPost(&#39;host&#39;);
+        $env = file_get_contents(ROOTPATH . &#39;.env&#39;);
+        $env = preg_replace(&#39;/^database.default.hostname=.*/m&#39;, &#34;database.default.hostname={$host}&#34;, $env);
+        file_put_contents(ROOTPATH . &#39;.env&#39;, $env);
+    }
+}</code></pre></div>
+      <div class="sample good-s"><h3 class="good">Fixed</h3><p class="note">line breaks removed from the value first</p><pre><code>&lt;?php
+function f() {
+    $v = str_replace([&#34;\r&#34;, &#34;\n&#34;], &#39;&#39;, $_POST[&#39;v&#39;]);
+    file_put_contents(ROOTPATH . &#39;.env&#39;, &#34;KEY={$v}\n&#34;, FILE_APPEND);
+}</code></pre></div>
+    </div>
+    <p class="fix"><strong>Fix</strong> Refuse a value holding \r or \n before it is written into a line of the file (or quote it as the file&#39;s format allows), and keep the installer from running again once installed.</p>
+  </details>
+  
+  <details class="rule" id="php-crlf-mail-header" data-rule-id="php-crlf-mail-header" data-lang="php" data-class="crlf" data-sev="medium" data-text="php-crlf-mail-header CWE-93 Request input put into the extra headers of a mail (a line break in it adds a header: Bcc, another body)">
+    <summary><span class="sev medium"><i aria-hidden="true">中</i><b>medium</b></span><span class="head"><code class="rid">php-crlf-mail-header</code> <span class="cwe">CWE-93</span><span class="title">Request input put into the extra headers of a mail (a line break in it adds a header: Bcc, another body)</span></span></summary>
+    
+    <div class="samples">
+      <div class="sample bad-s"><h3 class="bad">Reported</h3><p class="note">the Host header goes into a Message-ID header of a notification mail</p><pre><code>&lt;?php
+function notify($to, $subject, $body) {
+    $headers = array();
+    $headers[] = &#39;From: blog@example.org&#39;;
+    $headers[] = &#39;Message-ID: &lt;&#39; . bin2hex(random_bytes(16)) . &#39;@&#39; . $_SERVER[&#39;HTTP_HOST&#39;] . &#39;&gt;&#39;;
+    return mail($to, $subject, $body, implode(&#34;\n&#34;, $headers));
+}</code></pre></div>
+      <div class="sample good-s"><h3 class="good">Fixed</h3><p class="note">line breaks removed from the value first</p><pre><code>&lt;?php
+function f() {
+    $v = str_replace([&#34;\r&#34;, &#34;\n&#34;], &#39;&#39;, $_POST[&#39;v&#39;]);
+    mail(&#39;a@example.org&#39;, &#39;S&#39;, &#39;B&#39;, &#39;X-Ref: &#39; . $v);
+}</code></pre></div>
+    </div>
+    <p class="fix"><strong>Fix</strong> Do not put request values into mail headers; if a header needs one, refuse any value holding \r or \n (or take it from configuration, as the host name of the site&#39;s URL).</p>
   </details>
   
 </section>
@@ -1718,6 +1765,25 @@ def weather():
   
 </section>
 
+<section class="group" data-lang="python" data-class="verify-off">
+  <h2><span class="g-lang">Python</span> Signature check turned off</h2>
+  
+  <details class="rule" id="python-verify-off-jwt-unverified" data-rule-id="python-verify-off-jwt-unverified" data-lang="python" data-class="verify-off" data-sev="high" data-text="python-verify-off-jwt-unverified CWE-347 A JWT decoded with its signature check turned off (its claims can be anything the sender wrote)">
+    <summary><span class="sev high"><i aria-hidden="true">高</i><b>high</b></span><span class="head"><code class="rid">python-verify-off-jwt-unverified</code> <span class="cwe">CWE-347</span><span class="title">A JWT decoded with its signature check turned off (its claims can be anything the sender wrote)</span></span></summary>
+    
+    <div class="samples">
+      <div class="sample bad-s"><h3 class="bad">Reported</h3><p class="note">the dashboard reads the user from a token it does not verify</p><pre><code>def current_user(request):
+    token = request.headers.get(&#34;Authorization&#34;, &#34;&#34;).replace(&#34;Bearer &#34;, &#34;&#34;)
+    decoded = jwt.decode(token, options={&#34;verify_signature&#34;: False}, algorithms=[&#34;HS256&#34;])
+    return decoded.get(&#34;user_id&#34;)</code></pre></div>
+      <div class="sample good-s"><h3 class="good">Fixed</h3><p class="note">decoded with the key and a fixed algorithm</p><pre><code>def current_user(token, secret):
+    return jwt.decode(token, secret, algorithms=[&#34;HS256&#34;])[&#34;sub&#34;]</code></pre></div>
+    </div>
+    <p class="fix"><strong>Fix</strong> Decode the token with the key and a fixed list of algorithms (jwt.decode(token, key, algorithms=[&#39;RS256&#39;])); read the unverified header only to choose the key, never the claims.</p>
+  </details>
+  
+</section>
+
 <section class="group" data-lang="python" data-class="weak-crypto">
   <h2><span class="g-lang">Python</span> Weak cryptography</h2>
   
@@ -2525,6 +2591,32 @@ app.get(&#34;/thumb/:id&#34;, async (req, res) =&gt; {
 });</code></pre></div>
     </div>
     <p class="fix"><strong>Fix</strong> Keep the scheme and host fixed and take only an encoded path or id from the request, or accept only URLs whose host is in an allowlist: parse the URL into a variable (const u = new URL(input)), check u.hostname against the allowlist and fetch u itself, or build the request from the checked host; do not fetch the original string, which another parser may read as another host. Make sure the host resolves to a public address.</p>
+  </details>
+  
+</section>
+
+<section class="group" data-lang="js" data-class="verify-off">
+  <h2><span class="g-lang">JavaScript / TypeScript</span> Signature check turned off</h2>
+  
+  <details class="rule" id="js-verify-off-alg-from-token" data-rule-id="js-verify-off-alg-from-token" data-lang="js" data-class="verify-off" data-sev="high" data-text="js-verify-off-alg-from-token CWE-347 jwt.verify is given the algorithm the token&#39;s own unverified header names (alg none or a swapped algorithm passes)">
+    <summary><span class="sev high"><i aria-hidden="true">高</i><b>high</b></span><span class="head"><code class="rid">js-verify-off-alg-from-token</code> <span class="cwe">CWE-347</span><span class="title">jwt.verify is given the algorithm the token&#39;s own unverified header names (alg none or a swapped algorithm passes)</span></span></summary>
+    
+    <div class="samples">
+      <div class="sample bad-s"><h3 class="bad">Reported</h3><p class="note">the algorithm list comes from the header of a token not verified yet</p><pre><code>const jwt = require(&#39;jsonwebtoken&#39;);
+function headerOf(token) {
+  return jwt.decode(token, { complete: true }).header;
+}
+function login(token, key) {
+  const { alg } = headerOf(token);
+  return jwt.verify(token, key, { algorithms: alg });
+}</code></pre></div>
+      <div class="sample good-s"><h3 class="good">Fixed</h3><p class="note">the header picks the key by kid; the algorithms are fixed</p><pre><code>const jwt = require(&#39;jsonwebtoken&#39;);
+function login(token, keys) {
+  const { header } = jwt.decode(token, { complete: true });
+  return jwt.verify(token, keys[header.kid], { algorithms: [&#39;RS256&#39;] });
+}</code></pre></div>
+    </div>
+    <p class="fix"><strong>Fix</strong> Pass a fixed list of algorithms to jwt.verify (algorithms: [&#39;RS256&#39;]); use the unverified header only to pick the key by kid, never to choose the algorithm.</p>
   </details>
   
 </section>

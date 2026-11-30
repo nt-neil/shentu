@@ -68,6 +68,9 @@ func NotYet(r Risk) bool { return strings.HasPrefix(r.Key, notYetPrefix) }
 
 // SiteProfile is the survey result. It is stored by patrol as the baseline.
 type SiteProfile struct {
+	// Cooling: for a risk key, what else the patrol's cooldown compares
+	// (the rules a risk joins in one): changed, the risk is pushed again.
+	Cooling       map[string]string `json:"-"`
 	Time          time.Time         `json:"time"`
 	OS            string            `json:"os"`
 	Kernel        string            `json:"kernel"`
@@ -185,8 +188,7 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 	if p.Firewall == "none detected" && hasPublic(p.Services) {
 		p.Risks = append(p.Risks, Risk{"firewall:none", "info", "no host firewall detected (nftables, ufw, firewalld); fine only if a cloud firewall covers this server"})
 	}
-	p.Risks = append(p.Risks, phpRisks(ctx)...)
-	p.Risks = append(p.Risks, ContainerdNotYet(hostSource())...)
+	p.Risks = append(p.Risks, hostRisksTail(ctx, hostSource())...)
 
 	// Through the host source like every other read (S-173r3-1: os.Stat read
 	// the machine running the survey, not the host it surveys, in a replay).
@@ -209,9 +211,19 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 	if slices.Contains(acc.NotRead, "accounts") { // not an empty, clean-looking list (N-180-1)
 		p.Risks = append(p.Risks, Risk{"accounts:unreadable", "info", "cannot tell the login accounts in full: " + Cut(acc.Note, 200)})
 	}
-	p.Risks = append(p.Risks, sudoRisks(hostenv.SudoNopasswd(src))...)
+	sudo := hostenv.SudoNopasswd(src)
+	p.Risks = append(p.Risks, sudoRisks(sudo, sshPasswordLogin(linux.SSHD(src, sshdConfig).Value, plat.Family))...)
+	p.Cooling = sudoCooling(sudo)
 	p.Risks = append(p.Risks, rebootRisks(hostenv.Reboot(src, plat.Family, plat.Kernel))...)
 	return p
+}
+
+// hostRisksTail are the survey's PHP risks and containerd's store not
+// checked yet: a function of its own so a test can call it without
+// surveying the machine it runs on (S-244-4: a lost call would drop
+// containerd from the daily report with no test failing).
+func hostRisksTail(ctx context.Context, src hostenv.Source) []Risk {
+	return append(phpRisks(ctx), ContainerdNotYet(src)...)
 }
 
 func hasPublic(s []Service) bool {

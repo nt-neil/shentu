@@ -20,7 +20,7 @@ rules/<lang>/<class>/<id>.toml
 | field | values |
 |---|---|
 | `lang` | `php`, `python`, `js` (JavaScript rules also apply to TypeScript, see [TypeScript](#typescript)) |
-| `class` | `sqli`, `cmdi`, `path-traversal` (includes file inclusion), `deserialization`, `code-eval`, `xss`, `ssrf`, `open-redirect`, `xxe`, `ldapi`, `nosqli`, `file-upload`, `weak-crypto`, `hardcoded-secret`, `prototype-pollution` |
+| `class` | `sqli`, `cmdi`, `path-traversal` (includes file inclusion), `deserialization`, `code-eval`, `xss`, `ssrf`, `open-redirect`, `xxe`, `ldapi`, `nosqli`, `file-upload`, `weak-crypto`, `hardcoded-secret`, `prototype-pollution`, `crlf` (a line break written into a line-based format: a mail header, a line of a `.env` or configuration file, a network protocol line; not a response header set with `header()`), `verify-off` (a signature check turned off or chosen by the input: a token decoded without verifying it, the algorithm taken from the token) |
 
 ## Format
 
@@ -38,6 +38,7 @@ route_members = ["query", "body"]  # optional: of the request members a route mo
 route_only = ["headers.host"]      # optional: of a route handler's request, only these values (as route_not writes them) are this rule's input, whatever the parameter is called ((r, s) => r.headers.host, NestJS's @Req() r or @Request() r), also with route_input = false; h.host after h = r.headers too. For the rule another rule's route_not hands those values to
 route_not = ["headers.host"]       # optional: values under those members that are not this rule's input, as member.name (the Host header): in a route handler's parameters and in the rule's own sources that end in the member (req.headers.host, req.headers['host'], req.headers.get('host'), @Headers('host'), h.host after h = req.headers, also when req is a route handler's parameter or NestJS's @Req() req)
 routes_not = ["wp-shortcode"]      # optional: route models (by id) whose handlers' input is another rule's (a shortcode's attributes)
+receivers = ["MongoDB", "mongodb/mongodb"]  # optional, PHP: the library its method sinks belong to (class, namespace and function names; Composer packages, with a "/"). A method sink does not count, where calls are followed across the project, when the project never names one of them (as a name in its PHP code, other than after -> or ::, as a word in a string, in composer.json or composer.lock, or as a package name: a vendor/<vendor>/<package>/ path, or one the caller lists, as app_code_audit lists vendor/ without reading it), some class of the project declares a method of that name, every file given was read and indexed to its end, and the caller left no file of a rule language out (ProjectOptions.Incomplete: app_code_audit sets it for a folder it skips, node_modules/ or .git/ say, a folder more than 8 levels deep, over 20,000 files, a walk cut short, or composer.json, composer.lock or vendor/ not read; and ProjectOptions.IncompleteLangs, for the rules of that language only, for a single file over 1 MiB, not readable or no regular file: a minified script left out keeps a PHP rule's receivers): $Db->find() of a plugin's own SQL helper is no MongoDB query. A package under vendor/ counts by its name only: one that uses MongoDB under another name is not seen. A file scanned on its own knows no project, so there it still counts
 chain_not = ["AsyncClient"]        # optional: calls the chain form of a receiver.method( sink may not go through: they make another object (httpx.AsyncClient().get( is not httpx.get()
 yields_to = ["php-sqli-yii-query"] # optional: rules of the same language and CWE this one leaves a sink to: its finding is left out where one of them reports the same line through the same sink call (one call holding the other: DB::raw(...) inside DB::select(...), the same ->where(...)); another sink on that line, or one reached through a function's summary or a text sink, still reports (yields.go)
 sources = ["$_GET", "$request->input("]   # where user input comes from; [] for a rule without sources
@@ -108,6 +109,11 @@ How the engine reads them:
   is not.
 - A string in a pattern compares its content, whatever the quotes; an unclosed
   one is a prefix: `$_SERVER['HTTP_` matches every `$_SERVER['HTTP_...']`.
+- A pattern that starts with a name and its `(` and leaves an inner call open,
+  `name(name(` (`str_replace(array("\r", "\n"`, `json_decode(file_get_contents('php://input'`),
+  spans the outer call, for a sink, a sanitizer and a source alike: the match
+  ends where `str_replace(...)` does, not the inner `array(...)`. A namespace
+  written before the name (`\str_replace(`, `ns\str_replace(`) counts as part of it.
 - A **sanitizer** is a call whose result is clean (`intval(`, `shlex.quote(`,
   `.resolve(`), a cast or `typeof` (clean operand), or a check. A check is a
   sanitizer that answers yes or no, used as a condition: `in_array($x, $allowed)`,
@@ -123,9 +129,56 @@ How the engine reads them:
   result (Python `os.path.realpath`, `abspath`, `normpath`, `Path.resolve()`;
   JavaScript `path.resolve`, `path.normalize`, `fs.realpathSync`), inline or in a
   variable assigned one, since `uploads/../../wp-config.php` starts with
-  `uploads/`. Lookups in a
+  `uploads/`. A sanitizer written as a bare name or `module.name(` is no
+  sanitizer where the file (or, in a project, the project) binds that name to
+  something else: a definition of the same name, a parameter, an assignment,
+  an object or a member written of that name (`path.basename = ...`,
+  `String.prototype.startsWith = ...`), an import of another function under
+  it, a dynamic binding (`import *`, `globals()`, `Object.assign()`), or in a
+  PHP file that declares a namespace a function of that name in some
+  namespace (`\basename()` is always PHP's own). In a PHP file of no
+  namespace, a definition of the name (`function esc_html(...)`) is no
+  shadow: a built-in (`basename`, `htmlspecialchars`) cannot be declared
+  again (PHP stops with "Cannot redeclare"), and a userland sanitizer's
+  definition in the project is the sanitizer itself (WordPress core defines
+  `esc_html` so). A definition that does not sanitize is a bug of the code,
+  not a shadow, and is not what this reads. Called through a module the
+  file imports from outside the project that the name is known to come from
+  (`werkzeug.utils.secure_filename(x)`, `html.escape(x)`; the engine's
+  `sanitizerModules`), it is that module's own and cleans, so a project's
+  wrapper of the same name calling it still does; through any other module
+  (`re.escape`, `urllib.parse.quote`) it is not. Lookups in a
   fixed list are checks in every rule: `in_array`, `array_key_exists`,
   `x in ALLOWED`, `ALLOWED.includes(x)`, `ALLOWED.has(x)`.
+- Line breaks: in a rule of class `crlf` (PHP), a call that removes both
+  line-break characters marks its result as the input with its line breaks
+  removed, which the rule's sinks do not count; for any other class it is
+  nothing. The mark holds through assignment, concatenation and
+  interpolation, on a local variable itself (not a property, a static or an
+  element, which other code may rewrite unseen) that no reference, call taking one, `extract()`,
+  `parse_str()`, `$$`, `$GLOBALS` or `global` may rewrite; through any
+  function (`implode()` too, a decoder such as `urldecode`, `base64_decode`,
+  `stripcslashes`, or `trim`, or a function of the project), an index the
+  state does not hold or a `foreach` over it, the value is the input again. In a file that declares a namespace only
+  `\str_replace(` and the like count, and in a file with a `use function` of
+  the name none. Only the plainest written forms count:
+  - `str_replace` or `str_ireplace` with a search list of string literals
+    holding `"\r"` and `"\n"` as elements of their own, in any order and among
+    other elements (`array('"', "\r", "\n")`), and a replacement that is one
+    string literal, or a list of them, none holding either character;
+  - `strtr` with an array of string literals whose keys hold `"\r"` and `"\n"`
+    and whose values hold neither, or with `from` and `to` literals, `"\r"` and
+    `"\n"` in `from` at places `to` reaches and neither in `to`;
+  - `preg_replace` with one literal pattern matching every `\r` and `\n` (a
+    class holding both, `\R`, `\s`, `\v`, or an alternation of `\r`, `\n` and
+    `\r\n`; a class read element by element, with no range and no escape but
+    `\r`, `\n`, `\s`, `\v` and plain punctuation), modifiers only among
+    `imsuUDSJ` (not `e`, `x` or `A`), one literal replacement with neither
+    character nor a back reference, and no limit but `-1`.
+  Removing one of the two (`"\n"` alone, `"\r\n"` as one element), a
+  single-quoted `'\r'` (a backslash and r), a value that is not a literal or is
+  interpolated, a heredoc or nowdoc, a keyed list, `preg_replace_callback`, and two calls each
+  removing one character are not read: the input stays reported.
 - Also built into every rule:
   - PHP 8 `match ($x) { 'a' => 'col_a', default => 'id' }` is one of its arms'
     values, never the subject: arms that are all fixed give a clean value, and an
@@ -392,9 +445,11 @@ arguments, not the options).
 | `literal` | the argument named by `arg`, or the value of a `when` option (`password=`, `password:`), must be a non-empty string written in the code; used by rules without sources. The string may be reached through a variable, a constant, a PHP class constant (`self::KEY`), a property declared with it (`$this->key`, `self::$key`; not when the file assigns the property elsewhere), a concatenation, or a call that only reshapes it (`hash('sha256', '...')`, `base64_decode`, `substr`...), at most four steps deep; a name given two different values in the file is not known |
 | `not_literal` | with `arg`, rules without sources only: the argument must not be what `literal` accepts, so a command or template written out in full (`os.system("make clean")`, or through a name holding it) is not reported, and one made from a value the code does not write out (`os.system(" ".join(args))`, a parameter) is. Such a rule's tier is `reference`. A limit: a command split into adjacent literals (`os.system('ls ' '-l')`, one string to Python) or joined from a list of literals (`' '.join(['ls', '-l'])`) is still taken as not written out |
 | `fixed_ext` | with `arg`: the argument does not count when the name built in it ends with a fixed extension: its last part is a string written out ending in one (`$name . '.txt'`), a variable every value the file gives it is one (`$ext = '.jpg'` or `'.png'` on every path), or a variable assigned such a name on every path (`$basename = $base . '-image' . $ext`). Appending to the name afterwards (`.=`) forgets it, and a variable the file also writes some other way (a foreach target, a reference, a destructuring, or any `extract()`) is not read. Only extensions served as data count (images, text, PDF, archives, audio, video, office documents), never `.php`, `.phtml`, `.phar`, `.html` or `.svg`. A name like `shell.php.jpg` is not reported because `wp_upload_bits()`, the one sink using it, passes the name through `sanitize_file_name()`, which breaks up the inner extensions; for another sink this needs looking at again. For upload rules: the stored type is then the code's choice |
+| `not_array` | with `arg` (PHP): the argument does not count when it is an array on every path that gives it input, for a sink that does nothing with an array: `maybe_unserialize()` unserializes strings only and returns anything else as is. A value is an array when it is `array(...)` or `[...]` holding input, a cast `(array) $x`, a variable written by key (`$a['k'] = $in`, `$a[] = $in`) that held no input of another kind, or the result of a function that never returns a string, whatever it is given (below). It is no longer one after anything else: one value of it (`$a['k']`, `$a[0]`, a `foreach` value or key, `list(...)` or `[...]` destructuring), a property, a string made from it (`implode()`, `.`, `(string)`, `.=`), any other call, spread into a call (`...$a`), a callback's parameter (`array_map()`, `array_walk()`: the values, not the array), or a path where the input arrives as something else (`isset($x) ? array($in) : $in`). A variable is not taken as one at all when the file may write it some way the engine does not follow: a reference `&$a`, a `foreach` target, a destructuring, any `extract()`; a variable of the global scope (named outside every function body) or declared `global` under its own name, which another file's function can write through `global` or `$GLOBALS` (a file merely holding `global $wpdb` keeps the mark of its other variables: almost every WordPress file does, and a function's own variable is written that way only when declared `global` there); any `$$name`, `${...}` or `$GLOBALS` in the file, or `parse_str()` with one argument; or passing it whole where a reference may be taken: to any method or constructor, to a computed callee (`$f($a)`), to a PHP function with a parameter by reference at that place (`rules/engine/php_refparams.txt`, generated from PHP's reflection: `settype`, `sscanf`, `preg_match`, ...), to a function of the file with an `&` there, to one another file of the project declares with a parameter by reference, or to one the project does not declare (WordPress's, another plugin's), except the WordPress functions listed, each with why it takes its arguments by value, in `rules/engine/wp_byvalue.txt` (`maybe_unserialize`, `wp_parse_args`, `apply_filters`, the option, transient and meta writers, ...). A file scanned on its own cannot read another file, so there any function it does not declare may take a reference. A property of an object or a call's result (`$this->x`, `$o->p`, `self::$x`, `$o->get()`) is never one, nor an index of a variable the file assigns an object with `new` (`$o['k']` is ArrayAccess's `offsetGet()`); a known limit: an object made another way (`$o = (new Bag())`, `$o = $p = new Bag()`, `Bag::make()`, `clone`) is not seen as one, so its index can still pass. A function of the code's own whose parameter reaches such a sink as is (no index, no call) is not reached by an array argument either. The functions: `array` (`array(...)` is read as a call); `explode`, `str_split`, `mb_str_split`, `preg_split`, `str_getcsv` (split a string into an array, or give false); `array_map`, `array_filter`, `array_values`, `array_keys`, `array_merge`, `array_slice`, `array_unique`, `array_reverse`, `array_combine`, `array_flip`, `array_chunk`, `array_column`, `array_diff`, `array_intersect`, `array_replace`, `array_fill_keys` (build a new array from arrays, or give null on bad arguments); `compact` (an array of the named variables); `wp_parse_args` (always an array: a string is parsed as a query string first), `wp_parse_list` (an array of the items of a list), `wp_list_pluck` (an array of one field of each item). Left out because they can return a string: `array_pop`, `array_shift`, `current`, `reset`, `end`, `next`, `prev` (one value of an array, which may be a string), `array_search`, `array_rand`, `key`, `array_key_first`, `array_key_last` (a key), `array_reduce` (whatever the callback returns), `apply_filters` (whatever a filter returns), `get_option`, `get_post_meta`, `get_user_meta`, `get_transient` (what was stored, which may be a serialized string), `json_decode`, `unserialize`, `maybe_unserialize` (a string or a scalar when the data holds one) |
 | `min_len` | with `literal`: one of the strings the value is made from must be at least this long |
 | `exclude` | with `literal`: regular expressions (any case); a string matching one does not count, so `exclude = ["^[a-z0-9_]+-(sha\|md5)[0-9]*$"]` leaves out a purpose label such as `'wp-sha384'` |
 | `receiver` | method sinks only: the call does not count when the file shows its receiver is another kind of object than these. The receiver qualifies when one of the fragments appears in it, or in what its root name (`db`, `self._files`) is assigned, annotated or imported with in the file (`db = MongoClient(url).shop`, `def __init__(self, db: Database)`, `from pymongo.collection import Collection`), followed up to four steps; an import says what a name holds only when it comes from the standard library or a well-known package that is not MongoDB (`os`, `re`, `django`, `flask`...). A root the file says nothing about (no assignment, an import from a module of the project such as `from app.db import mongo` or `from .db import mongo`, a parameter without a type) still counts. So `finders.find(path)` after `from django.contrib.staticfiles import finders`, `'abc'.find(x)` and `data['text'].find(x)` after `data = request.get_json()` are not MongoDB queries, while `mongo.find(x)` after `from app.db import mongo` is; a `.find(` on an object of the project that is not a collection is then still reported (a false positive, kept over a miss) |
+| `handle` | with `receiver`, function sinks: the argument (from 1) holding the handle the call works on (`fwrite($fp, ...)`: `1`). The call counts only when that argument was made by one of `receiver`: in place (`fwrite(fsockopen(...), ...)`), by the nearest assignment before the call in the same function (`$fp = fsockopen(...)`, through another name or a chained assignment), or, for `$this->x`, by an assignment to the property anywhere in its file (another method; a class in another file is read from its own file). Unlike `receiver`, a handle the code does not show the origin of does not count: a parameter, a constant such as `STDOUT`, a method's return value (`$this->fp = $this->connect()`), a static property set in another method, an array element, a `foreach` variable or `list()`. A socket passed in from elsewhere is missed rather than every file write reported. A file with more than 4096 `$this->x =` assignments has no property table: its handles are not known, and its scan records the cut `handle-table`. Nothing is kept for a rule without a `handle` |
 | `unless_imports`, `unless_imports_not` | method sinks only (JavaScript): the call does not count in a file that imports one of `unless_imports` (`import ... from 'typeorm'`, `require('typeorm')`), unless the file or the call's receiver also names one of `unless_imports_not` (an identifier, or an imported module: `MongoRepository`, `mongoose`, `collection`). For a TypeORM repository on an SQL database, whose `find({ where })` binds the values as parameters. A function analysed from a caller in another file leaves nothing out |
 | `unless_after` | text patterns (any case): the arguments do not count when every value from the input in them comes after one of these texts in a string written in the call, read as a concatenation (`.` in PHP, `+` elsewhere) or a string's interpolated parts: `$wpdb->get_results("... ORDER BY $col")` is `php-sqli-orderby-identifier`'s, which reports it at that text. A call written there is read by its own arguments (`DB::select(DB::raw("... ORDER BY " . $col))`). Input before the text, or SQL built in a variable elsewhere, keeps the sink |
 | `unless_subscript` | the argument does not count when it is, as a whole and written in the call, one item of one of these: `zipfile.ZipFile(request.files["archive"])` reads the upload's stream as a file object, not a path. `request.files["a"].filename`, or the item through a variable, still counts |
@@ -466,6 +521,8 @@ Allowed CWEs per class:
 | `weak-crypto` | CWE-327, CWE-328, CWE-916 |
 | `hardcoded-secret` | CWE-798, CWE-259, CWE-321 |
 | `prototype-pollution` | CWE-1321 |
+| `crlf` | CWE-93, CWE-77 |
+| `verify-off` | CWE-347 |
 
 ### Output contexts
 

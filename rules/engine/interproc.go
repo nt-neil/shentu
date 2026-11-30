@@ -62,12 +62,16 @@ type summary struct {
 	// leading condition: header("Location: $u")), so an argument that starts
 	// with a fixed text (admin_url('x') . '?a=' . $v) reaches none of them
 	sinkPre    uint64
+	sinkArr    uint64 // parameters whose sinks all take a value that is no array (not_array): an array argument reaches none
 	ret        uint64 // parameters whose input the return value carries
 	retWeak    uint64 // ... only through calls the analysis does not know
 	retEmb     uint64 // ... embedded in a larger string
 	checks     uint64 // parameters the function validates when it returns true (a validator)
 	condChecks uint64 // ... only where the call's other arguments carry no input (the list may be one)
 	retSrc     bool   // the return value carries input of its own
+	// retStop: per parameter, the Stop its input was made clean at on the way
+	// to every return that carries it (stops.go); 0 for none.
+	retStop []int32
 	// pcall: the function calls its parameter N ($callback(...)), and argument
 	// k of that call carries the input of the parameters in pcall[N][k]
 	// (tap($value, $callback): pcall[1][0] = 1<<0); pcallSrc[N][k]: ... input
@@ -82,7 +86,7 @@ type summary struct {
 }
 
 func (s *summary) equal(o *summary) bool {
-	if s.ret != o.ret || s.retSrc != o.retSrc || s.retEmb != o.retEmb || s.retWeak != o.retWeak || s.sinkEmb != o.sinkEmb || s.sinkPre != o.sinkPre || s.checks != o.checks || s.condChecks != o.condChecks {
+	if s.ret != o.ret || s.retSrc != o.retSrc || s.retEmb != o.retEmb || s.retWeak != o.retWeak || s.sinkEmb != o.sinkEmb || s.sinkPre != o.sinkPre || s.sinkArr != o.sinkArr || s.checks != o.checks || s.condChecks != o.condChecks {
 		return false
 	}
 	if !maps.EqualFunc(s.pcall, o.pcall, slices.Equal[[]uint64]) || !maps.EqualFunc(s.pcallSrc, o.pcallSrc, slices.Equal[[]bool]) {
@@ -1217,7 +1221,7 @@ func (a *analysis) returnsUnknown(key string) bool {
 	for _, fi := range sc.funcs[key] {
 		x := &analysis{r: a.r, php: a.php, py: a.py, js: a.js, b: a.b, kw: a.kw, seen: map[loc]bool{}, sc: sc,
 			summ: &summRun{lines: map[loc]bool{}, emb: map[loc]bool{}}, noSrc: true, cls: fi.f.class, parent: fi.f.parent, fname: fi.f.name,
-			file: a.file, proj: a.proj, ftoks: a.ftoks, rdefs: a.rdefs, rcls: a.rcls, ifacts: a.ifacts}
+			file: a.file, proj: a.proj, ftoks: a.ftoks, fflags: a.fflags, rdefs: a.rdefs, hprops: a.hprops, rcls: a.rcls, ifacts: a.ifacts}
 		st := state{}
 		for _, p := range fi.params {
 			if p != "" {
@@ -1427,6 +1431,12 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 				s.sinkPre |= 1 << i
 			}
 		}
+		if a.r.notArray && len(r.lines) > 0 {
+			st := state{fi.params[i]: entry{taint: true, arr: true}}
+			if pr := a.runBody(fi, st, false); len(pr.lines) == 0 {
+				s.sinkArr |= 1 << i // as at the sink: maybe_unserialize() of an array
+			}
+		}
 		for l := range r.lines {
 			for len(s.sink) <= i {
 				s.sink = append(s.sink, nil)
@@ -1444,6 +1454,12 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 			}
 			return x.line - y.line
 		})
+		if !r.ret.taint && r.ret.stop != 0 {
+			for len(s.retStop) <= i {
+				s.retStop = append(s.retStop, 0)
+			}
+			s.retStop[i] = r.ret.stop
+		}
 		if r.ret.taint {
 			s.ret |= 1 << i
 			if r.ret.weak {
@@ -1467,7 +1483,7 @@ func sameRun(x, y *summRun) bool {
 func (a *analysis) runBody(fi *fnInfo, st state, sources bool) *summRun {
 	x := &analysis{r: a.r, php: a.php, py: a.py, js: a.js, b: a.b, kw: a.kw, seen: map[loc]bool{}, sc: a.sc, defs: a.defs,
 		summ: &summRun{lines: map[loc]bool{}, emb: map[loc]bool{}}, noSrc: !sources, cls: fi.f.class, parent: fi.f.parent, fname: fi.f.name,
-		file: a.file, proj: a.proj, ftoks: a.ftoks, rdefs: a.rdefs, rcls: a.rcls, ifacts: a.ifacts, nest: a.nest, heights: a.heights}
+		file: a.file, proj: a.proj, ftoks: a.ftoks, fflags: a.fflags, rdefs: a.rdefs, hprops: a.hprops, rcls: a.rcls, ifacts: a.ifacts, nest: a.nest, heights: a.heights}
 	x.paramTypes(fi.f)
 	x.curParams = fi.params
 	x.curMoved = paramsMoved(fi.f.body, fi.params)
@@ -1522,6 +1538,23 @@ func partialArg(st state, arg []Token) map[string]entry {
 		sub[""] = e
 	}
 	return sub
+}
+
+// litKeysArg reads an argument that is a plain variable holding an array
+// every key of which is a literal (litKeys): its entry, as the parameter's
+// value in keyedSinks, so a foreach over the parameter reads its keys as no
+// input there either ($this->each($u) after $u = ['db.host' => $_POST['h']]).
+// As at a foreach of the caller, the mark holds only where the analysis sees
+// every write of the variable (litKeysSure: no fill(&$u), extract(), $$k...).
+// nil for anything else: the summary for the whole parameter then stands.
+func (a *analysis) litKeysArg(st state, arg []Token) map[string]entry {
+	if len(arg) != 1 || arg[0].Kind != Var || !a.litKeysSure(arg) {
+		return nil
+	}
+	if e, ok := st[arg[0].Text]; ok && e.taint && e.litKeys {
+		return map[string]entry{"": e}
+	}
+	return nil
 }
 
 // keyedSinks returns the sinks parameter p of the function called at t[i]
@@ -1744,6 +1777,11 @@ const (
 func (a *analysis) callVal(st state, s *summary, args [][]Token) val {
 	v := val{taint: s.retSrc}
 	for k, i := range a.argIndex(s, args) {
+		if i >= 0 && s.ret&(1<<i) == 0 && i < len(s.retStop) && s.retStop[i] != 0 && v.stop == 0 {
+			if av, ok := a.peek(st, args[k]); ok && av.taint {
+				v.stop = s.retStop[i] // the input given was made clean inside
+			}
+		}
 		if i >= 0 && s.ret&(1<<i) == 0 || i == noParam {
 			continue
 		}
@@ -1800,6 +1838,15 @@ func (a *analysis) callSinks(st state, t []Token) {
 			// another function's sinks: get_post($_GET['id']) is not the input.
 			// In library mode the parameter may be embedded inside the callee.
 			v := a.argVal(st, args[k], false)
+			if !v.taint && v.stop != 0 && a.summ == nil {
+				for q := range s.sink {
+					if p < 0 || q == p {
+						for _, l := range s.sink[q] {
+							a.evidence(l, v.stop) // the input reaches these sinks only as made clean
+						}
+					}
+				}
+			}
 			if !v.taint || v.weak {
 				continue
 			}
@@ -1810,8 +1857,15 @@ func (a *analysis) callSinks(st state, t []Token) {
 				if s.sinkPre&(1<<q) != 0 && a.fixedStart(st, args[k]) {
 					continue // as at the sink: a fixed start, then the input
 				}
+				if s.sinkArr&(1<<q) != 0 && v.arr {
+					continue // the callee's sinks take no array, and this is one
+				}
 				lines := s.sink[q]
-				if sub := partialArg(st, args[k]); p >= 0 && sub != nil {
+				sub := partialArg(st, args[k])
+				if sub == nil && a.php {
+					sub = a.litKeysArg(st, args[k])
+				}
+				if p >= 0 && sub != nil {
 					if kl, ok := a.keyedSinks(t, i, key, p, sub); ok {
 						lines = kl
 					}

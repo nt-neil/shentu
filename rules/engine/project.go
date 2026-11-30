@@ -71,12 +71,25 @@ type Project struct {
 	part                 []string                   // ... rules followed to their end in this scan
 	partCut              bool                       // ... one of them cut short by a cap
 	partAt               string                     // ... the rule the clock cut short
+	shadow               map[string]shadowState     // nameShadowed, by file, name and receiver
+	members              map[string]bool            // memberWritten: the Members of every file
+	lexFile              string                     // tokensOf: the file last lexed again, and its tokens
+	lexToks              []Token                    // ...
+	stops                []Stop                     // stopAt: where flows were stopped (Stop n is stops[n-1])
+	stopIdx              map[Stop]int32             // ... their numbers
+	evid                 map[string]int32           // the last ScanCallsPart: rule, path, line → the stop its sink was reached through
 	deps                 map[string]map[string]bool // file → files its functions' calls were followed into
 	nestjs               bool                       // some JavaScript file imports NestJS (reqalias.go nestFile)
 	koa                  bool                       // some JavaScript file imports Koa (reqalias.go koaFile)
 	laravel              bool                       // some PHP file uses a class of Illuminate (callbacks.go laravelRequest)
-	routeTo              map[string][]routeTarget   // file → its functions other files register as handlers (routes.go)
-	stack                []*sumFrame                // summaries being worked out, the first asked first (sumstack.go)
+	named                map[string]bool            // receivers names some PHP file names (fileIndex.Named)
+	pkgs                 map[string]bool            // Composer packages composer.json or composer.lock requires, or a vendor/ path holds (lower case)
+	gap                  bool                       // some file was not indexed to its end (unreadable, too big, the file or time limit)
+	gapLang              map[string]bool            // languages (baseLang) of single files the caller left out (ProjectOptions.IncompleteLangs)
+	methodsOnce          sync.Once
+	methods              map[string]bool          // methods the project's classes declare (lower case): ownMethodOnly
+	routeTo              map[string][]routeTarget // file → its functions other files register as handlers (routes.go)
+	stack                []*sumFrame              // summaries being worked out, the first asked first (sumstack.go)
 	held                 map[*summaries]map[string]heldSum
 	unsure               bool   // the last resolution met a name it could not pin to one file
 	ambig                string // ... a PHP function declared in several files
@@ -97,6 +110,19 @@ type ProjectOptions struct {
 	MaxHeap   uint64        // heap in use past which calls stop crossing files (default 1 GiB)
 	MaxWork   int           // work of following calls across files, all files' calls passes together (default DefaultProjectWork): checked before each file, past it calls stop crossing files (CutProjectWork)
 	MaxTime   time.Duration // a safety net for indexing and following calls (default 15 minutes), well past what MaxWork takes on an ordinary machine (CutClock)
+	// Packages: Composer packages the caller found installed and did not
+	// pass (vendor/<vendor>/<package>, lower case), for the rules' receivers.
+	Packages []string
+	// Incomplete: the caller left out what any rule's files may be in (a
+	// folder it skips, one too deep, its own caps, a walk cut short,
+	// composer.lock or vendor/ not read): the project then holds no "never
+	// named" for the rules' receivers (Project.ownMethodOnly).
+	Incomplete bool
+	// IncompleteLangs: languages (LangOf) of single files the caller left out
+	// (too big, not read, no regular file): the same, for the rules of those
+	// languages only. A PHP rule's receivers still hold when a minified
+	// script over the caller's size limit was left out.
+	IncompleteLangs []string
 }
 
 // DefaultProjectWork is ProjectOptions.MaxWork's default. Every project of E7
@@ -109,7 +135,11 @@ const DefaultProjectWork = 1_500_000_000
 // indexVersion changes whenever fileIndex changes, so an old cache is ignored.
 // 10: Limited means the work cap or the token limit, no longer the 3-second
 // clock, so a file an old cache did not mark may now be cut.
-const indexVersion = "10"
+// 11: Named (receivers) and RefFuncs (not_array).
+// 12: Members (memberWrites).
+// 13: JavaScript Imports hold members a declaration takes from a module
+// (indexJSMemberAliases), and require('./m').f is no longer the module.
+const indexVersion = "13"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
@@ -125,8 +155,11 @@ type fileIndex struct {
 	Empty     []string          `json:"e,omitempty"`  // top-level functions with an empty body (stubs: noop.php)
 	Guarded   []string          `json:"g,omitempty"`  // PHP: "f:name" / "c:name" (lower case) declared under if (!function_exists / !class_exists)
 	Laravel   bool              `json:"lv,omitempty"` // PHP: names Illuminate (any case, any use form: use Illuminate\{...}, \Illuminate\...)
+	Named     []string          `json:"rn,omitempty"` // PHP: the rules' receivers names the file names (recvNamed), lower case
+	RefFuncs  []string          `json:"rf,omitempty"` // PHP: top-level functions with a parameter by reference, lower case (mayTakeRef)
 	Routes    []routeRef        `json:"rt,omitempty"` // registrations naming a handler, maybe in another file (routes.go)
 	Sinks     []string          `json:"s,omitempty"`  // rules some sink of which the file may hold (sinkNames): one no file holds finds nothing across files
+	Members   []string          `json:"mw,omitempty"` // JavaScript and Python: names the file writes as a member (memberWrites): bound anywhere to something else, maybe (nameShadowed)
 }
 
 type classIndex struct {
@@ -150,6 +183,7 @@ type fileCtx struct {
 	ff     *fileFuncs
 	tokens int
 	rdefs  map[string][][]Token // Python: what the file's names hold, for the receiver condition (receiver.go)
+	hprops *handleProps         // PHP, with a handle rule: which receivers the file's $this->x assignments call (handle.go)
 	rcls   map[string][]string  // PHP: variables bound only to new objects, for not_receiver (receiver.go)
 	ifacts map[string]bool      // JavaScript: the imports and names unless_imports looks for (imports.go)
 	defs   map[string]string    // PHP: define('NAME', 'text') in the file (context.go)
@@ -176,8 +210,17 @@ func (e *Engine) NewProject(paths []string, read func(string) ([]byte, error), o
 	p := &Project{e: e, opt: opt, read: read, files: map[string]*fileIndex{}, bySuffix: map[string][]string{}, byClean: map[string]string{},
 		funcs: map[string]map[string][]string{}, classes: map[string]map[string][]string{}, declared: map[string]map[string][]string{},
 		ctx: map[string]*fileCtx{}, sums: map[ruleFile]*summaries{}, kept: map[ruleFile]*keptSums{}, costs: map[[2]string]int{}, seen: map[string]bool{},
-		incl: map[string][]string{}, fnMemo: map[[2]string]string{}, deps: map[string]map[string]bool{}, unread: map[string]bool{}, sinkRules: map[string]bool{},
-		deadline: time.Now().Add(opt.MaxTime)}
+		incl: map[string][]string{}, fnMemo: map[[2]string]string{}, deps: map[string]map[string]bool{}, unread: map[string]bool{}, sinkRules: map[string]bool{}, named: map[string]bool{}, pkgs: map[string]bool{},
+		deadline: time.Now().Add(opt.MaxTime), gap: opt.Incomplete, gapLang: map[string]bool{}}
+	for _, l := range opt.IncompleteLangs {
+		if l == "" {
+			p.gap = true // no language named: every rule's
+		}
+		p.gapLang[baseLang(l)] = true
+	}
+	for _, k := range opt.Packages {
+		p.pkgs[strings.ToLower(k)] = true
+	}
 	key := e.indexKey()
 	cache := loadIndexCache(opt.CacheFile, key)
 	fresh := map[string]*fileIndex{}
@@ -185,25 +228,30 @@ func (e *Engine) NewProject(paths []string, read func(string) ([]byte, error), o
 	for _, f := range paths {
 		full := LangOf(f) // jsx, ts and tsx lex on their own and index as js
 		lang := baseLang(full)
+		p.vendorPkg(f)
 		if lang == "" {
-			if path.Base(filepath.ToSlash(f)) == "composer.json" {
+			if base := path.Base(filepath.ToSlash(f)); base == "composer.json" || base == "composer.lock" {
 				if b, err := read(f); err == nil {
 					p.readComposer(f, b)
+				} else {
+					p.gap = true
 				}
 			}
 			continue
 		}
 		if n++; n > opt.MaxFiles {
 			p.stop("the project has more than the file limit", 0)
+			p.gap = true
 			break
 		}
 		if time.Now().After(p.deadline) {
 			p.stop("indexing ran out of time", CutClock)
-			p.byMachine = true
+			p.byMachine, p.gap = true, true
 			break
 		}
 		b, err := read(f)
 		if err != nil {
+			p.gap = true
 			continue
 		}
 		sum := sha256.Sum256(b)
@@ -309,6 +357,10 @@ func (p *Project) IndexDigest(lang string) string {
 		for _, x := range ps {
 			h.Write([]byte(x))
 		}
+		for _, k := range slices.Sorted(maps.Keys(p.pkgs)) {
+			fmt.Fprintf(h, "pkg %q\n", k) // ownMethodOnly
+		}
+		fmt.Fprintf(h, "gap %v %v\n", p.gap, slices.Sorted(maps.Keys(p.gapLang)))
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -317,6 +369,18 @@ func (p *Project) IndexDigest(lang string) string {
 // or changed since it was indexed) or parse in time: its result holds for
 // this audit but is not one to keep for the next.
 func (p *Project) Unsteady() bool { return p.unsteady }
+
+// NamesComplete reports whether the project knows every name its code and
+// packages give, so a rule's receivers may find a method its own (no gap, no
+// file unread, not stopped; see ownMethodOnly). cvebench counts the cases
+// where it is false.
+func (p *Project) NamesComplete() bool { return !p.gap && p.stopped == "" && len(p.unread) == 0 }
+
+// NamesCompleteFor is NamesComplete for the rules of one language (php,
+// python, js): a single file of another language left out does not count.
+func (p *Project) NamesCompleteFor(lang string) bool {
+	return p.NamesComplete() && !p.gapLang[baseLang(lang)]
+}
 
 // Stopped tells why calls stopped crossing files, or "" when they did not.
 func (p *Project) Stopped() string { return p.stopped }
@@ -334,6 +398,12 @@ func (p *Project) add(f string, fi *fileIndex) {
 		p.koa = p.koa || baseLang(fi.Lang) == "js" && slices.Contains(koaModules, m.Module)
 	}
 	p.laravel = p.laravel || baseLang(fi.Lang) == "php" && fi.Laravel
+	for _, n := range fi.Named {
+		p.named[n] = true
+	}
+	if fi.Limited {
+		p.gap = true // not read to its end: what it names is not known
+	}
 	s := path.Clean(filepath.ToSlash(f))
 	p.byClean[s] = f
 	for {
@@ -395,8 +465,28 @@ func (p *Project) readComposer(f string, b []byte) {
 		Autoload struct {
 			PSR4 map[string]any `json:"psr-4"`
 		} `json:"autoload"`
+		Require    map[string]any `json:"require"`
+		RequireDev map[string]any `json:"require-dev"`
+		Packages   []struct {
+			Name string `json:"name"`
+		} `json:"packages"`
+		PackagesDev []struct {
+			Name string `json:"name"`
+		} `json:"packages-dev"`
 	}
 	if json.Unmarshal(b, &c) != nil {
+		p.gap = true // what it requires is not known
+		return
+	}
+	for _, m := range []map[string]any{c.Require, c.RequireDev} {
+		for k := range m {
+			p.pkgs[strings.ToLower(k)] = true
+		}
+	}
+	for _, x := range append(c.Packages, c.PackagesDev...) {
+		p.pkgs[strings.ToLower(x.Name)] = true // composer.lock
+	}
+	if path.Base(filepath.ToSlash(f)) != "composer.json" {
 		return
 	}
 	dir := path.Dir(filepath.ToSlash(f))
@@ -466,6 +556,9 @@ func indexFile(e *Engine, lang string, src []byte) *fileIndex {
 			if x.f.class == "" {
 				if !x.f.method && !x.local {
 					fi.Funcs = append(fi.Funcs, name)
+					if lang == "php" && slices.ContainsFunc(x.f.params, func(t Token) bool { return t.op("&") }) {
+						fi.RefFuncs = append(fi.RefFuncs, strings.ToLower(name))
+					}
 					if stubBody(x.f.body) && x.f.name != "" && len(infos) == 1 {
 						fi.Empty = append(fi.Empty, name)
 					}
@@ -482,6 +575,7 @@ func indexFile(e *Engine, lang string, src []byte) *fileIndex {
 		}
 	}
 	sort.Strings(fi.Funcs)
+	fi.RefFuncs = slices.Compact(slices.Sorted(slices.Values(fi.RefFuncs)))
 	sort.Strings(fi.Empty)
 	sort.Strings(order)
 	for _, n := range order {
@@ -491,13 +585,16 @@ func indexFile(e *Engine, lang string, src []byte) *fileIndex {
 	switch lang {
 	case "php":
 		indexPHP(toks, fi)
+		fi.Named = recvNamed(e, toks)
 		fi.Guarded = guardedDecls(tree)
 		fi.Routes = e.routeRefs(lang, tree)
 	case "python":
 		indexPython(toks, fi)
 		fi.Routes = e.routeRefs(lang, tree)
+		fi.Members = memberWrites(toks)
 	case "js":
 		indexJS(toks, fi)
+		fi.Members = memberWrites(toks)
 	}
 	if b.hit || b.limited {
 		fi.Limited = true
@@ -694,10 +791,12 @@ func indexJS(t []Token, fi *fileIndex) {
 		}
 		fi.Imports[local] = imp{module, name}
 	}
+	defer indexJSMemberAliases(t, fi, add)
 	for i := 0; i < len(t); i++ {
 		switch {
 		// const x = require('./m'); const {a, b: c} = require('./m');
-		case t[i].word("require") && i+3 < len(t) && t[i+1].op("(") && t[i+2].Kind == Str && t[i+3].op(")") && i >= 2 && t[i-1].op("="):
+		case t[i].word("require") && i+3 < len(t) && t[i+1].op("(") && t[i+2].Kind == Str && t[i+3].op(")") && i >= 2 && t[i-1].op("=") &&
+			(i+4 >= len(t) || !t[i+4].op(".")): // require('./m').f: a member, not the module (indexJSMemberAliases)
 			mod := t[i+2].Text
 			switch lhs := t[i-2]; {
 			case lhs.Kind == Ident:
@@ -868,7 +967,7 @@ func (p *Project) analysisFor(a *analysis, f string) *analysis {
 		p.sums[key] = sc
 	}
 	return &analysis{r: a.r, php: ctx.lang == "php", py: ctx.lang == "python", js: ctx.lang == "js", b: a.b,
-		kw: keywords[ctx.lang], seen: map[loc]bool{}, sc: sc, proj: p, file: f, rdefs: ctx.rdefs, rcls: ctx.rcls, ifacts: ctx.ifacts, defs: ctx.defs, nest: a.nest, heights: a.heights}
+		kw: keywords[ctx.lang], seen: map[loc]bool{}, sc: sc, proj: p, file: f, rdefs: ctx.rdefs, hprops: ctx.hprops, rcls: ctx.rcls, ifacts: ctx.ifacts, defs: ctx.defs, nest: a.nest, heights: a.heights}
 }
 
 // context returns the parsed file, parsing it if it is not kept.
@@ -897,7 +996,7 @@ func (p *Project) context(f string) *fileCtx {
 		}
 		return nil
 	}
-	c := &fileCtx{lang: fi.Lang, tree: parse(fi.Lang, toks, b), tokens: len(toks), rdefs: fileRecvDefs(fi.Lang, toks), rcls: fileRecvClasses(fi.Lang, toks), ifacts: p.e.importFacts(fi.Lang, toks), defs: phpDefines(fi.Lang, toks)}
+	c := &fileCtx{lang: fi.Lang, tree: parse(fi.Lang, toks, b), tokens: len(toks), rdefs: fileRecvDefs(fi.Lang, toks), hprops: p.e.fileHandleProps(fi.Lang, toks), rcls: fileRecvClasses(fi.Lang, toks), ifacts: p.e.importFacts(fi.Lang, toks), defs: phpDefines(fi.Lang, toks)}
 	if b.hit {
 		p.unread[f], p.unsteady = true, true // the tree was cut short, by the clock or the work cap
 	}
@@ -1135,6 +1234,142 @@ func (p *Project) resolve1(a *analysis, c callee) (string, string) {
 		return "", ""
 	}
 	return p.method(a.file, from, cls, c.name, 0)
+}
+
+// indexJSMemberAliases adds the names a declaration takes from a module
+// imported whole, after the imports themselves (so the order of the file does
+// not matter): const f = m.f; const { f, g: h } = m; and const f =
+// require('./m').f. A call of f then reaches the module's f as m.f() does. Only
+// a member read alone counts (m.f, not m.f(x) or m.f.bind(m)); a name of a
+// nested object (const { a: { f } } = m) is not followed.
+//
+// Only where the file cannot make the name another function: the declaration
+// is a const at the top of the module, the alias is otherwise only called (f(...)),
+// and the module's name is declared once, by a top-level const or import * as,
+// and otherwise only read (m.x, or the right side of a destructuring), never
+// assigned to (m = ..., m.f = ...), declared again, nor a parameter. Any other
+// use of either name and the file has no alias of the module (fail closed: the
+// call is then not followed, as before aliases were read). So too when the
+// file names the module more than once: another handle on it can change its
+// members.
+func indexJSMemberAliases(t []Token, fi *fileIndex, add func(local, module, name string)) {
+	whole := func(ns Token) (string, bool) {
+		m, ok := fi.Imports[ns.Text]
+		return m.Module, ok && ns.Kind == Ident && m.Name == ""
+	}
+	tok := func(k int) Token {
+		if k < 0 || k >= len(t) {
+			return Token{}
+		}
+		return t[k]
+	}
+	ends := func(k int) bool { return k >= len(t) || t[k].op(";") || t[k].op(",") || t[k].Line > t[k-1].Line }
+	// depth[k]: brackets open before t[k]
+	depth := make([]int, len(t))
+	d := 0
+	for k, tk := range t {
+		if tk.op("}") || tk.op(")") || tk.op("]") {
+			d--
+		}
+		depth[k] = d
+		if tk.op("{") || tk.op("(") || tk.op("[") {
+			d++
+		}
+	}
+	type alias struct {
+		local, module, name string
+		at                  int    // the local name's token in its declaration
+		ns                  string // the module's local name ("" for require('./m').f)
+	}
+	var found []alias
+	for i := 0; i+3 < len(t); i++ {
+		if !t[i].word("const") || depth[i] != 0 || i > 0 && t[i-1].op(".") {
+			continue
+		}
+		switch {
+		// const f = m.f
+		case t[i+1].Kind == Ident && t[i+2].op("=") && i+5 < len(t) && t[i+4].op(".") && t[i+5].Kind == Ident && ends(i+6):
+			if mod, ok := whole(t[i+3]); ok {
+				found = append(found, alias{t[i+1].Text, mod, t[i+5].Text, i + 1, t[i+3].Text})
+			}
+		// const f = require('./m').f
+		case t[i+1].Kind == Ident && t[i+2].op("=") && i+8 < len(t) && t[i+3].word("require") && t[i+4].op("(") && t[i+5].Kind == Str &&
+			t[i+6].op(")") && t[i+7].op(".") && t[i+8].Kind == Ident && ends(i+9):
+			found = append(found, alias{t[i+1].Text, t[i+5].Text, t[i+8].Text, i + 1, ""})
+		// const { f, g: h } = m
+		case t[i+1].op("{"):
+			c := closeOf(t, i+1)
+			if c < 0 || c+2 >= len(t) || !t[c+1].op("=") || !ends(c+3) {
+				continue
+			}
+			mod, ok := whole(t[c+2])
+			if !ok {
+				continue
+			}
+			from := i + 2
+			for k := i + 2; k <= c; k++ {
+				if k < c && !(t[k].op(",") && depth[k] == depth[i+1]+1) {
+					continue
+				}
+				switch n := k - from; {
+				case n == 1 && t[from].Kind == Ident:
+					found = append(found, alias{t[from].Text, mod, t[from].Text, from, t[c+2].Text})
+				case n == 3 && t[from+1].op(":") && t[from].Kind == Ident && t[from+2].Kind == Ident:
+					found = append(found, alias{t[from+2].Text, mod, t[from].Text, from + 2, t[c+2].Text})
+				}
+				from = k + 1
+			}
+		}
+	}
+	// called: every other use of the alias is a call of it
+	called := func(a alias) bool {
+		for k, tk := range t {
+			if k == a.at || tk.Kind != Ident || tk.Text != a.local || tok(k-1).op(".") || tok(k-1).op("?.") {
+				continue
+			}
+			if !tok(k+1).op("(") || tok(k-1).word("function") {
+				return false
+			}
+		}
+		return true
+	}
+	// readOnly: the module's name is declared once at the top and otherwise read
+	readOnly := func(ns string) bool {
+		decls := 0
+		for k, tk := range t {
+			if tk.Kind != Ident || tk.Text != ns || tok(k-1).op(".") || tok(k-1).op("?.") {
+				continue
+			}
+			switch prev, next := tok(k-1), tok(k+1); {
+			case prev.word("const") && depth[k] == 0 && next.op("=") || prev.Text == "as" && tok(k-2).op("*") && depth[k] == 0:
+				decls++
+			case next.op(".") && !(tok(k+2).Kind == Ident && tok(k+3).op("=")): // m.x, not m.x = ...
+			case prev.op("=") && tok(k-2).op("}") && ends(k+1): // const { ... } = m
+			default:
+				return false
+			}
+		}
+		return decls == 1
+	}
+	// once: the module is named once in the file (one require(), import or
+	// export ... from of it). A second handle on the same module object can
+	// change its members (const h2 = require('./m'); h2.f = ..., or
+	// require('./m').f = ...) where the alias's name does not show it.
+	unquote := func(s string) string { return strings.Trim(s, "'\"`") }
+	named := map[string]int{}
+	for k, tk := range t {
+		if tk.Kind == Str && (tok(k-1).op("(") && (tok(k-2).word("require") || tok(k-2).word("import")) || tok(k-1).word("from")) {
+			named[unquote(tk.Text)]++
+		}
+	}
+	for _, a := range found {
+		if _, taken := fi.Imports[a.local]; taken { // an import of that name holds
+			continue
+		}
+		if named[unquote(a.module)] == 1 && called(a) && (a.ns == "" || readOnly(a.ns)) {
+			add(a.local, a.module, a.name)
+		}
+	}
 }
 
 // exported finds where the name a module exports is declared: in the module,
@@ -1546,7 +1781,7 @@ func (e *Engine) indexKey() string {
 	enc.Encode(e.Limits)
 	for _, lang := range slices.Sorted(maps.Keys(e.byLang)) {
 		for _, r := range e.byLang[lang] {
-			enc.Encode([]any{r.rule.ID, r.rule.Sinks, r.rule.Text}) // fileIndex.Sinks
+			enc.Encode([]any{r.rule.ID, r.rule.Sinks, r.rule.Text, r.rule.Receivers}) // fileIndex.Sinks, fileIndex.Named
 		}
 	}
 	for _, lang := range slices.Sorted(maps.Keys(e.routes)) {

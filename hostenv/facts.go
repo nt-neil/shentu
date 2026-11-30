@@ -176,6 +176,14 @@ type Process struct {
 	UID        string `json:"uid,omitempty"`         // uid or SID
 	Started    string `json:"started,omitempty"`     // RFC3339; Linux: mtime of /proc/PID
 	StartTicks int64  `json:"start_ticks,omitempty"` // Linux: clock ticks after boot (stat field 22)
+
+	// RawCmdline is the command line as written, capped at MaxRawCmdline,
+	// for checks only (N-286-1: a mask must not hide a miner's options); it
+	// is never output and is empty when read back from a fixture.
+	RawCmdline string `json:"-"`
+	// RawExe is Exe as written where the source masked it (macOS's ps),
+	// for checks only; empty otherwise.
+	RawExe string `json:"-"`
 }
 
 type Account struct {
@@ -226,6 +234,14 @@ type SSHConfig struct {
 	Settings   map[string]string `json:"settings"` // lower-case keys; "unknown" when a file could not be read
 	Unread     []string          `json:"unread,omitempty"`
 	Hash       string            `json:"hash,omitempty"`
+	// Set lists the settings a file sets (lower-case keys); the others
+	// hold sshd's default.
+	Set []string `json:"set,omitempty"`
+	// Match says whether a Match block may change a setting for some user:
+	// "none" (no Match in any file, every file read), "yes", or "unknown"
+	// (a file or folder not read, past the caps, an Include with a %-token
+	// or ~). Linux only; empty elsewhere.
+	Match string `json:"match,omitempty"`
 }
 
 type RDPConfig struct {
@@ -314,4 +330,25 @@ func NewFacts(name, version string, at time.Time) *Facts {
 		AuthEvents:  Unknown[AuthEvents](nc, ""),
 		Web:         Unknown[Web](nc, ""),
 	}
+}
+
+// MaxRawCmdline caps Process.RawCmdline.
+const MaxRawCmdline = 8192
+
+// MatchCmdline is the command line a check matches: as written when the
+// Source gave it so, else the masked one (a replayed fixture).
+func (p Process) MatchCmdline() string {
+	if p.RawCmdline != "" {
+		return p.RawCmdline
+	}
+	return p.Cmdline
+}
+
+// MatchExe is the executable a check matches: as written when the source
+// kept it so, else Exe.
+func (p Process) MatchExe() string {
+	if p.RawExe != "" {
+		return p.RawExe
+	}
+	return p.Exe
 }

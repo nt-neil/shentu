@@ -48,7 +48,7 @@ var appCodeAudit = Tool{
 		}
 		roots := env.AppPaths
 		if a.Path != "" {
-			clean := filepath.Clean(a.Path)
+			clean := hostPaths().Clean(a.Path) // the host's spelling (S-280-1)
 			if !insideAny(clean, env.AppPaths) {
 				return nil, fmt.Errorf("path is not inside the app paths: %s", strings.Join(env.AppPaths, ", "))
 			}
@@ -81,6 +81,28 @@ type CodeFinding struct {
 	// finding would crowd findings out of the tool's output.
 	Routes          []engine.RouteRef `json:"-"`
 	RoutesTruncated bool              `json:"-"`
+	// CheckedBy: injection: following the file's calls into the project's
+	// other files reached this sink only with the input stopped at a sanitizer
+	// or check there (engine.AnnotateChecked). Still a finding, listed and
+	// pushed as before: the reader confirms that the check covers this flow.
+	CheckedBy *CheckedBy `json:"checked_by,omitempty"`
+}
+
+// CheckedBy is where a check of the input was seen across files.
+type CheckedBy struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Kind string `json:"kind"` // "sanitizer" or "check"
+	What string `json:"what"` // the rule's sanitizer pattern, or the check's text
+	Note string `json:"note"`
+}
+
+// checkedNote is what a CheckedBy says: a check was seen, not that the code
+// is safe.
+const checkedNote = "a check of this input was seen following the calls into another file; confirm it covers this flow"
+
+func checkedBy(s engine.Stop) *CheckedBy {
+	return &CheckedBy{Path: s.Path, Line: s.Line, Kind: s.Kind, What: s.What, Note: checkedNote}
 }
 
 // UnfinishedFile is a file the injection rules did not check to the end, and why:
@@ -493,8 +515,12 @@ func injectionFindings(found []engine.Finding, add func(CodeFinding)) {
 		if f.Severity == "critical" {
 			sev = "critical"
 		}
-		add(CodeFinding{Kind: "injection", Severity: sev, Path: f.Path, Line: f.Line, Detail: f.Title,
-			Fix: f.Fix, Rule: f.RuleID, CWE: f.CWE, Tier: f.Tier, TestPath: testPath(f.Path), Routes: f.Routes, RoutesTruncated: f.RoutesTruncated})
+		cf := CodeFinding{Kind: "injection", Severity: sev, Path: f.Path, Line: f.Line, Detail: f.Title,
+			Fix: f.Fix, Rule: f.RuleID, CWE: f.CWE, Tier: f.Tier, TestPath: testPath(f.Path), Routes: f.Routes, RoutesTruncated: f.RoutesTruncated}
+		if f.CheckedBy != nil {
+			cf.CheckedBy = checkedBy(*f.CheckedBy)
+		}
+		add(cf)
 	}
 }
 
@@ -697,6 +723,14 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 	notReached := 0              // rule-language files the injection rules had not reached when it did
 	late := 0                    // ... nor before their own time limit
 	var code []string            // rule-language files, scanned once all are known
+	// For the rules' receivers (N-284-2): the Composer packages under vendor/,
+	// which is not read, and what was left out: for every rule, a skipped
+	// folder, one too deep, the file cap, a walk cut short, composer.lock or
+	// vendor/ not read (incomplete); for one language's rules, a single file
+	// of it too big, unread or no regular file (incompleteLangs).
+	var pkgs []string
+	incomplete := false
+	var incompleteLangs []string // languages of single files left out (too big, unread, no regular file): those rules only
 	seen := map[string]hostenv.FileStat{}
 	src := hostSource()         // the host read (a replay, another host's survey), not the machine running the audit
 	hash := map[string]string{} // content of the rule-language files, for the results kept between audits
@@ -731,14 +765,14 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 	}
 	var cut *walkPos
 	at := func(ri int, p string) bool { // before where the last audit stopped (that entry it had not checked)
-		return ri < posRoot || ri == posRoot && pathCmp(p, pos.Path) < 0
+		return ri < posRoot || ri == posRoot && pathCmp(p, pos.Path, hp.Sep) < 0
 	}
 	// stopAt keeps where the walk stopped. In the first pass, a stop at or
 	// before the kept place (the time ran out before the walk got there)
 	// keeps that place: the walk does not go back. Round from the start, the
 	// stop is the walk's progress.
 	stopAt := func(second bool, ri int, p string) {
-		if resumed && !second && (ri < posRoot || ri == posRoot && pathCmp(p, pos.Path) <= 0) {
+		if resumed && !second && (ri < posRoot || ri == posRoot && pathCmp(p, pos.Path, hp.Sep) <= 0) {
 			if cut == nil {
 				cut = &walkPos{pos.Root, pos.Path}
 			}
@@ -768,7 +802,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 						return filepath.SkipAll // round to where it started
 					}
 					if !second && before {
-						if err == nil && st.Mode.IsDir() && !(ri == posRoot && walkHolds(p, pos.Path)) {
+						if err == nil && st.Mode.IsDir() && !(ri == posRoot && walkHolds(p, pos.Path, hp.Sep)) {
 							return filepath.SkipDir
 						}
 						return nil
@@ -793,6 +827,12 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 				add(finding("exposed", "critical", p, 0, exposedNames[1].detail, exposedNames[1].fix))
 			}
 			if skipDirs[name] || depth(p, hp.Sep)-base > auditMaxDepth {
+				if name == "vendor" && depth(p, hp.Sep)-base <= auditMaxDepth {
+					got, ok := vendorPackages(src, p, hp.Sep)
+					pkgs, incomplete = append(pkgs, got...), incomplete || !ok
+				} else {
+					incomplete = true
+				}
 				return filepath.SkipDir
 			}
 			return nil
@@ -801,8 +841,24 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 			// a FIFO, a device, a cloud or HSM placeholder (ModeIrregular)
 			// is not read: said when it is a file the audit reads, never a
 			// quiet gap; a link is not followed by design
+			if name == "composer.json" || name == "composer.lock" {
+				incomplete = true // its packages are not known: every rule's receivers
+			}
 			if st.Mode&fs.ModeSymlink == 0 && auditable(name) {
 				notRegular.add(p)
+				if l := engine.LangOf(name); l != "" {
+					incompleteLangs = append(incompleteLangs, l)
+				}
+			}
+			return nil
+		}
+		if name == "composer.lock" {
+			// the packages installed, for the rules' receivers; read whole or not at all
+			if b, ok := readAt(src, p, auditMaxSize, st); ok && eng != nil && len(b) > 0 {
+				code = append(code, p)
+				seen[p] = st
+			} else {
+				incomplete = true
 			}
 			return nil
 		}
@@ -830,7 +886,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 			return nil
 		}
 		if res.Files >= auditMaxFiles {
-			res.Truncated = true
+			res.Truncated, incomplete = true, true
 			return filepath.SkipAll
 		}
 		b, ok := readAt(src, p, auditMaxSize, st)
@@ -839,6 +895,12 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		if !ok || lang == "" && !aspPage(name) && bytes.IndexByte(b, 0) >= 0 {
 			if lang != "" && eng != nil && st.Size > auditMaxSize {
 				partial = append(partial, UnfinishedFile{p, "size", ""})
+			}
+			if lang != "" {
+				incompleteLangs = append(incompleteLangs, lang)
+			}
+			if name == "composer.json" {
+				incomplete = true // its packages are not known: every rule's receivers (N-300-0)
 			}
 			return nil
 		}
@@ -866,6 +928,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 	} else {
 		saveWalkPos(posFile, cut)
 	}
+	incomplete = incomplete || cut != nil // the round did not reach every file
 	if eng != nil && len(code) > 0 {
 		// Read again the way the walk did (no symlinks, regular files under the
 		// size cap), and only the file the walk saw: one swapped since is skipped.
@@ -898,6 +961,14 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		// First every file on its own (calls inside the file are followed): all
 		// files get this before any time goes to calls across files.
 		reported := map[string]bool{}
+		// checked: per file, the stops its calls pass reached sinks of the file
+		// with, input made clean (engine.CheckedStops): the findings of the
+		// file on its own at those lines are marked, at the end, once every
+		// pass has added its findings.
+		checked := map[string]map[string]engine.Stop{}
+		// across: every line some file's calls pass reports (in any file): a
+		// line reported there, by another file's flow too, is marked by none.
+		across := map[string]bool{}
 		addNew := func(found []engine.Finding, gen bool) {
 			var fresh []engine.Finding
 			for _, f := range found {
@@ -992,7 +1063,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		slowRules, slowFiles := 0, 0
 		if left := time.Until(deadline); left > 0 && ctx.Err() == nil {
 			pr := eng.NewProject(code, read, engine.ProjectOptions{CacheFile: codeIndexFile(), MaxTime: left,
-				MaxHeap: budget.heap, MaxTokens: budget.projectTokens()})
+				MaxHeap: budget.heap, MaxTokens: budget.projectTokens(), Packages: pkgs, Incomplete: incomplete, IncompleteLangs: incompleteLangs})
 			st.useDigests(pr, []string{"php", "python", "js"})
 			order := make([]string, 0, len(files))
 			var retry []string
@@ -1045,7 +1116,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 							addNew(found, gen)
 							fs := st.entry(p, hash[p])
 							next := &partResult{Rules: append(slices.Clone(part.Rules), res.Done...), Found: found, Over: n, Ref: nr,
-								Cut: part.Cut || res.Cut, Tries: maps.Clone(part.Tries)}
+								Cut: part.Cut || res.Cut, Tries: maps.Clone(part.Tries), Evidence: append(slices.Clone(part.Evidence), res.Evidence...)}
 							if res.At != "" {
 								if next.Tries == nil {
 									next.Tries = map[string]int{}
@@ -1059,7 +1130,8 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 							cut = !res.FileTime
 							continue
 						}
-						k = &passResult{Found: found, Over: n, Ref: nr, Reason: unfinishedReason(err), Cause: engine.CutOf(err).String(), Gen: gen}
+						k = &passResult{Found: found, Over: n, Ref: nr, Reason: unfinishedReason(err), Cause: engine.CutOf(err).String(), Gen: gen,
+							Evidence: append(slices.Clone(part.Evidence), res.Evidence...)}
 						if k.Reason == "" && (part.Cut || res.Cut || len(slow) > 0) {
 							k.Reason = "calls"
 						}
@@ -1076,6 +1148,12 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 					continue
 				}
 				addNew(k.Found, k.Gen)
+				if by := engine.CheckedStops(engine.CallsPart{Found: k.Found, Evidence: k.Evidence}); len(by) > 0 {
+					checked[p] = by
+				}
+				for _, f := range k.Found {
+					across[engine.CheckedKey(f.RuleID, f.Path, f.Line)] = true
+				}
 				addOver(p, k.Over, k.Ref, k.Gen)
 				covered++
 				if k.Reason != "calls" {
@@ -1099,6 +1177,26 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 			}
 		} else {
 			reason = "no time was left for it"
+		}
+		marked := 0
+		if len(waiting) > 0 || covered < len(files) {
+			checked = nil // a file whose calls were not all followed may report any of these lines: none is marked
+		}
+		for i := range res.Findings {
+			f := &res.Findings[i]
+			if by := checked[f.Path]; f.Kind == "injection" && by != nil {
+				if k := engine.CheckedKey(f.Rule, f.Path, f.Line); !across[k] && f.CheckedBy == nil {
+					s, ok := by[k]
+					if !ok {
+						continue
+					}
+					f.CheckedBy = checkedBy(s)
+					marked++
+				}
+			}
+		}
+		if marked > 0 {
+			notes = append(notes, checkedFinding(marked))
 		}
 		if walked {
 			st.keepOnly(hash)
@@ -1147,11 +1245,22 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		if a.Path != b.Path {
 			return a.Path < b.Path
 		}
+		if ca, cb := a.CheckedBy != nil, b.CheckedBy != nil; ca != cb {
+			return cb // in a file, those with a check seen across files after the others
+		}
 		return a.Line < b.Line
 	})
 	// The summaries come first, so a reader who cuts the list short keeps them.
 	res.Findings = append(notes, res.Findings...)
 	return res
+}
+
+// checkedFinding is the summary of the findings marked CheckedBy.
+func checkedFinding(n int) CodeFinding {
+	return CodeFinding{Kind: "audit", Severity: "info",
+		Detail: fmt.Sprintf("%d finding(s) have a check of the input seen following the calls into another file (checked_by); "+
+			"they are still findings: confirm the check covers each flow", n),
+		Fix: "read the check at checked_by and the finding's line together"}
 }
 
 // capFound keeps at most auditMaxPerFile findings of one rule in one file, the
@@ -1272,6 +1381,33 @@ func lineAt(b []byte, off int) int { return bytes.Count(b[:off], []byte("\n")) +
 func auditable(name string) bool {
 	ext := strings.ToLower(filepath.Ext(name))
 	return auditExt[ext] || auditExt[name] || strings.HasPrefix(name, ".env") || name == "settings.py" || engine.LangOf(name) != "" || aspPage(name)
+}
+
+// vendorPackages lists the Composer packages under a vendor/ folder without
+// reading them: vendor/<vendor>/<package>, lower case (composer/ is
+// Composer's own). ok is false when a folder could not be listed.
+func vendorPackages(src hostenv.Source, dir, sep string) ([]string, bool) {
+	vs, err := src.ReadDir(dir)
+	if err != nil {
+		return nil, false
+	}
+	var out []string
+	for _, v := range vs {
+		if v == "composer" || v == "bin" || strings.HasPrefix(v, ".") {
+			continue
+		}
+		ps, err := src.ReadDir(dir + sep + v)
+		if err != nil {
+			// a file (autoload.php), or a vendor folder not listed: its name
+			// still counts (mongodb/*)
+			out = append(out, strings.ToLower(v+"/*"))
+			continue
+		}
+		for _, p := range ps {
+			out = append(out, strings.ToLower(v+"/"+p))
+		}
+	}
+	return out, true
 }
 
 // notRegularCount counts files skipped as no regular file (a FIFO, a

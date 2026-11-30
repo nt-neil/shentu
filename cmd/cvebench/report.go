@@ -132,6 +132,50 @@ func markdown(results []caseResult, rs []rules.Rule, now time.Time, scanNote str
 		b.WriteString("\n## Cut by a clock\n\nFiles a clock or the heap cut short: these cases' results depend on how busy the machine was.\n\n| case | files (vulnerable / fixed) |\n|---|---|\n")
 		b.WriteString(strings.Join(clocked, "\n") + "\n")
 	}
+	var checked []string
+	checkedFP, fixedFP := 0, 0
+	for _, r := range results {
+		if r.Err != "" || r.KnownGap != "" {
+			continue
+		}
+		if r.FixedFP {
+			fixedFP++
+			if r.FixedFPChecked {
+				checkedFP++
+			}
+		}
+		for _, side := range []struct {
+			name string
+			s    scanResult
+		}{{"vulnerable", r.Vuln}, {"fixed", r.FixedScan}} {
+			for _, f := range side.s.Findings {
+				if c := f.CheckedBy; c != nil {
+					checked = append(checked, fmt.Sprintf("| %s | %s | %s:%d | %s | %s %s:%d `%s` |", r.ID, side.name, f.Path, f.Line, f.RuleID, c.Kind, c.Path, c.Line, c.What))
+				}
+			}
+		}
+	}
+	if len(checked) > 0 {
+		fmt.Fprintf(&b, "\n## Checked across files\n\nFindings of files scanned on their own that following their calls into other files reached only with the input "+
+			"stopped at a sanitizer or check (checked_by). They are still findings and still count everywhere above. "+
+			"Fixed FP with checked_by on every finding at the fix: %d of %d fixed FP.\n\n| case | release | line | rule | checked by |\n|---|---|---|---|---|\n", checkedFP, fixedFP)
+		b.WriteString(strings.Join(checked, "\n") + "\n")
+	}
+	var held []string
+	php := 0
+	for _, r := range results {
+		if r.Lang != "php" {
+			continue
+		}
+		php++
+		if r.Vuln.NamesIncomplete || r.FixedScan.NamesIncomplete {
+			held = append(held, fmt.Sprintf("| %s | %v / %v |", r.ID, r.Vuln.NamesIncomplete, r.FixedScan.NamesIncomplete))
+		}
+	}
+	if len(held) > 0 {
+		fmt.Fprintf(&b, "\n## Receivers held back\n\n%d of %d PHP cases: a file of the release was left out (a skipped folder, too deep, too big, not read), so no method sink counted as the project's own (receivers).\n\n| case | incomplete (vulnerable / fixed) |\n|---|---|\n", len(held), php)
+		b.WriteString(strings.Join(held, "\n") + "\n")
+	}
 	b.WriteString("\n## Cases\n\n")
 	b.WriteString("| case | package | releases | class | group | rule | vulnerable | fixed | in fix files | findings | unfinished files | scan time | calls cut | cuts by cause | at sink line (vulnerable / fixed) |\n")
 	b.WriteString("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
