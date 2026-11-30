@@ -1696,7 +1696,7 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 				default:
 					name := t[j-1].Text
 					v = val{taint: true, emb: t[start].Kind == Str || formatFuncs[name],
-						weak: !(t[start].Kind == Str || formatFuncs[name] || a.passes(t, start, j-1) || ck != "" && !a.returnsUnknown(ck))}
+						weak: !(t[start].Kind == Str || formatFuncs[name] || a.passesCall(st, t, start, j-1) || ck != "" && !a.returnsUnknown(ck))}
 				}
 			} else if sum != nil && !a.raw {
 				v = a.callVal(st, sum, callArgs(t, j))
@@ -1706,7 +1706,7 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 				v = val{taint: true, emb: t[start].Kind == Str || formatFuncs[name] || a.lib && a.argsEmb(st, inside(t, j, c)),
 					// A function of this file left without a summary holds no sanitizer: what goes
 					// through it is the input, not a guess.
-					weak: !(t[start].Kind == Str || formatFuncs[name] || a.passes(t, start, j-1) || ck != "" && !a.returnsUnknown(ck))}
+					weak: !(t[start].Kind == Str || formatFuncs[name] || a.passesCall(st, t, start, j-1) || ck != "" && !a.returnsUnknown(ck))}
 			}
 			v.arr = v.taint && sum == nil && fn != "" && arrayFuncs[strings.ToLower(fn)] // explode($s): an array whatever it is given
 			v.litKeys = a.php && sum == nil && strings.EqualFold(fn, "array") && allLitKeys(inside(t, j, c))
@@ -1902,12 +1902,17 @@ var arrayFuncs = words("array explode str_split mb_str_split preg_split str_getc
 
 // passFuncs return their input reshaped but whole (decoded, trimmed, case or
 // slashes changed): input through them is still the input, not a guess, so a
-// webshell's system(base64_decode($c)) is followed into other functions.
+// webshell's system(base64_decode($c)) is followed into other functions. The
+// PHP array functions among them return their arguments' own values and keys,
+// regrouped (array_flip($u): its values as keys); which arguments count is
+// argsTaint's (array_diff, array_intersect: the first only).
 var passFuncs = map[string]map[string]bool{
 	"php": words("trim ltrim rtrim base64_decode urldecode rawurldecode stripslashes stripcslashes strtolower strtoupper " +
 		"ucfirst ucwords lcfirst str_replace str_ireplace substr strrev str_pad hex2bin html_entity_decode " +
 		"htmlspecialchars_decode wp_unslash gzinflate gzuncompress gzdecode str_rot13 convert_uudecode strval " +
-		"array"), // array(...): the values themselves, as [...] holds them
+		"array " + // array(...): the values themselves, as [...] holds them
+		"array_flip array_combine array_merge array_slice array_values array_keys array_unique array_reverse " +
+		"array_chunk array_column array_replace array_diff array_intersect array_fill_keys"),
 	"python": words("unquote unquote_plus b64decode urlsafe_b64decode decode str bytes"),
 	"js":     words("decodeURIComponent decodeURI unescape atob String trim from"),
 }
@@ -1923,6 +1928,41 @@ func (a *analysis) passes(t []Token, start, n int) bool {
 }
 
 var passModules = words("base64 parse binascii codecs html Buffer")
+
+// arrayPassArgs are, for the PHP array functions among passFuncs, how many
+// leading arguments give the result its values and keys (0: all of them).
+// The others are offsets, lengths, flags, a search value or a column name:
+// the result of array_slice($list, $_GET['o']) holds only $list's values.
+var arrayPassArgs = map[string]int{
+	"array_slice": 1, "array_chunk": 1, "array_unique": 1, "array_reverse": 1, "array_keys": 1, "array_column": 1,
+	"array_values": 1, "array_flip": 1, "array_diff": 1, "array_intersect": 1,
+	"array_merge": 0, "array_replace": 0, "array_combine": 0, "array_fill_keys": 0,
+}
+
+// passesCall is passes for the call named at t[n], its "(" at t[n+1], read
+// with its arguments: a PHP array function passes its input only when every
+// argument holding input is one its values or keys come from, and no guess
+// itself (weak). Input in any other argument, a weak one, or a named or spread
+// argument leaves the result a guess, as before these were passFuncs
+// (reviews 1 and 2 of #333, N-333-1, N-333-2).
+func (a *analysis) passesCall(st state, t []Token, start, n int) bool {
+	if !a.passes(t, start, n) {
+		return false
+	}
+	src, ok := arrayPassArgs[t[n].Text]
+	if !a.php || !ok || n+1 >= len(t) || !t[n+1].op("(") {
+		return true
+	}
+	for k, arg := range splitTop(inside(t, n+1, closeOf(t, n+1)), isComma) {
+		if len(arg) > 0 && arg[0].op("...") || len(arg) > 1 && arg[0].Kind == Ident && arg[1].op(":") {
+			return false // which parameter it fills is not read
+		}
+		if v := a.argVal(st, arg, false); v.taint && (src > 0 && k >= src || v.weak) {
+			return false // input in no values or keys, or a guess already: array_values(array_slice($l, $_GET['o']))
+		}
+	}
+	return true
+}
 
 // formatFuncs build a string from their arguments.
 var formatFuncs = words("sprintf vsprintf implode join str_replace strtr format")
