@@ -24,7 +24,6 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 ### 已知問題
 
 - 存在變數裡的 sanitizer（`const clean = escapeHtml; res.send(clean(req.query.x))`）不再算已經處理過；名稱先存了輸入、之後再指定成不含輸入的函式（`let f = <source>; f = () => ...`），兩者會被當成同一個：輸入照報。
-- 同一個模組用兩種寫法提到（`require('./b')` 和 `require('./b.js')`），或是另一個檔案改寫了它的成員（`require('./b').f = ...`）時，仍然會追蹤它的成員，所以 `checked_by` 標註可能指向成員被改寫之前的版本。這只影響 checked_by 標註，finding 不受影響。
 - 從另一個檔案 import 的函式（解構的 `require` 也一樣），呼叫結果會帶著參數的 taint，不讀函式本體，所以 helper 就算檢查或改寫了輸入，也會多報。解構的 `require` 現在和 `h.pick(x)` 用同一套處理。受影響的修正版會從不報變成仍報，而且因為看不到跨檔的檢查，不會帶 `checked_by`。
 - JavaScript 和 Python 的 `checked_by` 標註，有可能指向某個函式在被重新綁定之前的 sanitizer 或檢查（例如在另一個檔案重新綁定，或是跨多行的 decorator），因為這類寫法稽核讀不出來。這筆 finding 仍然會列出，標註也會請你確認。
 - 掃描框架本身的原始碼時，從專案內模組 import 的 sanitizer 或檢查會被當成名稱已經改成指向別的函式（engine-sanitizer-shadowing），例如 `url_has_allowed_host_and_scheme` 這類 `if` 檢查不再停住輸入，finding 會多報；`safe_join` 也在部分呼叫路徑上多報。一般應用程式從安裝的套件 import 時不受影響。

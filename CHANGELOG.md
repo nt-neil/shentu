@@ -111,10 +111,6 @@ Chinese for the zh-TW pages; keep the two in step.
   arguments; its body is not read, so a helper that checks or rewrites the input is still reported.
   A destructured `require` is now read as `h.pick(x)` already was. Code whose fix is such a helper goes
   from not reported to reported, and carries no `checked_by`, as the check in the other file is not seen.
-- A module named two ways (`require('./b')` and `require('./b.js')`), or one whose member another file
-  rewrites (`require('./b').f = ...`), still has its members followed: the `checked_by` annotation can
-  point to the member as it was before it was rewritten. This affects only the `checked_by` annotation;
-  findings are not affected.
 - A `checked_by` mark of JavaScript or Python may name the sanitizer or check a function had before
   the project bound its name to another one in a way the audit does not read (a rebinding in another
   file, a decorator spanning lines): the finding is still listed, and the note asks to confirm.
