@@ -33,33 +33,35 @@ Kind: cve
 - This record adds the case and its citation, no rule entry: the engine change in
   `engine--immediate-closures.md` (a precision record, the engine part alone)
   is what makes the rule catch it.
-- Known limit: the fixed release is still reported. `EXTR_SKIP` keeps a
-  variable that already exists, but the engine does not yet count a variable
-  the closure captures in its `use` list as one that exists, so the
-  `extract( $atts, EXTR_SKIP )` at `:295` is still read as replacing
-  `$filepath`. The case is scored as it stands: caught, fixed release still
-  reported. The engine fix is scheduled for v0.5.9, and the fixed-release
-  result will be added under Measurement when it lands.
+- The fixed release was first still reported: `EXTR_SKIP` keeps a variable
+  that already exists, but the engine did not count a variable the closure
+  captures in its `use` list as one that exists, so the
+  `extract( $atts, EXTR_SKIP )` at `:295` was read as replacing `$filepath`.
+  `engine--extract-skip.md` (a precision record) fixed that; with it the fixed
+  release is no longer reported (Measurement).
 
 ## Probes
 Neutral fixtures, product path, run through the CVE bench probe:
 
-| fixture | base 6d845c74 | integ 37f1b639 | expected |
-|---|---|---|---|
-| a helper `extract()`s the shortcode's `$atts` and requires its own path parameter | reported | reported | reported |
-| the same inside an immediately called closure that captures the path with `use` | - | reported | reported |
-| the closure with `use`, `extract( $atts, EXTR_SKIP )` | not run | reported | not reported (the known limit) |
-| the closure with `use`, `extract( $atts )`, no flag | not run | reported | reported |
-| the path as a parameter of the closure, `extract( $atts, EXTR_SKIP )` | not run | - | not reported |
-| `EXTR_SKIP`, `EXTR_PREFIX_ALL` in a plain function, the path assigned before | - | - | not reported |
+| fixture | base 6d845c74 | integ 37f1b639 | integ ff9fdf7f | expected |
+|---|---|---|---|---|
+| a helper `extract()`s the shortcode's `$atts` and requires its own path parameter | reported | reported | not run | reported |
+| the same inside an immediately called closure that captures the path with `use` | - | reported | not run | reported |
+| the closure with `use`, `extract( $atts, EXTR_SKIP )` | not run | reported | - | not reported |
+| the closure with `use`, `extract( $atts )`, no flag | not run | reported | reported | reported |
+| the path as a parameter of the closure, `extract( $atts, EXTR_SKIP )` | not run | - | - | not reported |
+| `EXTR_SKIP`, `EXTR_PREFIX_ALL` in a plain function, the path assigned before | - | - | not run | not reported |
 
-The `EXTR_SKIP` with `use` row is the acceptance check for the engine fix: it
-must turn to not reported, the no-flag row must stay reported.
+The three `EXTR_SKIP` and no-flag closure rows are
+`rules/engine/testdata/extfx/g/a.php` (`:9`, `:15`, `:21`), checked by
+`TestExtractSkipDefined` in `rules/engine/extrskip_test.go`; the ff9fdf7f column
+is that test.
 
 ## Process
 - Rule lane: the case, reading the fix, the neutral fixtures, the probe that
   found the immediately called closure gap and then the `EXTR_SKIP` gap.
-- Engine lane: the closure binding (`engine--immediate-closures.md`).
+- Engine lane: the closure binding (`engine--immediate-closures.md`) and
+  `EXTR_SKIP` with a parameter or a `use` capture (`engine--extract-skip.md`).
 - Commander: the case is scored as it stands before the `EXTR_SKIP` gap is
   fixed, so the bench keeps the before and after; the measurement gate.
 
@@ -74,3 +76,10 @@ at the end, not voided:
 |---|---|---|---|
 | integ 6d845c74 (before the closure binding), the fix file alone | - | - | 0 / 0 in that file |
 | integ 37f1b639 + this case | caught (`php-path-traversal-file-include`) | still reports | 2 / 2 |
+
+The same case on integ ff9fdf7f (with `engine--extract-skip.md`) + this case,
+load (1-minute) 4.46 at the start and 4.34 at the end, not voided:
+
+| build | caught vulnerable | fixed release | findings vulnerable / fixed |
+|---|---|---|---|
+| integ ff9fdf7f + this case | caught (`php-path-traversal-file-include`) | - | 2 / 1 |
