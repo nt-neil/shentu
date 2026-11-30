@@ -66,7 +66,7 @@ it was not designed from.
 
 `holdout/` is a second set in the same format, for measuring only
 (`go run ./cmd/cvebench -cases bench/holdout`). It holds every language, TypeScript included
-(there is no `holdout-ts/`); `baseline-holdout.md` covers them all. No rule may cite a hold-out case
+(there is no `holdout-ts/`). `baseline-holdout.md` is one run of the cases there were then; cases added after it have no baseline until the set is run again. No rule may cite a hold-out case
 and none may repeat a case of `cves/`; a test checks both. Its numbers tell
 whether an improvement measured on `cves/` carries over.
 A hold-out case whose miss or false positive is then used to design a change
