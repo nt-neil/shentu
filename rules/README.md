@@ -20,7 +20,7 @@ rules/<lang>/<class>/<id>.toml
 | field | values |
 |---|---|
 | `lang` | `php`, `python`, `js` (JavaScript rules also apply to TypeScript, see [TypeScript](#typescript)) |
-| `class` | `sqli`, `cmdi`, `path-traversal` (includes file inclusion), `deserialization`, `code-eval`, `xss`, `ssrf`, `open-redirect`, `xxe`, `ldapi`, `nosqli`, `file-upload`, `weak-crypto`, `hardcoded-secret`, `prototype-pollution` |
+| `class` | `sqli`, `cmdi`, `path-traversal` (includes file inclusion), `deserialization`, `code-eval`, `xss`, `ssrf`, `open-redirect`, `xxe`, `ldapi`, `nosqli`, `file-upload`, `weak-crypto`, `hardcoded-secret`, `prototype-pollution`, `crlf` (a line break written into a line-based format: a mail header, a line of a `.env` or configuration file, a network protocol line; not a response header set with `header()`), `verify-off` (a signature check turned off or chosen by the input: a token decoded without verifying it, the algorithm taken from the token) |
 
 ## Format
 
@@ -129,9 +129,56 @@ How the engine reads them:
   result (Python `os.path.realpath`, `abspath`, `normpath`, `Path.resolve()`;
   JavaScript `path.resolve`, `path.normalize`, `fs.realpathSync`), inline or in a
   variable assigned one, since `uploads/../../wp-config.php` starts with
-  `uploads/`. Lookups in a
+  `uploads/`. A sanitizer written as a bare name or `module.name(` is no
+  sanitizer where the file (or, in a project, the project) binds that name to
+  something else: a definition of the same name, a parameter, an assignment,
+  an object or a member written of that name (`path.basename = ...`,
+  `String.prototype.startsWith = ...`), an import of another function under
+  it, a dynamic binding (`import *`, `globals()`, `Object.assign()`), or in a
+  PHP file that declares a namespace a function of that name in some
+  namespace (`\basename()` is always PHP's own). In a PHP file of no
+  namespace, a definition of the name (`function esc_html(...)`) is no
+  shadow: a built-in (`basename`, `htmlspecialchars`) cannot be declared
+  again (PHP stops with "Cannot redeclare"), and a userland sanitizer's
+  definition in the project is the sanitizer itself (WordPress core defines
+  `esc_html` so). A definition that does not sanitize is a bug of the code,
+  not a shadow, and is not what this reads. Called through a module the
+  file imports from outside the project that the name is known to come from
+  (`werkzeug.utils.secure_filename(x)`, `html.escape(x)`; the engine's
+  `sanitizerModules`), it is that module's own and cleans, so a project's
+  wrapper of the same name calling it still does; through any other module
+  (`re.escape`, `urllib.parse.quote`) it is not. Lookups in a
   fixed list are checks in every rule: `in_array`, `array_key_exists`,
   `x in ALLOWED`, `ALLOWED.includes(x)`, `ALLOWED.has(x)`.
+- Line breaks: in a rule of class `crlf` (PHP), a call that removes both
+  line-break characters marks its result as the input with its line breaks
+  removed, which the rule's sinks do not count; for any other class it is
+  nothing. The mark holds through assignment, concatenation and
+  interpolation, on a local variable itself (not a property, a static or an
+  element, which other code may rewrite unseen) that no reference, call taking one, `extract()`,
+  `parse_str()`, `$$`, `$GLOBALS` or `global` may rewrite; through any
+  function (`implode()` too, a decoder such as `urldecode`, `base64_decode`,
+  `stripcslashes`, or `trim`, or a function of the project), an index the
+  state does not hold or a `foreach` over it, the value is the input again. In a file that declares a namespace only
+  `\str_replace(` and the like count, and in a file with a `use function` of
+  the name none. Only the plainest written forms count:
+  - `str_replace` or `str_ireplace` with a search list of string literals
+    holding `"\r"` and `"\n"` as elements of their own, in any order and among
+    other elements (`array('"', "\r", "\n")`), and a replacement that is one
+    string literal, or a list of them, none holding either character;
+  - `strtr` with an array of string literals whose keys hold `"\r"` and `"\n"`
+    and whose values hold neither, or with `from` and `to` literals, `"\r"` and
+    `"\n"` in `from` at places `to` reaches and neither in `to`;
+  - `preg_replace` with one literal pattern matching every `\r` and `\n` (a
+    class holding both, `\R`, `\s`, `\v`, or an alternation of `\r`, `\n` and
+    `\r\n`; a class read element by element, with no range and no escape but
+    `\r`, `\n`, `\s`, `\v` and plain punctuation), modifiers only among
+    `imsuUDSJ` (not `e`, `x` or `A`), one literal replacement with neither
+    character nor a back reference, and no limit but `-1`.
+  Removing one of the two (`"\n"` alone, `"\r\n"` as one element), a
+  single-quoted `'\r'` (a backslash and r), a value that is not a literal or is
+  interpolated, a heredoc or nowdoc, a keyed list, `preg_replace_callback`, and two calls each
+  removing one character are not read: the input stays reported.
 - Also built into every rule:
   - PHP 8 `match ($x) { 'a' => 'col_a', default => 'id' }` is one of its arms'
     values, never the subject: arms that are all fixed give a clean value, and an
@@ -474,6 +521,8 @@ Allowed CWEs per class:
 | `weak-crypto` | CWE-327, CWE-328, CWE-916 |
 | `hardcoded-secret` | CWE-798, CWE-259, CWE-321 |
 | `prototype-pollution` | CWE-1321 |
+| `crlf` | CWE-93, CWE-77 |
+| `verify-off` | CWE-347 |
 
 ### Output contexts
 

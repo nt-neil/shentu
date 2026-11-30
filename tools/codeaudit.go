@@ -81,6 +81,28 @@ type CodeFinding struct {
 	// finding would crowd findings out of the tool's output.
 	Routes          []engine.RouteRef `json:"-"`
 	RoutesTruncated bool              `json:"-"`
+	// CheckedBy: injection: following the file's calls into the project's
+	// other files reached this sink only with the input stopped at a sanitizer
+	// or check there (engine.AnnotateChecked). Still a finding, listed and
+	// pushed as before: the reader confirms that the check covers this flow.
+	CheckedBy *CheckedBy `json:"checked_by,omitempty"`
+}
+
+// CheckedBy is where a check of the input was seen across files.
+type CheckedBy struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Kind string `json:"kind"` // "sanitizer" or "check"
+	What string `json:"what"` // the rule's sanitizer pattern, or the check's text
+	Note string `json:"note"`
+}
+
+// checkedNote is what a CheckedBy says: a check was seen, not that the code
+// is safe.
+const checkedNote = "a check of this input was seen following the calls into another file; confirm it covers this flow"
+
+func checkedBy(s engine.Stop) *CheckedBy {
+	return &CheckedBy{Path: s.Path, Line: s.Line, Kind: s.Kind, What: s.What, Note: checkedNote}
 }
 
 // UnfinishedFile is a file the injection rules did not check to the end, and why:
@@ -493,8 +515,12 @@ func injectionFindings(found []engine.Finding, add func(CodeFinding)) {
 		if f.Severity == "critical" {
 			sev = "critical"
 		}
-		add(CodeFinding{Kind: "injection", Severity: sev, Path: f.Path, Line: f.Line, Detail: f.Title,
-			Fix: f.Fix, Rule: f.RuleID, CWE: f.CWE, Tier: f.Tier, TestPath: testPath(f.Path), Routes: f.Routes, RoutesTruncated: f.RoutesTruncated})
+		cf := CodeFinding{Kind: "injection", Severity: sev, Path: f.Path, Line: f.Line, Detail: f.Title,
+			Fix: f.Fix, Rule: f.RuleID, CWE: f.CWE, Tier: f.Tier, TestPath: testPath(f.Path), Routes: f.Routes, RoutesTruncated: f.RoutesTruncated}
+		if f.CheckedBy != nil {
+			cf.CheckedBy = checkedBy(*f.CheckedBy)
+		}
+		add(cf)
 	}
 }
 
@@ -935,6 +961,14 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		// First every file on its own (calls inside the file are followed): all
 		// files get this before any time goes to calls across files.
 		reported := map[string]bool{}
+		// checked: per file, the stops its calls pass reached sinks of the file
+		// with, input made clean (engine.CheckedStops): the findings of the
+		// file on its own at those lines are marked, at the end, once every
+		// pass has added its findings.
+		checked := map[string]map[string]engine.Stop{}
+		// across: every line some file's calls pass reports (in any file): a
+		// line reported there, by another file's flow too, is marked by none.
+		across := map[string]bool{}
 		addNew := func(found []engine.Finding, gen bool) {
 			var fresh []engine.Finding
 			for _, f := range found {
@@ -1082,7 +1116,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 							addNew(found, gen)
 							fs := st.entry(p, hash[p])
 							next := &partResult{Rules: append(slices.Clone(part.Rules), res.Done...), Found: found, Over: n, Ref: nr,
-								Cut: part.Cut || res.Cut, Tries: maps.Clone(part.Tries)}
+								Cut: part.Cut || res.Cut, Tries: maps.Clone(part.Tries), Evidence: append(slices.Clone(part.Evidence), res.Evidence...)}
 							if res.At != "" {
 								if next.Tries == nil {
 									next.Tries = map[string]int{}
@@ -1096,7 +1130,8 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 							cut = !res.FileTime
 							continue
 						}
-						k = &passResult{Found: found, Over: n, Ref: nr, Reason: unfinishedReason(err), Cause: engine.CutOf(err).String(), Gen: gen}
+						k = &passResult{Found: found, Over: n, Ref: nr, Reason: unfinishedReason(err), Cause: engine.CutOf(err).String(), Gen: gen,
+							Evidence: append(slices.Clone(part.Evidence), res.Evidence...)}
 						if k.Reason == "" && (part.Cut || res.Cut || len(slow) > 0) {
 							k.Reason = "calls"
 						}
@@ -1113,6 +1148,12 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 					continue
 				}
 				addNew(k.Found, k.Gen)
+				if by := engine.CheckedStops(engine.CallsPart{Found: k.Found, Evidence: k.Evidence}); len(by) > 0 {
+					checked[p] = by
+				}
+				for _, f := range k.Found {
+					across[engine.CheckedKey(f.RuleID, f.Path, f.Line)] = true
+				}
 				addOver(p, k.Over, k.Ref, k.Gen)
 				covered++
 				if k.Reason != "calls" {
@@ -1136,6 +1177,26 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 			}
 		} else {
 			reason = "no time was left for it"
+		}
+		marked := 0
+		if len(waiting) > 0 || covered < len(files) {
+			checked = nil // a file whose calls were not all followed may report any of these lines: none is marked
+		}
+		for i := range res.Findings {
+			f := &res.Findings[i]
+			if by := checked[f.Path]; f.Kind == "injection" && by != nil {
+				if k := engine.CheckedKey(f.Rule, f.Path, f.Line); !across[k] && f.CheckedBy == nil {
+					s, ok := by[k]
+					if !ok {
+						continue
+					}
+					f.CheckedBy = checkedBy(s)
+					marked++
+				}
+			}
+		}
+		if marked > 0 {
+			notes = append(notes, checkedFinding(marked))
 		}
 		if walked {
 			st.keepOnly(hash)
@@ -1184,11 +1245,22 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		if a.Path != b.Path {
 			return a.Path < b.Path
 		}
+		if ca, cb := a.CheckedBy != nil, b.CheckedBy != nil; ca != cb {
+			return cb // in a file, those with a check seen across files after the others
+		}
 		return a.Line < b.Line
 	})
 	// The summaries come first, so a reader who cuts the list short keeps them.
 	res.Findings = append(notes, res.Findings...)
 	return res
+}
+
+// checkedFinding is the summary of the findings marked CheckedBy.
+func checkedFinding(n int) CodeFinding {
+	return CodeFinding{Kind: "audit", Severity: "info",
+		Detail: fmt.Sprintf("%d finding(s) have a check of the input seen following the calls into another file (checked_by); "+
+			"they are still findings: confirm the check covers each flow", n),
+		Fix: "read the check at checked_by and the finding's line together"}
 }
 
 // capFound keeps at most auditMaxPerFile findings of one rule in one file, the

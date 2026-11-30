@@ -71,6 +71,13 @@ type Project struct {
 	part                 []string                   // ... rules followed to their end in this scan
 	partCut              bool                       // ... one of them cut short by a cap
 	partAt               string                     // ... the rule the clock cut short
+	shadow               map[string]shadowState     // nameShadowed, by file, name and receiver
+	members              map[string]bool            // memberWritten: the Members of every file
+	lexFile              string                     // tokensOf: the file last lexed again, and its tokens
+	lexToks              []Token                    // ...
+	stops                []Stop                     // stopAt: where flows were stopped (Stop n is stops[n-1])
+	stopIdx              map[Stop]int32             // ... their numbers
+	evid                 map[string]int32           // the last ScanCallsPart: rule, path, line → the stop its sink was reached through
 	deps                 map[string]map[string]bool // file → files its functions' calls were followed into
 	nestjs               bool                       // some JavaScript file imports NestJS (reqalias.go nestFile)
 	koa                  bool                       // some JavaScript file imports Koa (reqalias.go koaFile)
@@ -129,7 +136,10 @@ const DefaultProjectWork = 1_500_000_000
 // 10: Limited means the work cap or the token limit, no longer the 3-second
 // clock, so a file an old cache did not mark may now be cut.
 // 11: Named (receivers) and RefFuncs (not_array).
-const indexVersion = "11"
+// 12: Members (memberWrites).
+// 13: JavaScript Imports hold members a declaration takes from a module
+// (indexJSMemberAliases), and require('./m').f is no longer the module.
+const indexVersion = "13"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
@@ -149,6 +159,7 @@ type fileIndex struct {
 	RefFuncs  []string          `json:"rf,omitempty"` // PHP: top-level functions with a parameter by reference, lower case (mayTakeRef)
 	Routes    []routeRef        `json:"rt,omitempty"` // registrations naming a handler, maybe in another file (routes.go)
 	Sinks     []string          `json:"s,omitempty"`  // rules some sink of which the file may hold (sinkNames): one no file holds finds nothing across files
+	Members   []string          `json:"mw,omitempty"` // JavaScript and Python: names the file writes as a member (memberWrites): bound anywhere to something else, maybe (nameShadowed)
 }
 
 type classIndex struct {
@@ -580,8 +591,10 @@ func indexFile(e *Engine, lang string, src []byte) *fileIndex {
 	case "python":
 		indexPython(toks, fi)
 		fi.Routes = e.routeRefs(lang, tree)
+		fi.Members = memberWrites(toks)
 	case "js":
 		indexJS(toks, fi)
+		fi.Members = memberWrites(toks)
 	}
 	if b.hit || b.limited {
 		fi.Limited = true
@@ -778,10 +791,12 @@ func indexJS(t []Token, fi *fileIndex) {
 		}
 		fi.Imports[local] = imp{module, name}
 	}
+	defer indexJSMemberAliases(t, fi, add)
 	for i := 0; i < len(t); i++ {
 		switch {
 		// const x = require('./m'); const {a, b: c} = require('./m');
-		case t[i].word("require") && i+3 < len(t) && t[i+1].op("(") && t[i+2].Kind == Str && t[i+3].op(")") && i >= 2 && t[i-1].op("="):
+		case t[i].word("require") && i+3 < len(t) && t[i+1].op("(") && t[i+2].Kind == Str && t[i+3].op(")") && i >= 2 && t[i-1].op("=") &&
+			(i+4 >= len(t) || !t[i+4].op(".")): // require('./m').f: a member, not the module (indexJSMemberAliases)
 			mod := t[i+2].Text
 			switch lhs := t[i-2]; {
 			case lhs.Kind == Ident:
@@ -1219,6 +1234,142 @@ func (p *Project) resolve1(a *analysis, c callee) (string, string) {
 		return "", ""
 	}
 	return p.method(a.file, from, cls, c.name, 0)
+}
+
+// indexJSMemberAliases adds the names a declaration takes from a module
+// imported whole, after the imports themselves (so the order of the file does
+// not matter): const f = m.f; const { f, g: h } = m; and const f =
+// require('./m').f. A call of f then reaches the module's f as m.f() does. Only
+// a member read alone counts (m.f, not m.f(x) or m.f.bind(m)); a name of a
+// nested object (const { a: { f } } = m) is not followed.
+//
+// Only where the file cannot make the name another function: the declaration
+// is a const at the top of the module, the alias is otherwise only called (f(...)),
+// and the module's name is declared once, by a top-level const or import * as,
+// and otherwise only read (m.x, or the right side of a destructuring), never
+// assigned to (m = ..., m.f = ...), declared again, nor a parameter. Any other
+// use of either name and the file has no alias of the module (fail closed: the
+// call is then not followed, as before aliases were read). So too when the
+// file names the module more than once: another handle on it can change its
+// members.
+func indexJSMemberAliases(t []Token, fi *fileIndex, add func(local, module, name string)) {
+	whole := func(ns Token) (string, bool) {
+		m, ok := fi.Imports[ns.Text]
+		return m.Module, ok && ns.Kind == Ident && m.Name == ""
+	}
+	tok := func(k int) Token {
+		if k < 0 || k >= len(t) {
+			return Token{}
+		}
+		return t[k]
+	}
+	ends := func(k int) bool { return k >= len(t) || t[k].op(";") || t[k].op(",") || t[k].Line > t[k-1].Line }
+	// depth[k]: brackets open before t[k]
+	depth := make([]int, len(t))
+	d := 0
+	for k, tk := range t {
+		if tk.op("}") || tk.op(")") || tk.op("]") {
+			d--
+		}
+		depth[k] = d
+		if tk.op("{") || tk.op("(") || tk.op("[") {
+			d++
+		}
+	}
+	type alias struct {
+		local, module, name string
+		at                  int    // the local name's token in its declaration
+		ns                  string // the module's local name ("" for require('./m').f)
+	}
+	var found []alias
+	for i := 0; i+3 < len(t); i++ {
+		if !t[i].word("const") || depth[i] != 0 || i > 0 && t[i-1].op(".") {
+			continue
+		}
+		switch {
+		// const f = m.f
+		case t[i+1].Kind == Ident && t[i+2].op("=") && i+5 < len(t) && t[i+4].op(".") && t[i+5].Kind == Ident && ends(i+6):
+			if mod, ok := whole(t[i+3]); ok {
+				found = append(found, alias{t[i+1].Text, mod, t[i+5].Text, i + 1, t[i+3].Text})
+			}
+		// const f = require('./m').f
+		case t[i+1].Kind == Ident && t[i+2].op("=") && i+8 < len(t) && t[i+3].word("require") && t[i+4].op("(") && t[i+5].Kind == Str &&
+			t[i+6].op(")") && t[i+7].op(".") && t[i+8].Kind == Ident && ends(i+9):
+			found = append(found, alias{t[i+1].Text, t[i+5].Text, t[i+8].Text, i + 1, ""})
+		// const { f, g: h } = m
+		case t[i+1].op("{"):
+			c := closeOf(t, i+1)
+			if c < 0 || c+2 >= len(t) || !t[c+1].op("=") || !ends(c+3) {
+				continue
+			}
+			mod, ok := whole(t[c+2])
+			if !ok {
+				continue
+			}
+			from := i + 2
+			for k := i + 2; k <= c; k++ {
+				if k < c && !(t[k].op(",") && depth[k] == depth[i+1]+1) {
+					continue
+				}
+				switch n := k - from; {
+				case n == 1 && t[from].Kind == Ident:
+					found = append(found, alias{t[from].Text, mod, t[from].Text, from, t[c+2].Text})
+				case n == 3 && t[from+1].op(":") && t[from].Kind == Ident && t[from+2].Kind == Ident:
+					found = append(found, alias{t[from+2].Text, mod, t[from].Text, from + 2, t[c+2].Text})
+				}
+				from = k + 1
+			}
+		}
+	}
+	// called: every other use of the alias is a call of it
+	called := func(a alias) bool {
+		for k, tk := range t {
+			if k == a.at || tk.Kind != Ident || tk.Text != a.local || tok(k-1).op(".") || tok(k-1).op("?.") {
+				continue
+			}
+			if !tok(k+1).op("(") || tok(k-1).word("function") {
+				return false
+			}
+		}
+		return true
+	}
+	// readOnly: the module's name is declared once at the top and otherwise read
+	readOnly := func(ns string) bool {
+		decls := 0
+		for k, tk := range t {
+			if tk.Kind != Ident || tk.Text != ns || tok(k-1).op(".") || tok(k-1).op("?.") {
+				continue
+			}
+			switch prev, next := tok(k-1), tok(k+1); {
+			case prev.word("const") && depth[k] == 0 && next.op("=") || prev.Text == "as" && tok(k-2).op("*") && depth[k] == 0:
+				decls++
+			case next.op(".") && !(tok(k+2).Kind == Ident && tok(k+3).op("=")): // m.x, not m.x = ...
+			case prev.op("=") && tok(k-2).op("}") && ends(k+1): // const { ... } = m
+			default:
+				return false
+			}
+		}
+		return decls == 1
+	}
+	// once: the module is named once in the file (one require(), import or
+	// export ... from of it). A second handle on the same module object can
+	// change its members (const h2 = require('./m'); h2.f = ..., or
+	// require('./m').f = ...) where the alias's name does not show it.
+	unquote := func(s string) string { return strings.Trim(s, "'\"`") }
+	named := map[string]int{}
+	for k, tk := range t {
+		if tk.Kind == Str && (tok(k-1).op("(") && (tok(k-2).word("require") || tok(k-2).word("import")) || tok(k-1).word("from")) {
+			named[unquote(tk.Text)]++
+		}
+	}
+	for _, a := range found {
+		if _, taken := fi.Imports[a.local]; taken { // an import of that name holds
+			continue
+		}
+		if named[unquote(a.module)] == 1 && called(a) && (a.ns == "" || readOnly(a.ns)) {
+			add(a.local, a.module, a.name)
+		}
+	}
 }
 
 // exported finds where the name a module exports is declared: in the module,
