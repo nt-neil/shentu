@@ -108,6 +108,11 @@ Chinese for the zh-TW pages; keep the two in step.
   flag, a search value or a column name is not reported, as before). `parse_str($q, $out)` now fills `$out` with the input of
   `$q`, its fields and keys, line breaks that `%0d%0a` decodes to included; the one-argument form is not
   followed, as before.
+- PHP: a closure called where it is written is followed after every keyword the PHP grammar lets an
+  expression follow (php-src's `zend_language_parser.y`): `clone` and `yield from` join `return`,
+  `echo`, `print`, `throw`, `yield`, `include`/`require` and `and`/`or`/`xor`, in any case. A method or
+  static of a keyword's name (`$o->return(...)(...)`, `$o->do(...)`, `Foo::clone(...)`) is a call of it,
+  and no longer reported as such a closure; a function of that name neither.
 - app_code_audit's cross-file check annotation (`checked_by`) is no longer given through a member
   alias (`const f = b.f`) whose member any file of the project may write: `require('./b').f = ...`
   under any specifier of the module, through a handle on it, with any assignment operator, as a
@@ -187,6 +192,8 @@ Chinese for the zh-TW pages; keep the two in step.
 - JavaScript and PHP, in the XSS output rules: a name bound to an escape function is no escape function
   (`const esc = require("escape-html")`, `const enc = require("he").encode`,
   `const esc = escapeHtml.bind(null)`, PHP `$esc = 'htmlspecialchars';`), and the input is reported.
+- PHP: an expression in a `case` label is not read (the parser skips it), so a closure called there,
+  or a sink in it, is not reported.
 - PHP: in a file that declares a namespace, an escape function (`esc_html(` and the like) is no escape
   function when that file has a class method of the same name, or when another file of the project
   declares a function of that name in another namespace (or in none); the input is reported.
