@@ -139,7 +139,9 @@ const DefaultProjectWork = 1_500_000_000
 // 12: Members (memberWrites).
 // 13: JavaScript Imports hold members a declaration takes from a module
 // (indexJSMemberAliases), and require('./m').f is no longer the module.
-const indexVersion = "13"
+// 14: JavaScript Aliases (the Imports indexJSMemberAliases adds) and MemberOn
+// (the module of each member write).
+const indexVersion = "14"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
@@ -160,6 +162,8 @@ type fileIndex struct {
 	Routes    []routeRef        `json:"rt,omitempty"` // registrations naming a handler, maybe in another file (routes.go)
 	Sinks     []string          `json:"s,omitempty"`  // rules some sink of which the file may hold (sinkNames): one no file holds finds nothing across files
 	Members   []string          `json:"mw,omitempty"` // JavaScript and Python: names the file writes as a member (memberWrites): bound anywhere to something else, maybe (nameShadowed)
+	Aliases   []string          `json:"ma,omitempty"` // JavaScript: the Imports names indexJSMemberAliases added (const f = m.f)
+	MemberOn  []string          `json:"mo,omitempty"` // JavaScript: "name\x00module" for each member write, the module as written when the object is require('m') or a module the file imports whole, "" for any other object (jsMemberWriteModules)
 }
 
 type classIndex struct {
@@ -595,6 +599,7 @@ func indexFile(e *Engine, lang string, src []byte) *fileIndex {
 	case "js":
 		indexJS(toks, fi)
 		fi.Members = memberWrites(toks)
+		fi.MemberOn = jsMemberWriteModules(toks, fi)
 	}
 	if b.hit || b.limited {
 		fi.Limited = true
@@ -1368,8 +1373,175 @@ func indexJSMemberAliases(t []Token, fi *fileIndex, add func(local, module, name
 		}
 		if named[unquote(a.module)] == 1 && called(a) && (a.ns == "" || readOnly(a.ns)) {
 			add(a.local, a.module, a.name)
+			fi.Aliases = append(fi.Aliases, a.local)
 		}
 	}
+}
+
+// ownExports is jsMemberWriteModules's module for a write on the file's own
+// exports (exports.f =, module.exports.f =): no other module.
+const ownExports = "\x01exports"
+
+// jsMemberWriteModules lists the members a JavaScript file may write, as
+// "name\x00module" ("*" for any member): the module as written when the
+// object is require('m') or a name the file imports whole (const m =
+// require('./m')), ownExports for exports and module.exports, "" for any
+// other object, which may be the module under another name. Read as fail
+// closed for a module object (review 1 of #338, N-338-1):
+//   - a write is x.name or x["name"] with any assignment operator (=, +=,
+//     &&=, ||=, ??=...), ++ or --, delete, or x.name inside a { } or [ ]
+//     that is assigned to (a destructuring target);
+//   - x[key] written with a key that is no string literal writes any member;
+//   - a module object used other than by reading or calling a member of it,
+//     or declaring a name for it (passed to defineProperty, Reflect.set,
+//     Object.assign or any function, spread, returned, assigned on), may
+//     have any member written.
+func jsMemberWriteModules(t []Token, fi *fileIndex) []string {
+	var out []string
+	seen := map[string]bool{}
+	put := func(name, mod string) {
+		if k := name + "\x00" + mod; !seen[k] {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	at := func(k int) Token {
+		if k < 0 || k >= len(t) {
+			return Token{}
+		}
+		return t[k]
+	}
+	assigns := func(tk Token) bool {
+		if tk.Kind != Op || !strings.HasSuffix(tk.Text, "=") {
+			return false
+		}
+		switch tk.Text {
+		case "==", "===", "!=", "!==", "<=", ">=", "=>":
+			return false
+		}
+		return true
+	}
+	// a module object at t[k..e): require('m') or a name imported whole;
+	// the module as written, and where it ends
+	moduleAt := func(k int) (string, int, bool) {
+		switch {
+		case at(k).word("require") && at(k+1).op("(") && at(k+2).Kind == Str && at(k+3).op(")") && !at(k-1).op("."):
+			return at(k + 2).Text, k + 4, true
+		case at(k).Kind == Ident && !at(k-1).op(".") && !at(k-1).op("?."):
+			if m, ok := fi.Imports[at(k).Text]; ok && m.Name == "" {
+				return m.Module, k + 1, true
+			}
+		}
+		return "", 0, false
+	}
+	// destructuring target: the innermost { or [ before k closes and is assigned to
+	assignedGroup := func(k int) bool {
+		depth := 0
+		for q := k - 1; q >= 0; q-- {
+			switch {
+			case t[q].op(")") || t[q].op("]") || t[q].op("}"):
+				depth++
+			case (t[q].op("(") || t[q].op("[") || t[q].op("{")) && depth > 0:
+				depth--
+			case t[q].op("{") || t[q].op("["):
+				c := closeOf(t, q)
+				for c >= 0 && at(c+1).op(")") {
+					c++
+				}
+				return c >= 0 && assigns(at(c+1)) && at(c+1).Text == "="
+			case t[q].op("("):
+				return false
+			}
+		}
+		return false
+	}
+	for i := 0; i < len(t); i++ {
+		// the object's module, for a member access at i (x.name / x[...])
+		objMod := func(obj int) string {
+			switch {
+			case at(obj).word("exports") && (!at(obj-1).op(".") || at(obj-2).word("module") && !at(obj-3).op(".")):
+				return ownExports // exports.f =, module.exports.f =: this file's own module
+			case at(obj).op(")") && at(obj-1).Kind == Str && at(obj-2).op("(") && at(obj-3).word("require") && !at(obj-4).op("."):
+				return at(obj - 1).Text // require('./m').f =
+			case at(obj).Kind == Ident && !at(obj-1).op(".") && !at(obj-1).op("?."):
+				if m, ok := fi.Imports[at(obj).Text]; ok && m.Name == "" {
+					return m.Module // m.f = after const m = require('./m')
+				}
+			}
+			return ""
+		}
+		switch {
+		case t[i].Kind == Ident && i > 0 && (t[i-1].op(".") || t[i-1].op("?.")):
+			if assigns(at(i+1)) || at(i+1).op("++") || at(i+1).op("--") || at(i-3).word("delete") || at(i-2).op("++") || at(i-2).op("--") ||
+				(at(i+1).op(",") || at(i+1).op("}") || at(i+1).op("]")) && assignedGroup(i) {
+				put(t[i].Text, objMod(i-2))
+			}
+		case t[i].op("[") && i > 0:
+			c := closeOf(t, i)
+			if c < 0 {
+				continue
+			}
+			if assigns(at(c+1)) || at(c+1).op("++") || at(c+1).op("--") || at(i-2).word("delete") ||
+				(at(c+1).op(",") || at(c+1).op("}") || at(c+1).op("]")) && assignedGroup(c) {
+				if c == i+2 && t[i+1].Kind == Str && len(t[i+1].Parts) == 0 {
+					put(t[i+1].Text, objMod(i-1))
+				} else {
+					put("*", objMod(i-1)) // m[k] = ...: any member
+				}
+			}
+		}
+		// a module object used other than through a member
+		if mod, e, ok := moduleAt(i); ok {
+			next := at(e)
+			declares := at(i-1).op("=") && (at(i-3).word("const") || at(i-3).word("let") || at(i-3).word("var") || at(i-2).op("}") || at(i-2).op("]"))
+			names := at(i-1).word("const") || at(i-1).word("let") || at(i-1).word("var") || at(i-1).word("as") || at(i-1).word("import")
+			if !next.op(".") && !next.op("?.") && !next.op("[") && !declares && !names {
+				put("*", mod)
+			}
+		}
+	}
+	return out
+}
+
+// aliasMemberWritten reports whether name, a member alias of file f (const
+// name = m.name, Aliases), may be written by the project: a write of that
+// member, or of any member ("*", jsMemberWriteModules), in any file, f and
+// the module's own file included, on that module or the file its export is
+// declared in (through re-exports), on an object that is no
+// module, or on a module that does not resolve. A write on another module, or
+// on a file's own exports (exports.name = defines the module's export), does
+// not count. When the alias's own module does not resolve, every write of the
+// name counts (fail closed).
+func (p *Project) aliasMemberWritten(f, name string) bool {
+	fi := p.files[f]
+	if fi == nil || !slices.Contains(fi.Aliases, name) {
+		return false
+	}
+	m := fi.Imports[name]
+	mod := p.module(f, fi.Lang, m.Module, "")
+	decl := "" // the file that declares the export, through re-exports
+	if mod != "" {
+		decl, _ = p.exported(mod, m.Name, 0)
+	}
+	for _, h := range slices.Sorted(maps.Keys(p.files)) {
+		hi := p.files[h]
+		if hi == nil {
+			continue
+		}
+		for _, w := range hi.MemberOn {
+			n, spec, _ := strings.Cut(w, "\x00")
+			if n != m.Name && n != "*" || spec == ownExports {
+				continue // another name, or the file's own exports (the module's file defines its exports so)
+			}
+			if spec == "" || mod == "" {
+				return true
+			}
+			if g := p.module(h, hi.Lang, spec, ""); g == "" || g == mod || g == decl {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // exported finds where the name a module exports is declared: in the module,
