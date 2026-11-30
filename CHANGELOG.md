@@ -200,17 +200,18 @@ Chinese for the zh-TW pages; keep the two in step.
 - Python: in a file that calls `Markup(...)` after `from markupsafe import Markup`, `Markup.escape(x)` is
   no escape function there (the call reads as the name bound again), and the input is reported.
 - `python-verify-off-jwt-unverified` reports a token decoded without its signature checked also when
-  the code then verifies it with the provider's keys, and a decode whose `verify_signature` is turned
-  off only when a setting asks for it: the rule reads the decode, not what follows it or where the
-  option comes from. The v0.5.9 release measurement has 2 such lines.
+  the code then verifies it with the provider's keys, and a decode with `verify_signature` off that
+  runs unless a setting turns verification on: the rule reads the decode, not what follows it or the
+  condition around it. The v0.5.9 release measurement has 2 such lines.
 - PHP: input an AJAX handler reflects is reported also when the handler first checks the user's
   capability and the request's nonce through a helper method (`$this->verify()` calling
   `current_user_can()` and `check_ajax_referer()`), which leaves only the user's own request. The
   v0.5.9 release measurement has 1 such line.
-- `php-crlf-mail-header` reports some `wp_mail()` calls whose extra headers are built from settings or
-  a database query's results (an address through `sanitize_email()` included), or start as the empty
-  string `''` in an array that then goes through `apply_filters()` along with other values. The
-  v0.5.9 release measurement has 6 such lines, in two plugins and in WordPress itself.
+- `php-crlf-mail-header` reports some `wp_mail()` calls whose headers carry no input, when the headers
+  sit in the same array as an input value such as the recipient (`''` included, with or without
+  `apply_filters()`): the rule reads the whole array as input. The v0.5.9 release measurement has 4
+  such lines, in a plugin and in WordPress itself; 2 more come from the v0.5.6 known issue on a value
+  read back from a query that takes input.
 
 ## v0.5.8 — 2026-11-29
 
