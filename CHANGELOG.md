@@ -6,7 +6,7 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
-## v0.5.9 (unreleased)
+## v0.5.9 — 2026-11-30
 
 - PHP: in the `crlf` rules, a call that removes both line-break characters makes its result no input
   for their sinks, as long as it only goes through assignment, concatenation and interpolation, on a
@@ -199,6 +199,18 @@ Chinese for the zh-TW pages; keep the two in step.
   declares a function of that name in another namespace (or in none); the input is reported.
 - Python: in a file that calls `Markup(...)` after `from markupsafe import Markup`, `Markup.escape(x)` is
   no escape function there (the call reads as the name bound again), and the input is reported.
+- `python-verify-off-jwt-unverified` reports a token decoded without its signature checked also when
+  the code then verifies it with the provider's keys, and a decode whose `verify_signature` is turned
+  off only when a setting asks for it: the rule reads the decode, not what follows it or where the
+  option comes from. The v0.5.9 release measurement has 2 such lines.
+- PHP: input an AJAX handler reflects is reported also when the handler first checks the user's
+  capability and the request's nonce through a helper method (`$this->verify()` calling
+  `current_user_can()` and `check_ajax_referer()`), which leaves only the user's own request. The
+  v0.5.9 release measurement has 1 such line.
+- `php-crlf-mail-header` reports some `wp_mail()` calls whose extra headers are built from settings or
+  a database query's results (an address through `sanitize_email()` included), or start as the empty
+  string `''` in an array that then goes through `apply_filters()` along with other values. The
+  v0.5.9 release measurement has 6 such lines, in two plugins and in WordPress itself.
 
 ## v0.5.8 — 2026-11-29
 
