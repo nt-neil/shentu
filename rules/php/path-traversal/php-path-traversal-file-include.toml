@@ -9,7 +9,7 @@ sinks = ["include ", "include_once", "require ", "require_once", "include(", "re
   "load_template(", "STM_LMS_Templates::load_lms_template("]
 sanitizers = ["in_array", "basename(", "sanitize_file_name(", "validate_file("]
 fix = "Never include a path derived from input: map the value to a fixed list of files (array lookup or in_array with strict mode) before including."
-refs = ["CVE-2026-41228", "CVE-2026-62858", "CVE-2024-3136"]
+refs = ["CVE-2026-41228", "CVE-2026-62858", "CVE-2024-3136", "CVE-2025-13035"]
 
 # These template loaders include the file their first argument names; the other
 # arguments are data for the template. (Loaders that also take a template

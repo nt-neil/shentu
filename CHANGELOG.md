@@ -6,7 +6,7 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
-## v0.5.9 (unreleased)
+## v0.5.9 — 2026-11-30
 
 - PHP: in the `crlf` rules, a call that removes both line-break characters makes its result no input
   for their sinks, as long as it only goes through assignment, concatenation and interpolation, on a
@@ -108,6 +108,11 @@ Chinese for the zh-TW pages; keep the two in step.
   flag, a search value or a column name is not reported, as before). `parse_str($q, $out)` now fills `$out` with the input of
   `$q`, its fields and keys, line breaks that `%0d%0a` decodes to included; the one-argument form is not
   followed, as before.
+- PHP: a closure called where it is written is followed after every keyword the PHP grammar lets an
+  expression follow (php-src's `zend_language_parser.y`): `clone` and `yield from` join `return`,
+  `echo`, `print`, `throw`, `yield`, `include`/`require` and `and`/`or`/`xor`, in any case. A method or
+  static of a keyword's name (`$o->return(...)(...)`, `$o->do(...)`, `Foo::clone(...)`) is a call of it,
+  and no longer reported as such a closure; a function of that name neither.
 - app_code_audit's cross-file check annotation (`checked_by`) is no longer given through a member
   alias (`const f = b.f`) whose member any file of the project may write: `require('./b').f = ...`
   under any specifier of the module, through a handle on it, with any assignment operator, as a
@@ -187,11 +192,26 @@ Chinese for the zh-TW pages; keep the two in step.
 - JavaScript and PHP, in the XSS output rules: a name bound to an escape function is no escape function
   (`const esc = require("escape-html")`, `const enc = require("he").encode`,
   `const esc = escapeHtml.bind(null)`, PHP `$esc = 'htmlspecialchars';`), and the input is reported.
+- PHP: an expression in a `case` label is not read (the parser skips it), so a closure called there,
+  or a sink in it, is not reported.
 - PHP: in a file that declares a namespace, an escape function (`esc_html(` and the like) is no escape
   function when that file has a class method of the same name, or when another file of the project
   declares a function of that name in another namespace (or in none); the input is reported.
 - Python: in a file that calls `Markup(...)` after `from markupsafe import Markup`, `Markup.escape(x)` is
   no escape function there (the call reads as the name bound again), and the input is reported.
+- `python-verify-off-jwt-unverified` reports a token decoded without its signature checked also when
+  the code then verifies it with the provider's keys, and a decode with `verify_signature` off that
+  runs unless a setting turns verification on: the rule reads the decode, not what follows it or the
+  condition around it. The v0.5.9 release measurement has 2 such lines.
+- PHP: input an AJAX handler reflects is reported also when the handler first checks the user's
+  capability and the request's nonce through a helper method (`$this->verify()` calling
+  `current_user_can()` and `check_ajax_referer()`), which leaves only the user's own request. The
+  v0.5.9 release measurement has 1 such line.
+- `php-crlf-mail-header` reports some `wp_mail()` calls whose headers carry no input, when the headers
+  sit in the same array as an input value such as the recipient (`''` included, with or without
+  `apply_filters()`): the rule reads the whole array as input. The v0.5.9 release measurement has 4
+  such lines, in a plugin and in WordPress itself; 2 more come from the v0.5.6 known issue on a value
+  read back from a query that takes input.
 
 ## v0.5.8 — 2026-11-29
 

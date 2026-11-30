@@ -59,7 +59,6 @@ php-hardcoded-secret-crypto-key
 php-ldapi-filter
 php-nosqli-mongo-query
 php-open-redirect-redirect
-php-path-traversal-file-include
 php-path-traversal-file-read
 php-path-traversal-file-write
 php-path-traversal-joomla-file

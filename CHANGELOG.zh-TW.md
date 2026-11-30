@@ -3,7 +3,7 @@
 CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本與日期必須一致，
 每個版本都要有內容（`go test ./cmd/sitegen` 會檢查）。
 
-## v0.5.9 (unreleased)
+## v0.5.9 — 2026-11-30
 
 - PHP：在 `crlf` 規則裡，把兩種換行字元都拿掉的呼叫，結果在這類規則的 sink 不再算輸入，前提是之後只經過指派、串接、放進 `"..."` 字串，而且是函式裡一般的變數（不是物件的屬性），不會被 reference（`&`）、`extract()` 或 `global` 改寫（經過任何函式，包含 `implode()` 和 `urldecode` 這類解碼函式，就再次算輸入）：`str_replace` 或 `str_ireplace` 的 search 清單是字面值，裡面有 `"\r"` 和 `"\n"`（位置不限，也可以和其他字串放在一起），而且每個 replacement 都是不含這兩個字元的字面值；`strtr` 的 key 和 value 都是字面值，或者 `from`、`to` 都是字面值，條件相同；`preg_replace` 用單一的字面值 pattern 拿掉每個 `\r` 和 `\n`，沒有 `e` modifier，replacement 是字面值，也沒有 limit。只認這幾種寫明的寫法，而且只對這一類規則有效；只拿掉其中一種、單引號的 `'\r'`、heredoc，或任何不是字面值的寫法，輸入仍然照報；檔案有 namespace 宣告時沒有加 `\` 的 `str_replace(`，或有 `use function` 指到這個名稱時，也照報。
 - PHP：在 `crlf` 規則裡，拿掉換行字元的值放進 `"..."` 字串（`"KEY={$v}"`、`"KEY=$v"`），或用 `.=` 接上去，仍然算沒有換行字元，和串接一樣；但字串裡每一段帶輸入的部分都要拿掉換行字元才算，所以 `"{$clean}\r\n{$_GET['x']}"` 和 `$h = $clean; $h .= $_GET['x'];` 照報。放進字串的是物件的屬性（`{$this->v}`）時，和以前一樣照報。
@@ -23,6 +23,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
   - `php-crlf-env-write`：請求的輸入出現在 `file_put_contents` 寫進 `.env` 檔案的內容裡。
   - 先拿掉換行字元的值不回報，條件見上面換行字元那一項。新增 3 個 bench 案例：Serendipity（CVE-2026-39971）和 ci4ms（CVE-2026-39394），以及 Element Pack Addons for Elementor（CVE-2026-0673），都抓得到。第三個是規則完成之後，用原本的案例量測時找到的，規則沒有為它調整。
 - PHP：輸入在被呼叫的函式裡經過 array 函式（`array_merge`、`array_values`、`array_slice`、`array_keys`、`array_flip`、`array_combine`、`array_unique`、`array_reverse`、`array_chunk`、`array_column`、`array_replace`、`array_fill_keys`，以及 `array_diff`、`array_intersect` 的第一個參數）時，現在會繼續追蹤，和在讀取輸入的函式本身裡一樣：`g($_POST)` 呼叫 `function g($u) { foreach (array_flip($u) as $k => $v)`，再把 `$k` 放進信件 header，會照報。函式自己讀取輸入、再經過這些函式回傳時也一樣，但只限輸入在值或 key 裡；輸入只在位移、長度、flag、比對的值或欄位名稱時，和以前一樣不報。`parse_str($q, $out)` 現在會把 `$q` 的輸入放進 `$out`，欄位和 key 都算，`%0d%0a` 解碼出的換行也算；只有一個參數的寫法和以前一樣不追蹤。
+- PHP：寫出來就立刻呼叫的 closure，現在在 PHP 語法可以接運算式的每一個關鍵字後面都會追蹤（依據 php-src 的 `zend_language_parser.y`）：`clone`、`yield from`，加上原有的 `return`、`echo`、`print`、`throw`、`yield`、`include`/`require` 和 `and`/`or`/`xor`，不分大小寫。以關鍵字命名的 method 或 static（`$o->return(...)(...)`、`$o->do(...)`、`Foo::clone(...)`）是呼叫它本身，不再被當成這種 closure 照報；同名的函式也一樣不算。
 - app_code_audit 的跨檔檢查標註（`checked_by`），不再透過「專案裡其他檔案可能改寫其成員」的 member alias（`const f = b.f`）給出：例如用模組的任何一種 specifier 寫 `require('./b').f = ...`、透過指向它的 handle 寫入、用任何指派運算子、當成解構的目標或用計算出來的 key 寫入、寫在可能就是它的物件上，或模組物件被用在讀取或呼叫成員以外的地方（傳給 `Object.assign`、`Object.defineProperty` 或任何函式）。finding 和以前一樣照報。寫在別的模組上，或寫在檔案自己的 `exports` 上，仍保留標註。
 - PHP：`unset($p)` 之後 `$p` 就不存在了，所以之後的 `extract(..., EXTR_SKIP)` 會用 array 的值設定它，`EXTR_PREFIX_SAME` 也一樣（這時沒有同名的變數），這樣帶進來的輸入照報：參數、method 或 closure 的 `use` 變數、函式自己的變數都一樣，只在某個分支 unset 也算。`$p = null` 仍算已定義，`unset()` 之後重新指派也算；`extract()` 的其他 flag 和以前一樣。
 - PHP：XSS 輸出規則（`php-xss-echo-html`、`php-xss-echo-attribute`、`php-xss-echo-url`）裡，escape 函式的名稱可能指向別的函式時，輸入不會再被當成已經處理過，和其他規則一樣：在宣告了 namespace 的檔案裡，專案在某個 namespace 定義了同名函式，或用 `use function` 引入了別的函式時，前面沒有 `\` 的 `esc_html(`、`esc_attr(`、`esc_url(` 這類 escape 函式照報。`\esc_html(` 指的就是 WordPress 的函式；沒有 namespace 的檔案裡，同名的函式就是 WordPress 自己的，都和以前一樣。
@@ -42,8 +43,12 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - CVE-2026-0673 的修正版 Element Pack Addons for Elementor 8.3.16 仍然會被回報（`php-crlf-mail-header`），原因有三個，每一個單獨存在都會讓它被回報：檔案有 namespace 宣告，所以沒有加 `\` 的 `str_replace(` 不會被當成拿掉換行字元，見上面換行字元那一項；header 先組在變數裡、再傳給 `wp_mail` 時，標記沒有保留，因為引擎不知道 `wp_mail` 不會改寫參數（傳給 `mail`，或直接放在參數裡，就會保留）；header 裡的 email 只在條件裡用 `is_email` 檢查（這裡是設定一個表示錯誤的變數）：任何形式的條件都不算檢查（`if (!is_email($m)) { return; }` 也一樣），只有把 `is_email` 的回傳值當成新的值來用，才算。
 - PHP：`parse_str($q, $out)` 取出的欄位，之後在專案自己的 helper 裡被處理過時，仍然照報：例如 helper 組 query string 時對每個值做 `urlencode`、query builder 的 method 裡用 `esc_sql`，或表名先對照實際存在的資料表。引擎讀不出這類 helper 內部的處理。
 - JavaScript 和 PHP 的 XSS 輸出規則：綁定到 escape 函式的名稱不算 escape 函式（`const esc = require("escape-html")`、`const enc = require("he").encode`、`const esc = escapeHtml.bind(null)`、PHP 的 `$esc = 'htmlspecialchars';`），輸入照報。
+- PHP：`case` 後面的運算式不會被讀取（parser 會直接跳過），所以在那裡立刻呼叫的 closure，或其中的 sink，都不會照報。
 - PHP：在宣告了 namespace 的檔案裡，如果這個檔案有同名的 class method，或專案裡別的檔案在別的 namespace（或沒有 namespace）定義了同名函式，`esc_html(` 這類 escape 函式就不算數，輸入照報。
 - Python：檔案在 `from markupsafe import Markup` 之後呼叫了 `Markup(...)` 時，`Markup.escape(x)` 在這個檔案裡不算 escape 函式（這個呼叫被當成名稱已經改成指向別的函式），輸入照報。
+- `python-verify-off-jwt-unverified`：token 先不檢查簽章就 decode，之後程式再用提供者的金鑰驗證，仍然照報；`verify_signature` 關閉的 decode，只要設定沒有打開驗證就會執行，也照報。規則只讀 decode 本身，不讀之後的程式，也不讀它外面的條件。v0.5.9 的發版量測有 2 行是這樣。
+- PHP：AJAX handler 把輸入原樣寫回回應時，即使 handler 一開始就透過 helper method 檢查了使用者的權限和請求的 nonce（`$this->verify()` 裡呼叫 `current_user_can()` 和 `check_ajax_referer()`），只剩使用者自己送出的請求，這個輸入仍然照報。v0.5.9 的發版量測有 1 行是這樣。
+- `php-crlf-mail-header` 對一些 `wp_mail()` 呼叫仍然照報：header 本身不帶輸入，但和收件人這類輸入放在同一個 array 裡（`''` 也一樣，不論有沒有經過 `apply_filters()`），規則把整個 array 當成輸入。v0.5.9 的發版量測有 4 行是這樣，在一個外掛和 WordPress 本身；另外 2 行來自 v0.5.6 的已知問題：從資料庫讀回的值，查詢帶了輸入就算輸入。
 
 ## v0.5.8 — 2026-11-29
 
