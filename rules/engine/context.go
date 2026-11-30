@@ -897,10 +897,12 @@ var outSubject = map[string]int{"preg_match": 2, "preg_match_all": 2, "parse_str
 
 // outParamStmt: after preg_match($p, $s, $m), parse_str($q, $out) or
 // exec($c, $output), the variable written is defined by the call, so what it
-// held before (a value extract() set, say) is gone. Whether it holds parts of
-// the subject's input is not followed, as before: it reads as clean, unless
-// the variable written is the subject itself (preg_match($p, $m, $m),
-// parse_str($q, $q)): then it keeps what it held.
+// held before (a value extract() set, say) is gone. parse_str($q, $out) fills
+// $out with the fields of $q, decoded: an array holding the subject's input
+// (its line breaks may come back from %0d%0a, so no lb). For preg_match and
+// exec whether it holds parts of the subject's input is not followed, as
+// before: it reads as clean. The variable written being the subject itself
+// (preg_match($p, $m, $m), parse_str($q, $q)) keeps what it held.
 func (a *analysis) outParamStmt(st state, t []Token) {
 	if !a.php {
 		return
@@ -924,7 +926,12 @@ func (a *analysis) outParamStmt(st state, t []Token) {
 				continue
 			}
 			if tg := stripParens(args[x-1]); len(tg) == 1 && tg[0].Kind == Var && !(len(subj) == 1 && subj[0].Kind == Var && subj[0].Text == tg[0].Text) {
-				a.setTarget(st, tg, val{}, "=", false)
+				v := val{}
+				if t[i].Text == "parse_str" && len(subj) > 0 {
+					sv := a.argVal(st, subj, false)
+					v = val{taint: sv.taint, weak: sv.weak, arr: sv.taint} // the fields of $q, keys and values
+				}
+				a.setTarget(st, tg, v, "=", false)
 			}
 		}
 	}

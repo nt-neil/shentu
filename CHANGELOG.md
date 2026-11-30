@@ -77,7 +77,6 @@ Chinese for the zh-TW pages; keep the two in step.
   `.jsx` file fits `js` as a `.tsx` file fits `ts`). A
   `github` case without `lang` is `ts`, as every one was before, so the existing cases load and score
   the same.
-
 - Rules: a new class, `crlf` (CWE-93, CWE-77), for a line break written into a line-based format,
   with two PHP rules, both tier `info` until measured:
   - `php-crlf-mail-header`: request input, the `Host` header included, in the extra headers of
@@ -101,6 +100,16 @@ Chinese for the zh-TW pages; keep the two in step.
   reported, as does a method of an object
   (`self.escape(x)`). A module imported under another name (`import markupsafe as m`) is reported as
   before.
+- PHP: input that goes through an array function inside a function it is given to (`array_merge`,
+  `array_values`, `array_slice`, `array_keys`, `array_flip`, `array_combine`, `array_unique`,
+  `array_reverse`, `array_chunk`, `array_column`, `array_replace`, `array_fill_keys`, and the first
+  argument of `array_diff` and `array_intersect`) is now followed there, as it already was in the
+  function that reads the input: `g($_POST)` with `function g($u) { foreach (array_flip($u) as $k => $v)`
+  putting `$k` into a mail header is reported. So is a function that reads input itself and returns it
+  through one of them, when the input is among the values or keys (input only in an offset, a length, a
+  flag, a search value or a column name is not reported, as before). `parse_str($q, $out)` now fills `$out` with the input of
+  `$q`, its fields and keys, line breaks that `%0d%0a` decodes to included; the one-argument form is not
+  followed, as before.
 
 ### Known issues
 
@@ -130,7 +139,6 @@ Chinese for the zh-TW pages; keep the two in step.
 - In Python, a member of the same name as a sanitizer in the same file (`n = cfg.secure_filename`), read
   or written, makes that sanitizer read as bound to something else (engine-sanitizer-shadowing), and
   the input it stops is reported.
-
 - Serendipity 2.6.0, the fixed release of CVE-2026-39971, is still reported
   (`php-crlf-mail-header`): its headers have their line breaks removed, but they are then passed by
   reference through a plugin hook and joined with `implode()`, and either one makes them input again.
@@ -148,6 +156,13 @@ Chinese for the zh-TW pages; keep the two in step.
   is.
 - Python: in a file that calls `Markup(...)` after `from markupsafe import Markup`, `Markup.escape(x)` is
   no escape function there (the call reads as the name bound again), and the input is reported.
+- PHP: a field of `parse_str($q, $out)` that a project's own helper then makes clean is still reported:
+  `urlencode` applied to each value while a helper builds a query string, `esc_sql` inside a query
+  builder's method, or a table name checked against the real tables. The engine does not read the
+  cleaning inside such helpers.
+- JavaScript and PHP, in the XSS output rules: a name bound to an escape function is no escape function
+  (`const esc = require("escape-html")`, `const enc = require("he").encode`,
+  `const esc = escapeHtml.bind(null)`, PHP `$esc = 'htmlspecialchars';`), and the input is reported.
 
 ## v0.5.8 — 2026-11-29
 
