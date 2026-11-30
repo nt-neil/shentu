@@ -139,7 +139,9 @@ const DefaultProjectWork = 1_500_000_000
 // 12: Members (memberWrites).
 // 13: JavaScript Imports hold members a declaration takes from a module
 // (indexJSMemberAliases), and require('./m').f is no longer the module.
-const indexVersion = "13"
+// 14: JavaScript Aliases (the Imports indexJSMemberAliases adds) and MemberOn
+// (the module of each member write).
+const indexVersion = "14"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
@@ -160,6 +162,8 @@ type fileIndex struct {
 	Routes    []routeRef        `json:"rt,omitempty"` // registrations naming a handler, maybe in another file (routes.go)
 	Sinks     []string          `json:"s,omitempty"`  // rules some sink of which the file may hold (sinkNames): one no file holds finds nothing across files
 	Members   []string          `json:"mw,omitempty"` // JavaScript and Python: names the file writes as a member (memberWrites): bound anywhere to something else, maybe (nameShadowed)
+	Aliases   []string          `json:"ma,omitempty"` // JavaScript: the Imports names indexJSMemberAliases added (const f = m.f)
+	MemberOn  []string          `json:"mo,omitempty"` // JavaScript: "name\x00module" for each member write, the module as written when the object is require('m') or a module the file imports whole, "" for any other object (jsMemberWriteModules)
 }
 
 type classIndex struct {
@@ -595,6 +599,7 @@ func indexFile(e *Engine, lang string, src []byte) *fileIndex {
 	case "js":
 		indexJS(toks, fi)
 		fi.Members = memberWrites(toks)
+		fi.MemberOn = jsMemberWriteModules(toks, fi)
 	}
 	if b.hit || b.limited {
 		fi.Limited = true
@@ -1368,8 +1373,86 @@ func indexJSMemberAliases(t []Token, fi *fileIndex, add func(local, module, name
 		}
 		if named[unquote(a.module)] == 1 && called(a) && (a.ns == "" || readOnly(a.ns)) {
 			add(a.local, a.module, a.name)
+			fi.Aliases = append(fi.Aliases, a.local)
 		}
 	}
+}
+
+// ownExports is jsMemberWriteModules's module for a write on the file's own
+// exports (exports.f =, module.exports.f =): no other module.
+const ownExports = "\x01exports"
+
+// jsMemberWriteModules lists, for each member write memberWrites reads as
+// x.name = (or x["name"] =), "name\x00module": the module as written when x
+// is require('m') or a name the file imports whole (const m = require('./m')),
+// ownExports for exports and module.exports, "" for any other object, which
+// may be the module under another name.
+func jsMemberWriteModules(t []Token, fi *fileIndex) []string {
+	var out []string
+	for i := 1; i+1 < len(t); i++ {
+		var name string
+		obj := 0 // the token before the "." or "[" of the member
+		switch {
+		case t[i].Kind == Ident && t[i-1].op(".") && t[i+1].op("=") && !(i+2 < len(t) && t[i+2].op("=")):
+			name, obj = t[i].Text, i-2
+		case t[i].Kind == Str && t[i-1].op("[") && t[i+1].op("]") && i+2 < len(t) && t[i+2].op("=") && !(i+3 < len(t) && t[i+3].op("=")):
+			name, obj = t[i].Text, i-2
+		default:
+			continue
+		}
+		mod := ""
+		switch {
+		case obj >= 0 && t[obj].word("exports") && (obj == 0 || !t[obj-1].op(".") || obj >= 2 && t[obj-2].word("module") && !(obj >= 3 && t[obj-3].op("."))):
+			mod = ownExports // exports.f =, module.exports.f =: this file's own module
+		case obj >= 3 && t[obj].op(")") && t[obj-1].Kind == Str && t[obj-2].op("(") && t[obj-3].word("require") && !(obj >= 4 && t[obj-4].op(".")):
+			mod = t[obj-1].Text // require('./m').f =
+		case obj >= 0 && t[obj].Kind == Ident && !(obj >= 1 && (t[obj-1].op(".") || t[obj-1].op("?."))):
+			if m, ok := fi.Imports[t[obj].Text]; ok && m.Name == "" {
+				mod = m.Module // m.f = after const m = require('./m')
+			}
+		}
+		out = append(out, name+"\x00"+mod)
+	}
+	return out
+}
+
+// aliasMemberWritten reports whether name, a member alias of file f (const
+// name = m.name, Aliases), may be written by the project outside the module it
+// is taken from: a member write of that name in any other file (and in f
+// itself) on that module, on an object that is no module, or on a module that
+// does not resolve. A write on another module does not count. The module's
+// own file and the one declaring the export are left out (exports.name =
+// there defines it). Unresolved, every write of the name counts (fail closed).
+func (p *Project) aliasMemberWritten(f, name string) bool {
+	fi := p.files[f]
+	if fi == nil || !slices.Contains(fi.Aliases, name) {
+		return false
+	}
+	m := fi.Imports[name]
+	mod := p.module(f, fi.Lang, m.Module, "")
+	decl := ""
+	if mod != "" {
+		decl, _ = p.exported(mod, m.Name, 0)
+	}
+	for _, h := range slices.Sorted(maps.Keys(p.files)) {
+		hi := p.files[h]
+		if hi == nil || mod != "" && (h == mod || h == decl) {
+			continue
+		}
+		for _, w := range hi.MemberOn {
+			n, spec, _ := strings.Cut(w, "\x00")
+			if n != m.Name || spec == ownExports {
+				continue // another name, or the file's own exports
+			}
+			if spec == "" || mod == "" {
+				return true
+			}
+			if g := p.module(h, hi.Lang, spec, ""); g == "" || g == mod {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // exported finds where the name a module exports is declared: in the module,
