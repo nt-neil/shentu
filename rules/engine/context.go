@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -621,8 +622,23 @@ func (a *analysis) unsetStmt(st state, t []Token) {
 	for _, arg := range splitTop(inside(t, 1, c), isComma) {
 		if key, _, ok := a.pathKey(arg); ok && !strings.HasSuffix(key, "[*]") {
 			a.setTarget(st, arg, val{}, "=", false)
+			if extractable(key) && !strings.Contains(key, sepCh) {
+				st[unsetKey+key] = entry{} // $p no longer exists: extract(..., EXTR_SKIP) sets it (extractAny)
+			}
 		}
 	}
+}
+
+// unsetKey marks a plain variable unset($p) left undefined on some path, until
+// it is assigned again. The variable still reads as null (no input); only
+// extract() with EXTR_SKIP reads the mark, as a name it may define (S-325-1).
+// Joined across paths like any key, so an unset on one branch counts.
+const unsetKey = "\x00unset:"
+
+// skipOnly reports extract()'s EXTR_SKIP alone: define what is undefined,
+// overwrite nothing, no prefix.
+func (m extractMode) skipOnly() bool {
+	return !m.overwrite && m.create && !m.prefixAll && !m.prefixSame && !m.prefixIfExists
 }
 
 // parseStrScope reports whether t[i] starts parse_str($q) or mb_parse_str($q)
@@ -703,7 +719,11 @@ func (a *analysis) extractStmt(st state, t []Token) {
 	v := a.expr(st, inner, false)
 	for _, item := range splitTop(body, isComma) {
 		if len(item) > 2 && item[0].Kind == Str && len(item[0].Parts) == 0 && item[1].op("=>") && isIdentName(item[0].Text) {
-			if name := m.target(item[0].Text, a.defined(st, "$"+item[0].Text)); name != "" {
+			defined := a.defined(st, "$"+item[0].Text)
+			if _, unset := st[unsetKey+"$"+item[0].Text]; unset && m.skipOnly() {
+				defined = false // unset($p) on some path: EXTR_SKIP may set it
+			}
+			if name := m.target(item[0].Text, defined); name != "" {
 				a.setTarget(st, []Token{{Kind: Var, Text: "$" + name, Line: t[0].Line}}, v, "=", false)
 			}
 		}
@@ -845,6 +865,9 @@ func (a *analysis) extractAny(st state, m extractMode, v val, keep string) {
 	// A parameter is defined, input or not: EXTR_SKIP keeps it, EXTR_IF_EXISTS
 	// and the overwriting flags replace it.
 	for _, p := range a.curParams {
+		if _, unset := st[unsetKey+p]; unset {
+			continue // unset($p): no longer defined
+		}
 		if _, ok := st[p]; !ok && extractable(p) && p != keep {
 			st[p] = entry{}
 		}
@@ -874,6 +897,13 @@ func (a *analysis) extractAny(st state, m extractMode, v val, keep string) {
 	}
 	if m.create {
 		mark(extractKey)
+	}
+	if m.skipOnly() {
+		for _, k := range slices.Sorted(maps.Keys(st)) {
+			if n, ok := strings.CutPrefix(k, unsetKey); ok && extractable(n) && n != keep {
+				mark(n) // unset($p) on some path: EXTR_SKIP sets it there
+			}
+		}
 	}
 	if m.prefixAll || m.prefixSame || m.prefixIfExists {
 		p := anyPrefix // the prefix not written out: any name with a "_" after its first letter may be prefix_key
