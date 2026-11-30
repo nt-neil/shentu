@@ -32,6 +32,7 @@ async def greet(request):
 [[samples]]
 kind = "safe"
 code = '''
+import html
 async def greet(request):
     who = html.escape(request.query.get("name", "guest"))
     page = "<p>Welcome back, " + who + "</p>"

@@ -20,6 +20,13 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
   - 先拿掉換行字元的值不回報，條件見上面換行字元那一項。新增 3 個 bench 案例：Serendipity（CVE-2026-39971）和 ci4ms（CVE-2026-39394），以及 Element Pack Addons for Elementor（CVE-2026-0673），都抓得到。第三個是規則完成之後，用原本的案例量測時找到的，規則沒有為它調整。
 - PHP：輸入在被呼叫的函式裡經過 array 函式（`array_merge`、`array_values`、`array_slice`、`array_keys`、`array_flip`、`array_combine`、`array_unique`、`array_reverse`、`array_chunk`、`array_column`、`array_replace`、`array_fill_keys`，以及 `array_diff`、`array_intersect` 的第一個參數）時，現在會繼續追蹤，和在讀取輸入的函式本身裡一樣：`g($_POST)` 呼叫 `function g($u) { foreach (array_flip($u) as $k => $v)`，再把 `$k` 放進信件 header，會照報。函式自己讀取輸入、再經過這些函式回傳時也一樣，但只限輸入在值或 key 裡；輸入只在位移、長度、flag、比對的值或欄位名稱時，和以前一樣不報。`parse_str($q, $out)` 現在會把 `$q` 的輸入放進 `$out`，欄位和 key 都算，`%0d%0a` 解碼出的換行也算；只有一個參數的寫法和以前一樣不追蹤。
 - PHP：`unset($p)` 之後 `$p` 就不存在了，所以之後的 `extract(..., EXTR_SKIP)` 會用 array 的值設定它，`EXTR_PREFIX_SAME` 也一樣（這時沒有同名的變數），這樣帶進來的輸入照報：參數、method 或 closure 的 `use` 變數、函式自己的變數都一樣，只在某個分支 unset 也算。`$p = null` 仍算已定義，`unset()` 之後重新指派也算；`extract()` 的其他 flag 和以前一樣。
+- PHP：XSS 輸出規則（`php-xss-echo-html`、`php-xss-echo-attribute`、`php-xss-echo-url`）裡，escape 函式的名稱可能指向別的函式時，輸入不會再被當成已經處理過，和其他規則一樣：在宣告了 namespace 的檔案裡，專案在某個 namespace 定義了同名函式，或用 `use function` 引入了別的函式時，前面沒有 `\` 的 `esc_html(`、`esc_attr(`、`esc_url(` 這類 escape 函式照報。`\esc_html(` 指的就是 WordPress 的函式；沒有 namespace 的檔案裡，同名的函式就是 WordPress 自己的，都和以前一樣。
+- 規則：新增 `verify-off` 類別（CWE-347），對應沒有檢查簽章的 token，共兩條規則：
+  - `python-verify-off-jwt-unverified`：PyJWT 的 `jwt.decode` 帶 `"verify_signature": False` 或 `verify=False`，以及 python-jose 的 `jwt.get_unverified_claims`。用金鑰解碼、只讀未驗證的 header，或只關掉其他檢查，都不回報；經過 import 別名（`import jwt as pyjwt`）的解碼目前也還讀不到。
+  - `js-verify-off-alg-from-token`：jsonwebtoken 的 `jwt.verify` 的 `algorithms`，取自它正在檢查的那個 token 的 header（用 `jwt.decode` 讀出），token 因此可以自己指定 `none`。`algorithms` 寫死的不回報。
+  - 兩條都是 `info` 等級。新增 4 個 bench 案例：OpenLearnX（CVE-2026-44720）、tugtainer（CVE-2026-87004）、SQLBot（CVE-2025-15598，目前還抓不到：修正的位置離解碼那一行超過 10 行，超出 bench 比對的範圍），以及 parse-server（CVE-2026-27804，不再列為 known gap）。
+- Python：檔案裡有空字串（`''`、`b''`）時，透過模組呼叫的 sanitizer（`import werkzeug.utils` 之後的 `werkzeug.utils.secure_filename(x)`）不會再失效。原因是檢查模組名稱有沒有被改綁定時，任何空字串都被當成那個名稱。模組名稱真的被改綁定時（`werkzeug = fake`、`import evil as werkzeug`），仍然不算 sanitizer。
+- Python：規則寫成帶模組名稱的 sanitizer（`html.escape(`、`markupsafe.escape(`、`os.path.basename(`、`tornado.escape.xhtml_escape(`），以及輸出類規則這樣判斷的 escape 函式，現在只有在呼叫的確實是檔案從專案外 import 的那個模組時才算：例如 `import html`、`import os` 或 `from os import path` 之後的 `path.basename(x)`、`from urllib import parse` 之後的 `parse.quote(x)`。專案自己的 `html.py`、`import re as html`、`import html.parser as html`、`html = re`、名為 `html` 的參數、函式被改寫（`markupsafe.escape = ...`、`setattr`）、同一個名稱從兩個不同的模組 import，或完全沒有 import，輸入都照報；物件的方法（`self.escape(x)`）也照報。用別的名稱 import 的模組（`import markupsafe as m`）和以前一樣照報。
 
 ### 已知問題
 
@@ -28,13 +35,15 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - 從另一個檔案 import 的函式（解構的 `require` 也一樣），呼叫結果會帶著參數的 taint，不讀函式本體，所以 helper 就算檢查或改寫了輸入，也會多報。解構的 `require` 現在和 `h.pick(x)` 用同一套處理。受影響的修正版會從不報變成仍報，而且因為看不到跨檔的檢查，不會帶 `checked_by`。
 - JavaScript 和 Python 的 `checked_by` 標註，有可能指向某個函式在被重新綁定之前的 sanitizer 或檢查（例如在另一個檔案重新綁定，或是跨多行的 decorator），因為這類寫法稽核讀不出來。這筆 finding 仍然會列出，標註也會請你確認。
 - 掃描框架本身的原始碼時，從專案內模組 import 的 sanitizer 或檢查會被當成名稱已經改成指向別的函式（engine-sanitizer-shadowing），例如 `url_has_allowed_host_and_scheme` 這類 `if` 檢查不再停住輸入，finding 會多報；`safe_join` 也在部分呼叫路徑上多報。一般應用程式從安裝的套件 import 時不受影響。
-- 專案裡有和 sanitizer 的 import 來源套件同名的檔案時（例如專案有 `util/flask.py`，程式寫的是 `from flask import url_for`），這個 sanitizer 會被當成名稱已經改成指向別的函式（engine-sanitizer-shadowing），它原本會停住的輸入照報。
+- 專案裡有和 sanitizer 的 import 來源套件同名的檔案時（例如專案有 `util/flask.py`，程式寫的是 `from flask import url_for`），這個 sanitizer 會被當成名稱已經改成指向別的函式（engine-sanitizer-shadowing），它原本會停住的輸入照報。透過模組呼叫的 sanitizer 也一樣（專案有 `util/html.py`，程式寫 `import html` 再呼叫 `html.escape(x)`）。
 - Python 的同一個檔案裡，只要有和 sanitizer 同名的成員（例如 `n = cfg.secure_filename`），不論是讀取還是寫入，這個 sanitizer 都會被當成名稱已經改成指向別的函式（engine-sanitizer-shadowing），它原本會停住的輸入照報。
 - CVE-2026-39971 的修正版 Serendipity 2.6.0 仍然會被回報（`php-crlf-mail-header`）：它的 header 先拿掉了換行字元，但之後以 reference（`&`）傳進外掛的 hook，再用 `implode()` 接起來，這兩者都會讓值再次算輸入。
 - CVE-2026-39394 的修正版 ci4ms 0.31.4.0 仍然會被回報（`php-crlf-env-write`）：值先拿掉了換行字元，但之後經過 `preg_replace` 才寫進檔案，經過任何函式都會讓值再次算輸入。
 - CVE-2026-0673 的修正版 Element Pack Addons for Elementor 8.3.16 仍然會被回報（`php-crlf-mail-header`），原因有三個，每一個單獨存在都會讓它被回報：檔案有 namespace 宣告，所以沒有加 `\` 的 `str_replace(` 不會被當成拿掉換行字元，見上面換行字元那一項；header 先組在變數裡、再傳給 `wp_mail` 時，標記沒有保留，因為引擎不知道 `wp_mail` 不會改寫參數（傳給 `mail`，或直接放在參數裡，就會保留）；header 裡的 email 只在條件裡用 `is_email` 檢查（這裡是設定一個表示錯誤的變數）：任何形式的條件都不算檢查（`if (!is_email($m)) { return; }` 也一樣），只有把 `is_email` 的回傳值當成新的值來用，才算。
 - PHP：`parse_str($q, $out)` 取出的欄位，之後在專案自己的 helper 裡被處理過時，仍然照報：例如 helper 組 query string 時對每個值做 `urlencode`、query builder 的 method 裡用 `esc_sql`，或表名先對照實際存在的資料表。引擎讀不出這類 helper 內部的處理。
 - JavaScript 和 PHP 的 XSS 輸出規則：綁定到 escape 函式的名稱不算 escape 函式（`const esc = require("escape-html")`、`const enc = require("he").encode`、`const esc = escapeHtml.bind(null)`、PHP 的 `$esc = 'htmlspecialchars';`），輸入照報。
+- PHP：在宣告了 namespace 的檔案裡，如果這個檔案有同名的 class method，或專案裡別的檔案在別的 namespace（或沒有 namespace）定義了同名函式，`esc_html(` 這類 escape 函式就不算數，輸入照報。
+- Python：檔案在 `from markupsafe import Markup` 之後呼叫了 `Markup(...)` 時，`Markup.escape(x)` 在這個檔案裡不算 escape 函式（這個呼叫被當成名稱已經改成指向別的函式），輸入照報。
 
 ## v0.5.8 — 2026-11-29
 
