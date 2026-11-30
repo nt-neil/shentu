@@ -3,6 +3,53 @@
 CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本與日期必須一致，
 每個版本都要有內容（`go test ./cmd/sitegen` 會檢查）。
 
+## v0.5.9 — 2026-11-30
+
+- PHP：在 `crlf` 規則裡，把兩種換行字元都拿掉的呼叫，結果在這類規則的 sink 不再算輸入，前提是之後只經過指派、串接、放進 `"..."` 字串，而且是函式裡一般的變數（不是物件的屬性），不會被 reference（`&`）、`extract()` 或 `global` 改寫（經過任何函式，包含 `implode()` 和 `urldecode` 這類解碼函式，就再次算輸入）：`str_replace` 或 `str_ireplace` 的 search 清單是字面值，裡面有 `"\r"` 和 `"\n"`（位置不限，也可以和其他字串放在一起），而且每個 replacement 都是不含這兩個字元的字面值；`strtr` 的 key 和 value 都是字面值，或者 `from`、`to` 都是字面值，條件相同；`preg_replace` 用單一的字面值 pattern 拿掉每個 `\r` 和 `\n`，沒有 `e` modifier，replacement 是字面值，也沒有 limit。只認這幾種寫明的寫法，而且只對這一類規則有效；只拿掉其中一種、單引號的 `'\r'`、heredoc，或任何不是字面值的寫法，輸入仍然照報；檔案有 namespace 宣告時沒有加 `\` 的 `str_replace(`，或有 `use function` 指到這個名稱時，也照報。
+- PHP：在 `crlf` 規則裡，拿掉換行字元的值放進 `"..."` 字串（`"KEY={$v}"`、`"KEY=$v"`），或用 `.=` 接上去，仍然算沒有換行字元，和串接一樣；但字串裡每一段帶輸入的部分都要拿掉換行字元才算，所以 `"{$clean}\r\n{$_GET['x']}"` 和 `$h = $clean; $h .= $_GET['x'];` 照報。放進字串的是物件的屬性（`{$this->v}`）時，和以前一樣照報。
+- PHP：key 全是字面值的 array（`['db.host' => $_POST['h']]`）傳給函式，或傳給子類別無法覆寫的方法時（private 或 final 方法、final 類別裡的 `$this->m($u)`，以及沒有繼承任何類別時的 `self::m($u)`；寫在 closure 或 arrow function 裡的呼叫不算，因為 closure 的 `$this` 和 scope 可以被換掉），key 仍然算字面值：在被呼叫的函式裡對參數跑 `foreach`，取到的 key 不算輸入，和呼叫端一樣；值仍然算輸入。只有在呼叫端看得到這個 array 的每一次寫入時才成立（沒有 `extract()`、沒有在這之前以 reference（`&`）傳進別的函式、沒有 `global`）。另外，函式自己的參數不再被當成 global scope 的變數。
+- 呼叫的值現在是呼叫的回傳值。從 v0.2.5 起，引擎在呼叫之後讀的是被呼叫函式名稱裡存的值，所以指定給名稱的 arrow 或函式運算式，或是解構 `require` 取得的函式，回傳的輸入會被漏掉（`const get = (r) => r.query.x; res.send(get(req))`）。現在所有語言的這類 finding 都會照報。
+- 從整個 import 進來的模組取出的函式，現在和透過 import 的呼叫一樣，會跨進那個模組追蹤：例如先寫 `const utils = require('./utils')`，再寫 `const headerOf = utils.headerOf`、`const { headerOf } = utils`（包括改名），或 `const headerOf = require('./utils').headerOf`。只在檔案不可能把這個名稱改成指向別的函式或值時才這樣做：名稱是模組最上層的 `const`、檔案只呼叫它，而且檔案只提到這個模組一次、只讀取它。其他情況照舊，不追蹤這個呼叫。
+- 程式碼把 sanitizer 的名稱改成指向別的函式或物件時，輸入不會再被當成已經處理過：例如本地的 `def secure_filename(x): return x`、`const path = { basename: (x) => x }`、PHP namespace 自己的 `function basename($x)`、`from os.path import normpath as secure_filename`、同名的參數，或 `use function` 指到別的函式。同一個檔案裡這樣寫會照報，在專案裡任何檔案這樣寫也會照報。專案自己同名的函式，如果是透過模組呼叫真正的 sanitizer（`def secure_filename(x): return werkzeug.utils.secure_filename(x)`），輸入仍然算已經處理過；透過這個 sanitizer 已知的來源模組（`werkzeug.utils`、`html`、`markupsafe`、`os.path`）直接呼叫也一樣，以前這種寫法會報；透過其他模組（`re.escape`、`urllib.parse.quote`）呼叫，輸入仍然照報。
+- app_code_audit 新增跨檔檢查標註（cross-file check annotation）：逐檔讀到的 finding，如果跨檔追蹤呼叫後，流到這一行的輸入是在另一個檔案的 sanitizer 或檢查停下的（例如拒絕 `..` 和絕對路徑的路徑 helper、Tornado base class 的 `self.sanitize_next_url()`），就加上 `checked_by`。這筆 finding 照樣列出、照樣送出通知，嚴重度不變；`checked_by` 寫出那個 sanitizer 或檢查的檔案、行號和種類，說明文字是「跨檔看到檢查，請確認」；同一個檔案裡，這種 finding 排在同嚴重度的其他 finding 之後。不會因此拿掉任何 finding。v0.5.8 的已知問題「檢查寫在另一個檔案時仍然會回報」仍然存在：現在會標註，但仍然列出。sanitizer 的名稱或它所屬的物件，在那個檔案裡只要出現在呼叫和單純的 import 以外的地方，或者專案裡有檔案把它當成成員改寫（例如 `String.prototype.startsWith = ...`），就不會標註；有其他檔案的 flow 沒經過檢查就到達的那一行也不標註；只要有檔案的跨檔呼叫沒有追完，這次稽核就完全不標註。cvebench 的 `-scanpath product` 也用同樣的方式標註，並另外統計「fix 位置的 finding 全部帶 `checked_by` 的 fixed FP」；fixed FP 本身的數字照算。
+- PHP：`extract()` 帶 `EXTR_SKIP` 時，已經定義的變數會保留原值。函式的參數，以及 closure 裡用 `use (...)` 帶進來的變數（外層沒設過時是 null），都算已經定義，所以 `extract($atts, EXTR_SKIP)` 不會再把這些變數當成輸入。Code Snippets 3.9.2 對 CVE-2025-13035 的修正（closure 裡 extract shortcode 的屬性，再 include 它帶進來的路徑）不再被報，3.9.1 仍然會報。`EXTR_IF_EXISTS` 會照 PHP 的行為覆寫帶進來的變數，所以照報。
+- cvebench：`github` 案例（原始碼取自 git tag）除了 TypeScript，現在也可以是 JavaScript 或 Python，用 `lang` 寫明是哪一種（`ts`、`js` 或 `python`，要和修正檔案的語言相同；`.jsx` 檔案算 `js`，和 `.tsx` 算 `ts` 一樣）。沒寫 `lang` 的 `github` 案例當成 `ts`，和以前一樣，所以原來的案例讀取和計分都不變。
+- 規則：新增 `verify-off` 類別（CWE-347），對應沒有檢查簽章的 token，共兩條規則：
+  - `python-verify-off-jwt-unverified`：PyJWT 的 `jwt.decode` 帶 `"verify_signature": False` 或 `verify=False`，以及 python-jose 的 `jwt.get_unverified_claims`。用金鑰解碼、只讀未驗證的 header，或只關掉其他檢查，都不回報；經過 import 別名（`import jwt as pyjwt`）的解碼目前也還讀不到。
+  - `js-verify-off-alg-from-token`：jsonwebtoken 的 `jwt.verify` 的 `algorithms`，取自它正在檢查的那個 token 的 header（用 `jwt.decode` 讀出），token 因此可以自己指定 `none`。`algorithms` 寫死的不回報。
+  - 兩條都是 `info` 等級。新增 4 個 bench 案例：OpenLearnX（CVE-2026-44720）、tugtainer（CVE-2026-87004）、SQLBot（CVE-2025-15598，目前還抓不到：修正的位置離解碼那一行超過 10 行，超出 bench 比對的範圍），以及 parse-server（CVE-2026-27804，不再列為 known gap）。
+- 規則：新增 `crlf` 類別（CWE-93、CWE-77），對應寫進以行為單位的格式裡的換行字元，共兩條 PHP 規則，在量測之前都是 `info` 等級：
+  - `php-crlf-mail-header`：請求的輸入（包含 `Host` header）放進 `mail()` 或 `wp_mail()` 的額外 header（第 4 個參數）。
+  - `php-crlf-env-write`：請求的輸入出現在 `file_put_contents` 寫進 `.env` 檔案的內容裡。
+  - 先拿掉換行字元的值不回報，條件見上面換行字元那一項。新增 3 個 bench 案例：Serendipity（CVE-2026-39971）和 ci4ms（CVE-2026-39394），以及 Element Pack Addons for Elementor（CVE-2026-0673），都抓得到。第三個是規則完成之後，用原本的案例量測時找到的，規則沒有為它調整。
+- PHP：輸入在被呼叫的函式裡經過 array 函式（`array_merge`、`array_values`、`array_slice`、`array_keys`、`array_flip`、`array_combine`、`array_unique`、`array_reverse`、`array_chunk`、`array_column`、`array_replace`、`array_fill_keys`，以及 `array_diff`、`array_intersect` 的第一個參數）時，現在會繼續追蹤，和在讀取輸入的函式本身裡一樣：`g($_POST)` 呼叫 `function g($u) { foreach (array_flip($u) as $k => $v)`，再把 `$k` 放進信件 header，會照報。函式自己讀取輸入、再經過這些函式回傳時也一樣，但只限輸入在值或 key 裡；輸入只在位移、長度、flag、比對的值或欄位名稱時，和以前一樣不報。`parse_str($q, $out)` 現在會把 `$q` 的輸入放進 `$out`，欄位和 key 都算，`%0d%0a` 解碼出的換行也算；只有一個參數的寫法和以前一樣不追蹤。
+- PHP：寫出來就立刻呼叫的 closure，現在在 PHP 語法可以接運算式的每一個關鍵字後面都會追蹤（依據 php-src 的 `zend_language_parser.y`）：`clone`、`yield from`，加上原有的 `return`、`echo`、`print`、`throw`、`yield`、`include`/`require` 和 `and`/`or`/`xor`，不分大小寫。以關鍵字命名的 method 或 static（`$o->return(...)(...)`、`$o->do(...)`、`Foo::clone(...)`）是呼叫它本身，不再被當成這種 closure 照報；同名的函式也一樣不算。
+- app_code_audit 的跨檔檢查標註（`checked_by`），不再透過「專案裡其他檔案可能改寫其成員」的 member alias（`const f = b.f`）給出：例如用模組的任何一種 specifier 寫 `require('./b').f = ...`、透過指向它的 handle 寫入、用任何指派運算子、當成解構的目標或用計算出來的 key 寫入、寫在可能就是它的物件上，或模組物件被用在讀取或呼叫成員以外的地方（傳給 `Object.assign`、`Object.defineProperty` 或任何函式）。finding 和以前一樣照報。寫在別的模組上，或寫在檔案自己的 `exports` 上，仍保留標註。
+- PHP：`unset($p)` 之後 `$p` 就不存在了，所以之後的 `extract(..., EXTR_SKIP)` 會用 array 的值設定它，`EXTR_PREFIX_SAME` 也一樣（這時沒有同名的變數），這樣帶進來的輸入照報：參數、method 或 closure 的 `use` 變數、函式自己的變數都一樣，只在某個分支 unset 也算。`$p = null` 仍算已定義，`unset()` 之後重新指派也算；`extract()` 的其他 flag 和以前一樣。
+- PHP：XSS 輸出規則（`php-xss-echo-html`、`php-xss-echo-attribute`、`php-xss-echo-url`）裡，escape 函式的名稱可能指向別的函式時，輸入不會再被當成已經處理過，和其他規則一樣：在宣告了 namespace 的檔案裡，專案在某個 namespace 定義了同名函式，或用 `use function` 引入了別的函式時，前面沒有 `\` 的 `esc_html(`、`esc_attr(`、`esc_url(` 這類 escape 函式照報。`\esc_html(` 指的就是 WordPress 的函式；沒有 namespace 的檔案裡，同名的函式就是 WordPress 自己的，都和以前一樣。
+- Python：檔案裡有空字串（`''`、`b''`）時，透過模組呼叫的 sanitizer（`import werkzeug.utils` 之後的 `werkzeug.utils.secure_filename(x)`）不會再失效。原因是檢查模組名稱有沒有被改綁定時，任何空字串都被當成那個名稱。模組名稱真的被改綁定時（`werkzeug = fake`、`import evil as werkzeug`），仍然不算 sanitizer。
+- Python：規則寫成帶模組名稱的 sanitizer（`html.escape(`、`markupsafe.escape(`、`os.path.basename(`、`tornado.escape.xhtml_escape(`），以及輸出類規則這樣判斷的 escape 函式，現在只有在呼叫的確實是檔案從專案外 import 的那個模組時才算：例如 `import html`、`import os` 或 `from os import path` 之後的 `path.basename(x)`、`from urllib import parse` 之後的 `parse.quote(x)`。專案自己的 `html.py`、`import re as html`、`import html.parser as html`、`html = re`、名為 `html` 的參數、函式被改寫（`markupsafe.escape = ...`、`setattr`）、同一個名稱從兩個不同的模組 import，或完全沒有 import，輸入都照報；物件的方法（`self.escape(x)`）也照報。用別的名稱 import 的模組（`import markupsafe as m`）和以前一樣照報。
+
+### 已知問題
+
+- 存在變數裡的 sanitizer（`const clean = escapeHtml; res.send(clean(req.query.x))`）不再算已經處理過；名稱先存了輸入、之後再指定成不含輸入的函式（`let f = <source>; f = () => ...`），兩者會被當成同一個：輸入照報。
+- 從另一個檔案 import 的函式（解構的 `require` 也一樣），呼叫結果會帶著參數的 taint，不讀函式本體，所以 helper 就算檢查或改寫了輸入，也會多報。解構的 `require` 現在和 `h.pick(x)` 用同一套處理。受影響的修正版會從不報變成仍報，而且因為看不到跨檔的檢查，不會帶 `checked_by`。
+- JavaScript 和 Python 的 `checked_by` 標註，有可能指向某個函式在被重新綁定之前的 sanitizer 或檢查（例如在另一個檔案重新綁定，或是跨多行的 decorator），因為這類寫法稽核讀不出來。這筆 finding 仍然會列出，標註也會請你確認。
+- 掃描框架本身的原始碼時，從專案內模組 import 的 sanitizer 或檢查會被當成名稱已經改成指向別的函式（engine-sanitizer-shadowing），例如 `url_has_allowed_host_and_scheme` 這類 `if` 檢查不再停住輸入，finding 會多報；`safe_join` 也在部分呼叫路徑上多報。一般應用程式從安裝的套件 import 時不受影響。
+- 專案裡有和 sanitizer 的 import 來源套件同名的檔案時（例如專案有 `util/flask.py`，程式寫的是 `from flask import url_for`），這個 sanitizer 會被當成名稱已經改成指向別的函式（engine-sanitizer-shadowing），它原本會停住的輸入照報。透過模組呼叫的 sanitizer 也一樣（專案有 `util/html.py`，程式寫 `import html` 再呼叫 `html.escape(x)`）。
+- Python 的同一個檔案裡，只要有和 sanitizer 同名的成員（例如 `n = cfg.secure_filename`），不論是讀取還是寫入，這個 sanitizer 都會被當成名稱已經改成指向別的函式（engine-sanitizer-shadowing），它原本會停住的輸入照報。
+- CVE-2026-39971 的修正版 Serendipity 2.6.0 仍然會被回報（`php-crlf-mail-header`）：它的 header 先拿掉了換行字元，但之後以 reference（`&`）傳進外掛的 hook，再用 `implode()` 接起來，這兩者都會讓值再次算輸入。
+- CVE-2026-39394 的修正版 ci4ms 0.31.4.0 仍然會被回報（`php-crlf-env-write`）：值先拿掉了換行字元，但之後經過 `preg_replace` 才寫進檔案，經過任何函式都會讓值再次算輸入。
+- CVE-2026-0673 的修正版 Element Pack Addons for Elementor 8.3.16 仍然會被回報（`php-crlf-mail-header`），原因有三個，每一個單獨存在都會讓它被回報：檔案有 namespace 宣告，所以沒有加 `\` 的 `str_replace(` 不會被當成拿掉換行字元，見上面換行字元那一項；header 先組在變數裡、再傳給 `wp_mail` 時，標記沒有保留，因為引擎不知道 `wp_mail` 不會改寫參數（傳給 `mail`，或直接放在參數裡，就會保留）；header 裡的 email 只在條件裡用 `is_email` 檢查（這裡是設定一個表示錯誤的變數）：任何形式的條件都不算檢查（`if (!is_email($m)) { return; }` 也一樣），只有把 `is_email` 的回傳值當成新的值來用，才算。
+- PHP：`parse_str($q, $out)` 取出的欄位，之後在專案自己的 helper 裡被處理過時，仍然照報：例如 helper 組 query string 時對每個值做 `urlencode`、query builder 的 method 裡用 `esc_sql`，或表名先對照實際存在的資料表。引擎讀不出這類 helper 內部的處理。
+- JavaScript 和 PHP 的 XSS 輸出規則：綁定到 escape 函式的名稱不算 escape 函式（`const esc = require("escape-html")`、`const enc = require("he").encode`、`const esc = escapeHtml.bind(null)`、PHP 的 `$esc = 'htmlspecialchars';`），輸入照報。
+- PHP：`case` 後面的運算式不會被讀取（parser 會直接跳過），所以在那裡立刻呼叫的 closure，或其中的 sink，都不會照報。
+- PHP：在宣告了 namespace 的檔案裡，如果這個檔案有同名的 class method，或專案裡別的檔案在別的 namespace（或沒有 namespace）定義了同名函式，`esc_html(` 這類 escape 函式就不算數，輸入照報。
+- Python：檔案在 `from markupsafe import Markup` 之後呼叫了 `Markup(...)` 時，`Markup.escape(x)` 在這個檔案裡不算 escape 函式（這個呼叫被當成名稱已經改成指向別的函式），輸入照報。
+- `python-verify-off-jwt-unverified`：token 先不檢查簽章就 decode，之後程式再用提供者的金鑰驗證，仍然照報；`verify_signature` 關閉的 decode，只要設定沒有打開驗證就會執行，也照報。規則只讀 decode 本身，不讀之後的程式，也不讀它外面的條件。v0.5.9 的發版量測有 2 行是這樣。
+- PHP：AJAX handler 把輸入原樣寫回回應時，即使 handler 一開始就透過 helper method 檢查了使用者的權限和請求的 nonce（`$this->verify()` 裡呼叫 `current_user_can()` 和 `check_ajax_referer()`），只剩使用者自己送出的請求，這個輸入仍然照報。v0.5.9 的發版量測有 1 行是這樣。
+- `php-crlf-mail-header` 對一些 `wp_mail()` 呼叫仍然照報：header 本身不帶輸入，但和收件人這類輸入放在同一個 array 裡（`''` 也一樣，不論有沒有經過 `apply_filters()`），規則把整個 array 當成輸入。v0.5.9 的發版量測有 4 行是這樣，在一個外掛和 WordPress 本身；另外 2 行來自 v0.5.6 的已知問題：從資料庫讀回的值，查詢帶了輸入就算輸入。
+
 ## v0.5.8 — 2026-11-29
 
 - 新增 `reference` 等級，給只看呼叫寫法、不看輸入的規則用（只有 `sources = []` 的規則可以用）。app_code_audit 和聊天會把這類發現排在其他發現之後，另外標示出來；每日報告只用一行寫出筆數。這類發現不會主動送出通知，也不交給攻擊偵測。`info` 和 `alert` 兩個等級不變。

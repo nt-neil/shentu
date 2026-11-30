@@ -28,6 +28,7 @@ class Widget(tornado.web.RequestHandler):
 [[samples]]
 kind = "safe"
 code = '''
+import tornado.escape
 class Widget(tornado.web.RequestHandler):
     def get(self):
         theme = self.get_argument("theme", "light")

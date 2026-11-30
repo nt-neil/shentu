@@ -29,6 +29,7 @@ async def continue_page(request: Request):
 [[samples]]
 kind = "safe"
 code = '''
+import urllib.parse
 @app.get("/continue")
 async def continue_page(request: Request):
     dest = request.query_params.get("dest", "")

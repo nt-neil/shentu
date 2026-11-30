@@ -26,7 +26,7 @@ type Case struct {
 	Vulnerable string    `toml:"vulnerable"` // release (for composer: git tag) that has the flaw
 	Fixed      string    `toml:"fixed"`      // first release with the fix
 	Class      string    `toml:"class"`      // a rule class, a key of classes
-	Lang       string    `toml:"lang"`       // php, python, js or ts
+	Lang       string    `toml:"lang"`       // php, python, js or ts; a github case may leave it out, and is then ts
 	FixFiles   []FixFile `toml:"fix_files"`
 	SourceURL  string    `toml:"source_url"` // CVE.org, NVD, GitHub Advisory or OSV
 	Note       string    `toml:"note"`       // one sentence in our own words
@@ -67,7 +67,7 @@ type FixFile struct {
 
 var (
 	ecosystems = map[string]string{"wordpress-plugin": "php", "composer": "php", "pypi": "python", "npm": "js", "github": "ts"}
-	classes    = map[string]bool{"sqli": true, "cmdi": true, "code-eval": true, "deserialization": true, "path-traversal": true, "xss": true, "ssrf": true, "open-redirect": true, "xxe": true, "ldapi": true, "nosqli": true, "file-upload": true, "weak-crypto": true, "hardcoded-secret": true} // ldapi: LDAP injection, nosqli: NoSQL operator injection, file-upload: dangerous file type accepted, weak-crypto: broken algorithm or hash, hardcoded-secret: credential in source
+	classes    = map[string]bool{"sqli": true, "cmdi": true, "code-eval": true, "deserialization": true, "path-traversal": true, "xss": true, "ssrf": true, "open-redirect": true, "xxe": true, "ldapi": true, "nosqli": true, "file-upload": true, "weak-crypto": true, "hardcoded-secret": true, "crlf": true, "verify-off": true} // ldapi: LDAP injection, nosqli: NoSQL operator injection, file-upload: dangerous file type accepted, weak-crypto: broken algorithm or hash, hardcoded-secret: credential in source, crlf: a line break written into a line-based format, verify-off: a signature check turned off or chosen by the input
 	idRe       = regexp.MustCompile(`^(CVE-\d{4}-\d{4,}|GHSA(-[23456789cfghjmpqrvwx]{4}){3})$`)
 	versionRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*$`)
 	tagRe      = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._-]*/)?[A-Za-z0-9][A-Za-z0-9._+-]*@[0-9][A-Za-z0-9._+-]*$`) // monorepo tags: name@1.2.3
@@ -102,6 +102,9 @@ func loadCases(dir string) ([]Case, error) {
 			return nil, fmt.Errorf("%s: unknown keys %v", name, extra)
 		}
 		c.file = name
+		if c.Ecosystem == "github" && c.Lang == "" {
+			c.Lang = "ts" // ts was the only language a github case could have, so it stays the default
+		}
 		if err := c.check(); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
@@ -109,6 +112,27 @@ func loadCases(dir string) ([]Case, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
+}
+
+// githubLangs are the languages a github case may name: a project on GitHub
+// with release tags and no registry package, in any of the scanned languages
+// but PHP (which composer covers).
+var githubLangs = map[string]bool{"ts": true, "js": true, "python": true}
+
+// fileFits reports whether a file of language l (engine.LangOf) can be a fix
+// file or sink of a case in lang: its own language, or the JSX form of it
+// (.tsx for ts, .jsx for js).
+func fileFits(lang, l string) bool {
+	return l == lang || lang == "ts" && l == "tsx" || lang == "js" && l == "jsx"
+}
+
+// langFits reports whether a case's language goes with its ecosystem: the
+// registry's own language, or for github one of githubLangs.
+func langFits(eco, lang string) bool {
+	if eco == "github" {
+		return githubLangs[lang]
+	}
+	return ecosystems[eco] == lang
 }
 
 func (c Case) check() error {
@@ -119,7 +143,7 @@ func (c Case) check() error {
 		return fmt.Errorf("file must be named %s.toml", c.ID)
 	case ecosystems[c.Ecosystem] == "":
 		return fmt.Errorf("ecosystem %q is not one of wordpress-plugin, composer, pypi, npm, github", c.Ecosystem)
-	case ecosystems[c.Ecosystem] != c.Lang:
+	case !langFits(c.Ecosystem, c.Lang):
 		return fmt.Errorf("lang %q does not fit ecosystem %s", c.Lang, c.Ecosystem)
 	case !packageRe[c.Ecosystem].MatchString(c.Package):
 		return fmt.Errorf("package %q is not a valid %s name", c.Package, c.Ecosystem)
@@ -149,7 +173,7 @@ func (c Case) check() error {
 			return fmt.Errorf("fix file %s is listed twice", p)
 		}
 		seen[p] = true
-		if l := engine.LangOf(p); l != c.Lang && !(c.Lang == "ts" && l == "tsx") {
+		if !fileFits(c.Lang, engine.LangOf(p)) {
 			return fmt.Errorf("fix file %s is not a %s file", p, c.Lang)
 		}
 		if skipped(p) {
@@ -180,7 +204,7 @@ func (c Case) checkSinks() error {
 		if p == "" || path.Clean(p) != p || path.IsAbs(p) || p == ".." || strings.HasPrefix(p, "../") || strings.Contains(p, "\\") {
 			return fmt.Errorf("sink %q must be a clean relative path", p)
 		}
-		if l := engine.LangOf(p); l != c.Lang && !(c.Lang == "ts" && l == "tsx") {
+		if !fileFits(c.Lang, engine.LangOf(p)) {
 			return fmt.Errorf("sink %s is not a %s file", p, c.Lang)
 		}
 		if sl.Vulnerable < 1 || sl.Fixed < 0 {

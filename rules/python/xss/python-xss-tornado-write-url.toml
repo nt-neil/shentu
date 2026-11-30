@@ -28,6 +28,7 @@ class BackLink(tornado.web.RequestHandler):
 [[samples]]
 kind = "safe"
 code = '''
+import tornado.escape
 class BackLink(tornado.web.RequestHandler):
     def get(self):
         target = self.get_argument("back", "")

@@ -30,16 +30,16 @@ binary (`.goreleaser.yaml` builds the root package alone).
 
 ## Cases
 
-One file per vulnerability, `cves/<id>.toml` (TypeScript cases in `cves-ts/`, run with `-cases bench/cves-ts`). A case holds facts, never code:
+One file per vulnerability, `cves/<id>.toml` (TypeScript cases in `cves-ts/`, run with `-cases bench/cves-ts`; a `github` case in JavaScript or Python goes in `cves/` with the others of its language). A case holds facts, never code:
 
 | field | |
 |---|---|
 | `id` | CVE or GHSA id, also the file name |
-| `ecosystem` | `wordpress-plugin`, `composer`, `pypi`, `npm` or `github` (TypeScript projects: npm packages ship compiled JavaScript, so the source comes from the git tag) |
+| `ecosystem` | `wordpress-plugin`, `composer`, `pypi`, `npm` or `github` (a project whose source is taken from the git tag: TypeScript, whose npm packages ship compiled JavaScript, or a JavaScript or Python application not published as a package) |
 | `package` | plugin slug, `owner/repo` on GitHub for Composer and github, or the registry name |
 | `vulnerable`, `fixed` | the last vulnerable and the first fixed release (git tag for Composer and github) |
 | `class` | one of the rule classes: `sqli`, `cmdi`, `code-eval`, `deserialization`, `path-traversal`, `xss`, `ssrf`, `open-redirect`, `xxe`, `ldapi`, `nosqli`, `file-upload`, `weak-crypto`, `hardcoded-secret` |
-| `lang` | `php`, `python`, `js` or `ts` (checked with the js rules) |
+| `lang` | `php`, `python`, `js` or `ts` (checked with the js rules); it must fit the ecosystem: a `github` case names `ts`, `js` or `python`, the one its fix files are written in (a `github` case without `lang` is `ts`) |
 | `[[fix_files]]` | each file the fix commit or changeset changed: `path` from the package root, and `vulnerable` / `fixed` lists of `[first, last]` lines it changed in each release |
 | `source_url` | the advisory on CVE.org, NVD, GitHub Advisory or OSV |
 | `note` | one plain sentence in our own words |
@@ -65,7 +65,8 @@ never in `holdout/`, and is cited the same way. Report the two groups and
 it was not designed from.
 
 `holdout/` is a second set in the same format, for measuring only
-(`go run ./cmd/cvebench -cases bench/holdout`). No rule may cite a hold-out case
+(`go run ./cmd/cvebench -cases bench/holdout`). It holds every language, TypeScript included
+(there is no `holdout-ts/`). `baseline-holdout.md` is one run of the cases there were then; cases added after it have no baseline until the set is run again. No rule may cite a hold-out case
 and none may repeat a case of `cves/`; a test checks both. Its numbers tell
 whether an improvement measured on `cves/` carries over.
 A hold-out case whose miss or false positive is then used to design a change

@@ -28,6 +28,7 @@ class EchoNote(tornado.web.RequestHandler):
 [[samples]]
 kind = "safe"
 code = '''
+import tornado.escape
 class EchoNote(tornado.web.RequestHandler):
     def get(self):
         note = self.get_argument("note", "")

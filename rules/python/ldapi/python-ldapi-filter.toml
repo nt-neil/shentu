@@ -50,6 +50,7 @@ def find(request):
 [[samples]]
 kind = "safe"
 code = '''
+import ldap.filter
 @app.route('/lookup')
 def lookup():
     uid = request.args.get('uid')
