@@ -39,23 +39,33 @@ Kind: cve
   `extract( $atts, EXTR_SKIP )` at `:295` was read as replacing `$filepath`.
   `engine--extract-skip.md` (a precision record) fixed that; with it the fixed
   release is no longer reported (Measurement).
+- Known limit: a closure stored in a variable and called later is still
+  reported with `EXTR_SKIP`, because only a closure called where it is written
+  binds its parameters and `use` captures. For example
+  `$c = function( $atts ) use ( $filepath ) { extract( $atts, EXTR_SKIP ); require_once $filepath; }; $c( $atts );`
+  is reported. That errs toward reporting, not toward missing a flow.
 
 ## Probes
-Neutral fixtures, product path, run through the CVE bench probe:
+Neutral fixtures, product path. "reported" and "not reported" are the include
+rule's result; "not run" means the fixture did not exist yet on that build:
 
-| fixture | base 6d845c74 | integ 37f1b639 | integ ff9fdf7f | expected |
+| fixture | before the closure binding (6d845c74) | integ 37f1b639 | integ ff9fdf7f | expected |
 |---|---|---|---|---|
-| a helper `extract()`s the shortcode's `$atts` and requires its own path parameter | reported | reported | not run | reported |
-| the same inside an immediately called closure that captures the path with `use` | - | reported | not run | reported |
-| the closure with `use`, `extract( $atts, EXTR_SKIP )` | not run | reported | - | not reported |
-| the closure with `use`, `extract( $atts )`, no flag | not run | reported | reported | reported |
-| the path as a parameter of the closure, `extract( $atts, EXTR_SKIP )` | not run | - | - | not reported |
-| `EXTR_SKIP`, `EXTR_PREFIX_ALL` in a plain function, the path assigned before | - | - | not run | not reported |
+| a helper `extract()`s the shortcode's `$atts`, no flag, and requires its own path parameter | reported | reported | reported | reported |
+| an immediately called closure that captures the path with `use`, `extract( $atts )`, no flag | not reported | reported | reported | reported |
+| the same closure, `extract( $atts, EXTR_SKIP )` | not run | reported | not reported | not reported |
+| the path as a parameter of the closure, `extract( $atts, EXTR_SKIP )` | not run | not reported | not reported | not reported |
+| `EXTR_SKIP` or `EXTR_PREFIX_ALL` in a plain function, the path assigned before | not reported | not reported | not reported | not reported |
+| a closure stored in `$c`, captures the path with `use`, `EXTR_SKIP`, called as `$c( $atts )` | not run | not run | reported | not reported (the known limit) |
 
-The three `EXTR_SKIP` and no-flag closure rows are
+The three closure rows with `use` or a parameter are
 `rules/engine/testdata/extfx/g/a.php` (`:9`, `:15`, `:21`), checked by
-`TestExtractSkipDefined` in `rules/engine/extrskip_test.go`; the ff9fdf7f column
-is that test.
+`TestExtractSkipDefined` in `rules/engine/extrskip_test.go`. The ff9fdf7f column
+is from the review's probe (19 shapes, `.agent-team` only), run again by the
+rule lane on the head of this change: besides the rows above, a `use` capture
+by reference, `EXTR_SKIP | EXTR_REFS` and a static closure are not reported, and
+`unset` before `EXTR_SKIP`, `EXTR_OVERWRITE`, `EXTR_PREFIX_SAME`, a flag given as
+a number or a variable, and `call_user_func` are reported.
 
 ## Process
 - Rule lane: the case, reading the fix, the neutral fixtures, the probe that
@@ -66,11 +76,17 @@ is that test.
   fixed, so the bench keeps the before and after; the measurement gate.
 
 ## Review
-- Not reviewed yet.
+- Round 1, 23fc4037: B0 N0 S4 (the probe table's wording and its ff9fdf7f
+  column, the finding left in the fixed release, the Measurement groups and
+  peak load, the stored-closure limit); all four taken.
 
 ## Measurement
+This change adds a case and a citation, no rule entry and no engine code, so E7
+and the other cases are not affected: the "rule source" group gains this case,
+"independent" and the hold-out cases are unchanged.
+
 Single case, CVE bench, product path, load (1-minute) 11.4 at the start and 11.5
-at the end, not voided:
+at the peak (sampled at the start and the end), not voided:
 
 | build | caught vulnerable | fixed release | findings vulnerable / fixed |
 |---|---|---|---|
@@ -78,8 +94,13 @@ at the end, not voided:
 | integ 37f1b639 + this case | caught (`php-path-traversal-file-include`) | still reports | 2 / 2 |
 
 The same case on integ ff9fdf7f (with `engine--extract-skip.md`) + this case,
-load (1-minute) 4.46 at the start and 4.34 at the end, not voided:
+load (1-minute) 4.46 at the start and 4.46 at the peak (sampled at the start and
+the end), not voided:
 
 | build | caught vulnerable | fixed release | findings vulnerable / fixed |
 |---|---|---|---|
 | integ ff9fdf7f + this case | caught (`php-path-traversal-file-include`) | - | 2 / 1 |
+
+The finding left in the fixed release is outside the fix file and is in both
+releases; in `class-front-end.php` 3.9.1 reports only `:296` and 3.9.2 reports
+nothing.
