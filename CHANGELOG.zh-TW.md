@@ -12,6 +12,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ### 已知問題
 
+- 一個檔案的跨檔追蹤報到另一個檔案的發現，如果超過「每條規則每個檔案 20 筆」的上限而沒有列出，另一個檔案的那一行仍可能標上 `checked_by`（不會移到 `checked`）：上限沒列出的筆數只記在追蹤的那個檔案，沒有記到發現所在的檔案。
 - 以下寫法不追蹤：hook 名稱不是字面值（`apply_filters($name, ...)`）；註冊時直接寫 closure（`add_filter('hook', function ($v) { ... })`）；callback 放在變數裡或用 new 建立（`[$obj, 'm']`、`[new C(), 'm']`）；有 namespace 的函式名稱（`'NS\\cb'`）；`_ref_array` 的清單不是字面值或帶有 key。
 - callback 寫成 `[$this, 'm']` 或 `[static::class, 'm']` 時，一律接到寫註冊的那個類別的 `m`，子類別覆寫的 `m` 不追；`[parent::class, 'm']` 則完全不追。`accepted_args` 寫成字串（`'0'`）或 `-1` 時，當成不是字面值，所有參數都傳。
 - 來自 `global $c` 或沒寫型別的參數的物件，不推斷類別；沒寫型別的 public、protected 屬性，以及可能回傳其他值（`return null`）或有 `yield` 的函式也一樣。類別不確定時不追：透過 `self::make()`、`static::make()` 或函式拿到的 `new static`；`public`、`protected` 的 static 屬性，或寫入 `new static` 的 static 屬性；沒寫型別的 private 屬性有其他寫法（`return $this->c`、當參數、在 `list()`／`foreach`／`[...] =` 裡、前面有 `&`、`unset`、寫在別的物件上如 `$o->c`），或檔案裡有 `->{...}`、`->$name`，或類別有 trait、`__get`／`__set`。完整寫出命名空間的呼叫（`\App\get_c()`）不推斷類別。有型別的屬性接到宣告型別的方法，子類別覆寫的方法不追。檔案裡沒有其他地方呼叫這個方法時，單獨掃這個檔案不會追進去（`$c = new C(); $c->m($_GET['x'])` 也是）；完整掃描時，專案那一輪會從其他檔案追進去。

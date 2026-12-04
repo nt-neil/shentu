@@ -52,6 +52,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- A line one file's calls pass reports in another file, past the cap of 20 findings of one rule in
+  one file, may still be marked `checked_by` there (it is never moved to `checked`): what a pass's
+  cap left out is kept per pass, not per file it names.
 - Not followed: a hook name that is not a literal (`apply_filters($name, ...)`); a closure registered
   in place (`add_filter('hook', function ($v) { ... })`); a callback kept in a variable or made in place
   (`[$obj, 'm']`, `[new C(), 'm']`); a namespaced function name (`'NS\\cb'`); the `_ref_array` forms
