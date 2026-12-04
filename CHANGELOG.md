@@ -57,6 +57,11 @@ Chinese for the zh-TW pages; keep the two in step.
   written in full (`new \KK()`, `new \K()`) takes no use clause, and in a file of several namespaces
   only such names are followed: its use clauses and namespace hold for part of the file only. A
   singleton test `self::$i instanceof C` and `$this->c instanceof C` count as reads.
+- TypeScript (.tsx): an element with type arguments (`<List<Item> value={v} />`,
+  `<List<Item>>{...}</List>`, `<ui.List<A<B>> />`) is read to the end of its tag: the type arguments
+  end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
+  text, and a self-closing element never closed: the rest of the file was not analysed, and code
+  after the element, a sink too, was not reported.
 
 ### Known issues
 
