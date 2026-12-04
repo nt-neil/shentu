@@ -11,6 +11,8 @@ import (
 // right one); use function / const, group use and use A, B; foreach ($this as
 // against foreach ($this->items as; keywords in any case. Review 2: a file
 // of several namespaces resolves only names in full; \KK skips use clauses.
+// Review 3: a name in full is that class or none; a short name declared
+// twice in a file of several namespaces is not indexed.
 func TestUseAliasLinks(t *testing.T) {
 	e := engineForTest(t)
 	sinkM := "  public function m($v) {\n    global $wpdb;\n    return $wpdb->get_var(\"SELECT d FROM t ORDER BY d {$v}\");\n  }\n"
@@ -67,6 +69,17 @@ func TestUseAliasLinks(t *testing.T) {
 		{"M10 vendor absent via group Vendor\\{K as KK}, App\\Models\\K sink", map[string]string{"x.php": cls("App\\Models", "K", sinkM), "b.php": b("use Vendor\\{K as KK};\n", "$c = new KK();\n"+call)}, false},
 		{"M2c several namespaces, new \\B\\KK in full, B\\KK sink", map[string]string{"k.php": cls("Lib", "K", cleanM), "x.php": cls("B", "KK", sinkM), "b.php": "<?php\nnamespace A;\nuse Lib\\K as KK;\nnamespace B;\n$c = new \\B\\KK();\n" + call}, true},
 		{"M3d use Lib\\K; new \\K (global K clean, Lib\\K sink)", map[string]string{"k.php": cls("Lib", "K", sinkM), "g.php": "<?php\nclass K {\n" + cleanM + "}\n", "b.php": b("use Lib\\K;\n", "$c = new \\K();\n"+call)}, false},
+		{"R1 multiNS m.php A\\K clean B\\K sink; b.php ns B; new K", map[string]string{"m.php": "<?php\nnamespace A {\nclass K {\n" + cleanM + "}\n}\nnamespace B {\nclass K {\n" + sinkM + "}\n}\n", "b.php": "<?php\nnamespace B;\n$c = new K();\n" + call}, false}, // several namespaces declare K twice: K is not indexed (fail closed)
+		{"R1b swapped: A\\K sink B\\K clean; b.php ns B; new K", map[string]string{"m.php": "<?php\nnamespace A {\nclass K {\n" + sinkM + "}\n}\nnamespace B {\nclass K {\n" + cleanM + "}\n}\n", "b.php": "<?php\nnamespace B;\n$c = new K();\n" + call}, false},
+		{"R2 use B\\K; new K (A\\K sink, B\\K clean)", map[string]string{"m.php": "<?php\nnamespace A {\nclass K {\n" + sinkM + "}\n}\nnamespace B {\nclass K {\n" + cleanM + "}\n}\n", "b.php": b("use B\\K;\n", "$c = new K();\n"+call)}, false},
+		{"R2b use B\\K; new K (A\\K clean, B\\K sink)", map[string]string{"m.php": "<?php\nnamespace A {\nclass K {\n" + cleanM + "}\n}\nnamespace B {\nclass K {\n" + sinkM + "}\n}\n", "b.php": b("use B\\K;\n", "$c = new K();\n"+call)}, false}, // B\\K named in full through use, not indexed: not resolved (fail closed)
+		{"R3 new \\B\\K (A\\K sink, B\\K clean)", map[string]string{"m.php": "<?php\nnamespace A {\nclass K {\n" + sinkM + "}\n}\nnamespace B {\nclass K {\n" + cleanM + "}\n}\n", "b.php": b("", "$c = new \\B\\K();\n"+call)}, false},
+		{"R4 ns App; new K, App\\K absent, multiNS has A\\K sink", map[string]string{"m.php": "<?php\nnamespace A {\nclass K {\n" + sinkM + "}\n}\nnamespace B {\nclass K {\n" + cleanM + "}\n}\n", "b.php": "<?php\nnamespace App;\n$c = new K();\n" + call}, false},
+		{"G1 global in namespace { class K } (single block), new \\K", map[string]string{"g.php": "<?php\nnamespace {\nclass K {\n" + sinkM + "}\n}\n", "b.php": "<?php\nnamespace App;\n$c = new \\K();\n" + call}, true},
+		{"G2 global in namespace A{} namespace { class K }, new \\K", map[string]string{"g.php": "<?php\nnamespace A {\nfunction f() {}\n}\nnamespace {\nclass K {\n" + sinkM + "}\n}\n", "b.php": "<?php\nnamespace App;\n$c = new \\K();\n" + call}, false}, // global class in a file of several namespaces: not found (known issue)
+		{"G3 new \\K, only App\\Models\\K (sink) exists", map[string]string{"x.php": cls("App\\Models", "K", sinkM), "b.php": "<?php\nnamespace App;\n$c = new \\K();\n" + call}, false},
+		{"G4 new \\K, global K clean + Lib\\K sink", map[string]string{"g.php": "<?php\nclass K {\n" + cleanM + "}\n", "k.php": cls("Lib", "K", sinkM), "b.php": "<?php\nnamespace App;\n$c = new \\K();\n" + call}, false},
+		{"G5 \\K::m static, only App\\Models\\K (sink)", map[string]string{"x.php": "<?php\nnamespace App\\Models;\nclass K {\n  public static function m($v) {\n    global $wpdb;\n    return $wpdb->get_var(\"SELECT d FROM t ORDER BY d {$v}\");\n  }\n}\n", "b.php": "<?php\nnamespace App;\n\\K::m($_GET['o']);\n"}, false},
 		{"D0 control D()", map[string]string{"a.php": "<?php\nclass A {\n" + sinkM + "}\n", "d.php": D("")}, true},
 		{"F1 foreach ($this->items as $it) (not $this itself)", map[string]string{"a.php": "<?php\nclass A {\n" + sinkM + "}\n", "d.php": D("  public function each() { foreach ($this->items as $it) { echo $it; } }\n")}, true},
 		{"F2 foreach ($this as $k => &$v)", map[string]string{"a.php": "<?php\nclass A {\n" + sinkM + "}\n", "d.php": D("  public function fill() { foreach ($this as $k => &$v) { $v = 1; } }\n")}, false},

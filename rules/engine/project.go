@@ -759,6 +759,12 @@ func existsGuards(t []Token) map[string]bool {
 
 func indexPHP(t []Token, fi *fileIndex) {
 	seenNS := false
+	decls := map[string]int{} // class declarations by name
+	defer func() {
+		if fi.MultiNS { // a name declared twice in a file of several namespaces names no one class (N-363-r3-2)
+			fi.Classes = slices.DeleteFunc(fi.Classes, func(c classIndex) bool { return decls[strings.ToLower(c.Name)] > 1 })
+		}
+	}()
 	for i := 0; i < len(t); i++ {
 		tk := t[i]
 		if tk.Kind == Ident && strings.EqualFold(tk.Text, "Illuminate") {
@@ -768,6 +774,10 @@ func indexPHP(t []Token, fi *fileIndex) {
 			continue
 		}
 		switch strings.ToLower(tk.Text) {
+		case "class":
+			if i+1 < len(t) && t[i+1].Kind == Ident && !(i > 0 && wordFold(t[i-1], "new")) {
+				decls[strings.ToLower(t[i+1].Text)]++
+			}
 		case "namespace":
 			if seenNS {
 				fi.MultiNS, fi.Uses = true, nil
@@ -1858,7 +1868,7 @@ func (p *Project) class(from string, fi *fileIndex, name string) (string, classI
 		}
 		cands = global
 	}
-	if len(cands) == 0 && !viaUse { // a name use made full is that class or none (vendor/): not one of the same short name (N-363-2)
+	if len(cands) == 0 && !viaUse && !full { // \K, \B\K is that class or none (N-363-r3-1) // a name use made full is that class or none (vendor/): not one of the same short name (N-363-2)
 		cands = p.classes[lang][kn]
 	}
 	if len(cands) > 1 && lang == "php" {

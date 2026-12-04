@@ -47,6 +47,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- PHP, a file of several namespaces: its use aliases are not followed at all, nor a class named
+  twice in it, and a class of no namespace written in such a file (`namespace A {} namespace { class
+  K {} }`) is not found by `\K`.
 - Not followed: a hook name that is not a literal (`apply_filters($name, ...)`); a closure registered
   in place (`add_filter('hook', function ($v) { ... })`); a callback kept in a variable or made in place
   (`[$obj, 'm']`, `[new C(), 'm']`); a namespaced function name (`'NS\\cb'`); the `_ref_array` forms
