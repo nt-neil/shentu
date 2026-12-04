@@ -599,7 +599,7 @@ func indexFile(e *Engine, lang string, src []byte) *fileIndex {
 		fi.Guarded = guardedDecls(tree)
 		fi.Routes = e.routeRefs(lang, tree)
 		fi.Hooks = hookRefs(tree)
-		fi.RetClass = qualifyRet(retClasses(funcs), fi)
+		fi.RetClass = qualifyRet(retClasses(toks, funcs), fi)
 	case "python":
 		indexPython(toks, fi)
 		fi.Routes = e.routeRefs(lang, tree)

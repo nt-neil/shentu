@@ -538,8 +538,8 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 	var retCls map[string]string
 	var props map[string]map[string]string
 	if base == "php" {
-		hooks = hookRefs(tree) // add_filter / add_action: apply_filters and do_action call these (hooks.go)
-		retCls, props = retClasses(ff.byKey), propClasses(toks, ff.byKey) // receivers typed by what a call returns or a property holds (rettypes.go)
+		hooks = hookRefs(tree)                                        // add_filter / add_action: apply_filters and do_action call these (hooks.go)
+		retCls, props = retClasses(toks, ff.byKey), propClasses(toks) // receivers typed by what a call returns or a property holds (rettypes.go)
 	}
 	mws := koaMiddleware(base, toks, tree, ff, proj) // Koa's app.use(fn): fn's context is followed as a handler's (reqalias.go)
 	defs := phpDefines(base, toks)
