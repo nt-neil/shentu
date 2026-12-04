@@ -36,6 +36,9 @@ Chinese for the zh-TW pages; keep the two in step.
   declaring `c`, when `c` is declared with a class type (`private C $c`, or promoted in the
   constructor: `__construct(private C $c)`), or is private without a type and every mention of `->c`
   in the file is `$this->c = new C(...)` (one class) or `$this->c->...`.
+- PHP: a class imported under another name (`use Lib\K as KK;` then `new KK()`, `KK::m()`) is now
+  found in the project: the index kept the class's own name (`K`) for the alias, so the call was
+  not followed. A singleton test `self::$i instanceof C` and `$this->c instanceof C` count as reads.
 
 ### Known issues
 
@@ -52,9 +55,12 @@ Chinese for the zh-TW pages; keep the two in step.
   `self::make()`, `static::make()` or a function; a `public` or `protected` static property, or one
   written `new static`; an untyped private property mentioned any other way (`return $this->c`, as
   an argument, in `list()` / `foreach` / `[...] =`, after `&`, `unset`, on another object such as
-  `$o->c`), or in a file with `->{...}` or `->$name`, or in a class with a trait or `__get` /
-  `__set`. A fully qualified call (`\App\get_c()`) is not typed. A typed property reaches the
-  declared class's method, not a subclass's override of it. A method
+  `$o->c`), or in a file with `->{...}` or `->$name`, or in a class with a trait, `__get` /
+  `__set` or `foreach ($this ...)`; a singleton read with `??` (`return self::$i ?? (self::$i = new
+  self())`). A fully qualified call (`\App\get_c()`) is not typed. A typed property reaches the
+  declared class's method, not a subclass's override of it. A property written through Reflection
+  (`ReflectionProperty::setValue`) or `unserialize` is taken for the class its writes in the file
+  make. A method
   called on a typed receiver in a file that has no other call of it is not followed when the file is
   scanned on its own (`$c = new C(); $c->m($_GET['x'])` too); on the product path the project pass
   follows it from other files.

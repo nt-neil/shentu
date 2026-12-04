@@ -144,7 +144,8 @@ const DefaultProjectWork = 1_500_000_000
 // (the module of each member write).
 // 15: Hooks (add_filter / add_action registrations, hooks.go).
 // 16: RetClass (rettypes.go).
-const indexVersion = "16"
+// 17: Uses keeps the alias of use Foo\Bar as Baz (it kept Bar).
+const indexVersion = "17"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
@@ -697,7 +698,7 @@ func indexPHP(t []Token, fi *fileIndex) {
 			// use Foo\Bar; use Foo\Bar as Baz; use Foo\{A, B}; (inside a class, a trait use)
 			q := strings.Trim(qualifiedName(t, i+1), `\`)
 			j := i + 1
-			for j < len(t) && (t[j].Kind == Ident || t[j].op(`\`)) {
+			for j < len(t) && (t[j].Kind == Ident && !t[j].word("as") || t[j].op(`\`)) { // not past "as": use Foo\Bar as Baz names Baz
 				j++
 			}
 			if q == "" || j < len(t) && t[j].op("{") {
@@ -1761,7 +1762,7 @@ func (p *Project) class(from string, fi *fileIndex, name string) (string, classI
 		case !strings.Contains(name, `\`) && fi.Namespace != "":
 			q = fi.Namespace + `\` + name
 		}
-		name = short
+		name = q[strings.LastIndex(q, `\`)+1:] // the class's own name: use Lib\K as KK names K
 	} else if m, ok := fi.Imports[name]; ok && m.Name != "" {
 		if f := p.module(from, lang, m.Module, ""); f != "" {
 			return p.classIn(f, m.Name)
