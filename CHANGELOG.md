@@ -12,9 +12,11 @@ Chinese for the zh-TW pages; keep the two in step.
   key. A caller that reads one key (`r.full`, `const { full } = f(x)`, `f(x).full`) gets only what
   that key holds, so a path the function checked is no longer reported in the same file because
   another key carries the input, and in another file of the project the finding is marked
-  `checked_by`. Reading the whole result, a key the literal does not have, or the result of a
-  function some return of which carries input and is no such literal (a spread, a computed key, a
-  conditional expression) reads the whole value, as before.
+  `checked_by`. Reading the whole result, a key the literal does not have, a key of a result that
+  was first passed to a function, aliased or written through another name (`fill(r)`, `q = r`,
+  `Object.assign(r, ...)`), or the result of a function some return of which carries input and is
+  no such literal (a spread, a computed key, a conditional expression) or has a key whose value is a
+  function, reads the whole value, as before.
 
 ## v0.5.9 — 2026-11-30
 
