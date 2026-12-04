@@ -141,7 +141,7 @@ const DefaultProjectWork = 1_500_000_000
 // (indexJSMemberAliases), and require('./m').f is no longer the module.
 // 14: JavaScript Aliases (the Imports indexJSMemberAliases adds) and MemberOn
 // (the module of each member write).
-const indexVersion = "14"
+const indexVersion = "15"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
@@ -163,7 +163,8 @@ type fileIndex struct {
 	Sinks     []string          `json:"s,omitempty"`  // rules some sink of which the file may hold (sinkNames): one no file holds finds nothing across files
 	Members   []string          `json:"mw,omitempty"` // JavaScript and Python: names the file writes as a member (memberWrites): bound anywhere to something else, maybe (nameShadowed)
 	Aliases   []string          `json:"ma,omitempty"` // JavaScript: the Imports names indexJSMemberAliases added (const f = m.f)
-	MemberOn  []string          `json:"mo,omitempty"` // JavaScript: "name\x00module" for each member write, the module as written when the object is require('m') or a module the file imports whole, "" for any other object (jsMemberWriteModules)
+	MemberOn  []string          `json:"mo,omitempty"`
+	Hooks     []hookRef         `json:"hk,omitempty"` // PHP: add_filter / add_action registrations with a literal hook and a named callback (hooks.go) // JavaScript: "name\x00module" for each member write, the module as written when the object is require('m') or a module the file imports whole, "" for any other object (jsMemberWriteModules)
 }
 
 type classIndex struct {
@@ -592,6 +593,7 @@ func indexFile(e *Engine, lang string, src []byte) *fileIndex {
 		fi.Named = recvNamed(e, toks)
 		fi.Guarded = guardedDecls(tree)
 		fi.Routes = e.routeRefs(lang, tree)
+		fi.Hooks = hookRefs(tree)
 	case "python":
 		indexPython(toks, fi)
 		fi.Routes = e.routeRefs(lang, tree)

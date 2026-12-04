@@ -6,6 +6,20 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
+## v0.6.0 (unreleased)
+
+- PHP (WordPress): `apply_filters('hook', ...)` and `do_action('hook', ...)` now call the callbacks
+  `add_filter('hook', ...)` and `add_action('hook', ...)` register for the same literal hook name, in
+  the same file or in another file of the project: a function name (`'cb'`), `'C::m'`,
+  `[C::class, 'm']`, `['C', 'm']` and `[$this, 'm']` inside class `C`. Each callback gets the
+  arguments after the hook name, as many as the registration's `accepted_args` (1 when not given),
+  so input passed to the hook is reported at the callback's sink.
+
+### Known issues
+
+- A hook name that is not a literal (`apply_filters($name, ...)`), a closure registered in place
+  (`add_filter('hook', function ($v) { ... })`) and a callback kept in a variable are not followed.
+
 ## v0.5.9 — 2026-11-30
 
 - PHP: in the `crlf` rules, a call that removes both line-break characters makes its result no input
