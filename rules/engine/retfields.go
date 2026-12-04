@@ -54,9 +54,9 @@ func funcValue(t []Token) bool {
 	return false
 }
 
-// keyReadsOnly reports whether every use of name in the file, other than
-// writing it whole (name = ...), reads a key of it (name.k, not called, and
-// not written below the key) or only tests it (!name, if (name), name && x,
+// keyReadsOnly reports whether every use of name in the file, other than its
+// declaration (const name = ...), reads a key of it (name.k, not called, not
+// written) or only tests it (!name, if (name), name && x,
 // name ? x : y, name === null): so the object r = f(x) gives is never aliased, spread, passed
 // on or changed in a way the state does not see, and r.k keeps what f put
 // there. Any other name of the file that happens to be the same is a use too.
@@ -77,8 +77,9 @@ func keyReadsOnly(t []Token, name string) bool {
 			next = t[i+1]
 		}
 		switch {
-		case isAssignOp(next) && next.Text == "=" && !prev.op("."):
-			// name = ...: the state takes the whole new value
+		case isAssignOp(next) && next.Text == "=" && prev.Kind == Ident && declWords[prev.Text]:
+			// const r = ...: the declaration. Writing r again (r = ..., in this
+			// function or in a closure that may run later) is another use.
 		case memberOp(false, next) && i+2 < len(t) && t[i+2].Kind == Ident:
 			j := i + 3
 			for j+1 < len(t) && (memberOp(false, t[j]) && t[j+1].Kind == Ident || t[j].op("[")) {
@@ -88,8 +89,8 @@ func keyReadsOnly(t []Token, name string) bool {
 					j += 2
 				}
 			}
-			if j < len(t) && (t[j].op("(") || j > i+3 && (isAssignOp(t[j]) || t[j].op("++") || t[j].op("--"))) {
-				return false // r.k(...) may change r; r.k.x = ... changes r.k under the state's eyes
+			if j < len(t) && (t[j].op("(") || isAssignOp(t[j]) || t[j].op("++") || t[j].op("--")) {
+				return false // r.k(...) may change r; r.k = ... and r.k.x = ..., here or in a closure, change it
 			}
 		case prev.op("!") || prev.word("typeof") || tests(prev, next):
 		case prev.op("(") && next.op(")") && i > 1 && (t[i-2].word("if") || t[i-2].word("while")):

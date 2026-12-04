@@ -352,7 +352,7 @@
 
 <div class="newest" id="rv-0.6.0" data-groups="1">
   <div class="newest-head"><p class="word">籌備中</p><span class="ver">v0.6.0</span><b class="badge">即將發布</b></div>
-  <div class="grp grp-reach"><h4><i aria-hidden="true"></i>看得更遠</h4><ul><li>JavaScript：函式回傳物件字面值（<code>return { full, target }</code>）時，每個 key 分開讀。呼叫端只讀其中一個 key（<code>r.full</code>、<code>const { full } = f(x)</code>、<code>f(x).full</code>）時，只拿那個 key 的值：函式檢查過的路徑，不會因為另一個 key 帶著輸入，在同一個檔案裡被報；helper 在專案的另一個檔案時，finding 標示 <code>checked_by</code>。讀整個回傳值、讀字面值裡沒有的 key、回傳值先交給函式或用別的名稱改寫之後再讀 key（<code>fill(r)</code>、<code>q = r</code>、<code>Object.assign(r, ...)</code>），或函式有帶輸入的 return 不是這種字面值（<code>...</code>、<code>[k]:</code>、<code>? :</code>）、有 key 的值是函式時，照舊讀整個值。</li></ul></div>
+  <div class="grp grp-reach"><h4><i aria-hidden="true"></i>看得更遠</h4><ul><li>JavaScript：函式回傳物件字面值（<code>return { full, target }</code>）時，每個 key 分開讀。呼叫端只讀其中一個 key（<code>r.full</code>、<code>const { full } = f(x)</code>、<code>f(x).full</code>）時，只拿那個 key 的值：函式檢查過的路徑，不會因為另一個 key 帶著輸入，在同一個檔案裡被報；helper 在專案的另一個檔案時，finding 標示 <code>checked_by</code>。讀整個回傳值、讀字面值裡沒有的 key、回傳值交給函式、被別名或被 <code>Object.assign</code> 改寫之後再讀 key（<code>fill(r)</code>、<code>q = r</code>、<code>Object.assign(r, ...)</code>）、變數或它的 key 在宣告以外的地方被改寫（包括在別的函式裡，例如 <code>req.on(&#34;data&#34;, () =&gt; { r = ... })</code>），或函式有帶輸入的 return 不是這種字面值（<code>...</code>、<code>[k]:</code>、<code>? :</code>）、有 key 的值是函式時，照舊讀整個值。</li></ul></div>
 </div>
 
 
@@ -773,7 +773,7 @@
       <h2><span class="word">籌備中</span> <span class="ver">v0.6.0</span></h2>
     </div>
     <div class="body">
-      <ul class="items"><li>JavaScript：函式回傳物件字面值（<code>return { full, target }</code>）時，每個 key 分開讀。呼叫端只讀其中一個 key（<code>r.full</code>、<code>const { full } = f(x)</code>、<code>f(x).full</code>）時，只拿那個 key 的值：函式檢查過的路徑，不會因為另一個 key 帶著輸入，在同一個檔案裡被報；helper 在專案的另一個檔案時，finding 標示 <code>checked_by</code>。讀整個回傳值、讀字面值裡沒有的 key、回傳值先交給函式或用別的名稱改寫之後再讀 key（<code>fill(r)</code>、<code>q = r</code>、<code>Object.assign(r, ...)</code>），或函式有帶輸入的 return 不是這種字面值（<code>...</code>、<code>[k]:</code>、<code>? :</code>）、有 key 的值是函式時，照舊讀整個值。</li></ul>
+      <ul class="items"><li>JavaScript：函式回傳物件字面值（<code>return { full, target }</code>）時，每個 key 分開讀。呼叫端只讀其中一個 key（<code>r.full</code>、<code>const { full } = f(x)</code>、<code>f(x).full</code>）時，只拿那個 key 的值：函式檢查過的路徑，不會因為另一個 key 帶著輸入，在同一個檔案裡被報；helper 在專案的另一個檔案時，finding 標示 <code>checked_by</code>。讀整個回傳值、讀字面值裡沒有的 key、回傳值交給函式、被別名或被 <code>Object.assign</code> 改寫之後再讀 key（<code>fill(r)</code>、<code>q = r</code>、<code>Object.assign(r, ...)</code>）、變數或它的 key 在宣告以外的地方被改寫（包括在別的函式裡，例如 <code>req.on(&#34;data&#34;, () =&gt; { r = ... })</code>），或函式有帶輸入的 return 不是這種字面值（<code>...</code>、<code>[k]:</code>、<code>? :</code>）、有 key 的值是函式時，照舊讀整個值。</li></ul>
       
       <div class="grow">
         <p><span class="bar" style="--w: 100.0%"></span><b>136</b> 條規則</p>

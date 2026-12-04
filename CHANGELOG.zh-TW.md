@@ -5,7 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
-- JavaScript：函式回傳物件字面值（`return { full, target }`）時，每個 key 分開讀。呼叫端只讀其中一個 key（`r.full`、`const { full } = f(x)`、`f(x).full`）時，只拿那個 key 的值：函式檢查過的路徑，不會因為另一個 key 帶著輸入，在同一個檔案裡被報；helper 在專案的另一個檔案時，finding 標示 `checked_by`。讀整個回傳值、讀字面值裡沒有的 key、回傳值先交給函式或用別的名稱改寫之後再讀 key（`fill(r)`、`q = r`、`Object.assign(r, ...)`），或函式有帶輸入的 return 不是這種字面值（`...`、`[k]:`、`? :`）、有 key 的值是函式時，照舊讀整個值。
+- JavaScript：函式回傳物件字面值（`return { full, target }`）時，每個 key 分開讀。呼叫端只讀其中一個 key（`r.full`、`const { full } = f(x)`、`f(x).full`）時，只拿那個 key 的值：函式檢查過的路徑，不會因為另一個 key 帶著輸入，在同一個檔案裡被報；helper 在專案的另一個檔案時，finding 標示 `checked_by`。讀整個回傳值、讀字面值裡沒有的 key、回傳值交給函式、被別名或被 `Object.assign` 改寫之後再讀 key（`fill(r)`、`q = r`、`Object.assign(r, ...)`）、變數或它的 key 在宣告以外的地方被改寫（包括在別的函式裡，例如 `req.on("data", () => { r = ... })`），或函式有帶輸入的 return 不是這種字面值（`...`、`[k]:`、`? :`）、有 key 的值是函式時，照舊讀整個值。
 
 ## v0.5.9 — 2026-11-30
 

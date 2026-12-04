@@ -13,8 +13,9 @@ Chinese for the zh-TW pages; keep the two in step.
   that key holds, so a path the function checked is no longer reported in the same file because
   another key carries the input, and in another file of the project the finding is marked
   `checked_by`. Reading the whole result, a key the literal does not have, a key of a result that
-  was first passed to a function, aliased or written through another name (`fill(r)`, `q = r`,
-  `Object.assign(r, ...)`), or the result of a function some return of which carries input and is
+  was passed to a function, aliased or written through another name (`fill(r)`, `q = r`,
+  `Object.assign(r, ...)`), or whose variable or one of its keys is written anywhere but its
+  declaration (in a closure too: `req.on("data", () => { r = ... })`), or the result of a function some return of which carries input and is
   no such literal (a spread, a computed key, a conditional expression) or has a key whose value is a
   function, reads the whole value, as before.
 

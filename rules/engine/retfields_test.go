@@ -55,6 +55,8 @@ func TestReturnedObjectKeys(t *testing.T) {
 		{"r aliased through ||", retHelper("{ full, target }") + retRoute(call+" const q = r || {}; q.full = req.query.name;", "r.full"), true},
 		{"Object.assign(r, ...)", retHelper("{ full, target }") + retRoute(call+" Object.assign(r, { full: req.query.name });", "r.full"), true},
 		{"a method of r called", retHelper("{ full, target }") + retRoute(call+" r.full.concat(req.query.name);", "r.full"), true},
+		{"r made again in a closure", retHelper("{ full, target }") + retRoute(strings.Replace(call, "const", "let", 1)+" req.on(\"data\", () => { r = { full: req.query.name }; });", "r.full"), true},
+		{"r.full written in a closure", retHelper("{ full, target }") + retRoute(call+" req.on(\"data\", () => { r.full = req.query.name; });", "r.full"), true},
 		{"a key holding a function", retHelper("{ full, target, get: () => target }") + retRoute(call, "r.full"), true},
 		{"a quoted key that is no name", retHelper("{ full, \"a.b\": target }") + retRoute(call, "r.full"), true},
 	}
