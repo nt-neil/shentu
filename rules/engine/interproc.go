@@ -78,11 +78,16 @@ type summary struct {
 	// of its own. The caller follows the callable it passes (pcallSeeds).
 	pcall    map[int][]uint64
 	pcallSrc map[int][]bool
-	capped   bool   // a cap of its own work cut it short: what it says may be too little
-	capCut   Cut    // why capped (cut.go: CutSum*, and the causes of summaries it used)
-	height   int    // the longest chain of summaries under it, itself included
-	cost     int    // its own work, not its callees': what an asker pays for using it
-	id       string // file and key (a cycle's first function, for all its members): the same work done again (after a cache let it go) is paid for once
+	// fields: JavaScript, what each key of the object literal every return
+	// carrying input gives holds (retfields.go); fieldsBad: some such return
+	// is no literal of plain keys, so no key is known.
+	fields    map[string]*fieldRet
+	fieldsBad bool
+	capped    bool   // a cap of its own work cut it short: what it says may be too little
+	capCut    Cut    // why capped (cut.go: CutSum*, and the causes of summaries it used)
+	height    int    // the longest chain of summaries under it, itself included
+	cost      int    // its own work, not its callees': what an asker pays for using it
+	id        string // file and key (a cycle's first function, for all its members): the same work done again (after a cache let it go) is paid for once
 }
 
 func (s *summary) equal(o *summary) bool {
@@ -90,6 +95,9 @@ func (s *summary) equal(o *summary) bool {
 		return false
 	}
 	if !maps.EqualFunc(s.pcall, o.pcall, slices.Equal[[]uint64]) || !maps.EqualFunc(s.pcallSrc, o.pcallSrc, slices.Equal[[]bool]) {
+		return false
+	}
+	if s.fieldsBad != o.fieldsBad || !maps.EqualFunc(s.fields, o.fields, (*fieldRet).equal) {
 		return false
 	}
 	for i := range max(len(s.sink), len(o.sink)) {
@@ -216,6 +224,11 @@ type summRun struct {
 	checks []map[string]bool // per return that can be true: the paths it validates
 	ret    val
 	pcall  map[[2]int]bool // the body calls parameter N with input in argument k: {N, k}
+	// fields: JavaScript, every return that carries input is an object literal
+	// of plain keys ({ full, n: x }): the value of each key over those returns
+	// (retFields); fieldsBad: some return carrying input is not one.
+	fields    map[string]val
+	fieldsBad bool
 }
 
 // funcKey is the key of a function in fileFuncs.byKey. PHP function, method
@@ -1365,6 +1378,9 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 		if returns && base.ret.taint && !base.ret.weak {
 			s.retSrc = true
 		}
+		if returns {
+			s.addFields(base, 0, -1)
+		}
 		addCalls(base, 0)
 	} else if checkSkips {
 		if base := run(0, true); base.ret.taint && !base.ret.weak || len(base.pcall) > 0 {
@@ -1460,6 +1476,7 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 			}
 			s.retStop[i] = r.ret.stop
 		}
+		s.addFields(r, 1<<i, i)
 		if r.ret.taint {
 			s.ret |= 1 << i
 			if r.ret.weak {

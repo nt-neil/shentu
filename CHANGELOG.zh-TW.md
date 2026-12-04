@@ -3,6 +3,10 @@
 CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本與日期必須一致，
 每個版本都要有內容（`go test ./cmd/sitegen` 會檢查）。
 
+## v0.6.0 (unreleased)
+
+- JavaScript：函式回傳物件字面值（`return { full, target }`）時，每個 key 分開讀。呼叫端只讀其中一個 key（`r.full`、`const { full } = f(x)`、`f(x).full`）時，只拿那個 key 的值：函式檢查過的路徑，不會因為另一個 key 帶著輸入，在同一個檔案裡被報；helper 在專案的另一個檔案時，finding 標示 `checked_by`。讀整個回傳值、讀字面值裡沒有的 key、回傳值交給函式、被別名或被 `Object.assign` 改寫之後再讀 key（`fill(r)`、`q = r`、`Object.assign(r, ...)`）、變數或它的 key 在宣告以外的地方被改寫（包括在別的函式裡，例如 `req.on("data", () => { r = ... })`），或函式有帶輸入的 return 不是這種字面值（`...`、`[k]:`、`? :`）、有 key 的值是函式時，照舊讀整個值。
+
 ## v0.5.9 — 2026-11-30
 
 - PHP：在 `crlf` 規則裡，把兩種換行字元都拿掉的呼叫，結果在這類規則的 sink 不再算輸入，前提是之後只經過指派、串接、放進 `"..."` 字串，而且是函式裡一般的變數（不是物件的屬性），不會被 reference（`&`）、`extract()` 或 `global` 改寫（經過任何函式，包含 `implode()` 和 `urldecode` 這類解碼函式，就再次算輸入）：`str_replace` 或 `str_ireplace` 的 search 清單是字面值，裡面有 `"\r"` 和 `"\n"`（位置不限，也可以和其他字串放在一起），而且每個 replacement 都是不含這兩個字元的字面值；`strtr` 的 key 和 value 都是字面值，或者 `from`、`to` 都是字面值，條件相同；`preg_replace` 用單一的字面值 pattern 拿掉每個 `\r` 和 `\n`，沒有 `e` modifier，replacement 是字面值，也沒有 limit。只認這幾種寫明的寫法，而且只對這一類規則有效；只拿掉其中一種、單引號的 `'\r'`、heredoc，或任何不是字面值的寫法，輸入仍然照報；檔案有 namespace 宣告時沒有加 `\` 的 `str_replace(`，或有 `use function` 指到這個名稱時，也照報。
