@@ -534,6 +534,13 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 	local := len(routeFns)
 	routeFns = e.projectHandlers(proj, path, ff, routeFns) // ... registered in another file (urls.py, routes/web.php)
 	viaProject := len(routeFns) > local
+	var hooks []hookRef
+	var retCls map[string]string
+	var props map[string]map[string]string
+	if base == "php" {
+		hooks = hookRefs(tree)                                        // add_filter / add_action: apply_filters and do_action call these (hooks.go)
+		retCls, props = retClasses(toks, ff.byKey), propClasses(toks) // receivers typed by what a call returns or a property holds (rettypes.go)
+	}
 	mws := koaMiddleware(base, toks, tree, ff, proj) // Koa's app.use(fn): fn's context is followed as a handler's (reqalias.go)
 	defs := phpDefines(base, toks)
 	if proj != nil {
@@ -604,7 +611,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 		}
 		ruleList = append(ruleList, r)
 		if hs && !callsOnly {
-			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b, kw: keywords[base], seen: map[loc]bool{}, defs: defs, file: path, ftoks: toks, fflags: fl, routes: routeFns, mws: mws, cproj: proj,
+			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b, kw: keywords[base], seen: map[loc]bool{}, defs: defs, file: path, ftoks: toks, fflags: fl, routes: routeFns, hooks: hooks, mws: mws, cproj: proj, retCls: retCls, props: props,
 				sinkSpans: spansOf(r)}
 			a.block(tree, state{})
 			direct[r] = a.lines
@@ -683,7 +690,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 				proj.sums[key] = sc
 			}
 			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b2, kw: keywords[base], seen: map[loc]bool{}, sc: sc,
-				defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, mws: mws, sinkSpans: spansOf(r)}
+				defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, hooks: hooks, mws: mws, sinkSpans: spansOf(r), retCls: retCls, props: props}
 			if !e.Library && !a.r.output && !viaProject && !forced[r.rule.ID] && !a.crossNeeded(tree) && !(proj != nil && proj.laravel && a.php && r.memberWild) {
 				// no call can change this rule's result: the first pass stands. Output
 				// rules read calls to the file's own functions in this pass only

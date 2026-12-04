@@ -18,6 +18,46 @@ Chinese for the zh-TW pages; keep the two in step.
   declaration (in a closure too: `req.on("data", () => { r = ... })`), or the result of a function some return of which carries input and is
   no such literal (a spread, a computed key, a conditional expression) or has a key whose value is a
   function, reads the whole value, as before.
+- PHP (WordPress): `apply_filters('hook', ...)` and `do_action('hook', ...)` now call the callbacks
+  `add_filter('hook', ...)` and `add_action('hook', ...)` register for the same literal hook name, in
+  the same file or in another file of the project: a function name (`'cb'`), `'C::m'`,
+  `[C::class, 'm']`, `['C', 'm']`, and inside class `C` also `[$this, 'm']`, `[self::class, 'm']`,
+  `[static::class, 'm']` and `array(__CLASS__, 'm')`. Each callback gets the arguments after the hook
+  name, as many as the registration's `accepted_args` (1 when not given, none when it is 0), so input
+  passed to the hook is reported at the callback's sink. `apply_filters_ref_array` and
+  `do_action_ref_array` pass the elements of a literal list (`array($a, $b)`, `[$a, &$b]`) the same way.
+- PHP: a method called on an object whose class the code gives without a type on the variable now
+  reaches that class's method, in the same file or another file of the project: `$c = get_c()` and
+  `get_c()->m()` when every `return` of `get_c` is `new C(...)`; `$c = C::instance()` and
+  `C::instance()->m()` when every `return` of the method is `new self`, `new C(...)` or
+  `self::$instance`, where `$instance` is a `private static` property and every write of it in the
+  class is `new self` or `new C(...)`; `K::make()->m()` when every `return` of `make` (declared in `K`
+  or a parent of `K`) is `new static`: the class is `K`; and `$this->c->m()` in a method of the class
+  declaring `c`, when `c` is declared with a class type (`private C $c`, or promoted in the
+  constructor: `__construct(private C $c)`), or is private without a type and every mention of `->c`
+  in the file is `$this->c = new C(...)` (one class) or `$this->c->...`.
+
+### Known issues
+
+- Not followed: a hook name that is not a literal (`apply_filters($name, ...)`); a closure registered
+  in place (`add_filter('hook', function ($v) { ... })`); a callback kept in a variable or made in place
+  (`[$obj, 'm']`, `[new C(), 'm']`); a namespaced function name (`'NS\\cb'`); the `_ref_array` forms
+  when the list is not a literal or has keys.
+- A callback `[$this, 'm']` or `[static::class, 'm']` reaches `m` of the class the registration is written in;
+  an override of `m` in a subclass is not followed, and `[parent::class, 'm']` is not followed at all. An
+  `accepted_args` written as a string (`'0'`) or as `-1` counts as not a literal: every argument is passed.
+- A receiver from `global $c` or an untyped parameter is not typed, nor a public or protected
+  property without a type, nor a function that may return anything else (`return null`) or has a
+  `yield`. Where the class is not certain the call is not followed: `new static` reached through
+  `self::make()`, `static::make()` or a function; a `public` or `protected` static property, or one
+  written `new static`; an untyped private property mentioned any other way (`return $this->c`, as
+  an argument, in `list()` / `foreach` / `[...] =`, after `&`, `unset`, on another object such as
+  `$o->c`), or in a file with `->{...}` or `->$name`, or in a class with a trait or `__get` /
+  `__set`. A fully qualified call (`\App\get_c()`) is not typed. A typed property reaches the
+  declared class's method, not a subclass's override of it. A method
+  called on a typed receiver in a file that has no other call of it is not followed when the file is
+  scanned on its own (`$c = new C(); $c->m($_GET['x'])` too); on the product path the project pass
+  follows it from other files.
 
 ## v0.5.9 — 2026-11-30
 
