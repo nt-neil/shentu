@@ -133,6 +133,14 @@ func TestReceiverTypesFailClosed(t *testing.T) {
 		{"$self = new static; $self->c = new B", two(AB, D("  public static function mk() { $self = new static(); $self->c = new B(); return $self; }\n")), "b.php", false},
 		{"$this->c = new static", two(AB, D("  public function again() { $this->c = new static(); }\n")), "b.php", false},
 		{"return $this->c", two(AB, D("  public function get() { return $this->c; }\n")), "b.php", false},
+		// #361 review 2: instanceof reads, foreach ($this, a use alias
+		{"singleton: !(self::$i instanceof self)", two(S("C", "  private static $i;\n  public static function instance() { if (!(self::$i instanceof self)) { self::$i = new self(); } return self::$i; }\n"), "$c = C::instance();\n"+call), "b.php", true},
+		{"singleton: !isset(self::$i) && !(self::$i instanceof C)", two(S("C", "  private static $i;\n  public static function instance() { if (!isset(self::$i) && !(self::$i instanceof C)) { self::$i = new C(); } return self::$i; }\n"), "$c = C::instance();\n"+call), "b.php", true},
+		{"singleton: self::$i ?? (self::$i = new self()) (known issue)", two(S("C", "  private static $i;\n  public static function instance() { return self::$i ?? (self::$i = new self()); }\n"), "$c = C::instance();\n"+call), "b.php", false},
+		{"$this->c instanceof A", two(AB, D("  public function ok() { return $this->c instanceof A; }\n")), "b.php", true},
+		{"foreach ($this as $k => &$v)", two(AB, D("  public function fill() { foreach ($this as $k => &$v) { $v = new B(); } }\n")), "b.php", false},
+		{"use Lib\\K as KK; $c = new KK()", map[string]string{"k.php": "<?php\nnamespace Lib;\nclass K {\n" + sinkM + "}\n", "b.php": "<?php\nuse Lib\\K as KK;\n$c = new KK();\n" + call}, "b.php", true},
+		{"use Lib\\K as KK; KK::make()->m()", map[string]string{"a.php": "<?php\nnamespace Lib;\nclass P {\n  public static function make() { return new static(); }\n" + cleanM + "}\n", "k.php": "<?php\nnamespace Lib;\nclass K extends P {\n" + sinkM + "}\n", "b.php": "<?php\nuse Lib\\K as KK;\nKK::make()->m($_GET['o']);\n"}, "b.php", true},
 	}
 	for _, c := range rows {
 		var paths []string

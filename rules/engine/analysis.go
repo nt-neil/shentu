@@ -864,7 +864,7 @@ func (a *analysis) sourceParts(st state, tg, rhs []Token, op string) {
 func (a *analysis) newClass(t []Token) string {
 	switch {
 	case len(t) > 1 && !a.py && t[0].word("new") && (t[1].Kind == Ident || t[1].op(`\`)):
-		return strings.TrimPrefix(qualifiedName(t, 1), `\`)
+		return qualifiedName(t, 1) // new \K keeps its \: written in full, no use clause applies (N-363-r2-2)
 	case len(t) > 2 && a.py && t[0].Kind == Ident && t[1].op("(") && closeOf(t, 1) == len(t)-1 && t[0].Text[0] >= 'A' && t[0].Text[0] <= 'Z':
 		return t[0].Text
 	}

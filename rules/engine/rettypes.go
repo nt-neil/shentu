@@ -107,14 +107,14 @@ func fnReturns(body []*stmt) ([][]Token, bool) {
 	return out, len(out) > 0
 }
 
-// phpClass is a class declared in a file: its body's tokens, whether it uses
-// a trait or has __get / __set (any property may then hold anything), and
-// its properties.
+// phpClass is a class declared in a file: its body's tokens, whether it is
+// opaque (uses a trait, has __get / __set, or iterates foreach ($this ...):
+// any property may then hold anything), and its properties.
 type phpClass struct {
-	name       string
-	open, end  int // the body's { and }
-	traitMagic bool
-	props      []phpProp
+	name      string
+	open, end int // the body's { and }
+	opaque    bool
+	props     []phpProp
 }
 
 type phpProp struct {
@@ -144,6 +144,11 @@ func phpClasses(toks []Token) []phpClass {
 			continue
 		}
 		c.end = closeOf(toks, c.open)
+		for j := c.open + 1; j+2 < c.end; j++ {
+			if wordFold(toks[j], "foreach") && toks[j+1].op("(") && toks[j+2].Kind == Var && toks[j+2].Text == "$this" && j+3 < c.end && wordFold(toks[j+3], "as") { // not foreach ($this->items as (N-363-3)
+				c.opaque = true // foreach ($this as $k => &$v): every property, by reference
+			}
+		}
 		for j, depth := c.open+1, 0; j < c.end; j++ {
 			switch {
 			case isOpen(toks[j]):
@@ -154,10 +159,10 @@ func phpClasses(toks []Token) []phpClass {
 			if depth != 0 {
 				continue
 			}
-			if toks[j].word("use") || toks[j].word("function") && j+1 < c.end && (strings.EqualFold(toks[j+1].Text, "__get") || strings.EqualFold(toks[j+1].Text, "__set")) {
-				c.traitMagic = true
+			if wordFold(toks[j], "use") || wordFold(toks[j], "function") && j+1 < c.end && (strings.EqualFold(toks[j+1].Text, "__get") || strings.EqualFold(toks[j+1].Text, "__set")) {
+				c.opaque = true
 			}
-			if toks[j].word("function") && j+2 < c.end && strings.EqualFold(toks[j+1].Text, "__construct") && toks[j+2].op("(") {
+			if wordFold(toks[j], "function") && j+2 < c.end && strings.EqualFold(toks[j+1].Text, "__construct") && toks[j+2].op("(") {
 				// promoted parameters: __construct(private C $c, ...)
 				cl := closeOf(toks, j+2)
 				for k, pd := j+3, 0; k < cl; k++ {
@@ -252,7 +257,7 @@ func staticNews(toks []Token, cs []phpClass) map[string]map[string]string {
 	out := map[string]map[string]string{}
 	for ci := range cs {
 		c := &cs[ci]
-		if c.traitMagic {
+		if c.opaque {
 			continue
 		}
 		for _, pp := range c.props {
@@ -303,7 +308,7 @@ func staticRead(toks []Token, s, e int) bool {
 	}
 	prev, next := toks[s-1], toks[e+1]
 	switch {
-	case memberOp(true, next) && next.Text != "::":
+	case memberOp(true, next) && next.Text != "::" || wordFold(next, "instanceof") && !prev.op("&"):
 		return true
 	case next.op(";") && prev.word("return"):
 		return true
@@ -384,7 +389,7 @@ func propClasses(toks []Token) map[string]map[string]string {
 			case pp.isStatic:
 			case pp.ty != "":
 				set(c.name, pp.name, pp.ty)
-			case pp.priv && !c.traitMagic:
+			case pp.priv && !c.opaque:
 				if v := propNew(toks, cs, c, pp.name[1:]); v != "" {
 					set(c.name, pp.name, v)
 				}
@@ -418,7 +423,7 @@ func propNew(toks []Token, cs []phpClass, c *phpClass, p string) string {
 			return ""
 		}
 		switch nx := toks[i+2]; {
-		case memberOp(true, nx) && nx.Text != "::":
+		case memberOp(true, nx) && nx.Text != "::" || wordFold(nx, "instanceof"):
 		case nx.Kind == Op && nx.Text == "=":
 			v := phpNewOf(toks[i+3:stmtEnd(toks[:c.end], i+3)], c.name)
 			if v == "" || v == retStatic || cls != "" && !strings.EqualFold(cls, v) {
@@ -502,6 +507,10 @@ func qualifyRet(rc map[string]string, fi *fileIndex) map[string]string {
 	for _, k := range slices.Sorted(maps.Keys(rc)) {
 		c := rc[k]
 		if strings.HasPrefix(c, `\`) || c == retStatic {
+			continue
+		}
+		if fi.MultiNS {
+			delete(rc, k) // which namespace it is named in is not known
 			continue
 		}
 		short, rest, _ := strings.Cut(c, `\`)

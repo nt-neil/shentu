@@ -49,12 +49,23 @@ Chinese for the zh-TW pages; keep the two in step.
   declaring `c`, when `c` is declared with a class type (`private C $c`, or promoted in the
   constructor: `__construct(private C $c)`), or is private without a type and every mention of `->c`
   in the file is `$this->c = new C(...)` (one class) or `$this->c->...`.
+- PHP: a class imported under another name (`use Lib\K as KK;` then `new KK()`, `KK::m()`) is now
+  found in the project: the index kept the class's own name (`K`) for the alias, so the call was
+  not followed. Every item of a group use (`use Lib\{K as KK};`) and of `use A, B as C;` is indexed,
+  and `use function` / `use const` name no class. A class a `use` names in full that is not in the
+  project (one in vendor/) is not followed, where a class of the same short name was taken. A name
+  written in full (`new \KK()`, `new \K()`) takes no use clause, and in a file of several namespaces
+  only such names are followed: its use clauses and namespace hold for part of the file only. A
+  singleton test `self::$i instanceof C` and `$this->c instanceof C` count as reads.
 
 ### Known issues
 
 - A line one file's calls pass reports in another file, past the cap of 20 findings of one rule in
   one file, may still be marked `checked_by` there (it is never moved to `checked`): what a pass's
   cap left out is kept per pass, not per file it names.
+- PHP, a file of several namespaces: its use aliases are not followed at all, nor a class named
+  twice in it, and a class of no namespace written in such a file (`namespace A {} namespace { class
+  K {} }`) is not found by `\K`.
 - Not followed: a hook name that is not a literal (`apply_filters($name, ...)`); a closure registered
   in place (`add_filter('hook', function ($v) { ... })`); a callback kept in a variable or made in place
   (`[$obj, 'm']`, `[new C(), 'm']`); a namespaced function name (`'NS\\cb'`); the `_ref_array` forms
@@ -68,9 +79,12 @@ Chinese for the zh-TW pages; keep the two in step.
   `self::make()`, `static::make()` or a function; a `public` or `protected` static property, or one
   written `new static`; an untyped private property mentioned any other way (`return $this->c`, as
   an argument, in `list()` / `foreach` / `[...] =`, after `&`, `unset`, on another object such as
-  `$o->c`), or in a file with `->{...}` or `->$name`, or in a class with a trait or `__get` /
-  `__set`. A fully qualified call (`\App\get_c()`) is not typed. A typed property reaches the
-  declared class's method, not a subclass's override of it. A method
+  `$o->c`), or in a file with `->{...}` or `->$name`, or in a class with a trait, `__get` /
+  `__set` or `foreach ($this as ...)`; a singleton read with `??` (`return self::$i ?? (self::$i = new
+  self())`). A fully qualified call (`\App\get_c()`) is not typed. A typed property reaches the
+  declared class's method, not a subclass's override of it. A property written through Reflection
+  (`ReflectionProperty::setValue`) or `unserialize` is taken for the class its writes in the file
+  make. A method
   called on a typed receiver in a file that has no other call of it is not followed when the file is
   scanned on its own (`$c = new C(); $c->m($_GET['x'])` too); on the product path the project pass
   follows it from other files.
