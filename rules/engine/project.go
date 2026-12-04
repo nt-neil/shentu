@@ -143,7 +143,8 @@ const DefaultProjectWork = 1_500_000_000
 // 14: JavaScript Aliases (the Imports indexJSMemberAliases adds) and MemberOn
 // (the module of each member write).
 // 15: Hooks (add_filter / add_action registrations, hooks.go).
-const indexVersion = "15"
+// 16: RetClass (rettypes.go).
+const indexVersion = "16"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
@@ -167,6 +168,7 @@ type fileIndex struct {
 	Aliases   []string          `json:"ma,omitempty"` // JavaScript: the Imports names indexJSMemberAliases added (const f = m.f)
 	MemberOn  []string          `json:"mo,omitempty"` // JavaScript: "name\x00module" for each member write, the module as written when the object is require('m') or a module the file imports whole, "" for any other object (jsMemberWriteModules)
 	Hooks     []hookRef         `json:"hk,omitempty"` // PHP: add_filter / add_action registrations with a literal hook and a named callback (hooks.go)
+	RetClass  map[string]string `json:"rc,omitempty"` // PHP: function or method key → the class every return of it makes, qualified (rettypes.go)
 }
 
 type classIndex struct {
@@ -597,6 +599,7 @@ func indexFile(e *Engine, lang string, src []byte) *fileIndex {
 		fi.Guarded = guardedDecls(tree)
 		fi.Routes = e.routeRefs(lang, tree)
 		fi.Hooks = hookRefs(tree)
+		fi.RetClass = qualifyRet(retClasses(toks, funcs), fi)
 	case "python":
 		indexPython(toks, fi)
 		fi.Routes = e.routeRefs(lang, tree)

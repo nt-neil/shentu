@@ -7,10 +7,13 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 - JavaScript：函式回傳物件字面值（`return { full, target }`）時，每個 key 分開讀。呼叫端只讀其中一個 key（`r.full`、`const { full } = f(x)`、`f(x).full`）時，只拿那個 key 的值：函式檢查過的路徑，不會因為另一個 key 帶著輸入，在同一個檔案裡被報；helper 在專案的另一個檔案時，finding 標示 `checked_by`。讀整個回傳值、讀字面值裡沒有的 key、回傳值交給函式、被別名或被 `Object.assign` 改寫之後再讀 key（`fill(r)`、`q = r`、`Object.assign(r, ...)`）、變數或它的 key 在宣告以外的地方被改寫（包括在別的函式裡，例如 `req.on("data", () => { r = ... })`），或函式有帶輸入的 return 不是這種字面值（`...`、`[k]:`、`? :`）、有 key 的值是函式時，照舊讀整個值。
 - PHP（WordPress）：`apply_filters('hook', ...)` 和 `do_action('hook', ...)` 現在會呼叫 `add_filter('hook', ...)`、`add_action('hook', ...)` 用同一個字面值 hook 名稱註冊的 callback，同一個檔案或專案裡其他檔案都算：函式名稱（`'cb'`）、`'C::m'`、`[C::class, 'm']`、`['C', 'm']`，以及類別 `C` 裡的 `[$this, 'm']`、`[self::class, 'm']`、`[static::class, 'm']`、`array(__CLASS__, 'm')`。每個 callback 收到 hook 名稱後面的參數，數量照註冊時的 `accepted_args`（沒寫就是 1 個，寫 0 就一個都不傳），所以傳進 hook 的輸入會在 callback 的 sink 照報。`apply_filters_ref_array` 和 `do_action_ref_array` 用同樣的方式傳入字面值清單（`array($a, $b)`、`[$a, &$b]`）裡的每一項。
+- PHP：變數沒有寫型別，但程式碼看得出物件屬於哪個類別時，呼叫它的方法現在會接到那個類別的方法，同一個檔案或專案裡其他檔案都算：`get_c` 的每個 `return` 都是 `new C(...)` 時的 `$c = get_c()` 和 `get_c()->m()`；方法的每個 `return` 都是 `new self`、`new C(...)` 或 `self::$instance`，而且 `$instance` 是 `private static` 屬性、類別裡每次寫入它都是 `new self` 或 `new C(...)` 時的 `$c = C::instance()` 和 `C::instance()->m()`；`make`（宣告在 `K` 或 `K` 繼承的類別）的每個 `return` 都是 `new static` 時的 `K::make()->m()`，類別是 `K`；以及在宣告屬性 `c` 的類別方法裡寫 `$this->c->m()`，條件是 `c` 宣告了類別型別（`private C $c`，或寫在 `__construct(private C $c)` 的參數裡），或是沒寫型別的 private，而且檔案裡每一處 `->c` 都是 `$this->c = new C(...)`（同一個類別）或 `$this->c->...`。
 
 ### 已知問題
 
 - 以下寫法不追蹤：hook 名稱不是字面值（`apply_filters($name, ...)`）；註冊時直接寫 closure（`add_filter('hook', function ($v) { ... })`）；callback 放在變數裡或用 new 建立（`[$obj, 'm']`、`[new C(), 'm']`）；有 namespace 的函式名稱（`'NS\\cb'`）；`_ref_array` 的清單不是字面值或帶有 key。
+- callback 寫成 `[$this, 'm']` 或 `[static::class, 'm']` 時，一律接到寫註冊的那個類別的 `m`，子類別覆寫的 `m` 不追；`[parent::class, 'm']` 則完全不追。`accepted_args` 寫成字串（`'0'`）或 `-1` 時，當成不是字面值，所有參數都傳。
+- 來自 `global $c` 或沒寫型別的參數的物件，不推斷類別；沒寫型別的 public、protected 屬性，以及可能回傳其他值（`return null`）或有 `yield` 的函式也一樣。類別不確定時不追：透過 `self::make()`、`static::make()` 或函式拿到的 `new static`；`public`、`protected` 的 static 屬性，或寫入 `new static` 的 static 屬性；沒寫型別的 private 屬性有其他寫法（`return $this->c`、當參數、在 `list()`／`foreach`／`[...] =` 裡、前面有 `&`、`unset`、寫在別的物件上如 `$o->c`），或檔案裡有 `->{...}`、`->$name`，或類別有 trait、`__get`／`__set`。完整寫出命名空間的呼叫（`\App\get_c()`）不推斷類別。有型別的屬性接到宣告型別的方法，子類別覆寫的方法不追。檔案裡沒有其他地方呼叫這個方法時，單獨掃這個檔案不會追進去（`$c = new C(); $c->m($_GET['x'])` 也是）；完整掃描時，專案那一輪會從其他檔案追進去。
 
 ## v0.5.9 — 2026-11-30
 
