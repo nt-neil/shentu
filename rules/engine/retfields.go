@@ -1,6 +1,9 @@
 package engine
 
-import "slices"
+import (
+	"maps"
+	"slices"
+)
 
 // A JavaScript helper that returns an object literal ({ full, name: x }) is
 // summarised per key as well as whole, so that a caller reading one key
@@ -115,7 +118,8 @@ func (a *analysis) retFields(st state, rest []Token, taint bool) {
 	if a.summ.fields == nil {
 		a.summ.fields = map[string]val{}
 	}
-	for k, t := range fs {
+	for _, k := range slices.Sorted(maps.Keys(fs)) { // in key order: expr may hit the work cap
+		t := fs[k]
 		a.summ.fields[k] = or(a.summ.fields[k], a.expr(st, t, false))
 	}
 }
@@ -153,7 +157,8 @@ func (s *summary) addFields(r *summRun, bit uint64, i int) {
 		s.fields, s.fieldsBad = nil, true
 		return
 	}
-	for k, v := range r.fields {
+	for _, k := range slices.Sorted(maps.Keys(r.fields)) {
+		v := r.fields[k]
 		if s.fields == nil {
 			s.fields = map[string]*fieldRet{}
 		}
@@ -215,7 +220,8 @@ func (a *analysis) assignFields(st state, lhs, rhs []Token) {
 	}
 	args := callArgs(rhs, open)
 	if names, ok := objFields(lhs); ok {
-		for k, tg := range names {
+		for _, k := range slices.Sorted(maps.Keys(names)) { // in key order: callVal may hit the work cap
+			tg := names[k]
 			if fs := sum.field(k); fs != nil && len(tg) == 1 && tg[0].Kind == Ident {
 				a.setTarget(st, tg, a.callVal(st, fs, args), "=", false)
 			}
@@ -226,7 +232,7 @@ func (a *analysis) assignFields(st state, lhs, rhs []Token) {
 		return // r.k keeps what f put there only while nothing else can reach r
 	}
 	key := lhs[0].Text
-	for k := range sum.fields {
+	for _, k := range slices.Sorted(maps.Keys(sum.fields)) {
 		if fs := sum.field(k); fs != nil {
 			v := a.callVal(st, fs, args)
 			st[key+sepCh+"."+k] = entry{taint: v.taint, emb: v.emb, weak: v.weak, stop: v.stop}
