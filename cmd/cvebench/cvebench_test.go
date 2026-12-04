@@ -420,3 +420,29 @@ func TestKnownGapOutOfRates(t *testing.T) {
 		t.Errorf("the gap is not listed apart:\n%s", md)
 	}
 }
+
+// A2: a case caught only by a finding moved to Suppressed is not caught, and
+// is LostToChecked (a true vulnerability the move hid); one caught by another
+// finding too is not lost; the report lists the moved line, near the fix.
+func TestJudgeLostToChecked(t *testing.T) {
+	rs := []rules.Rule{{ID: "php-sqli-a", Lang: "php", Class: "sqli"}}
+	c := Case{ID: "C-1", Lang: "php", Class: "sqli", FixFiles: []FixFile{{Path: "a.php", Vulnerable: [][]int{{100, 102}}, Fixed: [][]int{{100, 105}}}}}
+	moved := engine.Finding{RuleID: "php-sqli-a", Path: "a.php", Line: 101, CheckedBy: &engine.Stop{Kind: "check", Path: "b.php", Line: 3, What: "realpath"}}
+	r := caseResult{Case: c}
+	r.Vuln.Suppressed = []engine.Finding{moved}
+	judge(&r, rs)
+	if r.Caught || !r.LostToChecked {
+		t.Errorf("only moved: caught %v lost %v", r.Caught, r.LostToChecked)
+	}
+	md := markdown([]caseResult{r}, rs, time.Time{}, "")
+	if !strings.Contains(md, "## Moved to checked") || !strings.Contains(md, "| C-1 | vulnerable | a.php:101 | php-sqli-a | at the fix | check b.php:3 `realpath` |") || !strings.Contains(md, "1 [C-1]") {
+		t.Errorf("report:\n%s", md)
+	}
+	r = caseResult{Case: c}
+	r.Vuln.Findings = []engine.Finding{{RuleID: "php-sqli-a", Path: "a.php", Line: 102}}
+	r.Vuln.Suppressed = []engine.Finding{moved}
+	judge(&r, rs)
+	if !r.Caught || r.LostToChecked {
+		t.Errorf("caught by another line too: caught %v lost %v", r.Caught, r.LostToChecked)
+	}
+}

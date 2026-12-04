@@ -48,13 +48,13 @@ func TestAppCodeAuditClearReviewR2(t *testing.T) {
 			k := newKeptAudit(t, r.files)
 			res := AppCodeAudit(context.Background(), []string{k.dir}, nil)
 			n := 0
-			for _, f := range res.Findings {
+			for _, f := range listedAll(res) {
 				if f.Rule == r.rule {
 					n++
 				}
 			}
 			c := 0
-			for _, f := range res.Findings {
+			for _, f := range listedAll(res) {
 				if f.Rule == r.rule && f.CheckedBy != nil {
 					c++
 				}

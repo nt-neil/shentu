@@ -51,9 +51,16 @@ func TestScanPathCheckInAnotherFile(t *testing.T) {
 		return slices.ContainsFunc(scan(eng, dir, path).Findings, is)
 	}
 	marked := func(f engine.Finding) bool { return is(f) && f.CheckedBy != nil && f.CheckedBy.Path == "app/base.py" }
-	if r := scan(eng, dir, pathProduct); !slices.ContainsFunc(r.Findings, marked) {
-		t.Errorf("product path: the redirect is not reported marked checked_by base.py: %+v", r.Findings)
+	// A2: every calls pass ran whole, so the marked finding is moved to
+	// Suppressed, as app_code_audit moves it to Checked; -show-checked keeps it.
+	if r := scan(eng, dir, pathProduct); !slices.ContainsFunc(r.Suppressed, marked) || slices.ContainsFunc(r.Findings, is) {
+		t.Errorf("product path: the redirect is not moved to Suppressed marked checked_by base.py: %+v / %+v", r.Findings, r.Suppressed)
 	}
+	showChecked = true
+	if r := scan(eng, dir, pathProduct); !slices.ContainsFunc(r.Findings, marked) || len(r.Suppressed) != 0 {
+		t.Errorf("-show-checked: the redirect is not reported marked checked_by base.py: %+v", r.Findings)
+	}
+	showChecked = false
 	if reported(pathProject) {
 		t.Error("project path: the redirect is reported, though the check in base.py holds")
 	}

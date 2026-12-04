@@ -161,12 +161,13 @@ func main() {
 		fs := flag.NewFlagSet("patrol", flag.ExitOnError)
 		daily := fs.Bool("daily", false, "always send a full daily report")
 		dry := fs.Bool("dry-run", false, "print the report, do not notify")
+		showChecked := fs.Bool("show-checked", false, "also list the code findings moved to checked (a check of the input seen across files, nothing cut)")
 		fs.Parse(args)
 		if *daily { // once a day; the daily report says it too
 			warnAutoBudget(cfg)
 			warnAutoNotify(cfg)
 		}
-		err = patrol(ctx, cfg, env, *daily, *dry)
+		err = patrol(ctx, cfg, env, *daily, *dry, *showChecked)
 	case "detect":
 		fs := flag.NewFlagSet("detect", flag.ExitOnError)
 		since := fs.Duration("since", 24*time.Hour, "list groups seen within this long")

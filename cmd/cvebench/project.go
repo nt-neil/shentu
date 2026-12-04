@@ -130,7 +130,7 @@ func productScan(own func(string, []byte) ([]engine.Finding, bool, error), calls
 		s.errs = append(s.errs, callsErr(part, err))
 		s.timed = s.timed || part.Timed
 		fs = engine.AnnotateChecked(fs, part) // checked_by, as app_code_audit marks them; none is left out
-		s.across, s.whole = part.Found, err == nil && !part.Timed && !part.Cut
+		s.across, s.whole = part.Found, engine.WholePass(part, err)
 		// merged as app_code_audit does: once per rule, path and line
 		seen := map[string]bool{}
 		for _, f := range append(fs, part.Found...) {

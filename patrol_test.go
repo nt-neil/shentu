@@ -274,3 +274,38 @@ func TestUncheckedVulnsImageLines(t *testing.T) {
 		t.Errorf("containerd under not checked yet: %q", s)
 	}
 }
+
+// A2: the findings moved to Checked are not reported, a line gives their
+// number; --show-checked reports them with the others, and no line.
+func TestPatrolCodeFindingsShowChecked(t *testing.T) {
+	moved := tools.CodeFinding{Kind: "injection", Severity: "critical", Path: "/c.php", Line: 4, Detail: "t", Fix: "f", Rule: "php-x-loud", CWE: "CWE-22", Tier: "alert",
+		CheckedBy: &tools.CheckedBy{}, Suppressed: true, SuppressedReason: "r"}
+	audit := tools.CodeAudit{
+		Findings:         []tools.CodeFinding{{Kind: "injection", Severity: "warning", Path: "/a.php", Line: 3, Detail: "t", Fix: "f", Rule: "php-x-loud", CWE: "CWE-78", Tier: "alert"}},
+		Checked:          []tools.CodeFinding{moved},
+		InjectionChecked: 1,
+	}
+	keys := func(fs []finding) []string {
+		var k []string
+		for _, f := range fs {
+			k = append(k, f.Key)
+		}
+		return k
+	}
+	for _, zh := range []bool{false, true} {
+		fs, note := patrolCodeFindings(audit, false, zh)
+		if want := []string{"code:injection:/a.php:3:php-x-loud"}; !slices.Equal(keys(fs), want) {
+			t.Errorf("zh %v: keys = %v, want %v", zh, keys(fs), want)
+		}
+		if !strings.Contains(note, "1 ") && !strings.Contains(note, "1 條") || !strings.Contains(note, "--show-checked") {
+			t.Errorf("zh %v: note = %q", zh, note)
+		}
+		fs, note = patrolCodeFindings(audit, true, zh)
+		if want := []string{"code:injection:/a.php:3:php-x-loud", "code:injection:/c.php:4:php-x-loud"}; !slices.Equal(keys(fs), want) || note != "" {
+			t.Errorf("zh %v, --show-checked: keys = %v note %q", zh, keys(fs), note)
+		}
+	}
+	if len(audit.Findings) != 1 {
+		t.Errorf("the audit's Findings changed: %d", len(audit.Findings))
+	}
+}

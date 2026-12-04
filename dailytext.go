@@ -13,8 +13,10 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"llm_down":      {"(LLM unavailable: %v)", "（AI 模型無法使用：%v）"},
 	"findings_head": {"\n\nFindings:\n", "\n\n發現：\n"},
 	"findings_more": {"- (%d more finding(s), less severe, not listed: the next patrols send them; shentu chat lists them all)\n", "- （另外 %d 項較不嚴重的發現沒有列出：之後的巡邏會送出；shentu chat 可以看到全部）\n"},
-	"dry_surface":   {"\nAttack detection: --dry-run does not build the vulnerability surface (surface.json); `shentu patrol --daily` does.\n", "\n攻擊偵測：--dry-run 不會建立漏洞面（surface.json）；`shentu patrol --daily` 才會。\n"},
-	"det_err":       {"\nAttack detection: %s\n", "\n攻擊偵測：%s\n"},
+	"code_checked": {"\nCode audit: %d finding(s) moved to `checked`: following the calls into other files, every input reaching them stopped at the check named in `checked_by`, with nothing cut. `shentu patrol --dry-run --show-checked` lists them.\n",
+		"\n程式碼稽核：%d 條發現移到 `checked`：追進其他檔案後，每個輸入都停在 `checked_by` 寫的那個檢查，中間沒有截斷。`shentu patrol --dry-run --show-checked` 可以列出來。\n"},
+	"dry_surface": {"\nAttack detection: --dry-run does not build the vulnerability surface (surface.json); `shentu patrol --daily` does.\n", "\n攻擊偵測：--dry-run 不會建立漏洞面（surface.json）；`shentu patrol --daily` 才會。\n"},
+	"det_err":     {"\nAttack detection: %s\n", "\n攻擊偵測：%s\n"},
 
 	"ssh_failed":  {"\n\nNot checked: SSH logins (%q).\n", "\n\n沒檢查到：SSH 登入（%q）。\n"},
 	"ssh_cut":     {"a login log was cut short or could not be read", "有登入紀錄被截斷或讀不到"},

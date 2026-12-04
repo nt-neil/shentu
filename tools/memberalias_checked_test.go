@@ -20,7 +20,7 @@ func TestMemberAliasReboundNotChecked(t *testing.T) {
 		t.Run(r.name, func(t *testing.T) {
 			k := newKeptAudit(t, map[string]string{"a.js": r.a, "b.js": b})
 			n, checked := 0, 0
-			for _, f := range AppCodeAudit(context.Background(), []string{k.dir}, nil).Findings {
+			for _, f := range listedAll(AppCodeAudit(context.Background(), []string{k.dir}, nil)) {
 				if f.Rule == rule && filepath.Base(f.Path) == "a.js" {
 					n++
 					if f.CheckedBy != nil {

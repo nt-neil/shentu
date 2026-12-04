@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -46,7 +47,15 @@ type scanResult struct {
 	// (a folder skipped, a file too deep or too big, one not read), so the
 	// PHP rules' receivers keep every method sink (Project.NamesCompleteFor).
 	NamesIncomplete bool
+	// Suppressed: as app_code_audit's Checked (A2): once every file's calls
+	// pass was whole (engine.WholePass), the findings marked CheckedBy leave
+	// Findings; listed apart, line by line, in the report.
+	Suppressed []engine.Finding
 }
+
+// showChecked (-show-checked) keeps in Findings what app_code_audit moves
+// to Checked (A2): the old behaviour, to compare.
+var showChecked bool
 
 // newScanner makes the scan of one file for a path that follows calls across
 // files: projectScanner, or a stand-in in a test.
@@ -172,6 +181,17 @@ func scan(eng *engine.Engine, root string, scanPath string) scanResult {
 			r.Findings[i].CheckedBy = nil
 		}
 	}
+	if allWhole && !showChecked {
+		keep := r.Findings[:0]
+		for _, f := range r.Findings {
+			if f.CheckedBy != nil {
+				r.Suppressed = append(r.Suppressed, f)
+				continue
+			}
+			keep = append(keep, f)
+		}
+		r.Findings = keep
+	}
 	r.NamesIncomplete = namesIncomplete()
 	r.Time = time.Since(start)
 	return r
@@ -245,6 +265,10 @@ type caseResult struct {
 	// counted apart as one a check seen across files may explain.
 	FixedFPChecked bool
 
+	// LostToChecked: not caught, but caught with the findings moved to
+	// Suppressed counted (A2): a true vulnerability the move hid.
+	LostToChecked bool
+
 	vulnDir, fixedDir string
 }
 
@@ -271,6 +295,8 @@ func judge(r *caseResult, rs []rules.Rule) {
 		files[ff.Path] = true
 	}
 	fixedFP, checkedFP := 0, 0
+	caughtAll := false // caught counting Vuln.Suppressed too
+	vulnAll := append(slices.Clone(r.Vuln.Findings), r.Vuln.Suppressed...)
 	for _, rule := range rs {
 		if rule.Lang != r.Lang && !(rule.Lang == "js" && r.Lang == "ts") || rule.Class != r.Class {
 			continue
@@ -297,6 +323,9 @@ func judge(r *caseResult, rs []rules.Rule) {
 			continue
 		}
 		r.Caught = r.Caught || rr.Vuln
+		for _, ff := range r.FixFiles {
+			caughtAll = caughtAll || near(vulnAll, rule.ID, ff.Path, ff.Vulnerable)
+		}
 		r.FixedFP = r.FixedFP || rr.Vuln && rr.Fixed
 		if rr.Vuln && rr.Fixed {
 			fixedFP++
@@ -308,6 +337,7 @@ func judge(r *caseResult, rs []rules.Rule) {
 		r.FixedFPSink = r.FixedFPSink || rr.Vuln && rr.Fixed || rr.VulnSink && rr.FixedSink
 	}
 	r.FixedFPChecked = fixedFP > 0 && checkedFP == fixedFP
+	r.LostToChecked = caughtAll && !r.Caught
 }
 
 // allChecked reports whether every finding of rule near the fix in the fixed

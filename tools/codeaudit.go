@@ -86,6 +86,13 @@ type CodeFinding struct {
 	// or check there (engine.AnnotateChecked). Still a finding, listed and
 	// pushed as before: the reader confirms that the check covers this flow.
 	CheckedBy *CheckedBy `json:"checked_by,omitempty"`
+	// Suppressed: injection: listed in CodeAudit.Checked, not Findings: every
+	// file's calls pass ran to its end with nothing cut (engine.WholePass),
+	// none reports the line, and this file's stopped every input reaching it
+	// (checked_by). Why, in SuppressedReason. Shown again with shentu patrol
+	// --show-checked.
+	Suppressed       bool   `json:"suppressed,omitempty"`
+	SuppressedReason string `json:"suppressed_reason,omitempty"`
 }
 
 // CheckedBy is where a check of the input was seen across files.
@@ -129,8 +136,14 @@ type CodeAudit struct {
 	// Windows); listed apart in reports, never pushed.
 	NotChecked []string      `json:"not_checked,omitempty"`
 	Files      int           `json:"files_read"`
-	Findings   []CodeFinding `json:"findings"`            // the summaries (kind "audit", and injection ones without a rule) first
-	Truncated  bool          `json:"truncated,omitempty"` // files or findings over the caps were left out
+	Findings   []CodeFinding `json:"findings"` // the summaries (kind "audit", and injection ones without a rule) first
+	// Checked: the injection findings of files on their own that the files'
+	// calls pass showed checked (CodeFinding.Suppressed): kept here, out of
+	// Findings and the injection counts, for anyone to read; the patrol
+	// report gives their number, and shentu patrol --show-checked lists them
+	// with the others.
+	Checked   []CodeFinding `json:"checked,omitempty"`
+	Truncated bool          `json:"truncated,omitempty"` // files or findings over the caps were left out
 	// The audit's time ran out before the end: what was found until then is
 	// listed, and a summary names what was not checked.
 	Unfinished bool `json:"unfinished,omitempty"`
@@ -141,6 +154,8 @@ type CodeAudit struct {
 	// Reference-tier findings, counted here only (at most auditMaxPerFile of a
 	// rule in one file): about how a call is made, not about input.
 	Reference int `json:"reference_findings"`
+	// InjectionChecked: the findings moved to Checked.
+	InjectionChecked int `json:"injection_findings_checked,omitempty"`
 	// Reference-tier findings under test and example folders, counted apart
 	// as the injection findings there are.
 	ReferenceTestPaths int `json:"reference_findings_in_test_paths"`
@@ -966,6 +981,10 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		// file on its own at those lines are marked, at the end, once every
 		// pass has added its findings.
 		checked := map[string]map[string]engine.Stop{}
+		// whole: every file's calls pass ran to its end with nothing cut
+		// (engine.WholePass): only then the checked findings leave Findings
+		// (suppressed); otherwise they stay, marked checked_by.
+		whole := true
 		// across: every line some file's calls pass reports (in any file): a
 		// line reported there, by another file's flow too, is marked by none.
 		across := map[string]bool{}
@@ -1131,7 +1150,8 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 							continue
 						}
 						k = &passResult{Found: found, Over: n, Ref: nr, Reason: unfinishedReason(err), Cause: engine.CutOf(err).String(), Gen: gen,
-							Evidence: append(slices.Clone(part.Evidence), res.Evidence...)}
+							Evidence: append(slices.Clone(part.Evidence), res.Evidence...),
+							Whole:    engine.WholePass(engine.CallsPart{Cut: part.Cut || res.Cut, Timed: res.Timed}, err) && len(slow) == 0}
 						if k.Reason == "" && (part.Cut || res.Cut || len(slow) > 0) {
 							k.Reason = "calls"
 						}
@@ -1148,6 +1168,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 					continue
 				}
 				addNew(k.Found, k.Gen)
+				whole = whole && k.Whole
 				if by := engine.CheckedStops(engine.CallsPart{Found: k.Found, Evidence: k.Evidence}); len(by) > 0 {
 					checked[p] = by
 				}
@@ -1182,6 +1203,7 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		if len(waiting) > 0 || covered < len(files) {
 			checked = nil // a file whose calls were not all followed may report any of these lines: none is marked
 		}
+		whole = whole && reason == "" && checked != nil
 		for i := range res.Findings {
 			f := &res.Findings[i]
 			if by := checked[f.Path]; f.Kind == "injection" && by != nil {
@@ -1192,11 +1214,29 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 					}
 					f.CheckedBy = checkedBy(s)
 					marked++
+					if whole {
+						f.Suppressed, f.SuppressedReason = true, suppressedReason
+					}
 				}
 			}
 		}
+		moved := 0
 		if marked > 0 {
-			notes = append(notes, checkedFinding(marked))
+			keep := res.Findings[:0]
+			for _, f := range res.Findings {
+				if f.Suppressed {
+					res.Checked = append(res.Checked, f)
+					uncount(&res, f)
+					moved++
+					continue
+				}
+				keep = append(keep, f)
+			}
+			res.Findings = keep
+			res.InjectionChecked = moved
+			if marked > moved {
+				notes = append(notes, checkedFinding(marked-moved))
+			}
 		}
 		if walked {
 			st.keepOnly(hash)
@@ -1253,6 +1293,27 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 	// The summaries come first, so a reader who cuts the list short keeps them.
 	res.Findings = append(notes, res.Findings...)
 	return res
+}
+
+// suppressedReason is why a finding is in CodeAudit.Checked.
+const suppressedReason = "the calls pass of every file ran to its end with nothing cut; none reports this line, " +
+	"and following this file's calls stopped every input reaching it at checked_by"
+
+// uncount takes a finding moved to Checked out of the injection counts add
+// put it in.
+func uncount(res *CodeAudit, f CodeFinding) {
+	switch {
+	case f.Tier == "reference" && f.TestPath:
+		res.ReferenceTestPaths--
+	case f.Tier == "reference":
+		res.Reference--
+	case f.TestPath:
+		res.InjectionTestPaths--
+	case f.Generated:
+		res.InjectionGenerated--
+	default:
+		res.Injection--
+	}
 }
 
 // checkedFinding is the summary of the findings marked CheckedBy.

@@ -24,6 +24,17 @@ func AnnotateChecked(own []Finding, part CallsPart) []Finding {
 	return out
 }
 
+// WholePass reports whether a file's calls pass ran to its end with nothing
+// cut: no error (no limit, no ambiguous or capped call: CutOf), no cap of a
+// rule's calls (part.Cut), no clock or heap (part.Timed). A finding of a
+// file on its own that CheckedStops marks leaves the default output
+// (app_code_audit's Checked, cvebench's suppressed lines) only when every
+// file's calls pass of the audit was whole: a pass cut short may have
+// reported the line. Otherwise it is reported as before, marked.
+func WholePass(part CallsPart, err error) bool {
+	return err == nil && !part.Cut && !part.Timed
+}
+
 // CheckedStops are the stops AnnotateChecked marks findings with, by
 // CheckedKey: the pass's evidence, but for a line it reports itself.
 func CheckedStops(part CallsPart) map[string]Stop {

@@ -40,6 +40,7 @@ func main() {
 	jobs := flag.Int("j", 2, "cases run at the same time")
 	library := flag.Bool("library", false, "scan Composer, PyPI and npm packages in library mode (WordPress plugins stay in application mode)")
 	perFile := flag.Bool("per-file", false, "scan each file on its own even when the engine can follow calls across files (as -scanpath per-file)")
+	flag.BoolVar(&showChecked, "show-checked", false, "keep the findings app_code_audit moves to checked (A2) in the findings, as before")
 	scanPath := flag.String("scanpath", pathProduct, "how a release is scanned: product (as app_code_audit), project (Project.Scan, to compare) or per-file")
 	flag.Parse()
 	if *perFile {
