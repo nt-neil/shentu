@@ -62,6 +62,9 @@ func TestAppCodeAuditCheckedSuppressed(t *testing.T) {
 			if s > 0 && res.InjectionChecked != s {
 				t.Errorf("injection_findings_checked %d, want %d", res.InjectionChecked, s)
 			}
+			if held := c; s == 0 && res.InjectionCheckedHeld != held {
+				t.Errorf("injection_findings_checked_held %d, want %d (marked, held by the cut)", res.InjectionCheckedHeld, held)
+			}
 		})
 	}
 }

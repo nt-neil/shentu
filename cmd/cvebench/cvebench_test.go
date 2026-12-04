@@ -434,7 +434,12 @@ func TestJudgeLostToChecked(t *testing.T) {
 	if r.Caught || !r.LostToChecked {
 		t.Errorf("only moved: caught %v lost %v", r.Caught, r.LostToChecked)
 	}
-	md := markdown([]caseResult{r}, rs, time.Time{}, "")
+	held := caseResult{Case: Case{ID: "C-2", Lang: "php", Class: "sqli"}}
+	held.Vuln.HeldByCut, held.FixedScan.HeldByCut = 1, 1
+	md := markdown([]caseResult{r, held}, rs, time.Time{}, "")
+	if !strings.Contains(md, "Moved: 1 line(s). Held by a cut (some file's calls pass not whole, so nothing in the release moves): 1 case(s), 2 line(s).") {
+		t.Errorf("report counts:\n%s", md)
+	}
 	if !strings.Contains(md, "## Moved to checked") || !strings.Contains(md, "| C-1 | vulnerable | a.php:101 | php-sqli-a | at the fix | check b.php:3 `realpath` |") || !strings.Contains(md, "1 [C-1]") {
 		t.Errorf("report:\n%s", md)
 	}

@@ -51,6 +51,10 @@ type scanResult struct {
 	// pass was whole (engine.WholePass), the findings marked CheckedBy leave
 	// Findings; listed apart, line by line, in the report.
 	Suppressed []engine.Finding
+	// HeldByCut: the findings a whole release would have moved to Suppressed,
+	// kept in Findings with no CheckedBy because some file's calls pass was
+	// not whole (a cut anywhere stops every move).
+	HeldByCut int
 }
 
 // showChecked (-show-checked) keeps in Findings what app_code_audit moves
@@ -170,14 +174,18 @@ func scan(eng *engine.Engine, root string, scanPath string) scanResult {
 		}
 	}
 	// As app_code_audit: no CheckedBy on a line some file's calls pass reports,
-	// and none at all once a file's calls were not all followed.
-	if !allWhole {
-		for i := range r.Findings {
+	// and none at all once a file's calls were not all followed (the lines
+	// that would have moved are counted in HeldByCut).
+	for i, f := range r.Findings {
+		if across[engine.CheckedKey(f.RuleID, f.Path, f.Line)] {
 			r.Findings[i].CheckedBy = nil
 		}
 	}
-	for i, f := range r.Findings {
-		if across[engine.CheckedKey(f.RuleID, f.Path, f.Line)] {
+	if !allWhole {
+		for i := range r.Findings {
+			if r.Findings[i].CheckedBy != nil {
+				r.HeldByCut++
+			}
 			r.Findings[i].CheckedBy = nil
 		}
 	}

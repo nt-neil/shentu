@@ -156,6 +156,9 @@ type CodeAudit struct {
 	Reference int `json:"reference_findings"`
 	// InjectionChecked: the findings moved to Checked.
 	InjectionChecked int `json:"injection_findings_checked,omitempty"`
+	// InjectionCheckedHeld: the findings marked checked_by that stay in
+	// Findings only because some file's calls pass was not whole.
+	InjectionCheckedHeld int `json:"injection_findings_checked_held,omitempty"`
 	// Reference-tier findings under test and example folders, counted apart
 	// as the injection findings there are.
 	ReferenceTestPaths int `json:"reference_findings_in_test_paths"`
@@ -1234,6 +1237,9 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 			}
 			res.Findings = keep
 			res.InjectionChecked = moved
+			if !whole {
+				res.InjectionCheckedHeld = marked
+			}
 			if marked > moved {
 				notes = append(notes, checkedFinding(marked-moved))
 			}
