@@ -133,12 +133,28 @@ func (s *scanner) js(stop bool) {
 }
 
 // JSX states on scanner.jsxStack: 't' inside an opening tag, 'c' among an
-// element's children, 'e' inside braces (code) within either.
+// element's children, 'e' inside braces (code) within either, and in .tsx 'g'
+// inside the type arguments of a component (<List<Item> />).
 func (s *scanner) jsxTop() byte {
 	if n := len(s.jsxStack); n > 0 {
 		return s.jsxStack[n-1]
 	}
 	return 0
+}
+
+// afterTagName reports whether the tokens just read are "<" and a component
+// name (List, ui.List): a "<" there starts type arguments. A one-word lowercase
+// name is a built-in tag (div), which takes none.
+func (s *scanner) afterTagName() bool {
+	i := len(s.toks) - 1
+	for i > 0 && s.toks[i].Kind == Ident {
+		if !s.toks[i-1].op(".") {
+			name := s.toks[i].Text
+			return s.toks[i-1].op("<") && (i < len(s.toks)-1 || name[0] < 'a' || name[0] > 'z')
+		}
+		i -= 2
+	}
+	return false
 }
 
 // jsxOp follows JSX elements through the operator o, before it is emitted.
@@ -164,10 +180,21 @@ func (s *scanner) jsxOp(o string) {
 	switch {
 	case o == "<" && top == 'c' && s.pos < len(s.src) && s.src[s.pos] == '/':
 		s.jsxClosing = true // </name>
+	case o == "<" && s.ts && (top == 'g' || top == 't' && s.afterTagName()):
+		push('g') // <List<Item> />: the element's type arguments, not the end of its tag
+	case top == 'g' && (o == ">" || o == ">>" || o == ">>>"):
+		k := len(o) // ">>" closes two lists of type arguments, ">>>" three
+		for k > 0 && s.jsxTop() == 'g' {
+			s.jsxStack = s.jsxStack[:len(s.jsxStack)-1]
+			k--
+		}
+		if m := len(s.jsxStack); k > 0 && s.jsxTop() == 't' {
+			s.jsxStack[m-1] = 'c' // <List<Item>>: the last ">" ends the opening tag
+		}
 	case o == "<" && s.pos < len(s.src) && (isIdentStart(s.src[s.pos]) || s.src[s.pos] == '>') &&
 		(top == 'c' || !jsValue(prev)) && !(s.ts && s.typeStart(prev)):
 		push('t') // an element starts where no value ends
-	case o == ";" && top == 't':
+	case o == ";" && (top == 't' || top == 'g'):
 		s.jsxStack = nil // no opening tag holds a ";": the state was wrong
 	case o == ">" && s.jsxClosing:
 		s.jsxClosing = false

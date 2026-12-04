@@ -180,6 +180,7 @@ func TestReviewTSHostile(t *testing.T) {
 		{"decorators", "ts", strings.Repeat("@a.b.c(", n) + vuln},
 		{"jsx-open", "tsx", strings.Repeat("<a b={", n) + vuln},
 		{"jsx-lt-c", "tsx", "const v = <p>" + strings.Repeat("<a", n) + vuln},
+		{"jsx-type-args", "tsx", "const v = <A" + strings.Repeat("<B", n) + vuln},
 		{"require-many", "js", strings.Repeat("const a = require('fs');\n", n/4) + vuln},
 		{"alias-many", "js", strings.Repeat("const run = require('child_process').exec;\nfunction f(run) { run(x); }\n", n/8) + strings.Repeat("run(y);\n", n/4) + "app.get('/x', (req, res) => { run('ls ' + req.query.c); });\n"},
 		{"type-alias-walk", "tsx", "type A" + strings.Repeat("<B", n/4) + strings.Repeat(">", n/4) + " = <T>(x: T) => T;\nexport const h = (req: Request) => execSync(req.query.c as string);\n"},
