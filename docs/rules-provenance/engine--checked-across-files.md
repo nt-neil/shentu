@@ -47,6 +47,26 @@ Kind: precision
   the check a function had before a rebinding the audit does not read; the
   finding is still listed, and the note asks to confirm.
 
+## A2 (v0.6.0): a design change, findings moved to `checked`
+- The commander's A2 decision changes "marked, never left out" where the check
+  is certain. A marked finding leaves `CodeAudit.Findings` for
+  `CodeAudit.Checked` (`suppressed`, `suppressed_reason`, `checked_by`) only
+  when every file's calls pass of the audit ran whole (`engine.WholePass`: no
+  error, no `Cut`, not `Timed`, no rule left out as too slow), none of them
+  reports the line, and the file's own pass stopped every input reaching it.
+  Missing any one, it is listed and pushed as before, marked.
+- The injection counts leave moved findings out;
+  `injection_findings_checked` counts them. `shentu patrol` gives the number;
+  `shentu patrol --show-checked` reports them with the others.
+- cvebench `-scanpath product` moves them to `scanResult.Suppressed` with the
+  same `engine.WholePass`, lists every moved line under "Moved to checked"
+  (case, release, line, rule, near the fix, check), and names the cases caught
+  only with them (`LostToChecked`); `-show-checked` keeps the old behaviour.
+- Tests: `tools/checkedsuppress_test.go` (moved with every condition; reported
+  with no check, with the line reported by the calls pass, with a cut calls
+  pass), `TestPatrolCodeFindingsShowChecked`, `TestJudgeLostToChecked`,
+  `TestScanPathCheckInAnotherFile`.
+
 ## Probes
 - The review's rows on the product path (`AppCodeAudit`), 69 in round 4 and 50
   in round 5: every row is listed on head as on base 457cc3d6; the controls with

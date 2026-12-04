@@ -8,6 +8,17 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- **Design change:** app_code_audit no longer lists in its findings a finding that the calls across
+  files show checked, when the check is certain: every file's calls pass of the audit ran to its end
+  with nothing cut (no limit, no capped or ambiguous call, no clock), none of them reports the line,
+  and following the file's calls reached that sink only with the input stopped at a sanitizer or
+  check (`checked_by`). Such a finding moves to `checked` in the JSON, with `"suppressed": true`, a
+  `suppressed_reason` and its `checked_by`; `injection_findings_checked` counts them and the
+  injection counts leave them out. `shentu patrol` gives their number, and
+  `shentu patrol --dry-run --show-checked` lists them with the others. When any of the three
+  conditions fails the finding is listed and pushed as before, marked `checked_by`. cvebench moves
+  them the same way, lists every moved line with its check in "Moved to checked", and names any case
+  caught only with them; `-show-checked` keeps them.
 - JavaScript: a function that returns an object literal (`return { full, target }`) is read key by
   key. A caller that reads one key (`r.full`, `const { full } = f(x)`, `f(x).full`) gets only what
   that key holds, so a path the function checked is no longer reported in the same file because
