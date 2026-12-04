@@ -160,7 +160,7 @@ notify:
 		}
 	}
 	if cfg.Notify.URL != "" && w.yesNo(in, w.t("Send the first report now? (takes up to a minute)", "現在就發第一份報告？（最多約一分鐘）"), true) {
-		if err := patrol(ctx, cfg, env, true, false); err != nil {
+		if err := patrol(ctx, cfg, env, true, false, false); err != nil {
 			fmt.Println(w.t("The report could not be sent: ", "報告發送失敗：") + err.Error())
 		}
 	}

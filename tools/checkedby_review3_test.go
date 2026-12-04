@@ -91,13 +91,13 @@ func TestAppCodeAuditClearReviewR3(t *testing.T) {
 		t.Run(r.name, func(t *testing.T) {
 			res := sdR3Audit(t, r)
 			n := 0
-			for _, f := range res.Findings {
+			for _, f := range listedAll(res) {
 				if f.Rule == r.rule {
 					n++
 				}
 			}
 			c := 0
-			for _, f := range res.Findings {
+			for _, f := range listedAll(res) {
 				if f.Rule == r.rule && f.CheckedBy != nil {
 					c++
 				}

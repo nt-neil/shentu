@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -41,7 +42,7 @@ func checkRun(t *testing.T, k *keptAudit, rule string) (res CodeAudit, listed, c
 	k.own, k.calls = nil, nil
 	k.mu.Unlock()
 	res = AppCodeAudit(context.Background(), []string{k.dir}, nil)
-	for _, f := range res.Findings {
+	for _, f := range listedAll(res) {
 		if f.Rule == rule {
 			listed++
 			if f.CheckedBy != nil {
@@ -53,19 +54,26 @@ func checkRun(t *testing.T, k *keptAudit, rule string) (res CodeAudit, listed, c
 	return res, listed, checked, note
 }
 
+// listedAll is every finding the audit lists: Findings, then the ones moved
+// to Checked (CodeFinding.Suppressed).
+func listedAll(res CodeAudit) []CodeFinding {
+	return append(slices.Clone(res.Findings), res.Checked...)
+}
+
 const jsSend = "js-path-traversal-send-file"
 
 // A route's file scanned on its own reports the path its helper in another
 // file returns; the calls across files show the helper checks it. The finding
-// is still listed, marked checked_by with the helper's check, and a summary
-// says so; the note asks to confirm, it does not call the code safe.
+// is listed in Checked, marked checked_by with the helper's check and counted
+// in injection_findings_checked (A2: every calls pass ran whole); the note
+// asks to confirm, it does not call the code safe.
 func TestAppCodeAuditChecksAcrossFiles(t *testing.T) {
 	k := newKeptAudit(t, map[string]string{"route.js": clearRoute, "helper.js": clearHelper})
 	res, listed, checked, note := checkRun(t, k, jsSend)
-	if listed != 1 || checked != 1 || !note {
-		t.Fatalf("listed %d checked %d note %v", listed, checked, note)
+	if listed != 1 || checked != 1 || note || res.InjectionChecked != 1 {
+		t.Fatalf("listed %d checked %d note %v injection_findings_checked %d", listed, checked, note, res.InjectionChecked)
 	}
-	for _, f := range res.Findings {
+	for _, f := range listedAll(res) {
 		if f.Rule != jsSend {
 			continue
 		}
@@ -75,7 +83,9 @@ func TestAppCodeAuditChecksAcrossFiles(t *testing.T) {
 			t.Errorf("finding %+v, checked_by %+v", f, c)
 		}
 	}
-	if b, _ := json.Marshal(res.Findings); !strings.Contains(string(b), `"checked_by":{"path":`) {
+	if b, _ := json.Marshal(res); !strings.Contains(string(b), `"checked":[{`) || !strings.Contains(string(b), `"checked_by":{"path":`) ||
+		!strings.Contains(string(b), `"suppressed":true`) || !strings.Contains(string(b), `"suppressed_reason":"`) ||
+		!strings.Contains(string(b), `"injection_findings_checked":1`) {
 		t.Errorf("JSON %s", b)
 	}
 	if _, listed, checked, _ := checkRun(t, k, jsSend); listed != 1 || checked != 1 || len(k.calls) != 0 {
@@ -139,7 +149,7 @@ func TestAppCodeAuditCheckedAfterOthers(t *testing.T) {
 		t.Fatalf("listed %d checked %d", listed, checked)
 	}
 	var order []bool
-	for _, f := range res.Findings {
+	for _, f := range listedAll(res) {
 		if f.Rule == jsSend {
 			order = append(order, f.CheckedBy != nil)
 		}
