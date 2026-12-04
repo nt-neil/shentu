@@ -301,7 +301,11 @@ func (a *analysis) stmt(s *stmt, st state) (state, uint8) {
 		if a.summ != nil && a.nested == 0 && len(s.toks) > 0 && s.toks[0].word("return") {
 			// a closure's return is not the function's: it is the closure's value,
 			// which reaches the function's result only as an expression
-			a.summ.ret = or(a.summ.ret, a.expr(st, s.toks[1:], false))
+			rv := a.expr(st, s.toks[1:], false)
+			a.summ.ret = or(a.summ.ret, rv)
+			if a.js {
+				a.retFields(st, s.toks[1:], rv.taint)
+			}
 			// What a return that can be true checks: values that still held a
 			// parameter's input there ($c = 'id'; return in_array($c, ...) checks
 			// nothing passed in). A closure's return is not one of these.
@@ -828,6 +832,9 @@ func (a *analysis) assign(st state, t []Token) (val, bool) {
 		}
 	}
 	a.reqAssign(st, lhs, rhs, t[k].Text)
+	if a.js && t[k].Text == "=" && len(tl) > 0 {
+		a.assignFields(st, lhs, rhs) // const r = f(x): r.full is what f's result holds under full (retfields.go)
+	}
 	return v, sep
 }
 
@@ -1713,6 +1720,11 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 					// A function of this file left without a summary holds no sanitizer: what goes
 					// through it is the input, not a guess.
 					weak: !(t[start].Kind == Str || formatFuncs[name] || a.passesCall(st, t, start, j-1) || ck != "" && !a.returnsUnknown(ck))}
+			}
+			if sum != nil && !a.raw && a.js && c+2 < len(t) && memberOp(false, t[c+1]) && t[c+2].Kind == Ident {
+				if fs := sum.field(t[c+2].Text); fs != nil {
+					v = a.callVal(st, fs, callArgs(t, j)) // f(x).full: only what that key of the returned literal holds (retfields.go)
+				}
 			}
 			if v.stop != 0 && j-1 == start && t[start].Kind == Ident && a.aliasRewritten(t[start].Text) {
 				v.stop = 0 // const f = b.f, and the project may write b.f elsewhere: no check of b's to show (checked_by)

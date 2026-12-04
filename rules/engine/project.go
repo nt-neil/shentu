@@ -141,7 +141,8 @@ const DefaultProjectWork = 1_500_000_000
 // (indexJSMemberAliases), and require('./m').f is no longer the module.
 // 14: JavaScript Aliases (the Imports indexJSMemberAliases adds) and MemberOn
 // (the module of each member write).
-const indexVersion = "15"
+// 16: RetClass (rettypes.go); 15 is Hooks (hooks.go, #360).
+const indexVersion = "16"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
