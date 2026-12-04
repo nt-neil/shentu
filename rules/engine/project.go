@@ -60,6 +60,7 @@ type Project struct {
 	costs                map[[2]string]int      // firstCost: {rule, summary id} → what the summary cost the first time
 	incl                 map[string][]string    // memo of includes()
 	fnMemo               map[[2]string]string   // memo of function(): {from, name} → file
+	hooks                map[string][]hookSite  // PHP hook name → its registrations in the project's files, by path (hooks.go)
 	seen                 map[string]bool        // findings already returned: rule, path, line
 	stopped              string
 	byMachine            bool                       // stopped by the clock or the heap: where depends on the machine
@@ -141,6 +142,7 @@ const DefaultProjectWork = 1_500_000_000
 // (indexJSMemberAliases), and require('./m').f is no longer the module.
 // 14: JavaScript Aliases (the Imports indexJSMemberAliases adds) and MemberOn
 // (the module of each member write).
+// 15: Hooks (add_filter / add_action registrations, hooks.go).
 const indexVersion = "15"
 
 type fileIndex struct {
@@ -163,8 +165,8 @@ type fileIndex struct {
 	Sinks     []string          `json:"s,omitempty"`  // rules some sink of which the file may hold (sinkNames): one no file holds finds nothing across files
 	Members   []string          `json:"mw,omitempty"` // JavaScript and Python: names the file writes as a member (memberWrites): bound anywhere to something else, maybe (nameShadowed)
 	Aliases   []string          `json:"ma,omitempty"` // JavaScript: the Imports names indexJSMemberAliases added (const f = m.f)
-	MemberOn  []string          `json:"mo,omitempty"`
-	Hooks     []hookRef         `json:"hk,omitempty"` // PHP: add_filter / add_action registrations with a literal hook and a named callback (hooks.go) // JavaScript: "name\x00module" for each member write, the module as written when the object is require('m') or a module the file imports whole, "" for any other object (jsMemberWriteModules)
+	MemberOn  []string          `json:"mo,omitempty"` // JavaScript: "name\x00module" for each member write, the module as written when the object is require('m') or a module the file imports whole, "" for any other object (jsMemberWriteModules)
+	Hooks     []hookRef         `json:"hk,omitempty"` // PHP: add_filter / add_action registrations with a literal hook and a named callback (hooks.go)
 }
 
 type classIndex struct {
@@ -271,6 +273,7 @@ func (e *Engine) NewProject(paths []string, read func(string) ([]byte, error), o
 	}
 	saveIndexCache(opt.CacheFile, key, fresh)
 	p.resolveRoutes()
+	p.indexHooks()
 	return p
 }
 

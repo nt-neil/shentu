@@ -11,14 +11,18 @@ Chinese for the zh-TW pages; keep the two in step.
 - PHP (WordPress): `apply_filters('hook', ...)` and `do_action('hook', ...)` now call the callbacks
   `add_filter('hook', ...)` and `add_action('hook', ...)` register for the same literal hook name, in
   the same file or in another file of the project: a function name (`'cb'`), `'C::m'`,
-  `[C::class, 'm']`, `['C', 'm']` and `[$this, 'm']` inside class `C`. Each callback gets the
-  arguments after the hook name, as many as the registration's `accepted_args` (1 when not given),
-  so input passed to the hook is reported at the callback's sink.
+  `[C::class, 'm']`, `['C', 'm']`, and inside class `C` also `[$this, 'm']`, `[self::class, 'm']`,
+  `[static::class, 'm']` and `array(__CLASS__, 'm')`. Each callback gets the arguments after the hook
+  name, as many as the registration's `accepted_args` (1 when not given, none when it is 0), so input
+  passed to the hook is reported at the callback's sink. `apply_filters_ref_array` and
+  `do_action_ref_array` pass the elements of a literal list (`array($a, $b)`, `[$a, &$b]`) the same way.
 
 ### Known issues
 
-- A hook name that is not a literal (`apply_filters($name, ...)`), a closure registered in place
-  (`add_filter('hook', function ($v) { ... })`) and a callback kept in a variable are not followed.
+- Not followed: a hook name that is not a literal (`apply_filters($name, ...)`); a closure registered
+  in place (`add_filter('hook', function ($v) { ... })`); a callback kept in a variable or made in place
+  (`[$obj, 'm']`, `[new C(), 'm']`); a namespaced function name (`'NS\\cb'`); the `_ref_array` forms
+  when the list is not a literal or has keys.
 
 ## v0.5.9 — 2026-11-30
 

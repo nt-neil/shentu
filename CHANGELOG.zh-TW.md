@@ -5,11 +5,11 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
-- PHP（WordPress）：`apply_filters('hook', ...)` 和 `do_action('hook', ...)` 現在會呼叫 `add_filter('hook', ...)`、`add_action('hook', ...)` 用同一個字面值 hook 名稱註冊的 callback，同一個檔案或專案裡其他檔案都算：函式名稱（`'cb'`）、`'C::m'`、`[C::class, 'm']`、`['C', 'm']`，以及類別 `C` 裡的 `[$this, 'm']`。每個 callback 收到 hook 名稱後面的參數，數量照註冊時的 `accepted_args`（沒寫就是 1 個），所以傳進 hook 的輸入會在 callback 的 sink 照報。
+- PHP（WordPress）：`apply_filters('hook', ...)` 和 `do_action('hook', ...)` 現在會呼叫 `add_filter('hook', ...)`、`add_action('hook', ...)` 用同一個字面值 hook 名稱註冊的 callback，同一個檔案或專案裡其他檔案都算：函式名稱（`'cb'`）、`'C::m'`、`[C::class, 'm']`、`['C', 'm']`，以及類別 `C` 裡的 `[$this, 'm']`、`[self::class, 'm']`、`[static::class, 'm']`、`array(__CLASS__, 'm')`。每個 callback 收到 hook 名稱後面的參數，數量照註冊時的 `accepted_args`（沒寫就是 1 個，寫 0 就一個都不傳），所以傳進 hook 的輸入會在 callback 的 sink 照報。`apply_filters_ref_array` 和 `do_action_ref_array` 用同樣的方式傳入字面值清單（`array($a, $b)`、`[$a, &$b]`）裡的每一項。
 
 ### 已知問題
 
-- hook 名稱不是字面值（`apply_filters($name, ...)`）、註冊時直接寫 closure（`add_filter('hook', function ($v) { ... })`），以及 callback 放在變數裡的寫法，都不追蹤。
+- 以下寫法不追蹤：hook 名稱不是字面值（`apply_filters($name, ...)`）；註冊時直接寫 closure（`add_filter('hook', function ($v) { ... })`）；callback 放在變數裡或用 new 建立（`[$obj, 'm']`、`[new C(), 'm']`）；有 namespace 的函式名稱（`'NS\\cb'`）；`_ref_array` 的清單不是字面值或帶有 key。
 
 ## v0.5.9 — 2026-11-30
 
