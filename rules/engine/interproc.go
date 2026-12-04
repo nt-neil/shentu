@@ -441,6 +441,9 @@ func (a *analysis) instanceClass(t []Token, i int) string {
 	if (r.Kind == Ident || r.Kind == Var) && (i < 3 || !memberOp(a.php, t[i-3])) {
 		return a.types[r.Text]
 	}
+	if a.php && r.Kind == Ident && i >= 4 && t[i-3].op("->") && t[i-4].Kind == Var && t[i-4].Text == "$this" && (i < 5 || !memberOp(true, t[i-5])) && a.cls != "" {
+		return a.props[strings.ToLower(a.cls[strings.LastIndex(a.cls, `\`)+1:])]["$"+r.Text] // $this->p->m() (rettypes.go)
+	}
 	if !r.op(")") {
 		return ""
 	}
@@ -463,6 +466,18 @@ func (a *analysis) instanceClass(t []Token, i int) string {
 	}
 	if open < 1 {
 		return ""
+	}
+	if a.php && t[open-1].Kind == Ident {
+		// get_c()->m(), C::instance()->m(): the class the call returns (rettypes.go)
+		s := open - 1
+		if s >= 2 && t[s-1].op("::") && t[s-2].Kind == Ident {
+			s -= 2
+		}
+		if s == 0 || !memberOp(true, t[s-1]) && !t[s-1].op(`\`) && !t[s-1].word("new") && !t[s-1].word("function") {
+			if cls := a.callClass(t[s : i-1]); cls != "" {
+				return cls
+			}
+		}
 	}
 	if t[open-1].Kind != Ident || open >= 2 && memberOp(a.php, t[open-2]) {
 		return ""
@@ -641,6 +656,11 @@ func (a *analysis) callee(t []Token, i int) (callee, bool) {
 		if t[i-2].op(")") {
 			if cls := a.instanceClass(t, i); cls != "" {
 				return callee{t[i].Text, cls}, true // Repo().m(): a method of Repo, in the file that declares it
+			}
+		}
+		if a.php && i > 3 && t[i-3].op("->") && t[i-2].Kind == Ident {
+			if cls := a.instanceClass(t, i); cls != "" {
+				return callee{t[i].Text, cls}, true // $this->p->m(): p's class (rettypes.go)
 			}
 		}
 		if i > 2 && (memberOp(a.php, t[i-3]) || t[i-3].op("\\")) || t[i-2].Kind != Ident && t[i-2].Kind != Var {

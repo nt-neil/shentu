@@ -6,6 +6,24 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
+## v0.6.0 (unreleased)
+
+- PHP: a method called on an object whose class the code gives without a type on the variable now
+  reaches that class's method, in the same file or another file of the project: `$c = get_c()` and
+  `get_c()->m()` when every `return` of `get_c` is `new C(...)`; `$c = C::instance()` and
+  `C::instance()->m()` when every `return` of the method is `new self`, `new static`, `new C(...)` or
+  `self::$instance` and every write of `self::$instance` in the class is such a `new`; and
+  `$this->c->m()` in a method of the class declaring `c`, when `c` is declared with a class type
+  (`private C $c`) or is private and every `$this->c = ...` in the class is `new C(...)`.
+
+### Known issues
+
+- A receiver from `global $c` or an untyped parameter is not typed, nor a public or protected
+  property without a type, nor a function that may return anything else (`return null`). A method
+  called on a typed receiver in a file that has no other call of it is not followed when the file is
+  scanned on its own (`$c = new C(); $c->m($_GET['x'])` too); on the product path the project pass
+  follows it from other files.
+
 ## v0.5.9 — 2026-11-30
 
 - PHP: in the `crlf` rules, a call that removes both line-break characters makes its result no input
