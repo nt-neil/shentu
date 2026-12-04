@@ -23,13 +23,82 @@ func objFields(t []Token) (map[string][]Token, bool) {
 			// a trailing comma
 		case len(p) == 1 && p[0].Kind == Ident:
 			out[p[0].Text] = p
-		case len(p) > 2 && p[1].op(":") && (p[0].Kind == Ident || p[0].Kind == Str && len(p[0].Parts) == 0):
+		case len(p) > 2 && p[1].op(":") && (p[0].Kind == Ident || p[0].Kind == Str && len(p[0].Parts) == 0 && identName(p[0].Text)) && !funcValue(p[2:]):
 			out[p[0].Text] = p[2:]
 		default:
 			return nil, false
 		}
 	}
 	return out, true
+}
+
+// identName reports whether a quoted key is written as a plain name could be
+// ("full"), so that it is the same key as r.full.
+func identName(s string) bool {
+	for i, c := range s {
+		if !(c == '_' || c == '$' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || i > 0 && c >= '0' && c <= '9') {
+			return false
+		}
+	}
+	return s != ""
+}
+
+// funcValue reports whether a key's value is a function (a literal, an arrow
+// function, async ...): what calling it returns is not the value of the key.
+func funcValue(t []Token) bool {
+	for _, x := range t {
+		if x.Kind == Func || x.word("function") || x.word("async") || x.op("=>") {
+			return true
+		}
+	}
+	return false
+}
+
+// keyReadsOnly reports whether every use of name in the file, other than
+// writing it whole (name = ...), reads a key of it (name.k, not called, and
+// not written below the key) or only tests it (!name, if (name), name && x,
+// name ? x : y, name === null): so the object r = f(x) gives is never aliased, spread, passed
+// on or changed in a way the state does not see, and r.k keeps what f put
+// there. Any other name of the file that happens to be the same is a use too.
+func keyReadsOnly(t []Token, name string) bool {
+	cmp := func(x Token) bool { return x.op("===") || x.op("!==") || x.op("==") || x.op("!=") }
+	// r && x and r ? x : y give r only when it is falsy; r || x, x && r and
+	// x || r can give r itself, so they count as other uses
+	tests := func(prev, next Token) bool { return next.op("&&") || next.op("?") || cmp(next) || cmp(prev) }
+	for i, x := range t {
+		if x.Kind != Ident || x.Text != name || i > 0 && memberOp(false, t[i-1]) {
+			continue
+		}
+		var prev, next Token
+		if i > 0 {
+			prev = t[i-1]
+		}
+		if i+1 < len(t) {
+			next = t[i+1]
+		}
+		switch {
+		case isAssignOp(next) && next.Text == "=" && !prev.op("."):
+			// name = ...: the state takes the whole new value
+		case memberOp(false, next) && i+2 < len(t) && t[i+2].Kind == Ident:
+			j := i + 3
+			for j+1 < len(t) && (memberOp(false, t[j]) && t[j+1].Kind == Ident || t[j].op("[")) {
+				if t[j].op("[") {
+					j = closeOf(t, j) + 1
+				} else {
+					j += 2
+				}
+			}
+			if j < len(t) && (t[j].op("(") || j > i+3 && (isAssignOp(t[j]) || t[j].op("++") || t[j].op("--"))) {
+				return false // r.k(...) may change r; r.k.x = ... changes r.k under the state's eyes
+			}
+		case prev.op("!") || prev.word("typeof") || tests(prev, next):
+		case prev.op("(") && next.op(")") && i > 1 && (t[i-2].word("if") || t[i-2].word("while")):
+		case declWords[prev.Text] && prev.Kind == Ident && (next.op(";") || next.op(",") || isAssignOp(next)):
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // retFields records, for the summary being made, the value of each key of
@@ -152,10 +221,10 @@ func (a *analysis) assignFields(st state, lhs, rhs []Token) {
 		}
 		return
 	}
-	key, _, ok := a.pathKey(lhs)
-	if !ok {
-		return
+	if len(lhs) != 1 || lhs[0].Kind != Ident || !keyReadsOnly(a.ftoks, lhs[0].Text) {
+		return // r.k keeps what f put there only while nothing else can reach r
 	}
+	key := lhs[0].Text
 	for k := range sum.fields {
 		if fs := sum.field(k); fs != nil {
 			v := a.callVal(st, fs, args)

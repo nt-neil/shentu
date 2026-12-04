@@ -47,6 +47,16 @@ func TestReturnedObjectKeys(t *testing.T) {
 		{"a computed key", retHelper("{ [target]: target, full }") + retRoute(call, "r.full"), true},
 		{"the key holds the input", retHelper("{ full: target }") + retRoute(call, "r.full"), true},
 		{"no helper: the input itself", retRoute("const r = req.query.name;", "r"), true},
+		{"a quoted key written as a name", retHelper("{ \"full\": full, target }") + retRoute(call, "r.full"), false},
+		{"tested with && before the read", retHelper("{ full, target }") + retRoute(call+" if (r && r.full) { res.sendFile(r.full); }", "r.full"), false},
+		// r reaches code the state does not follow: r.full is the whole value again
+		{"r passed to a function first", retHelper("{ full, target }") + retRoute(call+" fill(r);", "r.full"), true},
+		{"r aliased, the alias written", retHelper("{ full, target }") + retRoute(call+" const q = r; q.full = req.query.name;", "r.full"), true},
+		{"r aliased through ||", retHelper("{ full, target }") + retRoute(call+" const q = r || {}; q.full = req.query.name;", "r.full"), true},
+		{"Object.assign(r, ...)", retHelper("{ full, target }") + retRoute(call+" Object.assign(r, { full: req.query.name });", "r.full"), true},
+		{"a method of r called", retHelper("{ full, target }") + retRoute(call+" r.full.concat(req.query.name);", "r.full"), true},
+		{"a key holding a function", retHelper("{ full, target, get: () => target }") + retRoute(call, "r.full"), true},
+		{"a quoted key that is no name", retHelper("{ full, \"a.b\": target }") + retRoute(call, "r.full"), true},
 	}
 	for _, c := range rows {
 		fs, _, err := e.ScanTimed(LangOf("app.js"), "app.js", []byte(c.src))
