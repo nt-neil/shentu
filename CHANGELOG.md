@@ -6,6 +6,16 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
+## v0.6.0 (unreleased)
+
+- JavaScript: a function that returns an object literal (`return { full, target }`) is read key by
+  key. A caller that reads one key (`r.full`, `const { full } = f(x)`, `f(x).full`) gets only what
+  that key holds, so a path the function checked is no longer reported in the same file because
+  another key carries the input, and in another file of the project the finding is marked
+  `checked_by`. Reading the whole result, a key the literal does not have, or the result of a
+  function some return of which carries input and is no such literal (a spread, a computed key, a
+  conditional expression) reads the whole value, as before.
+
 ## v0.5.9 — 2026-11-30
 
 - PHP: in the `crlf` rules, a call that removes both line-break characters makes its result no input
