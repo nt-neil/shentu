@@ -509,6 +509,10 @@ func qualifyRet(rc map[string]string, fi *fileIndex) map[string]string {
 		if strings.HasPrefix(c, `\`) || c == retStatic {
 			continue
 		}
+		if fi.MultiNS {
+			delete(rc, k) // which namespace it is named in is not known
+			continue
+		}
 		short, rest, _ := strings.Cut(c, `\`)
 		switch u := fi.Uses[strings.ToLower(short)]; {
 		case u != "":

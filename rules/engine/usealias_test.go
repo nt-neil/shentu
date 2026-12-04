@@ -9,7 +9,8 @@ import (
 // #363 review 1: a use alias links to its class or to none, never to another
 // class of that name (swapped sinks: the wrong class has the sink, or the
 // right one); use function / const, group use and use A, B; foreach ($this as
-// against foreach ($this->items as; keywords in any case.
+// against foreach ($this->items as; keywords in any case. Review 2: a file
+// of several namespaces resolves only names in full; \KK skips use clauses.
 func TestUseAliasLinks(t *testing.T) {
 	e := engineForTest(t)
 	sinkM := "  public function m($v) {\n    global $wpdb;\n    return $wpdb->get_var(\"SELECT d FROM t ORDER BY d {$v}\");\n  }\n"
@@ -48,30 +49,50 @@ func TestUseAliasLinks(t *testing.T) {
 		{"A5d group use, plain item, Lib\\K clean, Other\\K sink", map[string]string{"k.php": cls("Lib", "K", cleanM), "x.php": cls("Other", "K", sinkM), "b.php": b("use Lib\\{K, L};\n", "$c = new K();\n"+call)}, false},
 		{"F3 FOREACH ($this AS $k => &$v) (case)", map[string]string{"a.php": "<?php\nclass A {\n" + sinkM + "}\n", "d.php": D("  public function fill() { FOREACH ($this AS $k => &$v) { $v = 1; } }\n")}, false},
 		{"I2 $this->c INSTANCEOF A (case)", map[string]string{"a.php": "<?php\nclass A {\n" + sinkM + "}\n", "d.php": D("  public function ok() { if ($this->c INSTANCEOF A) { return 1; } }\n")}, true},
+		{"M1 ns A{use Lib\\K as KK} ns B{new KK}, B\\KK sink, Lib\\K clean", map[string]string{"k.php": cls("Lib", "K", cleanM), "x.php": cls("B", "KK", sinkM), "b.php": "<?php\nnamespace A {\nuse Lib\\K as KK;\n}\nnamespace B {\n$c = new KK();\n" + call + "}\n"}, false}, // several namespaces: not resolved (fail closed)
+		{"M1b same, Lib\\K sink, B\\KK clean", map[string]string{"k.php": cls("Lib", "K", sinkM), "x.php": cls("B", "KK", cleanM), "b.php": "<?php\nnamespace A {\nuse Lib\\K as KK;\n}\nnamespace B {\n$c = new KK();\n" + call + "}\n"}, false},
+		{"M2 ns A; use Lib\\K as KK; ns B; new KK, Lib\\K sink, B\\KK clean", map[string]string{"k.php": cls("Lib", "K", sinkM), "x.php": cls("B", "KK", cleanM), "b.php": "<?php\nnamespace A;\nuse Lib\\K as KK;\nnamespace B;\n$c = new KK();\n" + call}, false},
+		{"M2b ns A; ...; ns B; new K (B\\K sink, A\\K clean)", map[string]string{"a.php": cls("A", "K", cleanM), "x.php": cls("B", "K", sinkM), "b.php": "<?php\nnamespace A;\nfunction f() {}\nnamespace B;\n$c = new K();\n" + call}, false}, // several namespaces: not resolved (fail closed)
+		{"M3 use Lib\\K as KK; new \\KK (global KK clean, Lib\\K sink)", map[string]string{"k.php": cls("Lib", "K", sinkM), "g.php": "<?php\nclass KK {\n" + cleanM + "}\n", "b.php": b("use Lib\\K as KK;\n", "$c = new \\KK();\n"+call)}, false},
+		{"M3b use \\Lib\\K as KK (leading \\), Lib\\K sink", map[string]string{"k.php": cls("Lib", "K", sinkM), "b.php": b("use \\Lib\\K as KK;\n", "$c = new KK();\n"+call)}, true},
+		{"M3c new \\Lib\\K fully qualified, Lib\\K sink, App\\K clean, ns App", map[string]string{"k.php": cls("Lib", "K", sinkM), "x.php": cls("App", "K", cleanM), "b.php": "<?php\nnamespace App;\nuse Lib\\K as KK;\n$c = new \\Lib\\K();\n" + call}, true},
+		{"M4 ns App; use Lib\\K as Helper; App\\Helper sink, Lib\\K clean", map[string]string{"k.php": cls("Lib", "K", cleanM), "h.php": cls("App", "Helper", sinkM), "b.php": "<?php\nnamespace App;\nuse Lib\\K as Helper;\n$c = new Helper();\n" + call}, false},
+		{"M4b same, Lib\\K sink", map[string]string{"k.php": cls("Lib", "K", sinkM), "h.php": cls("App", "Helper", cleanM), "b.php": "<?php\nnamespace App;\nuse Lib\\K as Helper;\n$c = new Helper();\n" + call}, true},
+		{"M5 group nested Lib\\{Sub\\K as KK}, Lib\\Sub\\K sink", map[string]string{"k.php": cls("Lib\\Sub", "K", sinkM), "b.php": b("use Lib\\{Sub\\K as KK};\n", "$c = new KK();\n"+call)}, true},
+		{"M6 group trailing comma Lib\\{L, K,}", map[string]string{"k.php": cls("Lib", "K", sinkM), "b.php": b("use Lib\\{L, K,};\n", "$c = new K();\n"+call)}, true},
+		{"M7 group mixed Lib\\{function f, K as KK}", map[string]string{"k.php": cls("Lib", "K", sinkM), "b.php": b("use Lib\\{function f, K as KK};\n", "$c = new KK();\n"+call)}, true},
+		{"M7b group Lib\\{const KK, K as Z}; new KK (Other\\KK clean... none) ", map[string]string{"k.php": cls("Lib", "K", sinkM), "b.php": b("use Lib\\{const X, K as Z};\n", "$c = new Z();\n"+call)}, true},
+		{"M8 class Z { use KK; } trait-use after alias", map[string]string{"k.php": cls("Lib", "K", sinkM), "b.php": b("use Lib\\K as KK;\ntrait KT { }\nclass Z { use KT; }\n", "$c = new KK();\n"+call)}, true},
+		{"M9 use Lib\\K as KK; in function body closure use ($x)", map[string]string{"k.php": cls("Lib", "K", sinkM), "b.php": b("use Lib\\K as KK;\n$f = function () use ($c) { return 1; };\n", "$c = new KK();\n"+call)}, true},
+		{"M10 vendor absent via group Vendor\\{K as KK}, App\\Models\\K sink", map[string]string{"x.php": cls("App\\Models", "K", sinkM), "b.php": b("use Vendor\\{K as KK};\n", "$c = new KK();\n"+call)}, false},
+		{"M2c several namespaces, new \\B\\KK in full, B\\KK sink", map[string]string{"k.php": cls("Lib", "K", cleanM), "x.php": cls("B", "KK", sinkM), "b.php": "<?php\nnamespace A;\nuse Lib\\K as KK;\nnamespace B;\n$c = new \\B\\KK();\n" + call}, true},
+		{"M3d use Lib\\K; new \\K (global K clean, Lib\\K sink)", map[string]string{"k.php": cls("Lib", "K", sinkM), "g.php": "<?php\nclass K {\n" + cleanM + "}\n", "b.php": b("use Lib\\K;\n", "$c = new \\K();\n"+call)}, false},
 		{"D0 control D()", map[string]string{"a.php": "<?php\nclass A {\n" + sinkM + "}\n", "d.php": D("")}, true},
 		{"F1 foreach ($this->items as $it) (not $this itself)", map[string]string{"a.php": "<?php\nclass A {\n" + sinkM + "}\n", "d.php": D("  public function each() { foreach ($this->items as $it) { echo $it; } }\n")}, true},
 		{"F2 foreach ($this as $k => &$v)", map[string]string{"a.php": "<?php\nclass A {\n" + sinkM + "}\n", "d.php": D("  public function fill() { foreach ($this as $k => &$v) { $v = 1; } }\n")}, false},
 		{"I1 $this->c instanceof A then ->m", map[string]string{"a.php": "<?php\nclass A {\n" + sinkM + "}\n", "d.php": D("  public function ok() { if ($this->c instanceof A) { return 1; } }\n")}, true},
 	}
 	for _, c := range rows {
-		var paths []string
-		for p := range c.files {
-			paths = append(paths, p)
-		}
-		sort.Strings(paths)
-		scan := "b.php"
-		if _, ok := c.files[scan]; !ok {
-			scan = "d.php"
-		}
-		pr := e.NewProject(paths, func(x string) ([]byte, error) { return []byte(c.files[x]), nil }, ProjectOptions{})
-		got := false
-		for _, f := range taintOnly(auditPath(t, e, pr, scan, []byte(c.files[scan]))) {
-			if strings.Contains(f.RuleID, "sqli") {
-				got = true
+		t.Run(c.name, func(t *testing.T) {
+			var paths []string
+			for p := range c.files {
+				paths = append(paths, p)
 			}
-		}
-		if got != c.want {
-			t.Errorf("%s: reported %v, want %v", c.name, got, c.want)
-		}
+			sort.Strings(paths)
+			scan := "b.php"
+			if _, ok := c.files[scan]; !ok {
+				scan = "d.php"
+			}
+			pr := e.NewProject(paths, func(x string) ([]byte, error) { return []byte(c.files[x]), nil }, ProjectOptions{})
+			got := false
+			for _, f := range taintOnly(auditPath(t, e, pr, scan, []byte(c.files[scan]))) {
+				if strings.Contains(f.RuleID, "sqli") {
+					got = true
+				}
+			}
+			if got != c.want {
+				t.Errorf("reported %v, want %v", got, c.want)
+			}
+		})
 	}
 }

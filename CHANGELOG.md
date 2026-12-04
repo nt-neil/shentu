@@ -40,7 +40,9 @@ Chinese for the zh-TW pages; keep the two in step.
   found in the project: the index kept the class's own name (`K`) for the alias, so the call was
   not followed. Every item of a group use (`use Lib\{K as KK};`) and of `use A, B as C;` is indexed,
   and `use function` / `use const` name no class. A class a `use` names in full that is not in the
-  project (one in vendor/) is not followed, where a class of the same short name was taken. A
+  project (one in vendor/) is not followed, where a class of the same short name was taken. A name
+  written in full (`new \KK()`, `new \K()`) takes no use clause, and in a file of several namespaces
+  only such names are followed: its use clauses and namespace hold for part of the file only. A
   singleton test `self::$i instanceof C` and `$this->c instanceof C` count as reads.
 
 ### Known issues

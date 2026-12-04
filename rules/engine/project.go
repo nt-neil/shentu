@@ -145,7 +145,7 @@ const DefaultProjectWork = 1_500_000_000
 // 15: Hooks (add_filter / add_action registrations, hooks.go).
 // 16: RetClass (rettypes.go).
 // 17: Uses keeps the alias of use Foo\Bar as Baz (it kept Bar), every item
-// of a group use and of use A, B; and no use function / use const.
+// of a group use and of use A, B; and no use function / use const; MultiNS.
 const indexVersion = "17"
 
 type fileIndex struct {
@@ -154,23 +154,28 @@ type fileIndex struct {
 	Funcs     []string          `json:"f,omitempty"` // top-level functions (and closures assigned to a name)
 	Classes   []classIndex      `json:"c,omitempty"`
 	Namespace string            `json:"ns,omitempty"`
-	Uses      map[string]string `json:"u,omitempty"`  // PHP: short class name → qualified name
-	Includes  []string          `json:"n,omitempty"`  // PHP: include/require targets as written, relative paths
-	Imports   map[string]imp    `json:"i,omitempty"`  // Python, JS: local name → module and name in it; JS re-exports too ("*1": export * from)
-	Default   string            `json:"d,omitempty"`  // JS: the name of the default export
-	Limited   bool              `json:"x,omitempty"`  // could not be read to the end: not used for calls
-	Empty     []string          `json:"e,omitempty"`  // top-level functions with an empty body (stubs: noop.php)
-	Guarded   []string          `json:"g,omitempty"`  // PHP: "f:name" / "c:name" (lower case) declared under if (!function_exists / !class_exists)
-	Laravel   bool              `json:"lv,omitempty"` // PHP: names Illuminate (any case, any use form: use Illuminate\{...}, \Illuminate\...)
-	Named     []string          `json:"rn,omitempty"` // PHP: the rules' receivers names the file names (recvNamed), lower case
-	RefFuncs  []string          `json:"rf,omitempty"` // PHP: top-level functions with a parameter by reference, lower case (mayTakeRef)
-	Routes    []routeRef        `json:"rt,omitempty"` // registrations naming a handler, maybe in another file (routes.go)
-	Sinks     []string          `json:"s,omitempty"`  // rules some sink of which the file may hold (sinkNames): one no file holds finds nothing across files
-	Members   []string          `json:"mw,omitempty"` // JavaScript and Python: names the file writes as a member (memberWrites): bound anywhere to something else, maybe (nameShadowed)
-	Aliases   []string          `json:"ma,omitempty"` // JavaScript: the Imports names indexJSMemberAliases added (const f = m.f)
-	MemberOn  []string          `json:"mo,omitempty"` // JavaScript: "name\x00module" for each member write, the module as written when the object is require('m') or a module the file imports whole, "" for any other object (jsMemberWriteModules)
-	Hooks     []hookRef         `json:"hk,omitempty"` // PHP: add_filter / add_action registrations with a literal hook and a named callback (hooks.go)
-	RetClass  map[string]string `json:"rc,omitempty"` // PHP: function or method key → the class every return of it makes, qualified (rettypes.go)
+	Uses      map[string]string `json:"u,omitempty"` // PHP: short class name → qualified name
+	// MultiNS: a PHP file with more than one namespace. Uses and Namespace
+	// hold for one of them only, so a name in it is not resolved through
+	// them (N-363-r2-1, S-363-r2-1): Uses is dropped, its classes are known
+	// by their short name, and only a name written in full (\A\K) resolves.
+	MultiNS  bool              `json:"mn,omitempty"`
+	Includes []string          `json:"n,omitempty"`  // PHP: include/require targets as written, relative paths
+	Imports  map[string]imp    `json:"i,omitempty"`  // Python, JS: local name → module and name in it; JS re-exports too ("*1": export * from)
+	Default  string            `json:"d,omitempty"`  // JS: the name of the default export
+	Limited  bool              `json:"x,omitempty"`  // could not be read to the end: not used for calls
+	Empty    []string          `json:"e,omitempty"`  // top-level functions with an empty body (stubs: noop.php)
+	Guarded  []string          `json:"g,omitempty"`  // PHP: "f:name" / "c:name" (lower case) declared under if (!function_exists / !class_exists)
+	Laravel  bool              `json:"lv,omitempty"` // PHP: names Illuminate (any case, any use form: use Illuminate\{...}, \Illuminate\...)
+	Named    []string          `json:"rn,omitempty"` // PHP: the rules' receivers names the file names (recvNamed), lower case
+	RefFuncs []string          `json:"rf,omitempty"` // PHP: top-level functions with a parameter by reference, lower case (mayTakeRef)
+	Routes   []routeRef        `json:"rt,omitempty"` // registrations naming a handler, maybe in another file (routes.go)
+	Sinks    []string          `json:"s,omitempty"`  // rules some sink of which the file may hold (sinkNames): one no file holds finds nothing across files
+	Members  []string          `json:"mw,omitempty"` // JavaScript and Python: names the file writes as a member (memberWrites): bound anywhere to something else, maybe (nameShadowed)
+	Aliases  []string          `json:"ma,omitempty"` // JavaScript: the Imports names indexJSMemberAliases added (const f = m.f)
+	MemberOn []string          `json:"mo,omitempty"` // JavaScript: "name\x00module" for each member write, the module as written when the object is require('m') or a module the file imports whole, "" for any other object (jsMemberWriteModules)
+	Hooks    []hookRef         `json:"hk,omitempty"` // PHP: add_filter / add_action registrations with a literal hook and a named callback (hooks.go)
+	RetClass map[string]string `json:"rc,omitempty"` // PHP: function or method key → the class every return of it makes, qualified (rettypes.go)
 }
 
 type classIndex struct {
@@ -466,7 +471,7 @@ func (p *Project) add(f string, fi *fileIndex) {
 			name, q = strings.ToLower(name), strings.ToLower(q) // PHP class names ignore case
 		}
 		once(p.classes[fi.Lang], name)
-		if fi.Namespace != "" {
+		if fi.Namespace != "" && !fi.MultiNS { // in a file of several namespaces, by short name only
 			once(p.classes[fi.Lang], q)
 		}
 	}
@@ -753,6 +758,7 @@ func existsGuards(t []Token) map[string]bool {
 }
 
 func indexPHP(t []Token, fi *fileIndex) {
+	seenNS := false
 	for i := 0; i < len(t); i++ {
 		tk := t[i]
 		if tk.Kind == Ident && strings.EqualFold(tk.Text, "Illuminate") {
@@ -763,13 +769,17 @@ func indexPHP(t []Token, fi *fileIndex) {
 		}
 		switch strings.ToLower(tk.Text) {
 		case "namespace":
+			if seenNS {
+				fi.MultiNS, fi.Uses = true, nil
+			}
+			seenNS = true
 			if fi.Namespace == "" {
 				fi.Namespace = strings.Trim(qualifiedName(t, i+1), `\`)
 			}
 		case "use":
 			// use Foo\Bar; use Foo\Bar as Baz, Qux; use Foo\{A, B as C}; (inside a
 			// class, a trait use). use function / use const name no class (N-363-1).
-			if i+1 < len(t) && (wordFold(t[i+1], "function") || wordFold(t[i+1], "const")) {
+			if fi.MultiNS || i+1 < len(t) && (wordFold(t[i+1], "function") || wordFold(t[i+1], "const")) {
 				continue
 			}
 			indexUses(t, i+1, fi)
@@ -1813,11 +1823,16 @@ func (p *Project) method(from string, fi *fileIndex, class, method string, depth
 // class finds the file declaring a class as named in file from.
 func (p *Project) class(from string, fi *fileIndex, name string) (string, classIndex) {
 	lang := fi.Lang
+	full := strings.HasPrefix(name, `\`) // \KK, \Lib\K: no use clause, no namespace (N-363-r2-2)
 	name = strings.TrimPrefix(name, `\`)
 	q, viaUse := name, false
 	if lang == "php" {
+		if fi.MultiNS && !full {
+			return "", classIndex{} // which namespace's use clauses hold here is not known
+		}
 		short := name[strings.LastIndex(name, `\`)+1:]
 		switch {
+		case full:
 		case fi.Uses[strings.ToLower(short)] != "" && !strings.Contains(name, `\`):
 			q, viaUse = fi.Uses[strings.ToLower(short)], true
 		case !strings.Contains(name, `\`) && fi.Namespace != "":
@@ -1834,6 +1849,15 @@ func (p *Project) class(from string, fi *fileIndex, name string) (string, classI
 		kq, kn = strings.ToLower(q), strings.ToLower(name)
 	}
 	cands := p.classes[lang][kq]
+	if full && lang == "php" && !strings.Contains(q, `\`) { // \K: a class of no namespace, not one of that short name in some namespace
+		var global []string
+		for _, c := range cands {
+			if cf := p.files[c]; cf != nil && cf.Namespace == "" {
+				global = append(global, c)
+			}
+		}
+		cands = global
+	}
 	if len(cands) == 0 && !viaUse { // a name use made full is that class or none (vendor/): not one of the same short name (N-363-2)
 		cands = p.classes[lang][kn]
 	}
