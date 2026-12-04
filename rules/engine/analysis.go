@@ -207,9 +207,11 @@ type analysis struct {
 	defs    map[string]string  // PHP: define('NAME', 'text') in this file (context.go)
 	fname   string             // name of the function being analysed
 
-	file  string            // the file analysed, for findings and for calls into other files
-	proj  *Project          // the project the file belongs to, or nil (project.go)
-	types map[string]string // variable → class of the object assigned to it ($x = new Foo)
+	file   string                       // the file analysed, for findings and for calls into other files
+	proj   *Project                     // the project the file belongs to, or nil (project.go)
+	types  map[string]string            // variable → class of the object assigned to it ($x = new Foo)
+	retCls map[string]string            // PHP: summaries key → the class every return of the function makes (rettypes.go)
+	props  map[string]map[string]string // PHP: class (lower case) → property ($p) → its class (rettypes.go)
 
 	ftoks  []Token              // the file's tokens, for the receiver condition (receiver.go)
 	fflags *fileFlags           // what ftoks says of the file, shared by every analysis of it (fileFlags)
@@ -782,6 +784,9 @@ func (a *analysis) assign(st state, t []Token) (val, bool) {
 		}
 	}
 	cls := a.newClass(rhs)
+	if cls == "" && a.php {
+		cls = a.callClass(stripParens(rhs)) // $c = get_c(), $c = C::instance() (rettypes.go)
+	}
 	tl := a.targetList(lhs)
 	tv := v
 	if len(tl) != 1 || isOpen(lhs[0]) || lhs[0].word("list") || lhs[0].word("array") {
