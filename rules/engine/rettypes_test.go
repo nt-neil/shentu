@@ -81,7 +81,9 @@ func TestReceiverTypesFailClosed(t *testing.T) {
 	cleanM := "  public function m($v) {\n    return 1;\n  }\n"
 	S := func(name, extra string) string { return "class " + name + " {\n" + extra + sinkM + "}\n" }
 	call := "$c->m($_GET['o']);\n"
-	two := func(a, b string) map[string]string { return map[string]string{"a.php": "<?php\n" + a, "b.php": "<?php\n" + b} }
+	two := func(a, b string) map[string]string {
+		return map[string]string{"a.php": "<?php\n" + a, "b.php": "<?php\n" + b}
+	}
 	P := func(ret, pm, km string) map[string]string {
 		return map[string]string{"a.php": "<?php\nclass P {\n  public static function make() { return " + ret + "; }\n" + pm + "}\n", "k.php": "<?php\nclass K extends P {\n" + km + "}\n", "b.php": "<?php\nK::make()->m($_GET['o']);\n"}
 	}
