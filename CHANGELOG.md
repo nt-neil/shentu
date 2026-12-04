@@ -18,6 +18,14 @@ Chinese for the zh-TW pages; keep the two in step.
   declaration (in a closure too: `req.on("data", () => { r = ... })`), or the result of a function some return of which carries input and is
   no such literal (a spread, a computed key, a conditional expression) or has a key whose value is a
   function, reads the whole value, as before.
+- PHP (WordPress): `apply_filters('hook', ...)` and `do_action('hook', ...)` now call the callbacks
+  `add_filter('hook', ...)` and `add_action('hook', ...)` register for the same literal hook name, in
+  the same file or in another file of the project: a function name (`'cb'`), `'C::m'`,
+  `[C::class, 'm']`, `['C', 'm']`, and inside class `C` also `[$this, 'm']`, `[self::class, 'm']`,
+  `[static::class, 'm']` and `array(__CLASS__, 'm')`. Each callback gets the arguments after the hook
+  name, as many as the registration's `accepted_args` (1 when not given, none when it is 0), so input
+  passed to the hook is reported at the callback's sink. `apply_filters_ref_array` and
+  `do_action_ref_array` pass the elements of a literal list (`array($a, $b)`, `[$a, &$b]`) the same way.
 - PHP: a method called on an object whose class the code gives without a type on the variable now
   reaches that class's method, in the same file or another file of the project: `$c = get_c()` and
   `get_c()->m()` when every `return` of `get_c` is `new C(...)`; `$c = C::instance()` and
@@ -28,6 +36,13 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- Not followed: a hook name that is not a literal (`apply_filters($name, ...)`); a closure registered
+  in place (`add_filter('hook', function ($v) { ... })`); a callback kept in a variable or made in place
+  (`[$obj, 'm']`, `[new C(), 'm']`); a namespaced function name (`'NS\\cb'`); the `_ref_array` forms
+  when the list is not a literal or has keys.
+- A callback `[$this, 'm']` or `[static::class, 'm']` reaches `m` of the class the registration is written in;
+  an override of `m` in a subclass is not followed, and `[parent::class, 'm']` is not followed at all. An
+  `accepted_args` written as a string (`'0'`) or as `-1` counts as not a literal: every argument is passed.
 - A receiver from `global $c` or an untyped parameter is not typed, nor a public or protected
   property without a type, nor a function that may return anything else (`return null`). A method
   called on a typed receiver in a file that has no other call of it is not followed when the file is

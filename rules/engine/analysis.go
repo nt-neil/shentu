@@ -187,6 +187,7 @@ type analysis struct {
 	nest    int           // summaries worked out inside one another to here (own)
 	heights *int          // the highest summary used by the summary being worked out (own)
 	routes  map[*fn]*seed // functions a framework calls with request data, and which parameters carry it (routes.go)
+	hooks   []hookRef     // PHP: the file's add_filter / add_action registrations (hooks.go)
 
 	noSrc  bool   // the rule's sources are off (a summary run for parameters)
 	cls    string // class of the method being analysed, and its parent

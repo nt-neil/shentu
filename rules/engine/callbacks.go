@@ -422,6 +422,10 @@ func (a *analysis) pcallSeeds(st state, t []Token, funcs []*fn) map[*fn][]*param
 		if t[i].Kind == Ident && (declWords[t[i].Text] || t[i].word("function") || t[i].word("fn")) {
 			continue
 		}
+		if a.hookAt(t, i) {
+			out = a.hookCalls(st, t, i, funcs, out) // apply_filters / do_action: the callbacks registered for the hook (hooks.go)
+			continue
+		}
 		if cb, ok := callableBuiltins[strings.ToLower(t[i].Text)]; ok && t[i].Kind == Ident && (i == 0 || !memberOp(true, t[i-1]) && !t[i-1].op("::")) {
 			args := callArgs(t, i+1)
 			// A parameter handed on (array_map($callback, $x)) is not followed

@@ -1214,6 +1214,8 @@ func (a *analysis) crossNeeded(tree []*stmt) bool {
 		for i := 0; i < len(t) && !found; i++ {
 			if k := sc.ff.key(t, i, "", "", ""); k != "" && a.relevant(k) {
 				found = true
+			} else if a.php && a.hookAt(t, i) {
+				found = true // apply_filters / do_action of a hook some callback is registered for (hooks.go)
 			} else if k == "" && a.proj != nil && i+1 < len(t) && t[i+1].op("(") && t[i].Kind == Ident &&
 				(a.proj.declaredElsewhere(a.lang(), t[i].Text, a.file) || a.proj.importedRelative(a.file, t, i)) {
 				found = true // may call into another file of the project (types are known only later)
@@ -1231,6 +1233,18 @@ func (a *analysis) crossNeeded(tree []*stmt) bool {
 				if !found {
 					walkToks(fi.f.body, 0, look)
 				}
+			}
+		}
+	} else if a.php && len(a.hooks) > 0 {
+		// a file on its own: apply_filters / do_action inside its functions
+		// call the callbacks the file registers (hooks.go)
+		for _, k := range keys {
+			for _, fi := range sc.funcs[k] {
+				walkToks(fi.f.body, 0, func(t []Token) {
+					for i := 0; i < len(t) && !found; i++ {
+						found = a.hookAt(t, i)
+					}
+				})
 			}
 		}
 	}
