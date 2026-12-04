@@ -144,7 +144,8 @@ const DefaultProjectWork = 1_500_000_000
 // (the module of each member write).
 // 15: Hooks (add_filter / add_action registrations, hooks.go).
 // 16: RetClass (rettypes.go).
-// 17: Uses keeps the alias of use Foo\Bar as Baz (it kept Bar).
+// 17: Uses keeps the alias of use Foo\Bar as Baz (it kept Bar), every item
+// of a group use and of use A, B; and no use function / use const.
 const indexVersion = "17"
 
 type fileIndex struct {
@@ -654,6 +655,77 @@ func guardedDecls(tree []*stmt) []string {
 	return out
 }
 
+// indexUses records in fi.Uses the classes one use statement names, from
+// t[i]: every item of use A\B, C as D; and of use A\{B, C as D} (N-363-4),
+// by its alias or last name; function and const items of a group are left
+// out. A trait use with a block (use T { a as b; }) is not recorded.
+func indexUses(t []Token, i int, fi *fileIndex) {
+	name := func(j int) (string, int) { // a qualified name, not past "as"
+		var b strings.Builder
+		for ; j < len(t) && (t[j].Kind == Ident && !wordFold(t[j], "as") || t[j].op(`\`)); j++ {
+			b.WriteString(t[j].Text)
+			if t[j].Kind == Ident && j+1 < len(t) && t[j+1].Kind == Ident && !wordFold(t[j+1], "as") {
+				return b.String(), j + 1
+			}
+		}
+		return b.String(), j
+	}
+	alias := func(j int) (string, int) {
+		if j+1 < len(t) && wordFold(t[j], "as") && t[j+1].Kind == Ident {
+			return t[j+1].Text, j + 2
+		}
+		return "", j
+	}
+	add := func(q, as string) {
+		q = strings.Trim(q, `\`)
+		if q == "" {
+			return
+		}
+		if as == "" {
+			as = q[strings.LastIndex(q, `\`)+1:]
+		}
+		if fi.Uses == nil {
+			fi.Uses = map[string]string{}
+		}
+		fi.Uses[strings.ToLower(as)] = q // PHP class names ignore case
+	}
+	for i < len(t) {
+		q, j := name(i)
+		if q == "" || j >= len(t) {
+			return
+		}
+		if t[j].op("{") {
+			if !strings.HasSuffix(q, `\`) {
+				return // use T { a as b; }: a trait's block
+			}
+			for j++; j < len(t) && !t[j].op("}") && !t[j].op(";"); {
+				skip := wordFold(t[j], "function") || wordFold(t[j], "const")
+				if skip {
+					j++
+				}
+				item, k := name(j)
+				as, k := alias(k)
+				if item == "" || k == j {
+					return
+				}
+				if !skip {
+					add(q+item, as)
+				}
+				if j = k; j < len(t) && t[j].op(",") {
+					j++
+				}
+			}
+			return
+		}
+		as, k := alias(j)
+		add(q, as)
+		if k >= len(t) || !t[k].op(",") {
+			return
+		}
+		i = k + 1
+	}
+}
+
 // existsGuards reads !function_exists('f') and !class_exists('C') in a condition.
 func existsGuards(t []Token) map[string]bool {
 	var g map[string]bool
@@ -695,23 +767,12 @@ func indexPHP(t []Token, fi *fileIndex) {
 				fi.Namespace = strings.Trim(qualifiedName(t, i+1), `\`)
 			}
 		case "use":
-			// use Foo\Bar; use Foo\Bar as Baz; use Foo\{A, B}; (inside a class, a trait use)
-			q := strings.Trim(qualifiedName(t, i+1), `\`)
-			j := i + 1
-			for j < len(t) && (t[j].Kind == Ident && !t[j].word("as") || t[j].op(`\`)) { // not past "as": use Foo\Bar as Baz names Baz
-				j++
-			}
-			if q == "" || j < len(t) && t[j].op("{") {
+			// use Foo\Bar; use Foo\Bar as Baz, Qux; use Foo\{A, B as C}; (inside a
+			// class, a trait use). use function / use const name no class (N-363-1).
+			if i+1 < len(t) && (wordFold(t[i+1], "function") || wordFold(t[i+1], "const")) {
 				continue
 			}
-			short := q[strings.LastIndex(q, `\`)+1:]
-			if j+1 < len(t) && t[j].word("as") && t[j+1].Kind == Ident {
-				short = t[j+1].Text
-			}
-			if fi.Uses == nil {
-				fi.Uses = map[string]string{}
-			}
-			fi.Uses[strings.ToLower(short)] = q // PHP class names ignore case
+			indexUses(t, i+1, fi)
 		case "include", "include_once", "require", "require_once":
 			// The last string literal of the statement that names a PHP file:
 			// __DIR__ . '/inc/a.php', dirname(__FILE__) . '/a.php', 'a.php'.
@@ -1753,12 +1814,12 @@ func (p *Project) method(from string, fi *fileIndex, class, method string, depth
 func (p *Project) class(from string, fi *fileIndex, name string) (string, classIndex) {
 	lang := fi.Lang
 	name = strings.TrimPrefix(name, `\`)
-	q := name
+	q, viaUse := name, false
 	if lang == "php" {
 		short := name[strings.LastIndex(name, `\`)+1:]
 		switch {
 		case fi.Uses[strings.ToLower(short)] != "" && !strings.Contains(name, `\`):
-			q = fi.Uses[strings.ToLower(short)]
+			q, viaUse = fi.Uses[strings.ToLower(short)], true
 		case !strings.Contains(name, `\`) && fi.Namespace != "":
 			q = fi.Namespace + `\` + name
 		}
@@ -1773,7 +1834,7 @@ func (p *Project) class(from string, fi *fileIndex, name string) (string, classI
 		kq, kn = strings.ToLower(q), strings.ToLower(name)
 	}
 	cands := p.classes[lang][kq]
-	if len(cands) == 0 {
+	if len(cands) == 0 && !viaUse { // a name use made full is that class or none (vendor/): not one of the same short name (N-363-2)
 		cands = p.classes[lang][kn]
 	}
 	if len(cands) > 1 && lang == "php" {

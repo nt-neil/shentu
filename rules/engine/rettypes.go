@@ -145,7 +145,7 @@ func phpClasses(toks []Token) []phpClass {
 		}
 		c.end = closeOf(toks, c.open)
 		for j := c.open + 1; j+2 < c.end; j++ {
-			if toks[j].word("foreach") && toks[j+1].op("(") && toks[j+2].Kind == Var && toks[j+2].Text == "$this" {
+			if wordFold(toks[j], "foreach") && toks[j+1].op("(") && toks[j+2].Kind == Var && toks[j+2].Text == "$this" && j+3 < c.end && wordFold(toks[j+3], "as") { // not foreach ($this->items as (N-363-3)
 				c.opaque = true // foreach ($this as $k => &$v): every property, by reference
 			}
 		}
@@ -159,10 +159,10 @@ func phpClasses(toks []Token) []phpClass {
 			if depth != 0 {
 				continue
 			}
-			if toks[j].word("use") || toks[j].word("function") && j+1 < c.end && (strings.EqualFold(toks[j+1].Text, "__get") || strings.EqualFold(toks[j+1].Text, "__set")) {
+			if wordFold(toks[j], "use") || wordFold(toks[j], "function") && j+1 < c.end && (strings.EqualFold(toks[j+1].Text, "__get") || strings.EqualFold(toks[j+1].Text, "__set")) {
 				c.opaque = true
 			}
-			if toks[j].word("function") && j+2 < c.end && strings.EqualFold(toks[j+1].Text, "__construct") && toks[j+2].op("(") {
+			if wordFold(toks[j], "function") && j+2 < c.end && strings.EqualFold(toks[j+1].Text, "__construct") && toks[j+2].op("(") {
 				// promoted parameters: __construct(private C $c, ...)
 				cl := closeOf(toks, j+2)
 				for k, pd := j+3, 0; k < cl; k++ {
@@ -308,7 +308,7 @@ func staticRead(toks []Token, s, e int) bool {
 	}
 	prev, next := toks[s-1], toks[e+1]
 	switch {
-	case memberOp(true, next) && next.Text != "::" || next.word("instanceof") && !prev.op("&"):
+	case memberOp(true, next) && next.Text != "::" || wordFold(next, "instanceof") && !prev.op("&"):
 		return true
 	case next.op(";") && prev.word("return"):
 		return true
@@ -423,7 +423,7 @@ func propNew(toks []Token, cs []phpClass, c *phpClass, p string) string {
 			return ""
 		}
 		switch nx := toks[i+2]; {
-		case memberOp(true, nx) && nx.Text != "::" || nx.word("instanceof"):
+		case memberOp(true, nx) && nx.Text != "::" || wordFold(nx, "instanceof"):
 		case nx.Kind == Op && nx.Text == "=":
 			v := phpNewOf(toks[i+3:stmtEnd(toks[:c.end], i+3)], c.name)
 			if v == "" || v == retStatic || cls != "" && !strings.EqualFold(cls, v) {

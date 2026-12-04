@@ -38,7 +38,10 @@ Chinese for the zh-TW pages; keep the two in step.
   in the file is `$this->c = new C(...)` (one class) or `$this->c->...`.
 - PHP: a class imported under another name (`use Lib\K as KK;` then `new KK()`, `KK::m()`) is now
   found in the project: the index kept the class's own name (`K`) for the alias, so the call was
-  not followed. A singleton test `self::$i instanceof C` and `$this->c instanceof C` count as reads.
+  not followed. Every item of a group use (`use Lib\{K as KK};`) and of `use A, B as C;` is indexed,
+  and `use function` / `use const` name no class. A class a `use` names in full that is not in the
+  project (one in vendor/) is not followed, where a class of the same short name was taken. A
+  singleton test `self::$i instanceof C` and `$this->c instanceof C` count as reads.
 
 ### Known issues
 
@@ -56,7 +59,7 @@ Chinese for the zh-TW pages; keep the two in step.
   written `new static`; an untyped private property mentioned any other way (`return $this->c`, as
   an argument, in `list()` / `foreach` / `[...] =`, after `&`, `unset`, on another object such as
   `$o->c`), or in a file with `->{...}` or `->$name`, or in a class with a trait, `__get` /
-  `__set` or `foreach ($this ...)`; a singleton read with `??` (`return self::$i ?? (self::$i = new
+  `__set` or `foreach ($this as ...)`; a singleton read with `??` (`return self::$i ?? (self::$i = new
   self())`). A fully qualified call (`\App\get_c()`) is not typed. A typed property reaches the
   declared class's method, not a subclass's override of it. A property written through Reflection
   (`ReflectionProperty::setValue`) or `unserialize` is taken for the class its writes in the file
