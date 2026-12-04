@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/nt-neil/shentu/rules"
+	"github.com/nt-neil/shentu/rules/engine"
 )
 
 // markdown renders the summary and the per-case table. It names rules, files
@@ -160,6 +161,43 @@ func markdown(results []caseResult, rs []rules.Rule, now time.Time, scanNote str
 			"stopped at a sanitizer or check (checked_by). They are still findings and still count everywhere above. "+
 			"Fixed FP with checked_by on every finding at the fix: %d of %d fixed FP.\n\n| case | release | line | rule | checked by |\n|---|---|---|---|---|\n", checkedFP, fixedFP)
 		b.WriteString(strings.Join(checked, "\n") + "\n")
+	}
+	var moved, lost []string
+	heldCases, heldLines := 0, 0
+	for _, r := range results {
+		if r.Err != "" {
+			continue
+		}
+		if n := r.Vuln.HeldByCut + r.FixedScan.HeldByCut; n > 0 {
+			heldCases++
+			heldLines += n
+		}
+		if r.LostToChecked {
+			lost = append(lost, r.ID)
+		}
+		for _, side := range []struct {
+			name string
+			s    scanResult
+			fix  func(FixFile) [][]int
+		}{{"vulnerable", r.Vuln, func(ff FixFile) [][]int { return ff.Vulnerable }}, {"fixed", r.FixedScan, func(ff FixFile) [][]int { return ff.Fixed }}} {
+			for _, f := range side.s.Suppressed {
+				at := ""
+				for _, ff := range r.FixFiles {
+					if near([]engine.Finding{f}, f.RuleID, ff.Path, side.fix(ff)) {
+						at = "at the fix"
+					}
+				}
+				c := f.CheckedBy
+				moved = append(moved, fmt.Sprintf("| %s | %s | %s:%d | %s | %s | %s %s:%d `%s` |", r.ID, side.name, f.Path, f.Line, f.RuleID, at, c.Kind, c.Path, c.Line, c.What))
+			}
+		}
+	}
+	if len(moved) > 0 || len(lost) > 0 || heldLines > 0 {
+		fmt.Fprintf(&b, "\n## Moved to checked\n\nFindings app_code_audit moves out of its findings to checked (A2): every file's calls pass ran whole, none reports the line, "+
+			"and following the file's calls stopped every input reaching it at checked_by. They count nowhere above; -show-checked keeps them. "+
+			"Moved: %d line(s). Held by a cut (some file's calls pass not whole, so nothing in the release moves): %d case(s), %d line(s). "+
+			"Cases caught only with the moved lines (a true vulnerability the move hid): %d %v.\n\n| case | release | line | rule | near the fix | checked by |\n|---|---|---|---|---|---|\n", len(moved), heldCases, heldLines, len(lost), lost)
+		b.WriteString(strings.Join(moved, "\n") + "\n")
 	}
 	var held []string
 	php := 0

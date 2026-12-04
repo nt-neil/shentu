@@ -86,7 +86,7 @@ func TestPatrolRefreshesLoginIndex(t *testing.T) {
 	t.Cleanup(tools.SetHostSourceForTest(h))
 	cfg := &Config{StateDir: t.TempDir()}
 	t.Cleanup(tools.SetLoginIndexForTest(cfg.StateDir))
-	if err := patrol(context.Background(), cfg, &tools.Env{}, false, true); err != nil && !errors.Is(err, errNoAnswer) {
+	if err := patrol(context.Background(), cfg, &tools.Env{}, false, true, false); err != nil && !errors.Is(err, errNoAnswer) {
 		t.Logf("patrol: %v", err) // the report's fate is not this test's; the index is
 	}
 	b, err := os.ReadFile(filepath.Join(cfg.StateDir, tools.LoginIndexFile))
@@ -163,7 +163,7 @@ func TestPatrolNotifiesBeforeLoginCatchUp(t *testing.T) {
 		return []tools.Proc{{PID: 4242, Exe: "/tmp/.x/kworkerds", Cmdline: "/tmp/.x/kworkerds", Flags: []string{"exe_in_tmp"}}}, nil
 	}
 	t.Cleanup(func() { patrolProcesses = old })
-	if err := patrol(context.Background(), cfg, &tools.Env{NotifyURL: srv.URL + "/hook", HTTP: srv.Client()}, false, false); err != nil {
+	if err := patrol(context.Background(), cfg, &tools.Env{NotifyURL: srv.URL + "/hook", HTTP: srv.Client()}, false, false, false); err != nil {
 		t.Logf("patrol: %v", err)
 	}
 	if sent.Load() == 0 {
@@ -210,7 +210,7 @@ func TestPatrolDetectAlertsBeforeLoginCatchUp(t *testing.T) {
 		return []tools.Proc{{PID: 4243, Exe: "/tmp/.x/kworkerds", Cmdline: "/tmp/.x/kworkerds", Flags: []string{"exe_in_tmp"}}}, nil
 	}
 	t.Cleanup(func() { patrolProcesses = old })
-	if err := patrol(context.Background(), cfg, &tools.Env{NotifyURL: srv.URL + "/hook", HTTP: srv.Client()}, false, false); err != nil {
+	if err := patrol(context.Background(), cfg, &tools.Env{NotifyURL: srv.URL + "/hook", HTTP: srv.Client()}, false, false, false); err != nil {
 		t.Logf("patrol: %v", err)
 	}
 	if alerts.Load() == 0 {
@@ -243,7 +243,7 @@ func TestPatrolPanicSkipsLoginCatchUp(t *testing.T) {
 				t.Errorf("recovered %v, want the patrol's own panic", p)
 			}
 		}()
-		patrol(context.Background(), cfg, &tools.Env{}, false, true)
+		patrol(context.Background(), cfg, &tools.Env{}, false, true, false)
 	}()
 	h.mu.Lock()
 	defer h.mu.Unlock()

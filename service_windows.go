@@ -271,7 +271,7 @@ func runService(cfg *Config, env *tools.Env, sp svcSpec) error {
 	} else {
 		w.run = func(ctx context.Context) error {
 			runSchedule(ctx, time.Minute, patrolEvery, patrolJitter, func(now time.Time) time.Time { return nextDaily(now, dailyHour) },
-				func(daily bool) error { return patrol(ctx, cfg, env, daily, false) }, w.logf)
+				func(daily bool) error { return patrol(ctx, cfg, env, daily, false, false) }, w.logf)
 			return nil
 		}
 	}

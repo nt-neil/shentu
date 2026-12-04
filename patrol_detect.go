@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -165,7 +166,8 @@ func writeAtomic(p string, b []byte) error {
 // vulnerabilities, and the WordPress plugins installed (matched by
 // signatures written for their versions).
 func buildSurface(audit tools.CodeAudit, apps []tools.AppResult, osVulns []detect.PackageVuln, plugins []tools.WPPlugin) detect.Surface {
-	return detect.Build(tools.SurfaceCode(audit.Findings), append(tools.SurfaceApps(apps), osVulns...), tools.SurfacePlugins(plugins)...)
+	// the findings moved to Checked (A2) are still sinks: the surface keeps them
+	return detect.Build(tools.SurfaceCode(append(slices.Clone(audit.Findings), audit.Checked...)), append(tools.SurfaceApps(apps), osVulns...), tools.SurfacePlugins(plugins)...)
 }
 
 // Seams for tests.

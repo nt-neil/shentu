@@ -438,6 +438,29 @@ func mostSevere(fs []finding, n int) []finding {
 	return out[:n]
 }
 
+// patrolCodeFindings is what the patrol reports of the code audit: the
+// findings, and a line giving how many were moved to Checked (a check of the
+// input seen across files, nothing cut). With --show-checked those are
+// reported with the others, as before.
+func patrolCodeFindings(audit tools.CodeAudit, showChecked, zh bool) ([]finding, string) {
+	if showChecked {
+		shown := slices.Clone(audit.Findings)
+		for _, f := range audit.Checked {
+			if c := f.CheckedBy; c != nil { // marked as such in the report text (S-364-2); the key is the same as before A2
+				f.Detail = fmt.Sprintf("[checked_by %s:%d] %s", c.Path, c.Line, f.Detail)
+			}
+			shown = append(shown, f)
+		}
+		audit.Findings = shown
+		return codeAuditFindings(audit), ""
+	}
+	note := ""
+	if audit.InjectionChecked > 0 {
+		note = fmt.Sprintf(dt(zh, "code_checked"), audit.InjectionChecked)
+	}
+	return codeAuditFindings(audit), note
+}
+
 // codeAuditFindings turns the code audit into patrol findings. An injection
 // finding is pushed only when its rule's tier is "alert"; info- and reference-tier findings, and
 // the note about files the rules could not finish, stay in the tool's output and
@@ -606,7 +629,7 @@ func pthUnproven(r map[string]any, zh bool) string {
 
 // patrol runs once (from a systemd timer): checks → LLM explanation → notify.
 // With daily set it always reports, using the daily-patrol skill.
-func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun bool) error {
+func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, showChecked bool) error {
 	if err := ensureStateDir(cfg.StateDir); err != nil {
 		return err
 	}
@@ -674,7 +697,9 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun bool
 		// The applications' own files: exposed secrets, debug mode, webshells, keys in code, injection.
 		web, unread := tools.WebRootsReport()
 		audit := tools.AppCodeAudit(ctx, env.AppPaths, web)
-		all = replaceOrAppend(all, codeAuditFindings(audit))
+		code, note := patrolCodeFindings(audit, showChecked, zh)
+		all = replaceOrAppend(all, code)
+		unchecked += note
 		unchecked += uncheckedConfigs(unread, zh) + notCheckedSection(audit.NotChecked, zh) + referenceSection(audit.Reference, zh)
 		// The vulnerability surface attack detection judges by, until
 		// tomorrow: saved before the report goes (a notify that fails, or

@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- 設計變更：app_code_audit 不再把「跨檔追蹤確定有檢查」的發現列在 findings 裡。確定的條件是：這次稽核每個檔案的跨檔追蹤都完整跑完、中間沒有截斷（沒有碰到上限、沒有被截斷或不確定的呼叫、沒有超時）；沒有任何一個檔案的追蹤報這一行；而且追這個檔案的呼叫時，每個輸入到達這個 sink 之前都停在某個 sanitizer 或檢查（`checked_by`）。這種發現會移到 JSON 的 `checked`，帶 `"suppressed": true`、`suppressed_reason` 和它的 `checked_by`；`injection_findings_checked` 是這類發現的數量，注入類的計數不算這些發現。`shentu patrol` 會寫出數量，`shentu patrol --dry-run --show-checked` 會把這些發現和其他發現一起列出來，每一行標上 `[checked_by 檔案:行]`（不加 `--dry-run` 時，`--show-checked` 會照舊推送這些發現）。攻擊偵測的漏洞面仍然包含這些發現的 sink。三個條件缺任何一個，發現就照舊列出和推送，標上 `checked_by`。cvebench 用同樣的方式移出，在「Moved to checked」逐行列出被移出的行和對應的檢查，也會列出只有算上這些發現才抓得到的案例；`-show-checked` 會保留這些發現。
 - JavaScript：函式回傳物件字面值（`return { full, target }`）時，每個 key 分開讀。呼叫端只讀其中一個 key（`r.full`、`const { full } = f(x)`、`f(x).full`）時，只拿那個 key 的值：函式檢查過的路徑，不會因為另一個 key 帶著輸入，在同一個檔案裡被報；helper 在專案的另一個檔案時，finding 標示 `checked_by`。讀整個回傳值、讀字面值裡沒有的 key、回傳值交給函式、被別名或被 `Object.assign` 改寫之後再讀 key（`fill(r)`、`q = r`、`Object.assign(r, ...)`）、變數或它的 key 在宣告以外的地方被改寫（包括在別的函式裡，例如 `req.on("data", () => { r = ... })`），或函式有帶輸入的 return 不是這種字面值（`...`、`[k]:`、`? :`）、有 key 的值是函式時，照舊讀整個值。
 - PHP（WordPress）：`apply_filters('hook', ...)` 和 `do_action('hook', ...)` 現在會呼叫 `add_filter('hook', ...)`、`add_action('hook', ...)` 用同一個字面值 hook 名稱註冊的 callback，同一個檔案或專案裡其他檔案都算：函式名稱（`'cb'`）、`'C::m'`、`[C::class, 'm']`、`['C', 'm']`，以及類別 `C` 裡的 `[$this, 'm']`、`[self::class, 'm']`、`[static::class, 'm']`、`array(__CLASS__, 'm')`。每個 callback 收到 hook 名稱後面的參數，數量照註冊時的 `accepted_args`（沒寫就是 1 個，寫 0 就一個都不傳），所以傳進 hook 的輸入會在 callback 的 sink 照報。`apply_filters_ref_array` 和 `do_action_ref_array` 用同樣的方式傳入字面值清單（`array($a, $b)`、`[$a, &$b]`）裡的每一項。
 - PHP：變數沒有寫型別，但程式碼看得出物件屬於哪個類別時，呼叫它的方法現在會接到那個類別的方法，同一個檔案或專案裡其他檔案都算：`get_c` 的每個 `return` 都是 `new C(...)` 時的 `$c = get_c()` 和 `get_c()->m()`；方法的每個 `return` 都是 `new self`、`new C(...)` 或 `self::$instance`，而且 `$instance` 是 `private static` 屬性、類別裡每次寫入它都是 `new self` 或 `new C(...)` 時的 `$c = C::instance()` 和 `C::instance()->m()`；`make`（宣告在 `K` 或 `K` 繼承的類別）的每個 `return` 都是 `new static` 時的 `K::make()->m()`，類別是 `K`；以及在宣告屬性 `c` 的類別方法裡寫 `$this->c->m()`，條件是 `c` 宣告了類別型別（`private C $c`，或寫在 `__construct(private C $c)` 的參數裡），或是沒寫型別的 private，而且檔案裡每一處 `->c` 都是 `$this->c = new C(...)`（同一個類別）或 `$this->c->...`。
@@ -12,6 +13,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ### 已知問題
 
+- 一個檔案的跨檔追蹤報到另一個檔案的發現，如果超過「每條規則每個檔案 20 筆」的上限而沒有列出，另一個檔案的那一行仍可能標上 `checked_by`（不會移到 `checked`）：上限沒列出的筆數只記在追蹤的那個檔案，沒有記到發現所在的檔案。
 - PHP 有多個 namespace 的檔案：檔案裡的 use 別名一律不推斷；同一個檔案裡宣告兩次的類別名稱不追；沒有 namespace 的類別寫在這種檔案的 `namespace { }` 區塊裡時（`namespace A {} namespace { class K {} }`），用 `\K` 找不到。
 - 以下寫法不追蹤：hook 名稱不是字面值（`apply_filters($name, ...)`）；註冊時直接寫 closure（`add_filter('hook', function ($v) { ... })`）；callback 放在變數裡或用 new 建立（`[$obj, 'm']`、`[new C(), 'm']`）；有 namespace 的函式名稱（`'NS\\cb'`）；`_ref_array` 的清單不是字面值或帶有 key。
 - callback 寫成 `[$this, 'm']` 或 `[static::class, 'm']` 時，一律接到寫註冊的那個類別的 `m`，子類別覆寫的 `m` 不追；`[parent::class, 'm']` 則完全不追。`accepted_args` 寫成字串（`'0'`）或 `-1` 時，當成不是字面值，所有參數都傳。
