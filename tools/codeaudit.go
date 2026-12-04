@@ -1179,7 +1179,9 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 				}
 				addNew(k.Found, k.Gen)
 				whole = whole && k.Whole
-				if by := engine.CheckedStops(engine.CallsPart{Found: k.Found, Evidence: k.Evidence}); len(by) > 0 {
+				// a pass whose cap dropped findings may report a line its Found does not
+				// show: none of its lines is marked (S-364-r2-2), as none is moved
+				if by := engine.CheckedStops(engine.CallsPart{Found: k.Found, Evidence: k.Evidence}); len(by) > 0 && k.Over == 0 && k.Ref == 0 {
 					checked[p] = by
 				}
 				for _, f := range k.Found {

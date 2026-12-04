@@ -75,28 +75,44 @@ func TestAppCodeAuditCheckedSuppressed(t *testing.T) {
 // ($_GET['g']). With 5 getp lines before it the calls pass's own finding at
 // that line is in Found and nothing is marked; with 25, the per-file cap
 // drops it from Found: the pass is not whole, and the line stays in
-// Findings, never moved to Checked.
+// Findings, never moved to Checked. S-364-r2-2: nor is it marked checked_by,
+// on the first audit, from kept results, one rule at a time or resumed after
+// a clock cut (the review's modes).
 func TestAppCodeAuditCheckedCapNotWhole(t *testing.T) {
 	for _, n := range []int{5, 25} {
-		t.Run(strconv.Itoa(n), func(t *testing.T) {
-			a := "<?php\nrequire 'b.php';\nrequire 'c.php';\n" + strings.Repeat("readfile(getp());\n", n) +
-				"function show($v) {\n\treadfile($v);\n}\nshow(safe_path('/srv/files', $_GET['f']));\nshow($_GET['g']);\n"
-			line := 3 + n + 2 // readfile($v)
-			k := newKeptAudit(t, map[string]string{"a.php": a, "b.php": checkPHP["b.php"], "c.php": "<?php\nfunction getp() {\n\treturn $_GET['x'];\n}\n"})
-			res, _, _, _ := checkRun(t, k, phpRead)
-			listed := false
-			for _, f := range res.Findings {
-				listed = listed || f.Rule == phpRead && filepath.Base(f.Path) == "a.php" && f.Line == line
-			}
-			for _, f := range res.Checked {
-				if f.Line == line {
-					t.Errorf("line %d moved to checked: %+v", line, f)
+		for _, mode := range []string{"kept", "oneRule", "cutAfter1"} {
+			t.Run(strconv.Itoa(n)+mode, func(t *testing.T) {
+				a := "<?php\nrequire 'b.php';\nrequire 'c.php';\n" + strings.Repeat("readfile(getp());\n", n) +
+					"function show($v) {\n\treadfile($v);\n}\nshow(safe_path('/srv/files', $_GET['f']));\nshow($_GET['g']);\n"
+				line := 3 + n + 2 // readfile($v)
+				k := newKeptAudit(t, map[string]string{"a.php": a, "b.php": checkPHP["b.php"], "c.php": "<?php\nfunction getp() {\n\treturn $_GET['x'];\n}\n"})
+				switch mode {
+				case "oneRule":
+					k.oneRule = true
+				case "cutAfter1":
+					k.cutAfter = 1
 				}
-			}
-			if !listed {
-				t.Errorf("line %d not listed in findings", line)
-			}
-			t.Logf("n=%d moved %d held %d", n, res.InjectionChecked, res.InjectionCheckedHeld)
-		})
+				for run := 1; run <= 5; run++ {
+					res, _, _, _ := checkRun(t, k, phpRead)
+					listed := false
+					for _, f := range res.Findings {
+						if f.Rule == phpRead && filepath.Base(f.Path) == "a.php" && f.Line == line {
+							listed = true
+							if f.CheckedBy != nil {
+								t.Errorf("run %d: line %d marked checked_by %+v", run, line, *f.CheckedBy)
+							}
+						}
+					}
+					for _, f := range res.Checked {
+						if f.Line == line {
+							t.Errorf("run %d: line %d moved to checked: %+v", run, line, f)
+						}
+					}
+					if !listed {
+						t.Errorf("run %d: line %d not listed in findings", run, line)
+					}
+				}
+			})
+		}
 	}
 }

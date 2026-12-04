@@ -385,3 +385,27 @@ func TestDailySurfaceSavedFirst(t *testing.T) {
 		t.Errorf("surface %d entries, notes %v", len(s.Entries), notes)
 	}
 }
+
+// S-364-r2-1: a finding moved to Checked (A2) is still a sink of the attack
+// detection surface; only the report leaves it out.
+func TestBuildSurfaceKeepsCheckedSinks(t *testing.T) {
+	moved := tools.CodeFinding{Kind: "injection", Severity: "critical", Path: "/srv/app/moved.php", Line: 7, Detail: "t", Fix: "f",
+		Rule: "php-path-traversal-file-read", CWE: "CWE-22", Tier: "alert", CheckedBy: &tools.CheckedBy{}, Suppressed: true, SuppressedReason: "r"}
+	listed := tools.CodeFinding{Kind: "injection", Severity: "critical", Path: "/srv/app/listed.php", Line: 3, Detail: "t", Fix: "f",
+		Rule: "php-path-traversal-file-read", CWE: "CWE-22", Tier: "alert"}
+	audit := tools.CodeAudit{Findings: []tools.CodeFinding{listed}, Checked: []tools.CodeFinding{moved}, InjectionChecked: 1}
+	dir := t.TempDir()
+	if err := saveSurface(dir, buildSurface(audit, nil, nil, nil), []string{"/srv/app"}, nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, surfaceFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "moved.php") || !strings.Contains(string(b), "listed.php") {
+		t.Errorf("surface.json lacks a sink (moved.php and listed.php both belong): %s", b)
+	}
+	if len(audit.Findings) != 1 || audit.Findings[0].Path != listed.Path {
+		t.Errorf("buildSurface changed the audit's findings: %+v", audit.Findings)
+	}
+}
