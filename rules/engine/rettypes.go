@@ -134,7 +134,8 @@ func staticNews(funcs map[string][]*fnInfo) map[string]map[string]string {
 func retClasses(funcs map[string][]*fnInfo) map[string]string {
 	statics := staticNews(funcs)
 	var out map[string]string
-	for key, infos := range funcs {
+	for _, key := range slices.Sorted(maps.Keys(funcs)) {
+		infos := funcs[key]
 		if len(infos) != 1 || infos[0].f.name == "" || strings.HasPrefix(infos[0].f.name, "$") {
 			continue
 		}
@@ -293,7 +294,7 @@ func propClasses(toks []Token, funcs map[string][]*fnInfo) map[string]map[string
 			})
 		}
 	}
-	for k := range private {
+	for _, k := range slices.Sorted(maps.Keys(private)) {
 		if c := writes[k]; c != "" {
 			cls, p, _ := strings.Cut(k, "\x00")
 			set(cls, p, c)
@@ -358,7 +359,8 @@ func (a *analysis) callClass(t []Token) string {
 // qualifyRet writes each class of a file's RetClass as named from anywhere:
 // \N\C through the file's namespace and use clauses.
 func qualifyRet(rc map[string]string, fi *fileIndex) map[string]string {
-	for k, c := range rc {
+	for _, k := range slices.Sorted(maps.Keys(rc)) {
+		c := rc[k]
 		if strings.HasPrefix(c, `\`) {
 			continue
 		}
