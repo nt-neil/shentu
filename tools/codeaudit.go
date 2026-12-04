@@ -157,7 +157,12 @@ type CodeAudit struct {
 	// InjectionChecked: the findings moved to Checked.
 	InjectionChecked int `json:"injection_findings_checked,omitempty"`
 	// InjectionCheckedHeld: the findings marked checked_by that stay in
-	// Findings only because some file's calls pass was not whole.
+	// Findings only because the audit was not whole (some file's calls pass
+	// cut, capped or timed, or a file left out of the walk). Counted only
+	// where marks are made: when a file is still waiting for its calls pass
+	// (or not every file was covered) nothing is marked and it is 0, while
+	// cvebench's HeldByCut counts those too (it has no waiting files: every
+	// file's pass runs to an end there).
 	InjectionCheckedHeld int `json:"injection_findings_checked_held,omitempty"`
 	// Reference-tier findings under test and example folders, counted apart
 	// as the injection findings there are.
@@ -1154,7 +1159,9 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 						}
 						k = &passResult{Found: found, Over: n, Ref: nr, Reason: unfinishedReason(err), Cause: engine.CutOf(err).String(), Gen: gen,
 							Evidence: append(slices.Clone(part.Evidence), res.Evidence...),
-							Whole:    engine.WholePass(engine.CallsPart{Cut: part.Cut || res.Cut, Timed: res.Timed}, err) && len(slow) == 0}
+							// B-364-1: findings the per-file cap dropped are not in Found, so
+							// CheckedStops and across could not see that the pass reports a line
+							Whole: engine.WholePass(engine.CallsPart{Cut: part.Cut || res.Cut, Timed: res.Timed}, err) && len(slow) == 0 && n == 0 && nr == 0}
 						if k.Reason == "" && (part.Cut || res.Cut || len(slow) > 0) {
 							k.Reason = "calls"
 						}
@@ -1206,7 +1213,9 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		if len(waiting) > 0 || covered < len(files) {
 			checked = nil // a file whose calls were not all followed may report any of these lines: none is marked
 		}
-		whole = whole && reason == "" && checked != nil
+		// S-364-1: a file left out of the walk (too big, too deep, unread, past
+		// the file cap, packages unknown) had no calls pass either
+		whole = whole && reason == "" && checked != nil && !incomplete && len(incompleteLangs) == 0
 		for i := range res.Findings {
 			f := &res.Findings[i]
 			if by := checked[f.Path]; f.Kind == "injection" && by != nil {

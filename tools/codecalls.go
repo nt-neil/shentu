@@ -68,7 +68,9 @@ type passResult struct {
 	Cause  string           `json:"c,omitempty"` // engine.CutOf(err), when Reason is limit or calls
 	Gen    bool             `json:"g,omitempty"` // the file is minified or bundled JavaScript
 	// Whole: the calls pass ran to its end with nothing cut (engine.WholePass,
-	// and no rule left out as too slow); false for the file-alone pass.
+	// no rule left out as too slow, and no finding dropped by the per-file cap:
+	// Found would not show every line it reports); false for the file-alone
+	// pass.
 	Whole bool `json:"w,omitempty"`
 	// Evidence: of the calls pass, the sinks of the file it reached only with
 	// input made clean (engine.CallsPart.Evidence), for CheckedBy.

@@ -208,3 +208,20 @@ func TestAllChecked(t *testing.T) {
 		}
 	}
 }
+
+// B-364-1: a pass over app_code_audit's per-file cap is not whole here either.
+func TestOverCap(t *testing.T) {
+	var fs []engine.Finding
+	for i := 0; i < auditMaxPerFile; i++ {
+		fs = append(fs, engine.Finding{RuleID: "r", Path: "a.php", Line: i + 1})
+	}
+	if overCap(fs) {
+		t.Error("at the cap: over")
+	}
+	if !overCap(append(fs, engine.Finding{RuleID: "r", Path: "a.php", Line: 99})) {
+		t.Error("one past the cap: not over")
+	}
+	if overCap(append(fs, engine.Finding{RuleID: "r", Path: "b.php", Line: 1}, engine.Finding{RuleID: "s", Path: "a.php", Line: 1})) {
+		t.Error("another file or rule counted with the first")
+	}
+}

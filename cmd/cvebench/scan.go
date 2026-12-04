@@ -52,8 +52,11 @@ type scanResult struct {
 	// Findings; listed apart, line by line, in the report.
 	Suppressed []engine.Finding
 	// HeldByCut: the findings a whole release would have moved to Suppressed,
-	// kept in Findings with no CheckedBy because some file's calls pass was
-	// not whole (a cut anywhere stops every move).
+	// kept in Findings with no CheckedBy because the release was not whole
+	// (some file's calls pass cut, capped or timed, or a file left out). As
+	// app_code_audit's injection_findings_checked_held, but counted in every
+	// such case: app_code_audit has files waiting for their calls pass, where
+	// it marks nothing and counts 0; here every pass runs to an end.
 	HeldByCut int
 }
 
@@ -130,7 +133,8 @@ func scan(eng *engine.Engine, root string, scanPath string) scanResult {
 		}
 	}
 	seen := map[string]bool{} // a finding once per release, whichever file's scan found it
-	across, allWhole := map[string]bool{}, true
+	// a file left out (too deep, too big) has no calls pass: not whole (S-364-1)
+	across, allWhole := map[string]bool{}, !opts.Incomplete && len(opts.IncompleteLangs) == 0
 	for _, rel := range files {
 		if engine.LangOf(rel) == "" {
 			continue

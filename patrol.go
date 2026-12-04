@@ -444,7 +444,14 @@ func mostSevere(fs []finding, n int) []finding {
 // reported with the others, as before.
 func patrolCodeFindings(audit tools.CodeAudit, showChecked, zh bool) ([]finding, string) {
 	if showChecked {
-		audit.Findings = append(slices.Clone(audit.Findings), audit.Checked...)
+		shown := slices.Clone(audit.Findings)
+		for _, f := range audit.Checked {
+			if c := f.CheckedBy; c != nil { // marked as such in the report text (S-364-2); the key is the same as before A2
+				f.Detail = fmt.Sprintf("[checked_by %s:%d] %s", c.Path, c.Line, f.Detail)
+			}
+			shown = append(shown, f)
+		}
+		audit.Findings = shown
 		return codeAuditFindings(audit), ""
 	}
 	note := ""

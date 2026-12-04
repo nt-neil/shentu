@@ -130,7 +130,7 @@ func productScan(own func(string, []byte) ([]engine.Finding, bool, error), calls
 		s.errs = append(s.errs, callsErr(part, err))
 		s.timed = s.timed || part.Timed
 		fs = engine.AnnotateChecked(fs, part) // checked_by, as app_code_audit marks them; none is left out
-		s.across, s.whole = part.Found, engine.WholePass(part, err)
+		s.across, s.whole = part.Found, engine.WholePass(part, err) && !overCap(part.Found)
 		// merged as app_code_audit does: once per rule, path and line
 		seen := map[string]bool{}
 		for _, f := range append(fs, part.Found...) {
@@ -143,6 +143,24 @@ func productScan(own func(string, []byte) ([]engine.Finding, bool, error), calls
 		return s
 	}
 }
+
+// overCap reports whether app_code_audit's per-file cap (tools
+// auditMaxPerFile: of one rule in one file) would drop some of found: its
+// pass is then not whole there (B-364-1), so neither is it here.
+func overCap(found []engine.Finding) bool {
+	n := map[string]int{}
+	for _, f := range found {
+		k := f.RuleID + "\x00" + f.Path
+		if n[k]++; n[k] > auditMaxPerFile {
+			return true
+		}
+	}
+	return false
+}
+
+// auditMaxPerFile is app_code_audit's cap of one rule's findings in one file
+// (tools auditMaxPerFile).
+const auditMaxPerFile = 20
 
 // callsErr is the error a calls pass counts as: a cap that cut a rule's calls
 // short (part.Cut) counts as ErrCalls when the pass returned no error of its own.

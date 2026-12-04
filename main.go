@@ -161,7 +161,7 @@ func main() {
 		fs := flag.NewFlagSet("patrol", flag.ExitOnError)
 		daily := fs.Bool("daily", false, "always send a full daily report")
 		dry := fs.Bool("dry-run", false, "print the report, do not notify")
-		showChecked := fs.Bool("show-checked", false, "also list the code findings moved to checked (a check of the input seen across files, nothing cut)")
+		showChecked := fs.Bool("show-checked", false, "also report the code findings moved to checked (a check of the input seen across files, nothing cut), marked [checked_by file:line]; without -dry-run they are pushed as before")
 		fs.Parse(args)
 		if *daily { // once a day; the daily report says it too
 			warnAutoBudget(cfg)

@@ -279,7 +279,7 @@ func TestUncheckedVulnsImageLines(t *testing.T) {
 // number; --show-checked reports them with the others, and no line.
 func TestPatrolCodeFindingsShowChecked(t *testing.T) {
 	moved := tools.CodeFinding{Kind: "injection", Severity: "critical", Path: "/c.php", Line: 4, Detail: "t", Fix: "f", Rule: "php-x-loud", CWE: "CWE-22", Tier: "alert",
-		CheckedBy: &tools.CheckedBy{}, Suppressed: true, SuppressedReason: "r"}
+		CheckedBy: &tools.CheckedBy{Path: "/b.php", Line: 5}, Suppressed: true, SuppressedReason: "r"}
 	audit := tools.CodeAudit{
 		Findings:         []tools.CodeFinding{{Kind: "injection", Severity: "warning", Path: "/a.php", Line: 3, Detail: "t", Fix: "f", Rule: "php-x-loud", CWE: "CWE-78", Tier: "alert"}},
 		Checked:          []tools.CodeFinding{moved},
@@ -303,6 +303,9 @@ func TestPatrolCodeFindingsShowChecked(t *testing.T) {
 		fs, note = patrolCodeFindings(audit, true, zh)
 		if want := []string{"code:injection:/a.php:3:php-x-loud", "code:injection:/c.php:4:php-x-loud"}; !slices.Equal(keys(fs), want) || note != "" {
 			t.Errorf("zh %v, --show-checked: keys = %v note %q", zh, keys(fs), note)
+		}
+		if len(fs) == 2 && (!strings.Contains(fs[1].Summary, "[checked_by /b.php:5]") || strings.Contains(fs[0].Summary, "[checked_by")) {
+			t.Errorf("zh %v, --show-checked: texts %q / %q", zh, fs[0].Summary, fs[1].Summary)
 		}
 	}
 	if len(audit.Findings) != 1 {

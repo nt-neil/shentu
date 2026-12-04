@@ -1,6 +1,8 @@
 package tools
 
 import (
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -65,6 +67,36 @@ func TestAppCodeAuditCheckedSuppressed(t *testing.T) {
 			if held := c; s == 0 && res.InjectionCheckedHeld != held {
 				t.Errorf("injection_findings_checked_held %d, want %d (marked, held by the cut)", res.InjectionCheckedHeld, held)
 			}
+		})
+	}
+}
+
+// B-364-1: show()'s sink is reached checked (safe_path) and unchecked
+// ($_GET['g']). With 5 getp lines before it the calls pass's own finding at
+// that line is in Found and nothing is marked; with 25, the per-file cap
+// drops it from Found: the pass is not whole, and the line stays in
+// Findings, never moved to Checked.
+func TestAppCodeAuditCheckedCapNotWhole(t *testing.T) {
+	for _, n := range []int{5, 25} {
+		t.Run(strconv.Itoa(n), func(t *testing.T) {
+			a := "<?php\nrequire 'b.php';\nrequire 'c.php';\n" + strings.Repeat("readfile(getp());\n", n) +
+				"function show($v) {\n\treadfile($v);\n}\nshow(safe_path('/srv/files', $_GET['f']));\nshow($_GET['g']);\n"
+			line := 3 + n + 2 // readfile($v)
+			k := newKeptAudit(t, map[string]string{"a.php": a, "b.php": checkPHP["b.php"], "c.php": "<?php\nfunction getp() {\n\treturn $_GET['x'];\n}\n"})
+			res, _, _, _ := checkRun(t, k, phpRead)
+			listed := false
+			for _, f := range res.Findings {
+				listed = listed || f.Rule == phpRead && filepath.Base(f.Path) == "a.php" && f.Line == line
+			}
+			for _, f := range res.Checked {
+				if f.Line == line {
+					t.Errorf("line %d moved to checked: %+v", line, f)
+				}
+			}
+			if !listed {
+				t.Errorf("line %d not listed in findings", line)
+			}
+			t.Logf("n=%d moved %d held %d", n, res.InjectionChecked, res.InjectionCheckedHeld)
 		})
 	}
 }
