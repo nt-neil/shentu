@@ -7,6 +7,7 @@ decorator = ["*.tool"]
 requires = ["FastMCP"]
 exclude = ["Context", "int", "float", "bool", "Literal"]
 classes = ["cmdi", "sqli", "code-eval"]
+checks_types = true
 note = "@mcp.tool() on a function of a FastMCP server: each parameter is one of the tool's arguments, except the request Context. A parameter annotated int, float, bool, Literal[...] or an enum the file declares holds one of the values the schema allows."
 refs = ["https://modelcontextprotocol.io/specification/2025-06-18/server/tools", "https://github.com/modelcontextprotocol/python-sdk"]
 

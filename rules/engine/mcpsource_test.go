@@ -52,6 +52,10 @@ func TestMCPToolArguments(t *testing.T) {
 		{"CallTool arguments", "a.ts", jsCall + "server.setRequestHandler(CallToolRequestSchema, async (call) => {\n  const { name, arguments: args } = call.params;\n  exec(\"git log \" + args.ref);\n});\n", []int{5}},
 		{"CallTool, dotted schema name", "a.ts", jsCall + "server.setRequestHandler(types.CallToolRequestSchema, async (call) => {\n  exec(\"git log \" + call.params.arguments.ref);\n});\n", []int{4}},
 		{"CallTool, the tool's name", "a.ts", jsCall + "server.setRequestHandler(CallToolRequestSchema, async (call) => {\n  exec(\"logger \" + call.params.name);\n});\n", nil},
+		{"CallTool, the parameter destructured to arguments", "a.ts", jsCall + "server.setRequestHandler(CallToolRequestSchema, async ({ params: { name, arguments: a } }) => {\n  exec(\"git log \" + a.ref);\n});\n", []int{4}},
+		{"CallTool, the parameter destructured to params", "a.ts", jsCall + "server.setRequestHandler(CallToolRequestSchema, async ({ params }: Req) => {\n  exec(\"git log \" + params.arguments.ref);\n});\n", []int{4}},
+		{"CallTool, destructured to the tool's name", "a.ts", jsCall + "server.setRequestHandler(CallToolRequestSchema, async ({ params: { name } }) => {\n  exec(\"logger \" + name);\n});\n", nil},
+		{"CallTool, destructured params, the tool's name", "a.ts", jsCall + "server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {\n  exec(\"logger \" + params.name);\n});\n", nil},
 		{"another request's handler", "a.ts", jsCall + "server.setRequestHandler(ListToolsRequestSchema, async (call) => {\n  exec(\"git log \" + call.params.arguments.ref);\n});\n", nil},
 		{"schema name as a string", "a.ts", jsCall + "server.setRequestHandler(\"CallToolRequestSchema\", async (call) => {\n  exec(\"git log \" + call.params.arguments.ref);\n});\n", nil},
 		{"FastMCP text", "a.py", pyFast + "@mcp.tool()\ndef ls(path: str) -> str:\n    return os.popen(\"ls \" + path).read()\n", []int{10}},
@@ -178,6 +182,39 @@ func TestRouteNoAppliesNoReq(t *testing.T) {
 		src := "const { exec } = require(\"child_process\");\non.message(async (evt) => {\n  exec(\"ls \" + evt." + m + ");\n});\n"
 		if fs, _ := e.Scan("js", "a.js", []byte(src)); len(taintOnly(fs)) != 0 {
 			t.Errorf("evt.%s: reported as the request's", m)
+		}
+	}
+}
+
+// TestRouteEnumTypedChecked: the enum exclusion holds under a framework that
+// checks arguments against annotations (checks_types: FastAPI, FastMCP) only.
+// Flask and Django pass the raw string: an enum-annotated parameter there is
+// still input. An enum whose name the file also gives a class of another kind
+// (an enum nested in a class, a top-level model of the same name) or imports
+// is not taken for an enum.
+func TestRouteEnumTypedChecked(t *testing.T) {
+	e := engineForTest(t)
+	enum := "from enum import Enum\nclass Level(str, Enum):\n    a = \"a\"\n"
+	views := []byte("import os\nfrom django.http import HttpResponse\n" + enum + "def m(request, name: Level):\n    os.system(\"echo \" + name)\n    return HttpResponse()\n")
+	urls := []byte("from django.urls import path\nfrom . import views\nurlpatterns = [path(\"m/<str:name>/\", views.m)]\n")
+	files := map[string][]byte{"app/views.py": views, "app/urls.py": urls}
+	pr := e.NewProject([]string{"app/urls.py", "app/views.py"}, func(p string) ([]byte, error) { return files[p], nil }, ProjectOptions{})
+	if len(taintOnly(auditPathChecked(t, e, pr, "app/views.py", views))) == 0 {
+		t.Errorf("Django view, enum-annotated parameter: not reported")
+	}
+	for _, c := range []struct {
+		name, src string
+		want      bool
+	}{
+		{"Flask", "import os\nfrom flask import Flask\napp = Flask(__name__)\n" + enum + "@app.route(\"/m/<name>\")\ndef m(name: Level):\n    os.system(\"echo \" + name)\n", true},
+		{"FastAPI", "import os\nfrom fastapi import FastAPI\napp = FastAPI()\n" + enum + "@app.get(\"/m\")\ndef m(name: Level):\n    os.system(\"echo \" + name)\n", false},
+		{"FastAPI, a nested enum and a top-level model of the name", "import os\nfrom enum import Enum\nfrom pydantic import BaseModel\nfrom fastapi import FastAPI\napp = FastAPI()\nclass Outer:\n    class Level(Enum):\n        a = \"a\"\nclass Level(BaseModel):\n    a: str\n@app.get(\"/m\")\ndef m(name: Level):\n    os.system(\"echo \" + name.a)\n", true},
+		{"FastAPI, an enum of the name and an import of it", "import os\nfrom fastapi import FastAPI\nfrom .models import (\n    Level,\n)\napp = FastAPI()\n" + enum + "@app.get(\"/m\")\ndef m(name: Level):\n    os.system(\"echo \" + name)\n", true},
+		{"FastMCP", "import os\nfrom mcp.server.fastmcp import FastMCP\nmcp = FastMCP(\"x\")\n" + enum + "@mcp.tool()\ndef m(name: Level) -> str:\n    return os.popen(\"echo \" + name).read()\n", false},
+	} {
+		fs, _ := e.Scan("python", "a.py", []byte(c.src))
+		if got := len(taintOnly(fs)) > 0; got != c.want {
+			t.Errorf("%s: reported %v, want %v", c.name, got, c.want)
 		}
 	}
 }

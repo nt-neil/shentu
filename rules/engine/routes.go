@@ -535,6 +535,26 @@ func (a *analysis) routeParams(f *fn, x state) {
 			}
 			continue
 		}
+		if p == "" && len(sd.members) > 0 && len(sd.route.r.Applies) == 0 && a.js && i < len(parts) && (sd.params == nil || sd.params[i+1]) && len(a.r.rule.RouteOnly) == 0 {
+			// async ({ params: { arguments: a } }) => ..., a model naming members and
+			// no request roots (an MCP CallTool handler; Express's are reqalias.go's):
+			// a name bound at a member, or under it, holds input; one bound above it
+			// ({ params }) holds it under the rest of the member's path
+			for _, b := range patternPaths(parts[i], "") {
+				for _, m := range sd.members {
+					if rm := a.r.rule.RouteMembers; rm != nil && !slices.Contains(rm, m[strings.LastIndex(m, ".")+1:]) {
+						continue
+					}
+					switch {
+					case b.path == m || strings.HasPrefix(b.path, m+"."):
+						x[b.name] = entry{taint: true}
+					case strings.HasPrefix(m, b.path+"."):
+						x[b.name+sepCh+"."+strings.ReplaceAll(strings.TrimPrefix(m, b.path+"."), ".", sepCh+".")] = entry{taint: true}
+					}
+				}
+			}
+			continue
+		}
 		if p == "" || fi.numeric[i] || sd.params != nil && !sd.params[i+1] || sd.names != nil && !sd.names[strings.TrimPrefix(p, "$")] {
 			continue
 		}
@@ -544,8 +564,8 @@ func (a *analysis) routeParams(f *fn, x state) {
 		if sd.bound && i < len(parts) && classTyped(parts[i]) {
 			continue // Laravel's Invoice $invoice: the model the framework looked up
 		}
-		if a.py && i < len(parts) && a.enumTyped(parts[i]) {
-			continue // color: Color, class Color(Enum): one of the values the file lists
+		if a.py && sd.route.r.ChecksTypes && i < len(parts) && a.enumTyped(parts[i]) {
+			continue // color: Color, class Color(Enum), under FastAPI or FastMCP: one of the values the file lists
 		}
 		members := sd.members
 		if m, ok := sd.route.r.NamedMembers[p]; ok {
@@ -602,18 +622,45 @@ func (a *analysis) enumTyped(part []Token) bool {
 
 // enumClasses lists the classes a Python file declares with an enum base:
 // Enum, IntEnum, StrEnum, Flag or IntFlag, also as enum.Enum.
+//
+// A name the file also declares as a class of another kind, or imports, is
+// left out: which one an annotation means is not known from the tokens (an
+// enum nested in a class, Outer.Level, and a top-level Level model).
 func enumClasses(t []Token) map[string]bool {
-	out := map[string]bool{}
-	for i := 0; i+2 < len(t); i++ {
-		if !t[i].word("class") || t[i+1].Kind != Ident || !t[i+2].op("(") {
+	out, other := map[string]bool{}, map[string]bool{}
+	for i := 0; i+1 < len(t); i++ {
+		if t[i].word("import") {
+			end, line := len(t), t[i].Line
+			if i+1 < len(t) && t[i+1].op("(") {
+				end = closeOf(t, i+1) + 1
+			}
+			for k := i + 1; k < end && k < len(t) && (t[k].Line == line || end < len(t)); k++ {
+				if t[k].Kind == Ident {
+					other[t[k].Text] = true
+				}
+			}
 			continue
 		}
-		end := closeOf(t, i+2)
-		for k := i + 3; k < end; k++ {
-			if t[k].Kind == Ident && enumBases[t[k].Text] && (k == i+3 || t[k-1].op(",") || t[k-1].op(".") && t[k-2].Text == "enum") {
-				out[t[i+1].Text] = true
+		if !t[i].word("class") || t[i+1].Kind != Ident {
+			continue
+		}
+		enum := false
+		if i+2 < len(t) && t[i+2].op("(") {
+			end := closeOf(t, i+2)
+			for k := i + 3; k < end; k++ {
+				if t[k].Kind == Ident && enumBases[t[k].Text] && (k == i+3 || t[k-1].op(",") || t[k-1].op(".") && t[k-2].Text == "enum") {
+					enum = true
+				}
 			}
 		}
+		if enum {
+			out[t[i+1].Text] = true
+		} else {
+			other[t[i+1].Text] = true
+		}
+	}
+	for n := range other {
+		delete(out, n)
 	}
 	return out
 }
@@ -651,6 +698,47 @@ func patternNames(part []Token) []string {
 			out = append(out, el[0].Text)
 		case len(el) > 0 && (el[0].op("{") || el[0].op("[")):
 			out = append(out, patternNames(el)...)
+		}
+	}
+	return out
+}
+
+// patternBinding is a name a destructuring pattern binds and the member path
+// it is taken from: { params: { arguments: a } } binds a at params.arguments.
+type patternBinding struct{ name, path string }
+
+// patternPaths lists the names a JavaScript object pattern binds with their
+// member paths under prefix. Only plain keys are followed: a computed or
+// string key, an array pattern or ...rest binds nothing here.
+func patternPaths(part []Token, prefix string) []patternBinding {
+	if len(part) == 0 || !part[0].op("{") {
+		return nil
+	}
+	end := closeOf(part, 0)
+	if end < 0 {
+		return nil
+	}
+	var out []patternBinding
+	for _, el := range splitTop(part[1:end], isComma) {
+		if len(el) == 0 || el[0].Kind != Ident {
+			continue
+		}
+		path := el[0].Text
+		if prefix != "" {
+			path = prefix + "." + path
+		}
+		tg := el
+		if c := indexTop(el, 0, isOp(":")); c >= 0 {
+			tg = el[c+1:]
+		}
+		if d := indexTop(tg, 0, isOp("=")); d >= 0 {
+			tg = tg[:d]
+		}
+		switch {
+		case len(tg) == 1 && tg[0].Kind == Ident:
+			out = append(out, patternBinding{tg[0].Text, path})
+		case len(tg) > 0 && tg[0].op("{"):
+			out = append(out, patternPaths(tg, path)...)
 		}
 	}
 	return out
