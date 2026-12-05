@@ -32,6 +32,7 @@ type stmt struct {
 	els   []*stmt
 	loop  string // "for" (init; cond; step), "each" (PHP foreach), "in" (for-in/of, Python for), "while"
 	alt   bool   // block: an else path (for/while else, match case) that may not run
+	class bool   // block: a JavaScript class body (declarations, routes.go)
 	fn    *fn
 
 	handlers   [][]*stmt // try: catch / except bodies
@@ -505,7 +506,7 @@ func (p *braceParser) classStmt() *stmt {
 		}
 		return &stmt{kind: sBlock, body: body}
 	}
-	return &stmt{kind: sBlock, body: p.nested(p.classBody)}
+	return &stmt{kind: sBlock, class: true, body: p.nested(p.classBody)}
 }
 
 // classBody parses JavaScript class members up to the closing "}".

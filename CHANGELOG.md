@@ -107,8 +107,14 @@ Chinese for the zh-TW pages; keep the two in step.
   constructor), its `run`, `execute` or `handler` method: the first parameter holds the tool's
   arguments, input for the command, SQL and code rules. A file of such tools need not name the SDK
   when another file of the project names `McpServer` or `CallToolRequestSchema`; a file scanned on
-  its own must name one. A schema's `parse` (zod) is not a sanitizer: it checks the type, not
-  what a string holds.
+  its own must name one. A class's `static` field and a `run` written as an arrow field
+  (`run = async (p) => {}`) count; TypeScript's typed and `readonly` fields do too.
+- JavaScript, every rule: a schema check called as a method (zod's `Args.parse(x)`,
+  `Args.safeParse(x).data`, `await Args.parseAsync(x)`) returns its input checked for type, the
+  strings unchanged: what it returns is still the input when passed to a function of the project, in
+  the same file or another (`const { branch } = Args.parse(args); runGit(branch)`, `runGit` running
+  `execSync`). Before, only a sink right after it was reported. `JSON.parse`, `Date.parse`,
+  `path.parse`, `url.parse` and `querystring.parse` are as before.
 
 ### Known issues
 
@@ -159,6 +165,12 @@ Chinese for the zh-TW pages; keep the two in step.
   annotated `Optional[Color]`, `Color | None` or with an enum of another file is still input, and so
   is one whose enum's name the file also gives another class or imports; a file must name
   `McpServer`, `CallToolRequestSchema`, `FastMCP` or `mcp` (an import from it) for its tools to be read.
+- MCP tool declarations not read: a handler imported from another file (`handler: runLog`, `runLog`
+  imported) or written as a member or a bound function (`impl.fn`, `fn.bind(this)`); a class whose
+  `inputSchema` or `run` is its parent class's, a class expression, and `inputSchema` set as a
+  constructor parameter property. In a project naming the SDK, an object with a `name`, a schema and
+  a `handler` that is no MCP tool (a CLI command table, a job table) is read as one; a file under
+  test only, a `.d.ts` or a property naming `McpServer` makes the project count as using the SDK.
 - JavaScript destructuring from a path whose member holds input is not followed through `...rest`,
   a computed or string key (`{ ["arguments"]: a }`, `{ "arguments": a }`), an assignment without a
   declaration (`({ arguments: a } = request.params)`), `request.params ?? {}`, or a step through the

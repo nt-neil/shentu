@@ -334,17 +334,18 @@ func declarations(s *stmt, rs []*croute, ff *fileFuncs, mark func(*croute, *fn, 
 			}
 		}
 	}
-	if s.kind != sBlock {
+	if s.kind != sBlock || !s.class {
 		return
 	}
 	var methods []*fn
+	arrows := map[string]*fn{} // run = async (p) => {...}: a field holding a function
 	for _, b := range s.body {
 		if b.kind == sFunc && b.fn != nil && b.fn.method && b.fn.class != "" {
 			methods = append(methods, b.fn)
 		}
-	}
-	if len(methods) == 0 {
-		return
+		if t := fieldToks(b); len(t) == 3 && t[0].Kind == Ident && t[1].op("=") && t[2].Kind == Func && t[2].Fn < len(b.funcs) {
+			arrows[t[0].Text] = b.funcs[t[2].Fn]
+		}
 	}
 	for _, c := range rs {
 		if len(c.r.ClassMembers) == 0 || !classSets(s.body, methods, c.r.ClassMembers) {
@@ -355,8 +356,29 @@ func declarations(s *stmt, rs []*croute, ff *fileFuncs, mark func(*croute, *fn, 
 				mark(c, f, nil)
 			}
 		}
+		for _, m := range c.r.ClassMethods {
+			if f := arrows[m]; f != nil {
+				mark(c, f, nil)
+			}
+		}
 	}
 }
+
+// fieldToks is a class body statement's tokens without the modifiers before a
+// field's name (static, and in a .js file TypeScript's, which a .ts file's
+// lexing drops already).
+func fieldToks(b *stmt) []Token {
+	if b.kind != sSimple {
+		return nil
+	}
+	t := b.toks
+	for len(t) > 1 && t[0].Kind == Ident && fieldModifiers[t[0].Text] && t[1].Kind == Ident {
+		t = t[1:]
+	}
+	return t
+}
+
+var fieldModifiers = words("static public private protected readonly declare override accessor")
 
 // hasKeys reports whether keys holds a key of each entry of want ("a|b": a or b).
 func hasKeys(keys map[string][]Token, want []string) bool {
@@ -374,8 +396,8 @@ func hasKeys(keys map[string][]Token, want []string) bool {
 func classSets(body []*stmt, methods []*fn, names []string) bool {
 	set := map[string]bool{}
 	for _, b := range body {
-		if b.kind == sSimple && len(b.toks) >= 2 && b.toks[0].Kind == Ident && b.toks[1].op("=") {
-			set[b.toks[0].Text] = true
+		if t := fieldToks(b); len(t) >= 2 && t[0].Kind == Ident && t[1].op("=") {
+			set[t[0].Text] = true
 		}
 	}
 	for _, f := range methods {

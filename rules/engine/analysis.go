@@ -2003,6 +2003,9 @@ func (a *analysis) aliasRewritten(name string) bool {
 // one of passFuncs: a bare call, or one on a module known to hold them
 // (base64.b64decode, urllib.parse.unquote, Buffer.from), not validator.trim().
 func (a *analysis) passes(t []Token, start, n int) bool {
+	if a.js && schemaParse(t, start, n) {
+		return true
+	}
 	if !passFuncs[a.lang()][t[n].Text] {
 		return false
 	}
@@ -2010,6 +2013,22 @@ func (a *analysis) passes(t []Token, start, n int) bool {
 }
 
 var passModules = words("base64 parse binascii codecs html Buffer")
+
+// schemaParse reports a JavaScript schema check called as a method (zod's
+// Args.parse(x), Args.safeParse(x), z.object({...}).parseAsync(x)): it
+// returns its input checked for type, the strings unchanged, so input through
+// it is still the input, followed into project functions (an MCP tool's
+// Args.parse(args) handed to a helper running execSync). A well-known parser
+// (JSON.parse, Date.parse, path.parse, url.parse, querystring.parse) is not
+// one: what it returns stays a guess, as before.
+func schemaParse(t []Token, start, n int) bool {
+	return schemaParseNames[t[n].Text] && n >= start+2 && memberOp(false, t[n-1]) && !knownParsers[t[start].Text]
+}
+
+var (
+	schemaParseNames = words("parse safeParse parseAsync safeParseAsync")
+	knownParsers     = words("JSON Date Number BigInt Math path url querystring qs URLSearchParams")
+)
 
 // arrayPassArgs are, for the PHP array functions among passFuncs, how many
 // leading arguments give the result its values and keys (0: all of them).
