@@ -9,8 +9,12 @@ import (
 // reusing loginCheck's answers: the tests swap the log readers between
 // checks of one address. Nor is the login index kept, which would read this
 // host's journal. The platform, memo and index tests switch them back.
+var realNFTCheck func() error
+
 func TestMain(m *testing.M) {
 	HostGOOS = "linux"
+	realNFTCheck = NFTCheck
+	NFTCheck = func() error { return nil } // the tests stub nft; TestNFTMissing checks the real one
 	loginMemoTTL = 0
 	KeepLoginIndex = false
 	os.Exit(m.Run())
