@@ -84,11 +84,11 @@ jobs:
         run: |
           if command -v apt-get > /dev/null; then
             export DEBIAN_FRONTEND=noninteractive
-            # Debian 11's security archive is past its LTS (pool 404s): the
-            # release packages are enough for these checks.
+            # Debian 11's security updates moved to archive.debian.org (past
+            # its LTS: deb.debian.org's pool answers 404).
             . /etc/os-release
             if [ "$ID" = debian ] && [ "$VERSION_ID" = 11 ]; then
-              sed -i '/debian-security/d' /etc/apt/sources.list
+              sed -i 's#http://deb.debian.org/debian-security#http://archive.debian.org/debian-security#' /etc/apt/sources.list
             fi
             apt-get update -qq
             apt-get install -y -qq nftables openssh-server nginx systemd ca-certificates > /dev/null
