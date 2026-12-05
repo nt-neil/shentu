@@ -88,9 +88,11 @@ func ParseIISLogs(b []byte, systemRoot string) (sites []IISLogSite, central stri
 	return sites, central, nil
 }
 
-// winIISLogModule is HTTP Logging's module under the system root: IIS
-// writes no access log without it.
-const winIISLogModule = `\System32\inetsrv\loghttp.dll`
+// keyIISComponents lists IIS's installed role services, HttpLogging 1
+// among them when IIS writes access logs. The configuration cannot tell:
+// an IIS without HTTP Logging may still name its module and set where it
+// would log.
+const keyIISComponents = `HKLM\SOFTWARE\Microsoft\InetStp\Components`
 
 // iisLogFilesKept is how many of a site's newest log files are read.
 const iisLogFilesKept = 2
@@ -116,8 +118,8 @@ func (WindowsCollector) WebLogs(src Source) Obs[[]LogSource] {
 	if err != nil {
 		return Unknown[[]LogSource](ReasonParse, "applicationHost.config could not be parsed")
 	}
-	if _, err := ws.ReadFile(root + winIISLogModule); errors.Is(err, fs.ErrNotExist) || !bytes.Contains(b, []byte(`name="HttpLoggingModule"`)) {
-		return Partial[[]LogSource](nil, ReasonNotInstalled, "IIS writes no access log: its HTTP Logging role service (HttpLoggingModule) is not installed")
+	if v, err := ws.RegValues(keyIISComponents); err == nil && v["HttpLogging"].Int == 0 {
+		return Partial[[]LogSource](nil, ReasonNotInstalled, "IIS writes no access log: its HTTP Logging role service is not installed")
 	}
 	if central != "" {
 		return Partial[[]LogSource](nil, ReasonUnsupported, "IIS logs every site to one file (centralLogFileMode "+central+"): not read yet")

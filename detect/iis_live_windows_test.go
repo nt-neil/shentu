@@ -37,14 +37,12 @@ func TestIISLive(t *testing.T) {
 			t.Fatal(err)
 		}
 		if l := (hostenv.WindowsCollector{}).WebLogs(src); l.Status != hostenv.StatusPartial || !strings.Contains(l.Detail, "HTTP Logging") {
-			_, cerr := src.ReadFile(`C:\Windows\System32\inetsrv\config\applicationHost.config`)
-			_, derr := src.ReadFile(`C:\Windows\System32\inetsrv\loghttp.dll`)
-			t.Errorf("IIS without HTTP Logging: %s %s %s (%d logs); reading the config: %v; loghttp.dll: %v; loghttp.dll %s; config: %s", l.Status, l.Reason, l.Detail, len(l.Value), cerr, derr,
-				ps("Test-Path $env:SystemRoot\\System32\\inetsrv\\loghttp.dll"),
-				ps("Select-String -Path $env:SystemRoot\\System32\\inetsrv\\config\\applicationHost.config -Pattern 'HttpLogging' | ForEach-Object { $_.Line.Trim() }"))
+			t.Errorf("IIS without HTTP Logging: %s %s %s (%d logs); InetStp components: %s", l.Status, l.Reason, l.Detail, len(l.Value),
+				ps("Get-ItemProperty HKLM:\\SOFTWARE\\Microsoft\\InetStp\\Components | Out-String"))
 		}
 	}
 	ps("Install-WindowsFeature Web-Server, Web-Http-Logging | Out-Null")
+	t.Logf("HttpLogging component: %s", ps("(Get-ItemProperty HKLM:\\SOFTWARE\\Microsoft\\InetStp\\Components).HttpLogging"))
 	t.Logf("IIS installed: %v", time.Since(t0).Round(time.Second))
 	ps("Set-Content -Path C:\\inetpub\\wwwroot\\index.html -Value ok")
 	reqs := []string{

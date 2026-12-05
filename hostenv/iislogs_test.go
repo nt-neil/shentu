@@ -56,7 +56,7 @@ func TestParseIISLogs(t *testing.T) {
 func iisHost() *fakeWin {
 	w := newFakeWin()
 	w.files[`C:\Windows`+winIISConfig] = iisLogsConfig
-	w.files[`C:\Windows`+winIISLogModule] = "MZ"
+	w.reg[keyIISComponents] = map[string]RegValue{"W3SVC": dword(1), "HttpLogging": dword(1)}
 	w.dirList[`C:\inetpub\logs\LogFiles\W3SVC1`] = []string{"u_ex261203.log", "u_ex261205.log", "u_ex261204.log", "notes.txt"}
 	w.dirList[`D:\logs\W3SVC2`] = []string{"u_ex261205.log"}
 	return w
@@ -84,14 +84,15 @@ func TestIISWebLogs(t *testing.T) {
 	if strings.Join(got, " ") != want {
 		t.Errorf("logs\n%s\nwant\n%s", strings.Join(got, "\n"), strings.ReplaceAll(want, " ", "\n"))
 	}
-	w.files[`C:\Windows`+winIISConfig] = strings.Replace(iisLogsConfig, "HttpLoggingModule", "SomeModule", 1)
+	// IIS as the runners have it: the module named in the configuration,
+	// HTTP Logging not installed.
+	w.reg[keyIISComponents] = map[string]RegValue{"W3SVC": dword(1)}
 	if l := (WindowsCollector{}).WebLogs(w); l.Status != StatusPartial || l.Reason != ReasonNotInstalled || len(l.Value) != 0 {
-		t.Errorf("no HTTP Logging module: %+v", l)
+		t.Errorf("no HTTP Logging: %+v", l)
 	}
-	w.files[`C:\Windows`+winIISConfig] = iisLogsConfig
-	delete(w.files, `C:\Windows`+winIISLogModule)
-	if l := (WindowsCollector{}).WebLogs(w); l.Status != StatusPartial || l.Reason != ReasonNotInstalled || len(l.Value) != 0 {
-		t.Errorf("no loghttp.dll: %+v", l)
+	delete(w.reg, keyIISComponents) // unread: not concluded
+	if l := (WindowsCollector{}).WebLogs(w); l.Status != StatusOK || len(l.Value) != 4 {
+		t.Errorf("components unread: %+v", l)
 	}
 	delete(w.files, `C:\Windows`+winIISConfig)
 	if l := (WindowsCollector{}).WebLogs(w); l.Status != StatusOK || len(l.Value) != 0 {
