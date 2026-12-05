@@ -8,9 +8,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -47,6 +49,7 @@ func setup(ctx context.Context, args []string) error {
 		return err
 	}
 	in := bufio.NewReader(os.Stdin)
+	var err error
 	if !*local && *prov == "" && *model == "" {
 		// No flags: the guided setup, from the model to the first report.
 		if st, err := os.Stdin.Stat(); err != nil || st.Mode()&os.ModeCharDevice == 0 {
@@ -55,9 +58,14 @@ func setup(ctx context.Context, args []string) error {
 		return wizard(ctx, in, *yes)
 	}
 	if *local {
-		return setupLocal(ctx, in, *model, *yes)
+		err = setupLocal(ctx, in, *model, *yes)
+	} else {
+		err = setupHosted(ctx, in, *prov, *model)
 	}
-	return setupHosted(ctx, in, *prov, *model)
+	if err != nil {
+		return err
+	}
+	return reloadPatrols(ctx)
 }
 
 func setupLocal(ctx context.Context, in *bufio.Reader, model string, yes bool) error {
@@ -100,9 +108,10 @@ func setupHosted(ctx context.Context, in *bufio.Reader, name, model string) erro
 	if model == "" {
 		model = p.model
 	}
-	key := strings.TrimSpace(os.Getenv("SHENTU_API_KEY"))
-	if key == "" {
-		key = askSecret(in, p.name+" API key (input hidden): ")
+	key, err := askSecret(in, p.name+" API key (input hidden): ", p.name+" API key: ", "SHENTU_API_KEY",
+		"the key would show on the screen as it is typed here, so it is not asked for; set SHENTU_API_KEY, or send the key on stdin (shentu setup --provider "+p.name+" < keyfile)")
+	if err != nil {
+		return err
 	}
 	if key == "" {
 		return errors.New("no API key given")
@@ -212,13 +221,40 @@ func writeLLM(baseURL, model, keyVar string) error {
 	return nil
 }
 
-// writeConfigFile writes a new file next to p and renames it over p: the
-// new file gets the folder's permissions on Windows (inherited) and perm
-// here, never whatever an older p had.
+// writeConfigFile writes a new file next to p and renames it over p. On
+// Windows the new file gets the folder's permissions (inherited), never
+// whatever an older p had, and a link at p is refused. Elsewhere it gets
+// perm, or the older file's mode where that is stricter, and its owner; a
+// link at p is followed, its target replaced and the link kept.
 func writeConfigFile(p string, b []byte, perm os.FileMode) error {
+	old, err := os.Lstat(p)
+	switch {
+	case err == nil && old.Mode()&os.ModeSymlink != 0:
+		if runtime.GOOS == "windows" {
+			return fmt.Errorf("%s is a link; setup writes only a file of its own there: remove the link and run setup again", p)
+		}
+		if p, err = filepath.EvalSymlinks(p); err != nil {
+			return err
+		}
+		if old, err = os.Stat(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return err
+	}
+	if err != nil {
+		old = nil
+	}
+	if old != nil {
+		perm &= old.Mode().Perm()
+	}
 	tmp := p + ".tmp"
 	os.Remove(tmp)
 	if err := os.WriteFile(tmp, b, perm); err != nil {
+		return err
+	}
+	if err := keepMode(tmp, old, perm); err != nil {
+		os.Remove(tmp)
 		return err
 	}
 	if err := os.Rename(tmp, p); err != nil {
@@ -270,12 +306,36 @@ func ask(in *bufio.Reader, prompt string) string {
 	return strings.TrimSpace(line)
 }
 
-// askSecret turns off the terminal's echo while the key is typed.
-func askSecret(in *bufio.Reader, prompt string) string {
-	fmt.Print(prompt)
-	on := echoOff()
+// Where askSecret reads from; tests replace them.
+var (
+	secretTerminal = stdinTerminal
+	secretEcho     = echoOff
+)
+
+// askSecret reads a secret: from the environment variable env when it is
+// set; else from stdin, asked with hidden when stdin is a terminal whose
+// echo is turned off while it is typed, and with plain when stdin is a
+// pipe or a file (nothing is shown). A terminal whose echo cannot be
+// turned off is not asked: the secret would show on the screen, so the
+// error is refused (how to give it otherwise).
+func askSecret(in *bufio.Reader, hidden, plain, env, refused string) (string, error) {
+	if v := strings.TrimSpace(os.Getenv(env)); v != "" {
+		fmt.Println("Read from " + env + ".")
+		return v, nil
+	}
+	if !secretTerminal() {
+		fmt.Print(plain)
+		line, _ := in.ReadString('\n')
+		fmt.Println()
+		return strings.TrimSpace(line), nil
+	}
+	on, err := secretEcho()
+	if err != nil {
+		return "", fmt.Errorf("%s (%v)", refused, err)
+	}
+	fmt.Print(hidden)
 	line, _ := in.ReadString('\n')
 	on()
 	fmt.Println()
-	return strings.TrimSpace(line)
+	return strings.TrimSpace(line), nil
 }

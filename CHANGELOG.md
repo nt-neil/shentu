@@ -51,7 +51,19 @@ Chinese for the zh-TW pages; keep the two in step.
   someone else made first is refused), writes each file anew so none keeps an older file's
   permissions (the keys go to its `env` file), hides the key as it is typed, and at the end installs
   and starts the `Shentu` service, and `ShentuBot` when the bot is to answer (restarted so it reads
-  the new settings). A local model needs Ollama for Windows installed and running first.
+  the new settings). Run again while `Shentu` runs, it restarts it so the new settings take effect
+  (if that fails it says to run `shentu service stop` and `shentu service start`). It waits for a
+  service that is starting or stopping, sets one changed to Manual or Disabled back to start with
+  Windows, and refuses one that runs another binary. Notifications only stops `ShentuBot` and sets
+  it to Disabled. A local model needs Ollama for Windows installed and running first.
+- `shentu setup`, on every system: a key, webhook URL or bot token is asked for only where it can be
+  hidden as it is typed. Where the terminal's echo cannot be turned off it is not asked for: set
+  `SHENTU_API_KEY`, `SHENTU_NOTIFY_URL` or `SHENTU_BOT_TOKEN`, or with `--provider` send the key on
+  stdin from a pipe or a file. Each file setup writes is written anew and renamed over the old one:
+  on Linux it keeps the old file's owner and its mode where that is stricter (`env` stays 0600), and
+  through a link the link's target is replaced, the link kept. `/etc/shentu` is created before the
+  questions, so `setup --provider` no longer fails where it did not exist; the error for a setup
+  without a terminal now names `SHENTU_API_KEY`.
 - IIS logs: a log with no `#Fields` line is searched back for one once, not on every round; a log
   directory written with forward slashes (`D:/logs`) is read as `D:\logs`.
 - Design change: app_code_audit no longer lists in its findings a finding that the calls across

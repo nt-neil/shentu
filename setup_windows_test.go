@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/mgr"
 )
 
 // setup's files on Windows: the folder made with the protected ACL, each
@@ -104,10 +105,117 @@ func TestSetupServicesLive(t *testing.T) {
 	if err := startService(cfg, patrolSpec, true); err != nil || !running() {
 		t.Errorf("restart: %v", err)
 	}
+	// setup run again with the service running: restarted, so it reads the
+	// settings just saved (N-373-2).
+	_, before := svcStarted(t, patrolSpec)
+	time.Sleep(time.Second)
+	if err := reloadPatrols(ctx); err != nil || !running() {
+		t.Errorf("reloadPatrols: %v", err)
+	}
+	if _, after := svcStarted(t, patrolSpec); !after.After(before) {
+		t.Errorf("reloadPatrols left the service process started at %v (before %v)", after, before)
+	}
+	// Set to Manual, it is set to start with Windows again (S-373-1).
+	setStartType(t, patrolSpec, mgr.StartManual)
+	if err := enablePatrols(ctx, cfg); err != nil || startType(t, patrolSpec) != mgr.StartAutomatic {
+		t.Errorf("after Manual: %v, start type %d", err, startType(t, patrolSpec))
+	}
+	// Restarted while it is still starting: waited for, not refused.
+	if err := withService(patrolSpec, stopService); err != nil {
+		t.Fatal(err)
+	}
+	if err := withService(patrolSpec, func(s *mgr.Service) error { return s.Start() }); err != nil {
+		t.Fatal(err)
+	}
+	if err := startService(cfg, patrolSpec, true); err != nil || !running() {
+		t.Errorf("restart while starting: %v", err)
+	}
+	// Another binary behind the service: refused, not passed over.
+	var keep mgr.Config
+	withService(patrolSpec, func(s *mgr.Service) error {
+		c, err := s.Config()
+		if err != nil {
+			t.Fatal(err)
+		}
+		keep = c
+		c.BinaryPathName = `"C:\Windows\System32\cmd.exe" /c exit`
+		return s.UpdateConfig(c)
+	})
+	err = startService(cfg, patrolSpec, false)
+	withService(patrolSpec, func(s *mgr.Service) error { return s.UpdateConfig(keep) })
+	if err == nil || !strings.Contains(err.Error(), "uninstall it") {
+		t.Errorf("another binary: %v", err)
+	}
 	if _, ok := serviceState(botSpec); !ok {
 		if err := restartBot(ctx, cfg); err == nil || !strings.Contains(err.Error(), "install from") {
 			t.Errorf("the bot from a test binary: %v", err)
 		}
 		disableBot(ctx) // nothing to stop
 	}
+}
+
+// TestSetupBotDisableLive runs after windows.yml installed ShentuBot:
+// notifications only sets it to Disabled, as systemctl disable does, and
+// turning the bot on again sets it to start with Windows (S-373-2).
+func TestSetupBotDisableLive(t *testing.T) {
+	if os.Getenv("SHENTU_LIVE_SETUP") != "1" || os.Getenv("GITHUB_ACTIONS") != "true" {
+		t.Skip("changes the ShentuBot service: GitHub windows runners only (SHENTU_LIVE_SETUP=1)")
+	}
+	disableBot(context.Background())
+	if st, ok := serviceState(botSpec); !ok || st != svc.Stopped || startType(t, botSpec) != mgr.StartDisabled {
+		t.Errorf("after disableBot: installed %v, state %v, start type %d", ok, st, startType(t, botSpec))
+	}
+	if err := withService(botSpec, func(s *mgr.Service) error { return startAutomatic(s, botSpec) }); err != nil || startType(t, botSpec) != mgr.StartAutomatic {
+		t.Errorf("turned on again: %v, start type %d", err, startType(t, botSpec))
+	}
+}
+
+func startType(t *testing.T, sp svcSpec) uint32 {
+	t.Helper()
+	var st uint32
+	if err := withService(sp, func(s *mgr.Service) error {
+		c, err := s.Config()
+		st = c.StartType
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+func setStartType(t *testing.T, sp svcSpec, st uint32) {
+	t.Helper()
+	if err := withService(sp, func(s *mgr.Service) error {
+		c, err := s.Config()
+		if err != nil {
+			return err
+		}
+		c.StartType = st
+		return s.UpdateConfig(c)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// svcStarted is the running service's process and when it started.
+func svcStarted(t *testing.T, sp svcSpec) (uint32, time.Time) {
+	t.Helper()
+	var pid uint32
+	if err := withService(sp, func(s *mgr.Service) error {
+		st, err := s.Query()
+		pid = st.ProcessId
+		return err
+	}); err != nil || pid == 0 {
+		t.Fatalf("%s: process %d: %v", sp.name, pid, err)
+	}
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(h)
+	var c, e, k, u windows.Filetime
+	if err := windows.GetProcessTimes(h, &c, &e, &k, &u); err != nil {
+		t.Fatal(err)
+	}
+	return pid, time.Unix(0, c.Nanoseconds())
 }

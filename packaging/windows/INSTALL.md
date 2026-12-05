@@ -56,7 +56,7 @@ The services run as LocalSystem: reading the Security event log, the
 scheduled-task store and other users' processes needs it. Run `shentu`
 from an elevated prompt; unelevated, some checks report "unknown".
 
-### Limits (v0.4.0)
+### Limits
 
 - The one change Shentu makes: `block_ip` (confirmed by the operator) adds a
   Windows Firewall rule in the group `Shentu` and a one-time scheduled task in
@@ -133,7 +133,7 @@ shentu.exe service start --bot
 程序都需要這個權限。手動執行 `shentu` 請用系統管理員權限的命令列；未提權時，
 部分檢查會回報「無法判斷」。
 
-### 目前的限制（v0.4.0）
+### 目前的限制
 
 - Shentu 只會做一種改動：`block_ip`（要管理者確認）在 Windows 防火牆的 `Shentu` 群組加一條規則，
   並在 `\Shentu\` 建一個一次性的排程工作，封鎖到期時移除規則；`unblock_ip` 兩者一起移除，

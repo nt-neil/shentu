@@ -204,9 +204,9 @@ then asks you to approve that Telegram user with `y`. Until you approve, the bot
 - Upgrading from an older version keeps your `shentu.toml`, so add the `[bot]` section yourself
   (see `packaging/shentu.toml`), or put the bot in a `telegram://` notify URL.
 
-## Your first attack alert (Linux, from v0.4.0)
+## Your first attack alert (from v0.4.0; Windows from v0.6.0)
 
-Once patrols are on, Shentu also reads your nginx or Apache access logs and alerts on requests
+Once patrols are on, Shentu also reads your nginx or Apache access logs (IIS's on Windows) and alerts on requests
 aimed at vulnerabilities this server really has. There is nothing to configure: the log paths come
 from the web server's own configuration.
 

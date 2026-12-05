@@ -178,7 +178,9 @@ jobs:
           echo "after stop: $st"
           [ "$st" = stopped ]
           # shentu setup's last step against the service manager: starts
-          # the stopped service, leaves it running, restarts it.
+          # the stopped service, leaves it running, restarts it; restarts it
+          # when setup runs again; Manual set back to Automatic; a restart
+          # while starting; another binary behind the service refused.
           SHENTU_LIVE_SETUP=1 go test -v -count=1 -run '^TestSetupServicesLive$' .
           "$dest/shentu.exe" service stop
           [ "$("$dest/shentu.exe" service status)" = stopped ]
@@ -209,6 +211,8 @@ jobs:
           grep -q "ShentuBot stopped" "$RUNNER_TEMP/botlog.txt" || { echo "FAIL: the bot's error was not logged within 90 s"; exit 1; }
           echo "bot error logged, token absent from the log and the command line"
           "$dest/shentu.exe" service stop --bot > /dev/null 2>&1 || true
+          # notifications only: ShentuBot set to Disabled; on again: Automatic.
+          SHENTU_LIVE_SETUP=1 go test -v -count=1 -run '^TestSetupBotDisableLive$' .
           echo "bot: $("$dest/shentu.exe" service status --bot); patrol still: $("$dest/shentu.exe" service status)"
           [ "$("$dest/shentu.exe" service status)" = running ]
           "$dest/shentu.exe" service uninstall --bot

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/nt-neil/shentu/hostenv"
@@ -36,20 +37,45 @@ func memTotalGB() float64 {
 	return float64(hostenv.LinuxCollector{}.Resources(src).Value.MemTotalBytes) / (1 << 30)
 }
 
+// stdinTerminal: stdin is a terminal, which shows what is typed.
+func stdinTerminal() bool {
+	st, err := os.Stdin.Stat()
+	return err != nil || st.Mode()&os.ModeCharDevice != 0
+}
+
 // echoOff turns off terminal echo with stty while a secret is typed, and
-// returns what turns it on again.
-func echoOff() func() {
+// returns what turns it on again; an error if it cannot.
+func echoOff() (func(), error) {
 	off := exec.Command("stty", "-echo")
 	off.Stdin = os.Stdin
-	if off.Run() != nil {
-		return func() {}
+	if out, err := off.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("stty -echo: %v %s", err, strings.TrimSpace(string(out)))
 	}
 	return func() {
 		on := exec.Command("stty", "echo")
 		on.Stdin = os.Stdin
 		on.Run()
-	}
+	}, nil
 }
+
+// keepMode gives the new file tmp, which replaces old, the mode perm
+// exactly (not narrowed by the umask) and old's owner and group.
+func keepMode(tmp string, old os.FileInfo, perm os.FileMode) error {
+	if old == nil {
+		return nil
+	}
+	if err := os.Chmod(tmp, perm); err != nil {
+		return err
+	}
+	if st, ok := old.Sys().(*syscall.Stat_t); ok {
+		return os.Lchown(tmp, int(st.Uid), int(st.Gid))
+	}
+	return nil
+}
+
+// reloadPatrols: the patrol timers start a new process each time, which
+// reads the configuration just saved; nothing to do.
+func reloadPatrols(context.Context) error { return nil }
 
 // startOllama installs Ollama with its official script if needed, and
 // starts it.

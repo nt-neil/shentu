@@ -145,6 +145,9 @@ notify:
 	w.step(5, "Turn on patrols", "開啟自動巡邏")
 	if patrolsOn(ctx) {
 		fmt.Println(w.t("Patrols are already on.", "巡邏已經是開啟狀態。"))
+		if err := reloadPatrols(ctx); err != nil {
+			fmt.Println(w.t("Could not restart them: ", "無法重新啟動巡邏：") + err.Error())
+		}
 	} else if w.yesNo(in, w.t("Check every 30 minutes and send a report every morning?", "每 30 分鐘巡邏一次，每天早上發一份日報？"), true) {
 		if err := enablePatrols(ctx, cfg); err != nil {
 			fmt.Println(w.t("Could not turn patrols on: ", "無法開啟巡邏：") + err.Error())
@@ -210,7 +213,13 @@ func (w *wiz) chooseNotify(ctx context.Context, in *bufio.Reader) (string, error
 }
 
 func (w *wiz) webhook(in *bufio.Reader, name, prefix string) (string, error) {
-	u := askSecret(in, fmt.Sprintf(w.t("%s webhook URL (input hidden): ", "%s Webhook 網址（輸入時不會顯示）："), name))
+	u, err := askSecret(in, fmt.Sprintf(w.t("%s webhook URL (input hidden): ", "%s Webhook 網址（輸入時不會顯示）："), name),
+		fmt.Sprintf(w.t("%s webhook URL: ", "%s Webhook 網址："), name), "SHENTU_NOTIFY_URL",
+		w.t("the webhook URL would show on the screen as it is typed here, so it is not asked for; set SHENTU_NOTIFY_URL and run shentu setup again",
+			"這裡無法隱藏輸入，Webhook 網址會顯示在畫面上，所以不詢問；請設定環境變數 SHENTU_NOTIFY_URL 後重新執行 shentu setup"))
+	if err != nil {
+		return "", err
+	}
 	if !strings.HasPrefix(u, prefix) {
 		return "", fmt.Errorf(w.t("a %s webhook URL starts with %s", "%s 的 Webhook 網址開頭應該是 %s"), name, prefix)
 	}
@@ -225,7 +234,12 @@ var setupTelegramAPI = "https://api.telegram.org"
 func (w *wiz) telegram(ctx context.Context, in *bufio.Reader) (string, error) {
 	fmt.Println(w.t("Create a bot: in Telegram open @BotFather, send /newbot, and copy the token it gives you.",
 		"建立 bot：在 Telegram 打開 @BotFather，傳 /newbot，複製它給你的 token。"))
-	token := askSecret(in, w.t("Bot token (input hidden): ", "Bot token（輸入時不會顯示）："))
+	token, err := askSecret(in, w.t("Bot token (input hidden): ", "Bot token（輸入時不會顯示）："), w.t("Bot token: ", "Bot token："), "SHENTU_BOT_TOKEN",
+		w.t("the bot token would show on the screen as it is typed here, so it is not asked for; set SHENTU_BOT_TOKEN and run shentu setup again",
+			"這裡無法隱藏輸入，Bot token 會顯示在畫面上，所以不詢問；請設定環境變數 SHENTU_BOT_TOKEN 後重新執行 shentu setup"))
+	if err != nil {
+		return "", err
+	}
 	if !strings.Contains(token, ":") {
 		return "", errors.New(w.t("that does not look like a bot token (123456:ABC…)", "這不像 bot token（格式是 123456:ABC…）"))
 	}
