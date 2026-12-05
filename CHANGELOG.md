@@ -100,6 +100,14 @@ Chinese for the zh-TW pages; keep the two in step.
 - Python (FastAPI, Flask, Django and MCP handlers): a parameter annotated with an enum the file
   declares (`class Color(str, Enum)`, `level: Color`) is not input: the framework takes only one of
   its values.
+- MCP servers in JavaScript and TypeScript that keep their tools in a table or in classes: an object
+  literal with a `name`, a `schema` or `inputSchema` and a `handler`, `run` or `execute` (a function
+  or a method), and a class setting `inputSchema` (a field, or `this.inputSchema` in its
+  constructor), its `run`, `execute` or `handler` method: the first parameter holds the tool's
+  arguments, input for the command, SQL and code rules. A file of such tools need not name the SDK
+  when another file of the project names `McpServer` or `CallToolRequestSchema`; a file scanned on
+  its own must name one. A schema's `parse` (zod) is not a sanitizer: it checks the type, not
+  what a string holds.
 
 ### Known issues
 
@@ -142,8 +150,8 @@ Chinese for the zh-TW pages; keep the two in step.
   called on a typed receiver in a file that has no other call of it is not followed when the file is
   scanned on its own (`$c = new C(); $c->m($_GET['x'])` too); on the product path the project pass
   follows it from other files.
-- MCP: a tool whose handler is kept in a table or a class (`tools[name].handler(args)`,
-  `toolMap.get(name).run(args)`) is not followed yet; a TypeScript tool's argument declared with a
+- MCP: a tool declared in a table or a class is read as one whether or not a request reaches it
+  (a declared tool the server never lists still counts); a TypeScript tool's argument declared with a
   zod number, boolean or enum (`z.number()`, `z.enum([...])`) is still input; a Python parameter
   annotated `Optional[Color]` or with an enum of another file is still input; a file must name
   `McpServer`, `CallToolRequestSchema`, `FastMCP` or `mcp` (an import from it) for its tools to be read.

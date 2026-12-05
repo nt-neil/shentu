@@ -15,6 +15,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - MCP server：工具的參數由呼叫工具的模型決定，現在對指令、SQL、程式碼這三類規則算是輸入（路徑、抓取網址等其他規則不算：讀檔或抓網址的工具本來就會讀模型給的路徑或網址）。JavaScript 和 TypeScript：`McpServer` 的 `tool()`、`registerTool()` 的 handler（第一個參數，解構的寫法也算），以及 `setRequestHandler(CallToolRequestSchema, ...)` handler 裡的 `request.params.arguments`（`request.params.name` 和其他請求的 handler 不算）。Python：FastMCP `@mcp.tool()` 函式的每個參數，但註記成 `int`、`float`、`bool`、`Literal[...]`、`Context` 或檔案裡宣告的 enum 的參數不算；以及 `@server.call_tool()` 函式的 `arguments`。這類發現的路由沒有 HTTP 方法和網址。
 - JavaScript：`const { arguments: args } = request.params` 這種寫法，當 `request.params.arguments` 帶著輸入、`request.params` 整個沒有時，`args` 會拿到 `request.params.arguments` 的值；之前 `args` 什麼都沒拿到。
 - Python（FastAPI、Flask、Django 和 MCP 的 handler）：參數註記成檔案裡宣告的 enum（`class Color(str, Enum)`、`level: Color`）時不算輸入：框架只接受其中一個值。
+- MCP server（JavaScript、TypeScript）把工具放在表或類別裡的寫法：物件字面值同時有 `name`、`schema` 或 `inputSchema`、`handler`／`run`／`execute`（函式或方法）；或類別設定了 `inputSchema`（欄位，或建構子裡的 `this.inputSchema`），它的 `run`、`execute` 或 `handler` 方法。第一個參數就是工具的參數，對指令、SQL、程式碼規則算輸入。放工具的檔案本身不用提到 SDK，只要專案裡另一個檔案出現 `McpServer` 或 `CallToolRequestSchema`；單獨掃一個檔案時，這個檔案要出現其中一個。schema 的 `parse`（zod）不算 sanitizer：它只檢查型別，不管字串內容。
 
 ### 已知問題
 
@@ -27,7 +28,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - 以下寫法不追蹤：hook 名稱不是字面值（`apply_filters($name, ...)`）；註冊時直接寫 closure（`add_filter('hook', function ($v) { ... })`）；callback 放在變數裡或用 new 建立（`[$obj, 'm']`、`[new C(), 'm']`）；有 namespace 的函式名稱（`'NS\\cb'`）；`_ref_array` 的清單不是字面值或帶有 key。
 - callback 寫成 `[$this, 'm']` 或 `[static::class, 'm']` 時，一律接到寫註冊的那個類別的 `m`，子類別覆寫的 `m` 不追；`[parent::class, 'm']` 則完全不追。`accepted_args` 寫成字串（`'0'`）或 `-1` 時，當成不是字面值，所有參數都傳。
 - 來自 `global $c` 或沒寫型別的參數的物件，不推斷類別；沒寫型別的 public、protected 屬性，以及可能回傳其他值（`return null`）或有 `yield` 的函式也一樣。類別不確定時不追：透過 `self::make()`、`static::make()` 或函式拿到的 `new static`；`public`、`protected` 的 static 屬性，或寫入 `new static` 的 static 屬性；沒寫型別的 private 屬性有其他寫法（`return $this->c`、當參數、在 `list()`／`foreach`／`[...] =` 裡、前面有 `&`、`unset`、寫在別的物件上如 `$o->c`），或檔案裡有 `->{...}`、`->$name`，或類別有 trait、`__get`／`__set`、`foreach ($this as ...)`；singleton 用 `??` 讀取（`return self::$i ?? (self::$i = new self())`）。完整寫出命名空間的呼叫（`\App\get_c()`）不推斷類別。透過 Reflection（`ReflectionProperty::setValue`）或 `unserialize` 寫入的屬性，仍然當成檔案裡寫入的那個類別。有型別的屬性接到宣告型別的方法，子類別覆寫的方法不追。檔案裡沒有其他地方呼叫這個方法時，單獨掃這個檔案不會追進去（`$c = new C(); $c->m($_GET['x'])` 也是）；完整掃描時，專案那一輪會從其他檔案追進去。
-- MCP：handler 放在表或類別裡的工具（`tools[name].handler(args)`、`toolMap.get(name).run(args)`）還不會追進去；TypeScript 工具的參數用 zod 宣告成數字、`boolean` 或 `enum`（`z.number()`、`z.enum([...])`）時仍然算輸入；Python 參數註記成 `Optional[Color]` 或別的檔案的 enum 時仍然算輸入；檔案裡要出現 `McpServer`、`CallToolRequestSchema`、`FastMCP` 或 `mcp`（`from mcp ...`），它的工具才會被讀到。
+- MCP：放在表或類別裡的工具，不論有沒有請求會呼叫到，都會當成工具讀（server 沒有列出的工具也算）；TypeScript 工具的參數用 zod 宣告成數字、`boolean` 或 `enum`（`z.number()`、`z.enum([...])`）時仍然算輸入；Python 參數註記成 `Optional[Color]` 或別的檔案的 enum 時仍然算輸入；檔案裡要出現 `McpServer`、`CallToolRequestSchema`、`FastMCP` 或 `mcp`（`from mcp ...`），它的工具才會被讀到。
 
 ## v0.5.9 — 2026-11-30
 

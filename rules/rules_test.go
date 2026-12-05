@@ -102,6 +102,12 @@ func TestRouteCheck(t *testing.T) {
 		{ID: "names-and-hooks", Register: []string{"*.on"}, Hooks: []string{"init"}, FirstNames: []string{"Init"}},
 		{ID: "names-and-path", Register: []string{"*.on"}, Path: true, FirstNames: []string{"Init"}},
 		{ID: "names-no-register", FirstNames: []string{"Init"}},
+		{ID: "keys-no-handlers", Lang: "js", ObjectKeys: []string{"name"}, Requires: []string{"Sdk"}},
+		{ID: "handlers-no-keys", Lang: "js", ObjectHandlers: []string{"run"}, Requires: []string{"Sdk"}},
+		{ID: "members-no-methods", Lang: "js", ClassMembers: []string{"inputSchema"}, Requires: []string{"Sdk"}},
+		{ID: "declares-in-php", Lang: "php", ObjectKeys: []string{"name"}, ObjectHandlers: []string{"run"}, Requires: []string{"Sdk"}},
+		{ID: "declares-and-registers", Lang: "js", Register: []string{"*.tool"}, ObjectKeys: []string{"name"}, ObjectHandlers: []string{"run"}, Requires: []string{"Sdk"}},
+		{ID: "declares-without-requires", Lang: "js", ClassMembers: []string{"inputSchema"}, ClassMethods: []string{"run"}},
 	} {
 		if r.check() == nil {
 			t.Errorf("%s: accepted", r.ID)
@@ -109,6 +115,9 @@ func TestRouteCheck(t *testing.T) {
 	}
 	if err := (Route{ID: "ok", Register: []string{"add_action"}, Hooks: []string{"init"}}).check(); err != nil {
 		t.Errorf("ok: %v", err)
+	}
+	if err := (Route{ID: "ok-declares", Lang: "js", ClassMembers: []string{"inputSchema"}, ClassMethods: []string{"run"}, Requires: []string{"Sdk"}}).check(); err != nil {
+		t.Errorf("ok-declares: %v", err)
 	}
 }
 

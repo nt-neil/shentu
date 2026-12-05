@@ -53,6 +53,7 @@ type fn struct {
 	traits []string // PHP traits the class uses (use T;) before the method
 	uses   []Token  // PHP closure: the variables of use (...), as written (sharedOf)
 	arrow  bool     // PHP fn (...) => ...: sees the enclosing scope by value
+	prop   string   // JavaScript method shorthand in an object literal: its key ({ run(a) {...} }: "run"), which the tokens no longer hold
 }
 
 func parse(lang string, toks []Token, b *budget) []*stmt {
@@ -743,9 +744,14 @@ func (p *braceParser) funcLiteral(out *[]Token) (*fn, bool) {
 		if end+1 >= len(p.t) || !p.t[end+1].op("{") {
 			return nil, false
 		}
+		key := p.t[p.i]
 		*out = o[:n]
 		p.i++
-		return p.funcRest(false), true
+		f := p.funcRest(false)
+		if f != nil && key.Kind != Num {
+			f.prop = key.Text
+		}
+		return f, true
 	}
 	return nil, false
 }
