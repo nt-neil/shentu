@@ -37,7 +37,9 @@ func TestIISLive(t *testing.T) {
 			t.Fatal(err)
 		}
 		if l := (hostenv.WindowsCollector{}).WebLogs(src); l.Status != hostenv.StatusPartial || !strings.Contains(l.Detail, "HTTP Logging") {
-			t.Errorf("IIS without HTTP Logging: %s %s; loghttp.dll %s; config: %s", l.Status, l.Detail,
+			_, cerr := src.ReadFile(`C:\Windows\System32\inetsrv\config\applicationHost.config`)
+			_, derr := src.ReadFile(`C:\Windows\System32\inetsrv\loghttp.dll`)
+			t.Errorf("IIS without HTTP Logging: %s %s %s (%d logs); reading the config: %v; loghttp.dll: %v; loghttp.dll %s; config: %s", l.Status, l.Reason, l.Detail, len(l.Value), cerr, derr,
 				ps("Test-Path $env:SystemRoot\\System32\\inetsrv\\loghttp.dll"),
 				ps("Select-String -Path $env:SystemRoot\\System32\\inetsrv\\config\\applicationHost.config -Pattern 'HttpLogging' | ForEach-Object { $_.Line.Trim() }"))
 		}
