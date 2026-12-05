@@ -1,0 +1,115 @@
+id = "php-verify-off-tls"
+lang = "php"
+class = "verify-off"
+cwe = "CWE-295"
+severity = "high"
+tier = "info"
+title = "TLS certificate verification turned off in the code (anyone on the network path can read or change the connection)"
+sources = []
+sinks = ["curl_setopt(", "curl_setopt_array(", "stream_context_create(", "stream_context_set_option("]
+sanitizers = []
+fix = "Keep certificate verification on (CURLOPT_SSL_VERIFYPEER true, CURLOPT_SSL_VERIFYHOST 2, 'verify_peer' => true); for a private CA, give its bundle (CURLOPT_CAINFO, 'cafile') instead of turning the check off."
+refs = ["CVE-2026-61832"]
+
+# cURL: the peer or host check switched off with a literal.
+[[args]]
+sinks = ["curl_setopt(", "curl_setopt_array("]
+when = [
+  "CURLOPT_SSL_VERIFYPEER, false", "CURLOPT_SSL_VERIFYPEER, 0",
+  "CURLOPT_SSL_VERIFYPEER => false", "CURLOPT_SSL_VERIFYPEER => 0",
+  "CURLOPT_SSL_VERIFYHOST, false", "CURLOPT_SSL_VERIFYHOST, 0",
+  "CURLOPT_SSL_VERIFYHOST => false", "CURLOPT_SSL_VERIFYHOST => 0",
+]
+
+# Stream contexts: the ssl options written in the call.
+[[args]]
+sinks = ["stream_context_create(", "stream_context_set_option("]
+when = [
+  "'verify_peer' => false", "\"verify_peer\" => false",
+  "'verify_peer_name' => false", "\"verify_peer_name\" => false",
+  "'allow_self_signed' => true", "\"allow_self_signed\" => true",
+]
+
+[[samples]]
+kind = "vulnerable"
+note = "a cURL download that checks no certificate"
+code = '''
+<?php
+function fetch($url) {
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+    return curl_exec($ch);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "cURL options set as an array, host check off"
+code = '''
+<?php
+function fetch($url) {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_SSL_VERIFYHOST => 0]);
+    return curl_exec($ch);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a stream context that accepts any certificate"
+code = '''
+<?php
+function headers_of($url) {
+    $context = stream_context_create([
+        'ssl' => [
+            'verify_peer' => false,
+            'verify_peer_name' => false
+        ]
+    ]);
+    return get_headers($url, 1, $context);
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "both cURL checks on, with a CA bundle"
+code = '''
+<?php
+function fetch($url, $cafile) {
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+    curl_setopt($ch, CURLOPT_CAINFO, $cafile);
+    return curl_exec($ch);
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "the check from configuration, not written in the code"
+code = '''
+<?php
+function headers_of($url, $config) {
+    $context = stream_context_create([
+        'ssl' => [
+            'verify_peer' => (bool) $config['verify_peer_ssl'],
+            'verify_peer_name' => (bool) $config['verify_peer_name_ssl']
+        ]
+    ]);
+    return get_headers($url, 1, $context);
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "another cURL option set to false"
+code = '''
+<?php
+function fetch($url) {
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYSTATUS, false);
+    return curl_exec($ch);
+}
+'''

@@ -115,9 +115,10 @@ func loadCases(dir string) ([]Case, error) {
 }
 
 // githubLangs are the languages a github case may name: a project on GitHub
-// with release tags and no registry package, in any of the scanned languages
-// but PHP (which composer covers).
-var githubLangs = map[string]bool{"ts": true, "js": true, "python": true}
+// with release tags and no registry package, in any of the scanned languages.
+// A PHP case goes to composer when Packagist holds both releases; github is for
+// a project whose releases are only tags there.
+var githubLangs = map[string]bool{"ts": true, "js": true, "python": true, "php": true}
 
 // fileFits reports whether a file of language l (engine.LangOf) can be a fix
 // file or sink of a case in lang: its own language, or the JSX form of it
