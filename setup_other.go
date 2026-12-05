@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -93,6 +94,22 @@ func echoOff() (func(), error) {
 // fileMode gives the new file f the mode perm exactly (not narrowed by
 // the umask); its owner is this process's, root.
 func fileMode(f *os.File, perm os.FileMode) error { return f.Chmod(perm) }
+
+// hasNetAdmin: this process may change the firewall (CAP_NET_ADMIN,
+// bit 12 of CapEff).
+func hasNetAdmin() bool {
+	b, err := os.ReadFile("/proc/self/status")
+	if err != nil {
+		return false
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(l, "CapEff:"); ok {
+			caps, err := strconv.ParseUint(strings.TrimSpace(v), 16, 64)
+			return err == nil && caps&(1<<12) != 0
+		}
+	}
+	return false
+}
 
 // reloadPatrols: the patrol timers start a new process each time, which
 // reads the configuration just saved; nothing to do.

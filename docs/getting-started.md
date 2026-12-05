@@ -275,8 +275,7 @@ each removed at its end by a one-time scheduled task in `\Shentu\`; `shentu serv
 removes every block Shentu made (rules you put in the group stay). The only change Shentu makes on Windows is these rules and tasks.
 
 Limits: `shentu setup`
-does not install Ollama on Windows (install Ollama for Windows first for a local model); the bot
-does not change the firewall on Windows yet; no MSI; the binary is not
+does not install Ollama on Windows (install Ollama for Windows first for a local model); no MSI; the binary is not
 code-signed, so SmartScreen may warn and Microsoft Defender or another antivirus may flag it
 (Shentu reads the event log, autostart keys and WMI subscriptions, as malware scanners do).
 Full steps: `packaging/windows/INSTALL.md`.

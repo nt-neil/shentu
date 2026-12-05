@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -236,25 +235,11 @@ func botApprove(cfg *Config, in *bufio.Reader, out io.Writer) error {
 	})
 }
 
-// hasNetAdmin reports whether this process may change the firewall (CAP_NET_ADMIN,
-// bit 12). The bot unit grants it only through the drop-in that setup writes for
-// interaction 3 and 4.
-// netAdmin is hasNetAdmin; tests swap it.
+// netAdmin is hasNetAdmin (setup_other.go, setup_windows.go): whether this
+// process may change the firewall. On Linux the bot unit is granted it only
+// through the drop-in that setup writes for interaction 3 and 4; on Windows
+// ShentuBot runs as LocalSystem. Tests swap it.
 var netAdmin = hasNetAdmin
-
-func hasNetAdmin() bool {
-	b, err := os.ReadFile("/proc/self/status")
-	if err != nil {
-		return false
-	}
-	for _, l := range strings.Split(string(b), "\n") {
-		if v, ok := strings.CutPrefix(l, "CapEff:"); ok {
-			caps, err := strconv.ParseUint(strings.TrimSpace(v), 16, 64)
-			return err == nil && caps&(1<<12) != 0
-		}
-	}
-	return false
-}
 
 const netAdminDropIn = "/etc/systemd/system/shentu-bot.service.d/actions.conf"
 

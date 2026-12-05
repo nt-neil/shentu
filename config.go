@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/nt-neil/shentu/tools"
 )
 
 // Config is /etc/shentu/shentu.toml.
@@ -47,6 +49,9 @@ type Config struct {
 		CertTargets []string `toml:"cert_targets"`
 		WebUsers    []string `toml:"web_users"`
 		AppPaths    []string `toml:"app_paths"`
+		// The networks this server is managed from (CIDR or single
+		// addresses): block_ip never blocks an address in them.
+		AdminNetworks []string `toml:"admin_networks"`
 		// app_code_audit's memory (MB) and files scanned at once; 0 sizes them to
 		// the machine. The service's systemd MemoryMax= and CPUQuota= still apply.
 		AuditMaxMemoryMB int `toml:"audit_max_memory_mb"`
@@ -117,6 +122,9 @@ func loadConfig(path string) (*Config, error) {
 		if _, err := time.ParseDuration(d); err != nil {
 			return nil, fmt.Errorf("%s: invalid duration %q", path, d)
 		}
+	}
+	if err := tools.SetAdminNetworks(c.Tools.AdminNetworks); err != nil {
+		return nil, fmt.Errorf("%s: [tools] admin_networks: %w", path, err)
 	}
 	for _, v := range []*int{&c.Bot.Interaction, &c.Bot.Answers, &c.Bot.Confirm, &c.Bot.Protection} {
 		*v = min(max(*v, 1), 4)

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"net/netip"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -402,6 +403,56 @@ var unblockIP = Tool{
 	},
 }
 
+// adminNets are [tools] admin_networks (SetAdminNetworks): block_ip never
+// blocks an address in them, on any system.
+var (
+	adminNetsMu sync.RWMutex
+	adminNets   []netip.Prefix
+)
+
+// SetAdminNetworks sets the networks block_ip never blocks, from the
+// configuration: each a CIDR or a single address. One that does not parse
+// is an error, and nothing is set.
+func SetAdminNetworks(list []string) error {
+	var ps []netip.Prefix
+	for _, s := range list {
+		s = strings.TrimSpace(s)
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			a, aerr := netip.ParseAddr(s)
+			if aerr != nil || a.Zone() != "" {
+				return fmt.Errorf("%q is not a network (203.0.113.0/24) or an address", s)
+			}
+			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
+		}
+		if p.Addr().Is4In6() {
+			p = netip.PrefixFrom(p.Addr().Unmap(), max(p.Bits()-96, 0))
+		}
+		ps = append(ps, p.Masked())
+	}
+	adminNetsMu.Lock()
+	adminNets = ps
+	adminNetsMu.Unlock()
+	return nil
+}
+
+// inAdminNets is the admin network that holds ip, if any.
+func inAdminNets(ip net.IP) (netip.Prefix, bool) {
+	a, ok := netip.AddrFromSlice(ip)
+	if !ok {
+		return netip.Prefix{}, false
+	}
+	a = a.Unmap()
+	adminNetsMu.RLock()
+	defer adminNetsMu.RUnlock()
+	for _, p := range adminNets {
+		if p.Contains(a) {
+			return p, true
+		}
+	}
+	return netip.Prefix{}, false
+}
+
 // checkBlock validates block_ip arguments, including the self-lockout guards.
 func checkBlock(args json.RawMessage) (ipArgs, net.IP, time.Duration, error) {
 	var a ipArgs
@@ -421,6 +472,9 @@ func checkBlock(args json.RawMessage) (ipArgs, net.IP, time.Duration, error) {
 	if ownAddrs()[ip.String()] {
 		return a, nil, 0, coded(BlockInternal, errors.New("refusing to block one of this server's own addresses"))
 	}
+	if p, ok := inAdminNets(ip); ok {
+		return a, nil, 0, coded(BlockLockout, fmt.Errorf("refusing to block %s: it is in [tools] admin_networks (%s), the networks this server is managed from", ip, p))
+	}
 	infra, err := infraAddrs(hostSource())
 	if HostGOOS == "windows" {
 		infra, err = winInfra()
@@ -438,7 +492,7 @@ func checkBlock(args json.RawMessage) (ipArgs, net.IP, time.Duration, error) {
 	session := "an active SSH session"
 	if HostGOOS == "windows" {
 		peers, err = winSessionPeers()
-		session = "an active SSH or RDP session"
+		session = "an active SSH, RDP or WinRM session"
 	}
 	if err != nil {
 		return a, nil, 0, coded(BlockStateError, errors.New("refusing to block: "+err.Error()+"; the IP may be the operator's"))

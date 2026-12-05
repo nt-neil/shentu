@@ -116,6 +116,33 @@ func ownedBySetup(p string, _ os.FileInfo) bool {
 	return err == nil && trustedSID(o)
 }
 
+// hasNetAdmin: this process may change the firewall as block_ip does: an
+// elevated token (ShentuBot runs as LocalSystem), with the Windows
+// Firewall (MpsSvc) and Task Scheduler (Schedule) services running, which
+// a block's rule and its expiry task need. Anything unknown is false.
+func hasNetAdmin() bool {
+	if !privileged() {
+		return false
+	}
+	m, err := mgr.Connect()
+	if err != nil {
+		return false
+	}
+	defer m.Disconnect()
+	for _, name := range []string{"MpsSvc", "Schedule"} {
+		s, err := m.OpenService(name)
+		if err != nil {
+			return false
+		}
+		st, err := s.Query()
+		s.Close()
+		if err != nil || st.State != svc.Running {
+			return false
+		}
+	}
+	return true
+}
+
 // fileMode: the new file takes the folder's ACL (inherited); its owner is
 // the elevated administrator's default (Administrators).
 func fileMode(*os.File, os.FileMode) error { return nil }

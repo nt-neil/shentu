@@ -64,6 +64,42 @@ func TestWinFirewallLive(t *testing.T) {
 		}
 	}
 
+	// 1d: WinRM's listeners read on this host (5985 and 5986 at least), and
+	// an address in admin_networks refused before anything is written.
+	if ports, err := winRMPorts(ws); err != nil || !ports[5985] || !ports[5986] {
+		t.Errorf("WinRM ports: %v %v", ports, err)
+	}
+	withAdminNets(t, "203.0.113.64/26")
+	if _, err := blockIP.Run(ctx, &Env{}, json.RawMessage(`{"ip":"203.0.113.70","reason":"live test"}`)); codeOf(err) != BlockLockout || !strings.Contains(err.Error(), "admin_networks") {
+		t.Errorf("block in admin_networks: %v", err)
+	}
+	if got := strings.TrimSpace(ps("@(Get-NetFirewallRule -Name 'Shentu-Block-203.0.113.70' -ErrorAction SilentlyContinue).Count")); got != "0" {
+		t.Errorf("a rule for the admin network's address: %s", got)
+	}
+	SetAdminNetworks(nil)
+	// 1d: the button path, as a proposal pressed in Telegram runs it: a
+	// verified L2 group listing the address, RemoteBlockCheck, then
+	// block_ip from a chat channel (24 h), the rule and its task made;
+	// then unblocked.
+	gateState(t, grp("live", "203.0.113.0/24", "L2", true, "203.0.113.79"))
+	remoteLogins(t, "203.0.113.79", 0)
+	bip := net.ParseIP("203.0.113.79").To4()
+	if _, code, err := RemoteBlockCheck(ctx, &Env{}, bip); code != BlockOK {
+		t.Fatalf("button check: %q %v", code, err)
+	}
+	if _, err := blockIP.Run(ctx, &Env{Remote: true}, ProposalBlockArgs(bip)); err != nil {
+		t.Fatalf("block from the button: %v", err)
+	}
+	bid := winRuleID(bip)
+	if got := strings.TrimSpace(ps("$r = Get-NetFirewallRule -Name '" + bid + "'; '{0}|{1}' -f $r.Group, $r.Action")); got != "Shentu|Block" {
+		t.Errorf("the button's rule: %q", got)
+	}
+	if got := strings.TrimSpace(ps("@(Get-ScheduledTask -TaskPath '\\Shentu\\' -TaskName '" + bid + "' -ErrorAction SilentlyContinue).Count")); got != "1" {
+		t.Errorf("the button's task: %s", got)
+	}
+	if _, err := winUnblock(ctx, bip); err != nil {
+		t.Errorf("unblock the button's block: %v", err)
+	}
 	step("lockout checked")
 	// A block: the rule as Windows itself reports it, and its task.
 	ip := net.ParseIP("203.0.113.77").To4()

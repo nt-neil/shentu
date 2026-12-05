@@ -241,7 +241,7 @@ sudo shentu bot pair
 Windows 上只會改動這些規則和排程工作。
 
 目前的限制：Windows 上的 `shentu setup`
-不會安裝 Ollama（要用本機模型請先裝好 Ollama for Windows）；bot 在 Windows 上還不能改防火牆；沒有 MSI；執行檔沒有程式碼簽章，SmartScreen 可能警告，
+不會安裝 Ollama（要用本機模型請先裝好 Ollama for Windows）；沒有 MSI；執行檔沒有程式碼簽章，SmartScreen 可能警告，
 Microsoft Defender 或其他防毒也可能誤判（Shentu 會讀取事件記錄、自動啟動機碼與 WMI 訂閱，
 行為和惡意程式掃描工具相似）。完整步驟見 `packaging/windows/INSTALL.md`。
 

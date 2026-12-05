@@ -56,6 +56,21 @@ Chinese for the zh-TW pages; keep the two in step.
   service that is starting or stopping, sets one changed to Manual or Disabled back to start with
   Windows, and refuses one that runs another binary. Notifications only stops `ShentuBot` and sets
   it to Disabled. A local model needs Ollama for Windows installed and running first.
+- Windows: attack detection's block proposals and automatic incident checks, as on Linux, with the
+  same gates: the attack and incident sub-agents read `attack_attempts` there and may propose
+  blocks; a proposal's button blocks only an address in a verified L2 or L3 group (or with verified
+  failed logins, event 4625), never L1, unverified or overflow groups, and never from Telegram with
+  an override. `[agents] auto_incident` is off by default, `[bot] interaction` must be 3 or more for
+  the buttons, and `[bot] confirm` 2 (✅ and a one-time code) is the default. The bot may act only
+  while it runs elevated (ShentuBot as LocalSystem) with the Windows Firewall and Task Scheduler
+  services running. `block_ip` on Windows also refuses an address with an established WinRM
+  connection (5985, 5986 and the ports of WinRM's listeners); if the listeners cannot be read it
+  refuses every block and says so. The bot's messages name commands as they are run on Windows
+  (`shentu …` in an elevated prompt, not `sudo shentu …`).
+- `[tools] admin_networks` (Linux and Windows): networks or addresses this server is managed from.
+  `block_ip` refuses an address in them, from a chat button or on the server, with the same message
+  on both. Empty by default, which changes nothing; an entry that does not parse stops loading the
+  configuration, naming the entry.
 - `shentu setup` removes, when it starts, the new files an earlier run left in the configuration
   folder when it stopped before renaming them (`env.<digits>.tmp` may hold an older key): only
   regular files with those names that root (on Windows SYSTEM or Administrators) owns.
@@ -150,16 +165,15 @@ Chinese for the zh-TW pages; keep the two in step.
   encoded slashes and dots in the path are logged as the path they resolve to, so path traversal and
   encoding tricks in the path are not seen on IIS (the query is logged as sent and read as on Linux).
   A line cut at 16 KiB before its client address (a very long query) is counted as unparsed, not
-  read. Block proposals from detection on Windows come later. A folder above an IIS log that is a
+  read. Fewer attempts reach L3 on IIS than on Linux (no error log backs one), so fewer automatic
+  incident checks start there; the evidence they need is the same. A folder above an IIS log that is a
   junction to another drive is judged itself, but the folders above its target are not.
 - `shentu setup` reads a key from stdin as it is when stdin is a pipe: through `ssh -T` (no
   terminal on the server) your own terminal may show it as you type. Use `ssh -t`, or
   `SHENTU_API_KEY`.
 - On Windows, setup restarts a running `Shentu` service at once, also in the middle of a patrol:
   that round's progress is not saved, and the next round may send its alerts again.
-- `shentu setup` on Windows does not install Ollama, and the bot does not change the firewall on
-  Windows yet: at interaction 3 or 4 it answers questions only. The bot's own messages still say
-  `sudo shentu …`.
+- `shentu setup` on Windows does not install Ollama.
 - `block_ip` on Windows: a block's task is due at the block's end written with its UTC offset; if it
   does not run then (for example the host's clock or time zone was changed during the block), the
   patrol removes the rule after the block's end, within one patrol run.
