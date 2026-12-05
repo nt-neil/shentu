@@ -57,6 +57,7 @@ var runPowerShell = func(ctx context.Context, script string) ([]byte, error) {
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", psEncode(psWrap(script)))
+	cmd.WaitDelay = 2 * time.Second // a child left holding its output does not keep Wait (and a held record) waiting
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -141,9 +142,11 @@ try {
 `
 }
 
-// winDropTaskFolderScript removes the task folder \Shentu\ when it is
+// winDropTaskFolderScript removes shentu's block tasks left in \Shentu\
+// (a removal cut off after the rule went), then the folder when it is
 // empty (Task Scheduler refuses a folder that still holds a task).
-const winDropTaskFolderScript = `$ts = New-Object -ComObject Schedule.Service
+var winDropTaskFolderScript = `Get-ScheduledTask -TaskPath ` + psQuote(winTaskPath) + ` -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -match '` + reWinBlockID.String() + `' } | Unregister-ScheduledTask -Confirm:$false
+$ts = New-Object -ComObject Schedule.Service
 $ts.Connect()
 try { $ts.GetFolder('\').DeleteFolder('Shentu', 0) } catch { }
 `
@@ -174,8 +177,12 @@ var winBlocksHeld func()
 var winBlocksLockWait = 30 * time.Second
 
 // winSweepRemoveTimeout bounds the sweep's PowerShell for one rule, run
-// while it holds the record.
-const winSweepRemoveTimeout = 20 * time.Second
+// while it holds the record; winSweepYield is the pause between two rules,
+// over twice the 50ms a waiting process takes between tries.
+const (
+	winSweepRemoveTimeout = 20 * time.Second
+	winSweepYield         = 150 * time.Millisecond
+)
 
 func winBlocksPath() (string, error) {
 	if attackStateDir == "" {
@@ -194,7 +201,7 @@ func winBlockID(id string) bool { return reWinBlockID.MatchString(id) }
 // withWinBlocks runs change on the record, held against this process's
 // other changes and the other process's; it writes the record back when
 // change says so.
-func withWinBlocks(change func(map[string]time.Time) bool) error {
+func withWinBlocks(ctx context.Context, change func(map[string]time.Time) bool) error {
 	winBlocksMu.Lock()
 	defer winBlocksMu.Unlock()
 	p, err := winBlocksPath()
@@ -218,7 +225,11 @@ func withWinBlocks(change func(map[string]time.Time) bool) error {
 		if time.Now().After(deadline) {
 			return fmt.Errorf("shentu's record of its blocks is held by another shentu process (the patrol service or ShentuBot) for over %v: refused, try again", winBlocksLockWait)
 		}
-		time.Sleep(50 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("waiting for shentu's record of its blocks, held by another shentu process: %v", ctx.Err())
+		case <-time.After(50 * time.Millisecond):
+		}
 	}
 	defer osutil.Unlock(lf)
 	m, err := loadWinBlocks(p)
@@ -273,24 +284,24 @@ func saveWinBlocks(p string, m map[string]time.Time) error {
 }
 
 // recordWinBlock and forgetWinBlock change one entry of the record.
-func recordWinBlock(id string, until time.Time) error {
-	return withWinBlocks(func(m map[string]time.Time) bool {
+func recordWinBlock(ctx context.Context, id string, until time.Time) error {
+	return withWinBlocks(ctx, func(m map[string]time.Time) bool {
 		m[id] = until
 		return true
 	})
 }
 
-func forgetWinBlock(id string) error {
-	return withWinBlocks(func(m map[string]time.Time) bool {
+func forgetWinBlock(ctx context.Context, id string) error {
+	return withWinBlocks(ctx, func(m map[string]time.Time) bool {
 		_, ok := m[id]
 		delete(m, id)
 		return ok
 	})
 }
 
-func winBlocks() (map[string]time.Time, error) {
+func winBlocks(ctx context.Context) (map[string]time.Time, error) {
 	var out map[string]time.Time
-	err := withWinBlocks(func(m map[string]time.Time) bool {
+	err := withWinBlocks(ctx, func(m map[string]time.Time) bool {
 		out = m
 		return false
 	})
@@ -469,7 +480,7 @@ func winBlock(ctx context.Context, ip net.IP, ttl time.Duration) (map[string]any
 		return nil, coded(BlockStateError, fmt.Errorf("refusing to block %s: a firewall rule named %s exists outside the Shentu group, and shentu leaves it alone", ip, id))
 	}
 	until := time.Now().Add(ttl).UTC().Truncate(time.Second)
-	if err := recordWinBlock(id, until); err != nil {
+	if err := recordWinBlock(ctx, id, until); err != nil {
 		return nil, coded(BlockStateError, fmt.Errorf("refusing to block %s: %v", ip, err))
 	}
 	if _, err := runPowerShell(ctx, winBlockScript(id, ip, until)); err != nil {
@@ -494,7 +505,7 @@ func winUndo(ctx context.Context, id string) string {
 	if _, err := runPowerShell(uctx, winRemoveScript(id)); err != nil {
 		return fmt.Sprintf("taking it out again failed too (%v): the rule may be left behind, with no task to end it: remove the firewall rule %s and the task %s%s by hand", err, id, winTaskPath, id)
 	}
-	if err := forgetWinBlock(id); err != nil {
+	if err := forgetWinBlock(uctx, id); err != nil {
 		return "it was removed again (" + err.Error() + ")"
 	}
 	return "it was removed again"
@@ -578,7 +589,7 @@ func winUnblock(ctx context.Context, ip net.IP) (map[string]any, error) {
 	if r.one("EmbedCtxt") != winFwGroup {
 		return nil, fmt.Errorf("the firewall rule %s is not in the Shentu group: left alone", id)
 	}
-	made, err := winBlocks()
+	made, err := winBlocks(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -594,7 +605,7 @@ func winUnblock(ctx context.Context, ip net.IP) (map[string]any, error) {
 	if _, ok := rules[id]; ok {
 		return nil, fmt.Errorf("the firewall rule %s is still there after removing it", id)
 	}
-	if err := forgetWinBlock(id); err != nil {
+	if err := forgetWinBlock(ctx, id); err != nil {
 		return map[string]any{"unblocked": ip.String(), "note": err.Error()}, nil
 	}
 	if _, ok, err := winTask(ws, id); err != nil || ok {
@@ -618,18 +629,27 @@ func SweepWinBlocks(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	made, err := winBlocks()
+	made, err := winBlocks(ctx)
 	if err != nil {
 		return nil, err
 	}
 	// A record whose rule is gone and whose time has passed is forgotten
-	// (its task ran). One whose time has not passed may be a block another
-	// process recorded after the rules were read, its rule not written yet.
+	// (its task ran, or a removal was cut off after the rule went: its task
+	// is removed with it below). One whose time has not passed may be a
+	// block another process recorded after the rules were read, its rule
+	// not written yet. A name not of shentu's form is forgotten here, never
+	// passed to PowerShell.
 	now := time.Now()
-	if err := withWinBlocks(func(m map[string]time.Time) bool {
+	var ids []string
+	if err := withWinBlocks(ctx, func(m map[string]time.Time) bool {
 		gone := false
 		for id, until := range m {
-			if _, ok := rules[id]; !ok && now.After(until) {
+			if _, ok := rules[id]; ok || !now.After(until) {
+				continue
+			}
+			if winBlockID(id) {
+				ids = append(ids, id)
+			} else {
 				delete(m, id)
 				gone = true
 			}
@@ -638,7 +658,6 @@ func SweepWinBlocks(ctx context.Context) ([]string, error) {
 	}); err != nil {
 		return nil, err
 	}
-	var ids []string
 	for id, r := range rules {
 		if _, ok := made[id]; !ok || !winBlockID(id) || r.one("EmbedCtxt") != winFwGroup {
 			continue
@@ -651,13 +670,22 @@ func SweepWinBlocks(ctx context.Context) ([]string, error) {
 	sort.Strings(ids)
 	var removed []string
 	var errs []error
-	for _, id := range ids {
+	for i, id := range ids {
+		// Between two rules the record is let go for winSweepYield, so
+		// the other process, trying every 50ms, gets its turn.
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return removed, errors.Join(append(errs, ctx.Err())...)
+			case <-time.After(winSweepYield):
+			}
+		}
 		// Held from reading its record again to forgetting it: a block
 		// renewed since the rules were read (its record ends in the
 		// future) or unblocked meanwhile is left to its process.
 		gone := false
 		var perr error
-		err := withWinBlocks(func(m map[string]time.Time) bool {
+		err := withWinBlocks(ctx, func(m map[string]time.Time) bool {
 			if until, ok := m[id]; !ok || time.Now().Before(until) {
 				return false
 			}
@@ -676,7 +704,7 @@ func SweepWinBlocks(ctx context.Context) ([]string, error) {
 		case err != nil:
 			errs = append(errs, err)
 		}
-		if gone {
+		if _, ok := rules[id]; gone && ok {
 			removed = append(removed, id)
 		}
 	}
@@ -688,7 +716,7 @@ func SweepWinBlocks(ctx context.Context) ([]string, error) {
 // not make stay, in the Shentu group or not: a recorded rule now in
 // another group is skipped, with a warning (returned).
 func RemoveWinBlocks(ctx context.Context) ([]string, error) {
-	made, err := winBlocks()
+	made, err := winBlocks(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -719,7 +747,7 @@ func RemoveWinBlocks(ctx context.Context) ([]string, error) {
 			errs = append(errs, fmt.Errorf("%s: %v", id, err))
 			continue
 		}
-		if err := forgetWinBlock(id); err != nil {
+		if err := forgetWinBlock(ctx, id); err != nil {
 			errs = append(errs, err)
 		}
 	}

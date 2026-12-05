@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -114,6 +115,17 @@ func (f *fwFake) ps(_ context.Context, script string) ([]byte, error) {
 				start = time.Unix(sec, 0).Add(f.taskSkew).In(tz).Format("2006-01-02T15:04:05")
 			}
 			f.files[winTaskFile(id)] = "<Task><Triggers><TimeTrigger><StartBoundary>" + start + "</StartBoundary></TimeTrigger></Triggers></Task>"
+		}
+	case strings.Contains(script, "DeleteFolder"):
+		// uninstall's last step: the tasks named as the pattern says, then
+		// the folder if empty.
+		if pat := between(script, "-match '", "'"); pat != "" {
+			re := regexp.MustCompile(pat)
+			for id := range f.tasks {
+				if re.MatchString(id) {
+					delete(f.tasks, id)
+				}
+			}
 		}
 	case strings.Contains(script, "Get-NetFirewallRule -Group 'Shentu'"):
 		for id, v := range f.rules {
@@ -424,9 +436,9 @@ func TestWinSweep(t *testing.T) {
 	f.rules["Other-203.0.113.4"] = storedRule("", "203.0.113.4", "shentu block_ip "+past)
 	f.rules["Shentu-Block-203.0.113.5"] = strings.Replace(storedRule("", "203.0.113.5", past), "EmbedCtxt=Shentu", "EmbedCtxt=Admin", 1)
 	for id := range f.rules {
-		recordWinBlock(id, time.Now()) // as if shentu made them all
+		recordWinBlock(context.Background(), id, time.Now()) // as if shentu made them all
 	}
-	recordWinBlock("Shentu-Block-203.0.113.6", time.Now().Add(-time.Minute)) // ended; its task removed it already
+	recordWinBlock(context.Background(), "Shentu-Block-203.0.113.6", time.Now().Add(-time.Minute)) // ended; its task removed it already
 	removed, err := SweepWinBlocks(context.Background())
 	if err != nil || strings.Join(removed, ",") != "Shentu-Block-203.0.113.1,Shentu-Block-203.0.113.3" {
 		t.Errorf("removed %v %v", removed, err)
@@ -434,7 +446,7 @@ func TestWinSweep(t *testing.T) {
 	if len(f.rules) != 3 {
 		t.Errorf("left %v", f.rules)
 	}
-	if made, err := winBlocks(); err != nil || len(made) != 3 {
+	if made, err := winBlocks(context.Background()); err != nil || len(made) != 3 {
 		t.Errorf("record after the sweep: %v %v", made, err)
 	}
 	onBlockPlatform(t, "linux")
