@@ -99,6 +99,12 @@ Chinese for the zh-TW pages; keep the two in step.
   - Three new bench cases: apache-airflow-providers-databricks (CVE-2026-32794) and lemur
     (CVE-2026-44305), both caught, and DIRAC (CVE-2026-61668), a known gap: the call is in code kept
     as a string template. The cves set may hold up to 140 cases.
+- Rules: `js-verify-off-tls` (`verify-off`, CWE-295, tier `info`), the JavaScript and TypeScript
+  form: `rejectUnauthorized: false` written in an object literal, wherever the literal is (an option
+  of `new https.Agent`, a WebSocket, `tls.connect`, a database driver's `ssl`), and
+  `process.env.NODE_TLS_REJECT_UNAUTHORIZED` set to `'0'` or `0`, which turns the check off for the
+  whole process. A value read from configuration or a caller is not reported. One new bench case,
+  @graphql-tools/executor-legacy-ws (CVE-2026-103921), caught.
 
 ### Known issues
 
@@ -123,6 +129,10 @@ Chinese for the zh-TW pages; keep the two in step.
   another name (`s`, `get_session()`); httpx given a context whose check is off
   (`httpx.Client(verify=ctx)` after `ctx.verify_mode = ssl.CERT_NONE`); and urllib3's
   `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`.
+- `js-verify-off-tls` does not read the value through a variable (`const insecure = false;
+  { rejectUnauthorized: insecure }`) or spread from one (`{ ...tlsOptions }`), the request library's
+  `strictSSL: false`, a `checkServerIdentity` that accepts any host, or `NODE_TLS_REJECT_UNAUTHORIZED`
+  set outside the code (a command line, a `.env` file).
 
 - A line one file's calls pass reports in another file, past the cap of 20 findings of one rule in
   one file, may still be marked `checked_by` there (it is never moved to `checked`): what a pass's
