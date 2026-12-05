@@ -49,11 +49,21 @@ var runPowerShell = func(ctx context.Context, script string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := exec.CommandContext(ctx, exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", psEncode(script)).CombinedOutput()
+	cmd := exec.CommandContext(ctx, exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", psEncode(psWrap(script)))
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		return out, fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+		return out, fmt.Errorf("%v: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	return out, nil
+}
+
+// psWrap silences the progress stream and turns an error into one plain
+// line on stderr and exit code 1: under -EncodedCommand PowerShell writes
+// both as CLIXML, which would mix with what a script prints.
+func psWrap(script string) string {
+	return "$ProgressPreference = 'SilentlyContinue'\ntry {\n" + script + "\n} catch {\n[Console]::Error.WriteLine($_.Exception.Message)\nexit 1\n}\n"
 }
 
 func powershellExe() (string, error) {
