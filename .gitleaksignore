@@ -4,3 +4,5 @@ hostenv/testdata/linux/debian11-root/manifest.json:generic-api-key:1389
 hostenv/testdata/linux/debian11-root/manifest.json:generic-api-key:1438
 hostenv/testdata/linux/ubuntu2004-root/manifest.json:generic-api-key:1859
 hostenv/testdata/linux/ubuntu2004-root/manifest.json:generic-api-key:1910
+# 0033354a's own comment named one such file (removed in the next commit).
+0033354a054d3c395363e7b59175f47aa22a6a79:.gitleaksignore:generic-api-key:1
