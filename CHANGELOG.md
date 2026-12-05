@@ -151,8 +151,10 @@ Chinese for the zh-TW pages; keep the two in step.
   scanned on its own (`$c = new C(); $c->m($_GET['x'])` too); on the product path the project pass
   follows it from other files.
 - MCP: a tool declared in a table or a class is read as one whether or not a request reaches it
-  (a declared tool the server never lists still counts); a TypeScript tool's argument declared with a
-  zod number, boolean or enum (`z.number()`, `z.enum([...])`) is still input; a Python parameter
+  (a declared tool the server never lists still counts), and in JavaScript and TypeScript only:
+  Python tools are read through FastMCP's decorator and `@server.call_tool()` only; a TypeScript
+  tool's argument declared with a zod number, boolean or enum (`z.number()`, `z.enum([...])`) is
+  still input; a Python parameter
   annotated `Optional[Color]` or with an enum of another file is still input; a file must name
   `McpServer`, `CallToolRequestSchema`, `FastMCP` or `mcp` (an import from it) for its tools to be read.
 
