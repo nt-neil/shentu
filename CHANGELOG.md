@@ -62,6 +62,14 @@ Chinese for the zh-TW pages; keep the two in step.
   end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
   text, and a self-closing element never closed: the rest of the file was not analysed, and code
   after the element, a sink too, was not reported.
+- PHP, JavaScript, Python: a function or method reached only through a callable written as a value
+  and given to a PHP builtin that calls it (`call_user_func('f', $x)`,
+  `call_user_func(array($this, 'm'), $x)`, `[$this, 'm']`, `array('C', 'm')`, `'C::m'`, also with
+  `call_user_func_array`, `array_map` and the like), or only through an object the file's top-level
+  code makes from one of its own classes (`$c = new C(); $c->m($_GET['x'])`; `r = R()` then
+  `r.m(...)`; `const r = new R()` then `r.m(...)` in a route callback), is now followed, when the file
+  is scanned on its own and on the product path. Before, nothing in the file seemed to call it, so
+  the file's calls were not followed and a sink inside it was not reported.
 
 ### Known issues
 
@@ -91,8 +99,13 @@ Chinese for the zh-TW pages; keep the two in step.
   (`ReflectionProperty::setValue`) or `unserialize` is taken for the class its writes in the file
   make. A method
   called on a typed receiver in a file that has no other call of it is not followed when the file is
-  scanned on its own (`$c = new C(); $c->m($_GET['x'])` too); on the product path the project pass
-  follows it from other files.
+  scanned on its own (`$c = new C(); $c->m($_GET['x'])` too, when `C` is declared in another file);
+  on the product path the project pass follows it from other files.
+- A function or method reached only through a callable kept in a variable
+  (`$cb = [$this, 'm']; call_user_func($cb, $x)`) or passed in as a parameter
+  (`function run($cb, $x) { call_user_func($cb, $x); }`), or only through a top-level name the file
+  gives objects of two classes (`$c = new A(); $c = new B(); $c->m($x)`), is still not followed when
+  nothing else in the file calls it.
 
 ## v0.5.9 — 2026-11-30
 

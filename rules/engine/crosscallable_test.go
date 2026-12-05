@@ -21,6 +21,7 @@ func TestCrossNeededCallables(t *testing.T) {
 	}{
 		{"array($this) in a method nobody calls", "a.php", "<?php\n" + cls + "  function n() { call_user_func(array($this, 'm'), $_GET['c']); }\n}\n", []int{3}},
 		{"[$this] in a method nobody calls", "a.php", "<?php\n" + cls + "  function n() { call_user_func([$this, 'm'], $_GET['c']); }\n}\n", []int{3}},
+		{"array_map", "a.php", "<?php\n" + cls + "  function n() { return array_map(array($this, 'm'), $_GET['c']); }\n}\n", []int{3}},
 		{"call_user_func_array", "a.php", "<?php\n" + cls + "  function n() { call_user_func_array(array($this, 'm'), array($_GET['c'])); }\n}\n", []int{3}},
 		{"function name at top level", "a.php", "<?php\nfunction f($x) { system($x); }\ncall_user_func('f', $_GET['c']);\n", []int{2}},
 		{"array('C', 's') at top level", "a.php", "<?php\n" + cls + "}\ncall_user_func(array('C', 's'), $_GET['c']);\n", []int{4}},
