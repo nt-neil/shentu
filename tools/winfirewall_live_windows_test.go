@@ -146,8 +146,14 @@ func TestWinFirewallLive(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A task of shentu's left with no record (a removal cut off after
+	// its rule went) goes too, and then the folder.
+	ps("Register-ScheduledTask -TaskPath '\\Shentu\\' -TaskName 'Shentu-Block-203.0.113.90' -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c exit') -Trigger (New-ScheduledTaskTrigger -Once -At (Get-Date).AddDays(1)) | Out-Null")
 	if warn, err := RemoveWinBlocks(ctx); err != nil || len(warn) != 0 {
 		t.Fatalf("remove all: %v %v", warn, err)
+	}
+	if got := strings.TrimSpace(ps("$ts = New-Object -ComObject Schedule.Service; $ts.Connect(); try { $ts.GetFolder('\\Shentu') | Out-Null; 'there' } catch { 'gone' }")); got != "gone" {
+		t.Errorf("the task folder \\Shentu\\ after uninstall: %s", got)
 	}
 	if n := strings.TrimSpace(ps("@(Get-NetFirewallRule -Group 'Shentu' -ErrorAction SilentlyContinue).Count")); n != "1" {
 		t.Errorf("Shentu rules left: %s, want the user's one", n)

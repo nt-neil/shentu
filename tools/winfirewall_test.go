@@ -119,7 +119,7 @@ func (f *fwFake) ps(_ context.Context, script string) ([]byte, error) {
 	case strings.Contains(script, "DeleteFolder"):
 		// uninstall's last step: the tasks named as the pattern says, then
 		// the folder if empty.
-		if pat := between(script, "-match '", "'"); pat != "" {
+		if pat := between(script, "-cmatch '", "'"); pat != "" {
 			re := regexp.MustCompile(pat)
 			for id := range f.tasks {
 				if re.MatchString(id) {

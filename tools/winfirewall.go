@@ -145,7 +145,7 @@ try {
 // winDropTaskFolderScript removes shentu's block tasks left in \Shentu\
 // (a removal cut off after the rule went), then the folder when it is
 // empty (Task Scheduler refuses a folder that still holds a task).
-var winDropTaskFolderScript = `Get-ScheduledTask -TaskPath ` + psQuote(winTaskPath) + ` -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -match '` + reWinBlockID.String() + `' } | Unregister-ScheduledTask -Confirm:$false
+var winDropTaskFolderScript = `Get-ScheduledTask -TaskPath ` + psQuote(winTaskPath) + ` -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -cmatch '` + reWinBlockID.String() + `' } | Unregister-ScheduledTask -Confirm:$false
 $ts = New-Object -ComObject Schedule.Service
 $ts.Connect()
 try { $ts.GetFolder('\').DeleteFolder('Shentu', 0) } catch { }
@@ -637,9 +637,15 @@ func SweepWinBlocks(ctx context.Context) ([]string, error) {
 	// (its task ran, or a removal was cut off after the rule went: its task
 	// is removed with it below). One whose time has not passed may be a
 	// block another process recorded after the rules were read, its rule
-	// not written yet. A name not of shentu's form is forgotten here, never
-	// passed to PowerShell.
+	// not written yet. A name not of shentu's form, or one whose task is
+	// gone too (the task store read in full), is forgotten here, with no
+	// PowerShell.
 	now := time.Now()
+	tasks, terr := ws.Tasks()
+	task := map[string]bool{}
+	for _, t := range tasks {
+		task[strings.ToLower(t.Path)] = true
+	}
 	var ids []string
 	if err := withWinBlocks(ctx, func(m map[string]time.Time) bool {
 		gone := false
@@ -647,7 +653,7 @@ func SweepWinBlocks(ctx context.Context) ([]string, error) {
 			if _, ok := rules[id]; ok || !now.After(until) {
 				continue
 			}
-			if winBlockID(id) {
+			if winBlockID(id) && (terr != nil || task[strings.ToLower(winTaskPath+id)]) {
 				ids = append(ids, id)
 			} else {
 				delete(m, id)

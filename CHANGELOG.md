@@ -32,6 +32,9 @@ Chinese for the zh-TW pages; keep the two in step.
   gateways and DNS servers and the addresses of current SSH and RDP sessions, and goes through the
   same gate: the login evidence is the Security log (4624, 4625), and from a chat channel only an
   address with verified evidence is blocked, with no override.
+- Windows `block_ip` cleanup: the patrol forgets a block that ended, whose rule and task are both gone,
+  without starting PowerShell; uninstall removes a task left in `\Shentu\` only when its name is
+  exactly of shentu's form (`Shentu-Block-` and the address, compared case-sensitively).
 - Design change: app_code_audit no longer lists in its findings a finding that the calls across
   files show checked, when the check is certain: every file's calls pass of the audit ran to its end
   with nothing cut (no limit, no capped or ambiguous call, no clock), none of them reports the line,
