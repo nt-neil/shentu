@@ -271,6 +271,14 @@ type Route struct {
 	Refs         []string            `toml:"refs"`
 	Samples      []Sample            `toml:"samples"`
 
+	// FirstNames: the call counts only when its first argument is one of these
+	// names, written as a name (CallToolRequestSchema, types.CallToolRequestSchema),
+	// not a string (not with path or hooks).
+	FirstNames []string `toml:"first_names"`
+	// Classes: the model's input is for rules of these classes only (an MCP
+	// tool's arguments: cmdi, sqli, code-eval); empty: every rule it takes.
+	Classes []string `toml:"classes"`
+
 	File string `toml:"-"`
 }
 
@@ -281,6 +289,12 @@ func (r Route) check() error {
 	}
 	if len(r.Hooks) > 0 && len(r.Register) == 0 {
 		return fmt.Errorf("hooks without register")
+	}
+	if len(r.FirstNames) > 0 && (r.Path || len(r.Hooks) > 0) {
+		return fmt.Errorf("first_names, path and hooks all name the first argument; use one")
+	}
+	if len(r.FirstNames) > 0 && len(r.Register) == 0 {
+		return fmt.Errorf("first_names without register")
 	}
 	for _, h := range r.Hooks {
 		if strings.TrimSpace(h) == "" || h != strings.TrimSpace(h) {

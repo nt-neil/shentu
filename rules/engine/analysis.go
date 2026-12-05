@@ -214,6 +214,7 @@ type analysis struct {
 	props  map[string]map[string]string // PHP: class (lower case) → property ($p) → its class (rettypes.go)
 
 	ftoks  []Token              // the file's tokens, for the receiver condition (receiver.go)
+	enums  map[string]bool      // classes the file declares as enums (routes.go enumTyped), made when first needed
 	fflags *fileFlags           // what ftoks says of the file, shared by every analysis of it (fileFlags)
 	rdefs  map[string][][]Token // what names of the file are assigned or annotated with, built on first use
 	hprops *handleProps         // the file's property table for the handle condition, built on first use (handle.go)
@@ -833,10 +834,53 @@ func (a *analysis) assign(st state, t []Token) (val, bool) {
 		}
 	}
 	a.reqAssign(st, lhs, rhs, t[k].Text)
+	if a.js && t[k].Text == "=" && !v.taint {
+		a.memberTargets(st, lhs, stripParens(rhs))
+	}
 	if a.js && t[k].Text == "=" && len(tl) > 0 {
 		a.assignFields(st, lhs, rhs) // const r = f(x): r.full is what f's result holds under full (retfields.go)
 	}
 	return v, sep
+}
+
+// memberTargets: const { name, arguments: args } = call.params gives args the
+// value of call.params.arguments when that member holds input and call.params
+// as a whole does not (an MCP tool's arguments, which a route model makes
+// input by member). Only an object pattern taken from a plain path is read so;
+// a nested pattern reads the member under it ({ params: { arguments } } = call).
+func (a *analysis) memberTargets(st state, lhs, rhs []Token) {
+	for len(lhs) > 0 && lhs[0].Kind == Ident && declWords[lhs[0].Text] {
+		lhs = lhs[1:]
+	}
+	if len(lhs) < 2 || !lhs[0].op("{") || closeOf(lhs, 0) != len(lhs)-1 {
+		return
+	}
+	if _, _, ok := a.pathKey(rhs); !ok {
+		return
+	}
+	for _, el := range splitTop(lhs[1:len(lhs)-1], isComma) {
+		if len(el) == 0 || el[0].Kind != Ident {
+			continue // ...rest, [computed]: no one member
+		}
+		member := append(append(append([]Token{}, rhs...), Token{Kind: Op, Text: "."}), el[0])
+		tg := el
+		if c := indexTop(el, 0, isOp(":")); c >= 0 {
+			tg = el[c+1:]
+		}
+		if d := indexTop(tg, 0, isOp("=")); d >= 0 {
+			tg = tg[:d]
+		}
+		if len(tg) > 0 && tg[0].op("{") {
+			a.memberTargets(st, tg, member)
+			continue
+		}
+		if len(tg) != 1 || tg[0].Kind != Ident {
+			continue
+		}
+		if mv := a.expr(st, member, false); mv.taint {
+			a.setTarget(st, tg, mv, "=", false)
+		}
+	}
 }
 
 // sourceParts: after $f = $_FILES['doc'], with the source $_FILES[*]['name'],
