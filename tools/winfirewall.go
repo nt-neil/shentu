@@ -54,16 +54,22 @@ var runPowerShell = func(ctx context.Context, script string) ([]byte, error) {
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return out, fmt.Errorf("%v: %s", err, strings.TrimSpace(stderr.String()))
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = "PowerShell gave no message"
+		}
+		return out, fmt.Errorf("%v: %s", err, msg)
 	}
 	return out, nil
 }
 
 // psWrap silences the progress stream and turns an error into one plain
 // line on stderr and exit code 1: under -EncodedCommand PowerShell writes
-// both as CLIXML, which would mix with what a script prints.
+// both as CLIXML, which would mix with what a script prints. A script that
+// ends is exit code 0: PowerShell would give 1 for an error a script
+// caught itself (removing an absent task folder, at uninstall).
 func psWrap(script string) string {
-	return "$ProgressPreference = 'SilentlyContinue'\ntry {\n" + script + "\n} catch {\n[Console]::Error.WriteLine($_.Exception.Message)\nexit 1\n}\n"
+	return "$ProgressPreference = 'SilentlyContinue'\ntry {\n" + script + "\n} catch {\n[Console]::Error.WriteLine($_.Exception.Message)\nexit 1\n}\nexit 0\n"
 }
 
 func powershellExe() (string, error) {

@@ -461,3 +461,13 @@ func TestPSQuoteAndEncode(t *testing.T) {
 		t.Error(psEncode("A"))
 	}
 }
+
+// A script that ends exits 0 (PowerShell would give 1 after an error the
+// script caught itself); an uncaught one prints its message and exits 1.
+func TestPSWrap(t *testing.T) {
+	w := psWrap("Do-Thing")
+	if !strings.HasSuffix(w, "}\nexit 0\n") || !strings.Contains(w, "[Console]::Error.WriteLine($_.Exception.Message)\nexit 1") ||
+		!strings.HasPrefix(w, "$ProgressPreference = 'SilentlyContinue'") {
+		t.Errorf("%q", w)
+	}
+}
