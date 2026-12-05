@@ -100,7 +100,9 @@ Chinese for the zh-TW pages; keep the two in step.
   make. A method
   called on a typed receiver in a file that has no other call of it is not followed when the file is
   scanned on its own (`$c = new C(); $c->m($_GET['x'])` too, when `C` is declared in another file);
-  on the product path the project pass follows it from other files.
+  on the product path the project pass follows it from other files. When the receiver's class is
+  declared in the same file and the call is in a method nothing calls (a typed property:
+  `$this->c->m($_GET['x'])`), the product path does not follow it either.
 - A function or method reached only through a callable kept in a variable
   (`$cb = [$this, 'm']; call_user_func($cb, $x)`) or passed in as a parameter
   (`function run($cb, $x) { call_user_func($cb, $x); }`), or only through a top-level name the file
