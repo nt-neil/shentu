@@ -119,6 +119,15 @@ func TestRouteCheck(t *testing.T) {
 	if err := (Route{ID: "ok-declares", Lang: "js", ClassMembers: []string{"inputSchema"}, ClassMethods: []string{"run"}, Requires: []string{"Sdk"}}).check(); err != nil {
 		t.Errorf("ok-declares: %v", err)
 	}
+	if checkRouteClasses([]Route{{ID: "typo", Lang: "js", Classes: []string{"cmd-i"}}}) == nil {
+		t.Errorf("classes typo: accepted")
+	}
+	if checkRouteClasses([]Route{{ID: "other-lang", Lang: "python", Classes: []string{"prototype-pollution"}}}) == nil {
+		t.Errorf("classes of no rule of the language: accepted")
+	}
+	if err := checkRouteClasses([]Route{{ID: "ok-classes", Lang: "js", Classes: []string{"cmdi", "sqli"}}}); err != nil {
+		t.Errorf("ok-classes: %v", err)
+	}
 }
 
 func TestRulesValid(t *testing.T) {

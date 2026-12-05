@@ -90,16 +90,17 @@ Chinese for the zh-TW pages; keep the two in step.
   command, SQL and code rules (not for path, fetch or other rules: a file or fetch tool is meant
   to read what it is given). JavaScript and TypeScript: the handler of `McpServer`'s `tool()` and
   `registerTool()` (its first parameter, destructured too) and `request.params.arguments` in a
-  `setRequestHandler(CallToolRequestSchema, ...)` handler (not `request.params.name`, nor another
-  request's handler). Python: each parameter of a FastMCP `@mcp.tool()` function, except one
+  `setRequestHandler(CallToolRequestSchema, ...)` handler, read from the parameter or destructured
+  in it (`({ params: { arguments } })`; not `request.params.name`, nor another request's handler). Python: each parameter of a FastMCP `@mcp.tool()` function, except one
   annotated `int`, `float`, `bool`, `Literal[...]`, `Context` or an enum the file declares, and the
   `arguments` of an `@server.call_tool()` function. Such a finding's route has no method or URL.
-- JavaScript: `const { arguments: args } = request.params` gives `args` the value of
-  `request.params.arguments` when that member holds input and `request.params` as a whole does not;
-  before, `args` held nothing.
-- Python (FastAPI, Flask, Django and MCP handlers): a parameter annotated with an enum the file
-  declares (`class Color(str, Enum)`, `level: Color`) is not input: the framework takes only one of
-  its values.
+- JavaScript, every rule: a name destructured from a path (`const { cmd } = cfg`,
+  `const { arguments: args } = request.params`, nested and with a default) holds the value of
+  that member when the member holds input and the object as a whole does not; before, it held
+  nothing. A request's own destructuring (`const { headers } = req`) is read as before.
+- Python, FastAPI and FastMCP: a parameter annotated with an enum the file declares
+  (`class Color(str, Enum)`, `level: Color`) is not input: FastAPI and FastMCP check the value
+  against the enum before the handler runs. Flask and Django do not, and are unchanged.
 - MCP servers in JavaScript and TypeScript that keep their tools in a table or in classes: an object
   literal with a `name`, a `schema` or `inputSchema` and a `handler`, `run` or `execute` (a function
   or a method), and a class setting `inputSchema` (a field, or `this.inputSchema` in its
@@ -155,8 +156,17 @@ Chinese for the zh-TW pages; keep the two in step.
   Python tools are read through FastMCP's decorator and `@server.call_tool()` only; a TypeScript
   tool's argument declared with a zod number, boolean or enum (`z.number()`, `z.enum([...])`) is
   still input; a Python parameter
-  annotated `Optional[Color]` or with an enum of another file is still input; a file must name
+  annotated `Optional[Color]`, `Color | None` or with an enum of another file is still input, and so
+  is one whose enum's name the file also gives another class or imports; a file must name
   `McpServer`, `CallToolRequestSchema`, `FastMCP` or `mcp` (an import from it) for its tools to be read.
+- JavaScript destructuring from a path whose member holds input is not followed through `...rest`,
+  a computed or string key (`{ ["arguments"]: a }`, `{ "arguments": a }`), an assignment without a
+  declaration (`({ arguments: a } = request.params)`), `request.params ?? {}`, or a step through the
+  object above the member (`const { params } = request`, `const p = request.params`, then
+  `.arguments`): those names hold nothing. A route handler in another file than its registration
+  is not read (Express's too).
+- Flask and Django: a parameter annotated `int` is left out as if the framework checked it; it
+  passes the raw string.
 
 ## v0.5.9 — 2026-11-30
 
