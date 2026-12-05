@@ -289,6 +289,7 @@ const (
 	KeyRDPTcp         = `HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp`
 	KeyLanmanServer   = `HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters`
 	KeyWinRMService   = `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\WSMAN\Service`
+	KeyWinRMListener  = `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\WSMAN\Listener`
 	KeyWinRMPolicy    = `HKLM\SOFTWARE\Policies\Microsoft\Windows\WinRM\Service`
 	KeyFirewallPolicy = `HKLM\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy`
 	KeyFirewallGPO    = `HKLM\SOFTWARE\Policies\Microsoft\WindowsFirewall`

@@ -13,6 +13,8 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/nt-neil/shentu/tools"
+
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
@@ -103,6 +105,58 @@ func echoOff() (func(), error) {
 		return nil, fmt.Errorf("the console's echo could not be turned off: %v", err)
 	}
 	return func() { windows.SetConsoleMode(h, mode) }, nil
+}
+
+// ownedBySetup: p is owned by SYSTEM or Administrators (or
+// TrustedInstaller), as a file an elevated setup made is.
+func ownedBySetup(p string, _ os.FileInfo) bool {
+	sd, err := windows.GetNamedSecurityInfo(p, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err != nil {
+		return false
+	}
+	o, _, err := sd.Owner()
+	return err == nil && trustedSID(o)
+}
+
+// hasNetAdmin: this process may change the firewall as block_ip does: an
+// elevated token (ShentuBot runs as LocalSystem), with the Windows
+// Firewall (MpsSvc) and Task Scheduler (Schedule) services running, which
+// a block's rule and its expiry task need. Anything unknown is false.
+func hasNetAdmin() bool { return netAdminWhy() == "" }
+
+// netAdminWhy is why this process may not change the firewall, "" if it
+// may: also when a rule would not be in force (winFirewallReady: a profile
+// off, or group policy not merging local rules). The services are opened for their status only: MpsSvc is
+// protected, and asking it for more is refused even to administrators.
+func netAdminWhy() string {
+	if !privileged() {
+		return "not elevated"
+	}
+	scm, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return "the service manager: " + err.Error()
+	}
+	defer windows.CloseServiceHandle(scm)
+	for _, name := range []string{"MpsSvc", "Schedule"} {
+		n, _ := windows.UTF16PtrFromString(name)
+		h, err := windows.OpenService(scm, n, windows.SERVICE_QUERY_STATUS)
+		if err != nil {
+			return name + ": " + err.Error()
+		}
+		var st windows.SERVICE_STATUS
+		err = windows.QueryServiceStatus(h, &st)
+		windows.CloseServiceHandle(h)
+		if err != nil {
+			return name + ": " + err.Error()
+		}
+		if st.CurrentState != windows.SERVICE_RUNNING {
+			return name + " is not running"
+		}
+	}
+	if err := tools.WinFirewallReady(); err != nil {
+		return err.Error()
+	}
+	return ""
 }
 
 // fileMode: the new file takes the folder's ACL (inherited); its owner is
@@ -282,6 +336,13 @@ const secretReaders = "SYSTEM and Administrators only"
 // asAdmin is how a command that changes the configuration is run: in an
 // elevated prompt, as setup itself is.
 func asAdmin(cmd string) string { return cmd }
+
+// onServer is a message naming commands to run on the server, as they
+// are run here: "sudo shentu …" is "shentu …" in an elevated prompt.
+func onServer(s string) string { return strings.ReplaceAll(s, "sudo shentu", "shentu") }
+
+// netAdminFix is what lets the ShentuBot service change the firewall.
+const netAdminFix = "the ShentuBot service must run as LocalSystem (shentu service install --bot) with the Windows Firewall and Task Scheduler services running"
 
 // The wizard's last lines: where the settings are, English and Chinese.
 var settingsWhere = [2]string{`%ProgramData%\Shentu\ (secrets in its env file, SYSTEM and Administrators only)`,

@@ -58,6 +58,11 @@ web_users    = ["www-data", "apache", "nginx", "http"]   # add the accounts your
 # service's MemoryMax), files at once min(4, CPUs/2) and 1 under high load. 0 keeps that.
 audit_max_memory_mb = 0
 audit_workers       = 0
+# Networks this server is managed from (CIDR or single addresses): block_ip never blocks an
+# address in them, from a chat button or here. A line that does not parse stops shentu.
+# Write IPv4 and IPv6 separately (::/0 does not cover IPv4); 0.0.0.0/0 or ::/0 is warned about,
+# since no address of that family could then be blocked.
+# admin_networks = ["203.0.113.0/24"]
 
 [patrol]
 ssh_threshold = 10              # failed SSH logins per IP per hour before alerting

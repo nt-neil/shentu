@@ -44,8 +44,9 @@ func subRequestsOf(h *hostileModel) []string {
 	return out
 }
 
-// E: on Windows the attack role gets only the tools that work there, says
-// which it could not use, and proposes nothing (no block_ip there).
+// E, 1d: on Windows the attack role gets its tools (attack_attempts reads
+// the IIS detection's state) and is asked for block proposals, which are
+// kept: block_ip works there (Windows Firewall).
 func TestDispatchWindowsAttack(t *testing.T) {
 	onPlatform(t, "windows")
 	h := &hostileModel{replies: []string{
@@ -59,14 +60,14 @@ func TestDispatchWindowsAttack(t *testing.T) {
 	if len(subs) != 1 {
 		t.Fatalf("%d sub-agent requests", len(subs))
 	}
-	if strings.Contains(subs[0], `"name":"attack_attempts"`) || !strings.Contains(subs[0], `"name":"log_search"`) {
+	if !strings.Contains(subs[0], `"name":"attack_attempts"`) || !strings.Contains(subs[0], `"name":"log_search"`) {
 		t.Error("the Windows attack sub-agent was offered the wrong tools")
 	}
-	if strings.Contains(subs[0], "propose_block_ip") {
-		t.Error("the Windows sub-agent was asked for proposals")
+	if !strings.Contains(subs[0], "propose_block_ip") {
+		t.Error("the Windows sub-agent was not asked for proposals")
 	}
 	reps := lastReports(t, h)
-	if len(reps) != 1 || len(reps[0].Proposals) != 0 || len(reps[0].Unchecked) == 0 || reps[0].Unchecked[0] != "attack_attempts: not available on Windows" {
+	if len(reps) != 1 || len(reps[0].Proposals) != 1 || reps[0].Proposals[0].IP != "203.0.113.9" || len(reps[0].Unchecked) != 0 {
 		t.Errorf("report: %+v", reps)
 	}
 }
@@ -121,7 +122,7 @@ func TestToolsSupportedOn(t *testing.T) {
 		name, goos string
 		want       bool
 	}{
-		{"attack_attempts", "linux", true}, {"attack_attempts", "windows", false}, {"attack_attempts", "darwin", false},
+		{"attack_attempts", "linux", true}, {"attack_attempts", "windows", true}, {"attack_attempts", "darwin", false},
 		{"processes", "windows", true}, {"processes", "darwin", true}, {"listening_ports", "darwin", true}, // M0
 		{"accounts_audit", "darwin", true}, {"log_search", "darwin", true}, {"package_vulns", "darwin", true}, // M0
 		{"cert_expiry", "darwin", true}, {"file_changes", "darwin", true}, {"ssh_logins", "darwin", true}, // M0
@@ -131,18 +132,23 @@ func TestToolsSupportedOn(t *testing.T) {
 			t.Errorf("%s on %s: %v", c.name, c.goos, got)
 		}
 	}
-	for role := range subRoles {
-		r, _, open := roleFor(role, "linux")
-		if !open || len(r.tools) != len(subRoles[role].tools) || r.propose != subRoles[role].propose {
-			t.Errorf("%s on Linux changed: %+v", role, r)
+	for _, goos := range []string{"linux", "windows"} { // 1d: Windows as Linux
+		for role := range subRoles {
+			r, missing, open := roleFor(role, goos)
+			if !open || len(missing) != 0 || len(r.tools) != len(subRoles[role].tools) || r.propose != subRoles[role].propose {
+				t.Errorf("%s on %s changed: %+v, missing %v", role, goos, r, missing)
+			}
 		}
+	}
+	if r, _, _ := roleFor("attack", "darwin"); r.propose {
+		t.Error("proposals on macOS (no block_ip there)")
 	}
 }
 
-// S-E3: off Linux the automatic incident check is not made and takes no
-// daily slot; the daily report says why.
+// S-E3: off Linux and Windows (1d) the automatic incident check is not
+// made and takes no daily slot; the daily report says why.
 func TestAutoDispatchOffLinux(t *testing.T) {
-	for _, goos := range []string{"darwin", "windows"} {
+	for _, goos := range []string{"darwin"} {
 		t.Run(goos, func(t *testing.T) {
 			onPlatform(t, goos)
 			h := &hostileModel{replies: []string{done}}
@@ -156,9 +162,31 @@ func TestAutoDispatchOffLinux(t *testing.T) {
 			if len(st.Dispatches) != 0 || len(*out) != 0 || len(h.requests) != 0 {
 				t.Errorf("slots %d, sent %d, model calls %d", len(st.Dispatches), len(*out), len(h.requests))
 			}
-			if sec := autoIncidentSection(cfg, now); !strings.Contains(sec, "platform 1") || !strings.Contains(sec, "Linux only") {
+			if sec := autoIncidentSection(cfg, now); !strings.Contains(sec, "platform 1") || !strings.Contains(sec, "Linux and Windows only") {
 				t.Errorf("daily: %s", sec)
 			}
 		})
+	}
+}
+
+// 1d: on Windows the automatic incident check is made as on Linux, with
+// the same caps: one per round, the incident role with its tools, and the
+// same L3-only candidates.
+func TestAutoDispatchWindows(t *testing.T) {
+	onPlatform(t, "windows")
+	h := &hostileModel{replies: []string{done}}
+	cfg, env, out := autoSetup(t, h)
+	now := time.Now()
+	id, err := autoIncident(context.Background(), cfg, env, []autoCandidate{l3(1), l3(2)}, now)
+	if err != nil || id == "" {
+		t.Fatalf("not dispatched on Windows: %q %v", id, err)
+	}
+	st := readState(t, cfg)
+	if len(st.Dispatches) != 1 || len(*out) != 1 || st.skippedSince(now.Add(-autoWindow))[autoSkipPlatform] != 0 {
+		t.Errorf("slots %d, notices %d, skipped %v", len(st.Dispatches), len(*out), st.skippedSince(now.Add(-autoWindow)))
+	}
+	subs := subRequestsOf(h)
+	if len(subs) != 1 || !strings.Contains(subs[0], `"name":"attack_attempts"`) {
+		t.Errorf("incident sub-agent on Windows: %d requests", len(subs))
 	}
 }
