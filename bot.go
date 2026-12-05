@@ -202,11 +202,11 @@ func botCommand(ctx context.Context, cfg *Config, env *tools.Env, args []string)
 				fmt.Printf("Paired with %s (user id %d) since %s.\n", s.UserName, s.UserID, s.PairedAt.Format(time.RFC3339))
 			}
 			if s.Paused != "" {
-				fmt.Println("Paused:", s.Paused, "(resume with: sudo shentu bot resume)")
+				fmt.Println("Paused:", s.Paused, onServer("(resume with: sudo shentu bot resume)"))
 			}
 			fmt.Print(describeLevels(botLevels(cfg), false))
 			if cfg.Bot.Confirm == 2 && s.TOTPSecret == "" {
-				fmt.Println("No one-time code app enrolled yet: sudo shentu bot totp")
+				fmt.Println(onServer("No one-time code app enrolled yet: sudo shentu bot totp"))
 			}
 			return nil
 		})
@@ -422,7 +422,7 @@ func (b *bot) run(ctx context.Context) error {
 	var paused string
 	withBotState(b.cfg.StateDir, func(s *botState) error { paused = s.Paused; return nil })
 	if paused != "" {
-		fmt.Println("shentu bot: paused (" + paused + "). Resume with: sudo shentu bot resume")
+		fmt.Println(onServer("shentu bot: paused (" + paused + "). Resume with: sudo shentu bot resume"))
 		return nil
 	}
 	ctx, b.stop = context.WithCancel(ctx)
@@ -434,7 +434,7 @@ func (b *bot) run(ctx context.Context) error {
 	withBotState(b.cfg.StateDir, func(s *botState) error { s.CanAct = b.canAct; return nil })
 	defer withBotState(b.cfg.StateDir, func(s *botState) error { s.CanAct = false; return nil })
 	if b.cfg.Bot.Interaction >= 3 && !b.canAct {
-		fmt.Fprintln(os.Stderr, "shentu bot: interaction >= 3 but the service cannot change the firewall; run `sudo shentu setup` (it adds the systemd drop-in). Answering questions only.")
+		fmt.Fprintln(os.Stderr, "shentu bot: interaction >= 3 but the service cannot change the firewall; "+netAdminFix+". Answering questions only.")
 	}
 	if err := b.call(ctx, "deleteWebhook", map[string]any{}, nil); err != nil {
 		return err
@@ -444,7 +444,7 @@ func (b *bot) run(ctx context.Context) error {
 		{"command": "new", "description": b.t("cmd_new")}, {"command": "usage", "description": b.t("cmd_usage")},
 		{"command": "lockdown", "description": b.t("cmd_lockdown")},
 	}}, nil)
-	fmt.Println("shentu bot: listening (pair with `sudo shentu bot pair`)")
+	fmt.Println(onServer("shentu bot: listening (pair with `sudo shentu bot pair`)"))
 	backoff := time.Second
 	lastLeakAlert := time.Time{}
 	for ctx.Err() == nil {
@@ -1015,9 +1015,9 @@ var botText = map[string][2]string{ // English, Chinese
 // t returns a fixed bot message in the configured language (Chinese or English).
 func (b *bot) t(key string) string {
 	if b.zh() {
-		return botText[key][1]
+		return onServer(botText[key][1])
 	}
-	return botText[key][0]
+	return onServer(botText[key][0])
 }
 
 // toolLabels name the tools in the progress message.

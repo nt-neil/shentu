@@ -17,7 +17,7 @@ import (
 	"github.com/nt-neil/shentu/tools"
 )
 
-var errBudget = errors.New("the monthly AI budget is used up; raise it with `sudo shentu budget` or wait for next month")
+var errBudget = errors.New("the monthly AI budget is used up; raise it with `" + asAdmin("shentu budget") + "` or wait for next month")
 
 // errBudgetReserved is a budget stop that only other dispatches' live
 // reservations make (R1): the month's use alone is under the limit. It is
@@ -214,9 +214,9 @@ func budgetAlert(ctx context.Context, cfg *Config, env *tools.Env, now time.Time
 	zh := isZh(cfg)
 	line := budgetLine(cfg, now, zh)
 	if level == 100 {
-		msg := "The model will not be called again this month. Patrols keep running and send their raw findings. Raise the limit with: sudo shentu budget"
+		msg := "The model will not be called again this month. Patrols keep running and send their raw findings. Raise the limit with: " + asAdmin("shentu budget")
 		if zh {
-			msg = "這個月不會再呼叫 AI 模型。巡邏照常進行，告警會改成只列原始發現。要提高上限請在伺服器執行：sudo shentu budget"
+			msg = "這個月不會再呼叫 AI 模型。巡邏照常進行，告警會改成只列原始發現。要提高上限請在伺服器執行：" + asAdmin("shentu budget")
 		}
 		tools.Notify(ctx, env, map[bool]string{false: "AI budget used up", true: "AI 預算已用完"}[zh], line+"\n"+msg, "critical")
 		return

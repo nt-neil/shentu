@@ -52,9 +52,9 @@ var noticeText = map[string][2]string{ // English, Chinese
 
 func nt(zh bool, key string) string {
 	if zh {
-		return noticeText[key][1]
+		return onServer(noticeText[key][1])
 	}
-	return noticeText[key][0]
+	return onServer(noticeText[key][0])
 }
 
 var (

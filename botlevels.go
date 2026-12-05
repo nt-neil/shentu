@@ -93,12 +93,12 @@ func welcome(l [4]int, zh bool) string {
 		return "👋 你好，我是神荼，" + host + " 這台伺服器的保全。配對完成了，從現在起我會在這裡跟你回報。\n\n" +
 			levelLines(l, []int{0, 1, 2, 3}, true) +
 			"• 緊急時傳 /lockdown，我會立刻停止並解除配對。\n\n" +
-			"可以先試試問我：「這台伺服器現在狀況如何？」\n傳 /new 可以開始新的對話；要調整上面這些設定，請到伺服器執行 sudo shentu setup。"
+			"可以先試試問我：「這台伺服器現在狀況如何？」\n傳 /new 可以開始新的對話；要調整上面這些設定，請到伺服器執行 " + asAdmin("shentu setup") + "。"
 	}
 	return "👋 Hi, I am Shentu, the guard of " + host + ". We are paired; from now on I report to you here.\n\n" +
 		levelLines(l, []int{0, 1, 2, 3}, false) +
 		"• In an emergency send /lockdown and I stop and unpair at once.\n\n" +
-		"Try asking: \"How is this server doing?\"\n/new starts a fresh conversation; to change these settings, run sudo shentu setup on the server."
+		"Try asking: \"How is this server doing?\"\n/new starts a fresh conversation; to change these settings, run " + asAdmin("shentu setup") + " on the server."
 }
 
 // noteLevelChanges compares the configured levels with the ones the service last
@@ -153,7 +153,7 @@ const suggestRule = "\nAfter the answer, add 2 or 3 ways to resolve what you fou
 func answerLevelRule(level int) string {
 	switch level {
 	case 1:
-		return "\nThis reply goes to a phone chat. Answer in at most two sentences: is there a problem, and how serious. Do not include IP addresses, user names, paths, commands or log lines. End with: details: run `sudo shentu chat` on the server."
+		return "\nThis reply goes to a phone chat. Answer in at most two sentences: is there a problem, and how serious. Do not include IP addresses, user names, paths, commands or log lines. End with: details: run `" + asAdmin("shentu chat") + "` on the server."
 	case 2:
 		return "\nThis reply goes to a phone chat. Give a short summary in at most 8 lines: what you found and what to do. Do not quote raw log lines, configuration files or long lists."
 	}
@@ -208,7 +208,7 @@ func botTOTP(cfg *Config, in *bufio.Reader, out io.Writer) error {
 	line, _ := in.ReadString('\n')
 	step, ok := totpCheck(secret, strings.TrimSpace(line), 0, time.Now())
 	if !ok {
-		return errors.New("that code does not match; run `sudo shentu bot totp` again")
+		return errors.New("that code does not match; run `" + asAdmin("shentu bot totp") + "` again")
 	}
 	return withBotState(cfg.StateDir, func(s *botState) error {
 		s.TOTPSecret, s.TOTPLast = secret, step

@@ -282,6 +282,13 @@ const secretReaders = "SYSTEM and Administrators only"
 // elevated prompt, as setup itself is.
 func asAdmin(cmd string) string { return cmd }
 
+// onServer is a message naming commands to run on the server, as they
+// are run here: "sudo shentu …" is "shentu …" in an elevated prompt.
+func onServer(s string) string { return strings.ReplaceAll(s, "sudo shentu", "shentu") }
+
+// netAdminFix is what lets the ShentuBot service change the firewall.
+const netAdminFix = "the ShentuBot service must run as LocalSystem (shentu service install --bot) with the Windows Firewall and Task Scheduler services running"
+
 // The wizard's last lines: where the settings are, English and Chinese.
 var settingsWhere = [2]string{`%ProgramData%\Shentu\ (secrets in its env file, SYSTEM and Administrators only)`,
 	`%ProgramData%\Shentu\（機密在其中的 env 檔，只有 SYSTEM 和 Administrators 能讀）`}
