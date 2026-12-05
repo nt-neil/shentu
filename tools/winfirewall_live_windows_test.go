@@ -26,6 +26,8 @@ func TestWinFirewallLive(t *testing.T) {
 	attackStateDir = t.TempDir() // shentu's record of its blocks (winblocks.json)
 	t.Cleanup(func() { attackStateDir = prevD })
 	ctx := context.Background()
+	t0 := time.Now()
+	step := func(what string) { t.Logf("%s: %v", what, time.Since(t0).Round(time.Second)) }
 	ps := func(script string) string {
 		t.Helper()
 		out, err := runPowerShell(ctx, script)
@@ -48,6 +50,7 @@ func TestWinFirewallLive(t *testing.T) {
 	zone := strings.TrimSpace(ps("(Get-TimeZone).Id"))
 	ps("Set-TimeZone -Id 'Taipei Standard Time'")
 	t.Cleanup(func() { runPowerShell(ctx, "Set-TimeZone -Id "+psQuote(zone)) })
+	step("zone set")
 
 	// The self-lockout readers read this host: its gateway is refused.
 	infra, err := winInfra()
@@ -67,6 +70,7 @@ func TestWinFirewallLive(t *testing.T) {
 		}
 	}
 
+	step("lockout checked")
 	// A block: the rule as Windows itself reports it, and its task.
 	ip := net.ParseIP("203.0.113.77").To4()
 	id := winRuleID(ip)
@@ -86,6 +90,7 @@ func TestWinFirewallLive(t *testing.T) {
 	if st, err := time.Parse(time.RFC3339, sb); err != nil || st.Sub(time.Now().Add(time.Hour)).Abs() > 2*time.Minute {
 		t.Errorf("the task's StartBoundary %q: %v", sb, err)
 	}
+	step("blocked and read")
 	// Again: renewed, still one rule.
 	if _, err := winBlock(ctx, ip, 2*time.Hour); err != nil {
 		t.Fatalf("renew: %v", err)
@@ -114,6 +119,7 @@ func TestWinFirewallLive(t *testing.T) {
 		t.Errorf("sweep: %v", err)
 	}
 
+	step("foreign rules left")
 	// Unblock: rule and task gone.
 	if _, err := winUnblock(ctx, ip); err != nil {
 		t.Fatalf("unblock: %v", err)
@@ -128,6 +134,7 @@ func TestWinFirewallLive(t *testing.T) {
 	if _, err := winBlock(ctx, short, 70*time.Second); err != nil {
 		t.Fatalf("short block: %v", err)
 	}
+	step("short block made")
 	deadline := time.Now().Add(4 * time.Minute)
 	for {
 		rules, err := winRules(ws)
@@ -143,6 +150,7 @@ func TestWinFirewallLive(t *testing.T) {
 		time.Sleep(10 * time.Second)
 	}
 
+	step("short block ended by its task")
 	// Removing everything (uninstall) leaves the other group's rule.
 	for _, a := range []string{"203.0.113.80", "203.0.113.81"} {
 		if _, err := winBlock(ctx, net.ParseIP(a).To4(), time.Hour); err != nil {
