@@ -40,7 +40,13 @@ jobs:
           mkdir -p out
           go build -trimpath -o out/hostfacts ./cmd/hostfacts
           go test -c -trimpath -o out/tools.test ./tools
-          cp dist/*amd64*.deb dist/*x86_64*.rpm out/
+          ls dist
+          # the amd64 packages (rpm may name it amd64 or x86_64), one of each
+          for ext in deb rpm; do
+            f=$(find dist -maxdepth 1 -name "*.$ext" | grep -E 'amd64|x86_64' | head -1)
+            [ -n "$f" ] || { echo "no amd64 .$ext"; exit 1; }
+            cp "$f" out/
+          done
           ls -l out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
