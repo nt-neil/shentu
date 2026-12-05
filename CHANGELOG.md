@@ -12,10 +12,13 @@ Chinese for the zh-TW pages; keep the two in step.
   `Shentu`, named `Shentu-Block-<address>`, inbound, on every profile, and a one-time scheduled task
   `\Shentu\Shentu-Block-<address>`, run as SYSTEM (and at the next start if the host was off), that
   removes the rule when the block ends, so a block ends even if shentu stops or is removed. The patrol
-  also removes rules past their time, and `shentu service uninstall` removes the whole group. shentu
-  never adds to, changes or removes a rule outside the group, and a rule of its name in another group
-  is refused. Each block is read back from the firewall store and the task store; one that does not
-  read back as written is taken out again and reported as failed. A block is refused when Windows
+  also removes rules past their time, and `shentu service uninstall` removes every block shentu made.
+  shentu removes only rules it made (named `Shentu-Block-` and in its own record in the state
+  directory): a rule of its name in another group is refused, and one the user put in the group stays.
+  Each block is read back from the firewall store and the task store, the task's start included; one
+  that does not read back as written, or whose PowerShell fails or is cut off midway, is taken out
+  again and reported as failed, and if that fails too the error names the rule left behind. A block
+  lasts at least a minute on Windows. A block is refused when Windows
   Firewall is off for a profile in force, or when group policy ignores local rules
   (`AllowLocalPolicyMerge` 0). As on Linux it refuses loopback, this host's own addresses, its default
   gateways and DNS servers and the addresses of current SSH and RDP sessions, and goes through the
@@ -77,6 +80,14 @@ Chinese for the zh-TW pages; keep the two in step.
   after the element, a sink too, was not reported.
 
 ### Known issues
+
+- `block_ip` on Windows, as on Linux: the address in `SSH_CLIENT` is compared as written (not
+  normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and a
+  session opened between the connection table's read and the rule being written is not protected.
+  Both platforms are to be fixed together.
+- `block_ip` on Windows checks that Windows Firewall is on and that group policy does not ignore local
+  rules; a firewall policy set by MDM (Intune) is not checked, and under one a block rule may do
+  nothing.
 
 - A line one file's calls pass reports in another file, past the cap of 20 findings of one rule in
   one file, may still be marked `checked_by` there (it is never moved to `checked`): what a pass's

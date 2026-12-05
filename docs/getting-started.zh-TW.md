@@ -235,7 +235,8 @@ sudo shentu bot pair
    （讀取 Security 事件記錄需要），各自啟停、失敗自動重啟。
 
 `block_ip`、`unblock_ip` 在 Windows 上用 Windows 防火牆規則（群組 `Shentu`），每筆封鎖由
-`\Shentu\` 裡一次性的排程工作在到期時移除；`shentu service uninstall` 會全部移除。Shentu 在
+`\Shentu\` 裡一次性的排程工作在到期時移除；`shentu service uninstall` 會移除 Shentu 建立的全部封鎖
+（你自己放進群組的規則不動）。Shentu 在
 Windows 上只會改動這些規則和排程工作。
 
 目前的限制：`shentu setup` 還不能在

@@ -124,7 +124,11 @@ func TestRecordingCoversSurvey(t *testing.T) {
 // more, or one gone or changed, fails TestNoHostReadsBypass: a new one is
 // to go through hostSource or be listed here with its reason. hostenv
 // (the host source itself, Live) and detect (the logs it reads, its state)
-// are not scanned (a known issue).
+// are not scanned (a known issue). So block_ip's Windows readers winConns
+// and winInfra (hostenv.WinTCPConnections, WinGatewaysDNS: the connection
+// table and the adapters, read through no WinSource) are not listed: they
+// are read for an action on this machine, right before it, and a
+// recording or replay of another host has nothing to give them (S-366-6).
 var hostReadsBypass = map[string]struct {
 	N   int // the times the line is there
 	Why string
@@ -149,14 +153,15 @@ var hostReadsBypass = map[string]struct {
 	"tools/firewall.go: cmd := exec.CommandContext(ctx, \"nft\", \"-f\", \"-\")":                                          {1, "nft on this machine: block_ip acts, it does not read the host"},
 	"tools/firewall.go: if out, err := exec.CommandContext(ctx, \"nft\", args...).CombinedOutput(); err != nil {":         {1, "nft on this machine: block_ip acts, it does not read the host"},
 	"tools/winfirewall.go: cmd := exec.CommandContext(ctx, exe, \"-NoProfile\", \"-NonInteractive\", \"-ExecutionPolicy\", \"Bypass\", \"-EncodedCommand\", psEncode(psWrap(script)))": {1, "Windows PowerShell on this machine: block_ip acts (Windows Firewall, Task Scheduler), it does not read the host"},
-	"tools/imagepkgs.go: if _, err := os.Lstat(dockerDaemonJSON); err == nil {":                                                                                                        {1, "Docker's and containerd's image stores: not recorded (known issue)"},
-	"tools/imagepkgs.go: _, err := os.Lstat(content)":                                                                                                                                  {1, "Docker's and containerd's image stores: not recorded (known issue)"},
-	"tools/imagepkgs.go: st, err := os.Lstat(p)":                                                                                                                                       {1, "Docker's and containerd's image stores: not recorded (known issue)"},
-	"tools/imagepkgs.go: switch _, err := os.Lstat(root); {":                                                                                                                           {1, "Docker's and containerd's image stores: not recorded (known issue)"},
-	"tools/imagepkgs.go: if _, err := os.Lstat(p); errors.Is(err, fs.ErrNotExist) {":                                                                                                   {1, "Docker's and containerd's image stores: not recorded (known issue)"},
-	"tools/imagepkgs.go: err := filepath.WalkDir(d, func(p string, e fs.DirEntry, err error) error {":                                                                                  {1, "Docker's and containerd's image stores: not recorded (known issue)"},
-	"tools/overlay_linux.go: st, ok := fi.Sys().(*syscall.Stat_t)":                                                                                                                     {1, "an overlay layer's whiteout and opaque marks of the image stores: not recorded (known issue)"},
-	"tools/overlay_linux.go: if n, err := syscall.Getxattr(p, a, buf); err == nil && n == 1 && buf[0] == 'y' {":                                                                        {1, "an overlay layer's whiteout and opaque marks of the image stores: not recorded (known issue)"},
+	"tools/winfirewall.go: b, err := os.ReadFile(p)":                                                            {1, "shentu's own record of the Windows blocks it made (its state directory)"},
+	"tools/imagepkgs.go: if _, err := os.Lstat(dockerDaemonJSON); err == nil {":                                 {1, "Docker's and containerd's image stores: not recorded (known issue)"},
+	"tools/imagepkgs.go: _, err := os.Lstat(content)":                                                           {1, "Docker's and containerd's image stores: not recorded (known issue)"},
+	"tools/imagepkgs.go: st, err := os.Lstat(p)":                                                                {1, "Docker's and containerd's image stores: not recorded (known issue)"},
+	"tools/imagepkgs.go: switch _, err := os.Lstat(root); {":                                                    {1, "Docker's and containerd's image stores: not recorded (known issue)"},
+	"tools/imagepkgs.go: if _, err := os.Lstat(p); errors.Is(err, fs.ErrNotExist) {":                            {1, "Docker's and containerd's image stores: not recorded (known issue)"},
+	"tools/imagepkgs.go: err := filepath.WalkDir(d, func(p string, e fs.DirEntry, err error) error {":           {1, "Docker's and containerd's image stores: not recorded (known issue)"},
+	"tools/overlay_linux.go: st, ok := fi.Sys().(*syscall.Stat_t)":                                              {1, "an overlay layer's whiteout and opaque marks of the image stores: not recorded (known issue)"},
+	"tools/overlay_linux.go: if n, err := syscall.Getxattr(p, a, buf); err == nil && n == 1 && buf[0] == 'y' {": {1, "an overlay layer's whiteout and opaque marks of the image stores: not recorded (known issue)"},
 }
 
 var hostReadRe = regexp.MustCompile(`\bos\.(ReadFile|Open|OpenFile|ReadDir|Stat|Lstat|Readlink|DirFS)\(|\bexec\.(Command|CommandContext|LookPath)\(|\bfilepath\.(Walk|WalkDir|Glob|EvalSymlinks)\(|\bioutil\.|\bsyscall\.|\bunix\.`)

@@ -270,7 +270,7 @@ Windows APIs, build 17763) but not verified on GitHub-hosted runners (they offer
 
 `block_ip` and `unblock_ip` work on Windows with Windows Firewall rules in the group `Shentu`,
 each removed at its end by a one-time scheduled task in `\Shentu\`; `shentu service uninstall`
-removes them all. The only change Shentu makes on Windows is these rules and tasks.
+removes every block Shentu made (rules you put in the group stay). The only change Shentu makes on Windows is these rules and tasks.
 
 Limits: `shentu setup`
 does not run on Windows yet, so the configuration is written by hand; no MSI; the binary is not

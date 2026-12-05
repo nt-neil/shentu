@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +34,10 @@ type fwFake struct {
 	write  func(id, ip, desc string) string
 	noTask bool
 	psErr  error
+	// tz is the host's zone the task's start is written in; taskSkew
+	// moves it off the block's end.
+	tz       *time.Location
+	taskSkew time.Duration
 }
 
 func (f *fwFake) RegValues(key string) (map[string]hostenv.RegValue, error) {
@@ -94,6 +99,13 @@ func (f *fwFake) ps(_ context.Context, script string) ([]byte, error) {
 		f.rules[id] = f.write(id, ip, desc)
 		if !f.noTask {
 			f.tasks[id] = true
+			sec, _ := strconv.ParseInt(between(script, "FromUnixTimeSeconds(", ")"), 10, 64)
+			tz := f.tz
+			if tz == nil {
+				tz = time.UTC
+			}
+			start := time.Unix(sec, 0).Add(f.taskSkew).In(tz).Format("2006-01-02T15:04:05")
+			f.files[winTaskFile(id)] = "<Task><Triggers><TimeTrigger><StartBoundary>" + start + "</StartBoundary></TimeTrigger></Triggers></Task>"
 		}
 	case strings.Contains(script, "Get-NetFirewallRule -Group 'Shentu'"):
 		for id, v := range f.rules {
@@ -146,6 +158,10 @@ func onWinFirewall(t *testing.T) *fwFake {
 		return 0, nil, nil
 	}
 	t.Setenv("SSH_CLIENT", "")
+	prevD, prevL := attackStateDir, winTaskLoc
+	t.Cleanup(func() { attackStateDir, winTaskLoc = prevD, prevL })
+	attackStateDir = t.TempDir()
+	winTaskLoc = func() *time.Location { return time.UTC }
 	return f
 }
 
@@ -400,12 +416,19 @@ func TestWinSweep(t *testing.T) {
 	f.rules["Shentu-Block-203.0.113.3"] = storedRule("", "203.0.113.3", "no end time")
 	f.rules["Other-203.0.113.4"] = storedRule("", "203.0.113.4", "shentu block_ip "+past)
 	f.rules["Shentu-Block-203.0.113.5"] = strings.Replace(storedRule("", "203.0.113.5", past), "EmbedCtxt=Shentu", "EmbedCtxt=Admin", 1)
+	for id := range f.rules {
+		recordWinBlock(id, time.Now()) // as if shentu made them all
+	}
+	recordWinBlock("Shentu-Block-203.0.113.6", time.Now()) // its task removed it already
 	removed, err := SweepWinBlocks(context.Background())
 	if err != nil || strings.Join(removed, ",") != "Shentu-Block-203.0.113.1,Shentu-Block-203.0.113.3" {
 		t.Errorf("removed %v %v", removed, err)
 	}
 	if len(f.rules) != 3 {
 		t.Errorf("left %v", f.rules)
+	}
+	if made, err := winBlocks(); err != nil || len(made) != 3 {
+		t.Errorf("record after the sweep: %v %v", made, err)
 	}
 	onBlockPlatform(t, "linux")
 	if removed, err := SweepWinBlocks(context.Background()); removed != nil || err != nil {
@@ -469,5 +492,135 @@ func TestPSWrap(t *testing.T) {
 	if !strings.HasSuffix(w, "}\nexit 0\n") || !strings.Contains(w, "[Console]::Error.WriteLine($_.Exception.Message)\nexit 1") ||
 		!strings.HasPrefix(w, "$ProgressPreference = 'SilentlyContinue'") {
 		t.Errorf("%q", w)
+	}
+}
+
+// #366 review 1.
+
+// N-366-1: PowerShell cut off after the rule (a context that ran out):
+// the rule is taken out again with a context of its own; if that fails
+// too, the error names the rule left behind.
+func TestWinBlockCutOffUndone(t *testing.T) {
+	for _, undoFails := range []bool{false, true} {
+		f := onWinFirewall(t)
+		f.noTask = true
+		w := f.ps
+		var undoCtxErr error = errors.New("no undo")
+		runPowerShell = func(ctx context.Context, s string) ([]byte, error) {
+			if strings.Contains(s, "New-NetFirewallRule") {
+				w(ctx, s)
+				return nil, context.DeadlineExceeded
+			}
+			undoCtxErr = ctx.Err()
+			if undoFails {
+				return nil, errors.New("access denied")
+			}
+			return w(ctx, s)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel() // the caller's context is gone by the time the undo runs
+		_, err := blockIP.Run(ctx, &Env{}, json.RawMessage(`{"ip":"203.0.113.77","reason":"test"}`))
+		if undoCtxErr != nil {
+			t.Errorf("undo fails %v: the undo ran with %v", undoFails, undoCtxErr)
+		}
+		switch {
+		case !undoFails && (err == nil || len(f.rules) != 0):
+			t.Errorf("rule left after a cut-off block: %v %v", err, f.rules)
+		case undoFails && (err == nil || !strings.Contains(err.Error(), "left behind") || !strings.Contains(err.Error(), "Shentu-Block-203.0.113.77")):
+			t.Errorf("a failed undo must name the rule left behind: %v", err)
+		}
+	}
+}
+
+// N-366-2: the Security log's address in any spelling is the address.
+func TestWinGateAddressForms(t *testing.T) {
+	for _, r := range []struct{ logged, ask string }{
+		{"::ffff:203.0.113.77", "203.0.113.77"}, {"2001:DB8::77", "2001:db8::77"}, {"2001:db8:0:0:0:0:0:77", "2001:db8::77"},
+	} {
+		f := onWinFirewall(t)
+		f.events = []hostenv.WinEvent{{Channel: "Security", ID: 4625, Time: time.Now().UTC().Format(time.RFC3339Nano), Data: map[string]string{"IpAddress": r.logged}}}
+		if _, err := blockIP.Run(context.Background(), &Env{Remote: true}, json.RawMessage(`{"ip":"`+r.ask+`","reason":"test"}`)); err != nil {
+			t.Errorf("logged %s, asked %s: %v", r.logged, r.ask, err)
+		}
+	}
+	f := onWinFirewall(t)
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	f.events = []hostenv.WinEvent{{Channel: "Security", ID: 4625, Time: now, Data: map[string]string{"IpAddress": "::ffff:203.0.113.77"}},
+		{Channel: "Security", ID: 4625, Time: now, Data: map[string]string{"IpAddress": "203.0.113.77"}}}
+	r, err := winLogonSummary(time.Now().Add(-time.Hour), "")
+	if s, _ := r["sources"].([]SSHSource); err != nil || len(s) != 1 || s[0].IP != "203.0.113.77" || s[0].Failed != 2 {
+		t.Errorf("one address, one row: %+v %v", r["sources"], err)
+	}
+}
+
+// S-366-1: only Windows' own auditing writes the events the gate reads.
+func TestWinLogonXPathProvider(t *testing.T) {
+	if x := logonXPath(time.Now().Add(-time.Hour), time.Now()); !strings.Contains(x, "Provider[@Name='Microsoft-Windows-Security-Auditing']") {
+		t.Error(x)
+	}
+}
+
+// S-366-2: the task's start is read back against the block's end, in the
+// host's own zone (with and without daylight saving); off by more than a
+// minute, the block is undone.
+func TestWinBlockTaskStartReadBack(t *testing.T) {
+	for _, zone := range []string{"Asia/Taipei", "America/New_York", "UTC"} {
+		loc, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Skip(err)
+		}
+		f := onWinFirewall(t)
+		f.tz = loc
+		prev := winTaskLoc
+		winTaskLoc = func() *time.Location { return loc }
+		t.Cleanup(func() { winTaskLoc = prev })
+		if _, err := runBlock(t, `{"ip":"203.0.113.77","ttl":"3h","reason":"test"}`); err != nil {
+			t.Errorf("%s: %v", zone, err)
+		}
+		f = onWinFirewall(t)
+		f.tz, f.taskSkew = loc, 2*time.Minute
+		if _, err := runBlock(t, `{"ip":"203.0.113.77","ttl":"3h","reason":"test"}`); err == nil || !strings.Contains(err.Error(), "starts at") || len(f.rules) != 0 {
+			t.Errorf("%s, a task two minutes off: %v rules %v", zone, err, f.rules)
+		}
+	}
+}
+
+// S-366-3: a block shorter than a minute is refused on Windows (its task
+// could be due before it is made).
+func TestWinBlockMinimumTTL(t *testing.T) {
+	f := onWinFirewall(t)
+	if _, err := runBlock(t, `{"ip":"203.0.113.77","ttl":"30s","reason":"test"}`); err == nil || !strings.Contains(err.Error(), "at least 1m") || len(f.scripts) != 0 {
+		t.Errorf("30s: %v", err)
+	}
+	if _, err := runBlock(t, `{"ip":"203.0.113.77","ttl":"1m","reason":"test"}`); err != nil {
+		t.Errorf("1m: %v", err)
+	}
+}
+
+// S-366-5: only the rules shentu made (the name and its own record of
+// them) are removed: a rule the user put in the Shentu group, even under
+// shentu's name, is left by unblock, the sweep and uninstall.
+func TestWinUserRuleInGroupLeftAlone(t *testing.T) {
+	f := onWinFirewall(t)
+	if _, err := runBlock(t, `{"ip":"203.0.113.70","reason":"test"}`); err != nil {
+		t.Fatal(err)
+	}
+	past := winUntilTag + time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	f.rules["UserRule-InShentuGroup"] = "v2.31|Action=Allow|Active=TRUE|Dir=In|LPort=3389|Name=y|EmbedCtxt=Shentu|"
+	f.rules["Shentu-Block-203.0.113.71"] = storedRule("", "203.0.113.71", "shentu block_ip "+past) // shentu's name, not made by it
+	if _, err := unblockIP.Run(context.Background(), &Env{}, json.RawMessage(`{"ip":"203.0.113.71"}`)); err == nil {
+		t.Error("unblock of a rule shentu did not make")
+	}
+	if removed, err := SweepWinBlocks(context.Background()); err != nil || len(removed) != 0 {
+		t.Errorf("sweep: %v %v", removed, err)
+	}
+	if err := RemoveWinBlocks(context.Background()); err != nil {
+		t.Errorf("remove all: %v", err)
+	}
+	if _, ok := f.rules["Shentu-Block-203.0.113.70"]; ok {
+		t.Error("shentu's own block was not removed")
+	}
+	if f.rules["UserRule-InShentuGroup"] == "" || f.rules["Shentu-Block-203.0.113.71"] == "" {
+		t.Errorf("user rules removed: %v", f.rules)
 	}
 }

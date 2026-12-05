@@ -457,6 +457,9 @@ func checkBlock(args json.RawMessage) (ipArgs, net.IP, time.Duration, error) {
 	if ttl > 720*time.Hour {
 		ttl = 720 * time.Hour
 	}
+	if HostGOOS == "windows" && ttl < time.Minute {
+		return a, nil, 0, errors.New("invalid ttl: " + a.TTL + "; on Windows a block lasts at least 1m (its task, which ends it, must not be due before it is made)")
+	}
 	return a, ip, ttl, nil
 }
 

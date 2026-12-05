@@ -59,7 +59,10 @@ from an elevated prompt; unelevated, some checks report "unknown".
   Windows Firewall rule in the group `Shentu` and a one-time scheduled task in
   `\Shentu\` that removes it when the block ends; `unblock_ip` removes both, the
   patrol removes rules past their time, and `shentu service uninstall` removes
-  every rule and task of the group. Rules outside the group are never touched.
+  every block Shentu made. Shentu removes only rules it made itself (recorded in
+  its state); rules outside the group, or put in it by you, are never touched.
+- Only Windows Firewall and group policy are checked; a firewall policy set by
+  MDM (Intune) is not, and under one a block rule may have no effect.
 - No attack detection: it reads Linux web server and journald logs only.
 - Windows Server 2019 is best effort: expected to work (build 17763, the
   same APIs) but not verified on GitHub-hosted runners (they offer no 2019 image).
@@ -126,8 +129,9 @@ shentu.exe service start --bot
 
 - Shentu 只會做一種改動：`block_ip`（要管理者確認）在 Windows 防火牆的 `Shentu` 群組加一條規則，
   並在 `\Shentu\` 建一個一次性的排程工作，封鎖到期時移除規則；`unblock_ip` 兩者一起移除，
-  patrol 會移除已到期的規則，`shentu service uninstall` 會移除這個群組全部的規則與排程工作。
-  群組以外的規則一律不動。
+  patrol 會移除已到期的規則，`shentu service uninstall` 會移除 Shentu 建立的全部封鎖。
+  Shentu 只移除自己建立的規則（記錄在它的狀態目錄）；群組以外的規則、你自己放進群組的規則都不動。
+- 只檢查 Windows 防火牆與群組原則；MDM（Intune）設定的防火牆政策沒有檢查，在這種政策下封鎖規則可能沒有效果。
 - 沒有攻擊偵測：攻擊偵測只讀 Linux 的網站伺服器紀錄與 journald。
 - Windows Server 2019 為 best effort：預期可用（build 17763，相同的 API），但沒有在 GitHub 提供的測試機上驗證。
 - 執行檔沒有程式碼簽章。啟動時 SmartScreen 可能出現警告，Microsoft Defender
