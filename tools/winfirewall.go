@@ -168,6 +168,15 @@ var winBlocksMu sync.Mutex
 // reading it and writing it back.
 var winBlocksHeld func()
 
+// winBlocksLockWait is the longest a change waits for the other process's
+// (the sweep holds the record while it removes a rule, winSweepRemoveTimeout);
+// past it the change is refused.
+var winBlocksLockWait = 30 * time.Second
+
+// winSweepRemoveTimeout bounds the sweep's PowerShell for one rule, run
+// while it holds the record.
+const winSweepRemoveTimeout = 20 * time.Second
+
 func winBlocksPath() (string, error) {
 	if attackStateDir == "" {
 		return "", errors.New("shentu's state directory is not set, so the blocks shentu made cannot be recorded")
@@ -197,8 +206,19 @@ func withWinBlocks(change func(map[string]time.Time) bool) error {
 		return fmt.Errorf("shentu's record of its blocks could not be locked: %v", err)
 	}
 	defer lf.Close()
-	if err := osutil.Lock(lf); err != nil {
-		return fmt.Errorf("shentu's record of its blocks could not be locked: %v", err)
+	deadline := time.Now().Add(winBlocksLockWait)
+	for {
+		err := osutil.TryLock(lf)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, osutil.ErrWouldBlock) {
+			return fmt.Errorf("shentu's record of its blocks could not be locked: %v", err)
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("shentu's record of its blocks is held by another shentu process (the patrol service or ShentuBot) for over %v: refused, try again", winBlocksLockWait)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 	defer osutil.Unlock(lf)
 	m, err := loadWinBlocks(p)
@@ -632,14 +652,33 @@ func SweepWinBlocks(ctx context.Context) ([]string, error) {
 	var removed []string
 	var errs []error
 	for _, id := range ids {
-		if _, err := runPowerShell(ctx, winRemoveScript(id)); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %v", id, err))
-			continue
-		}
-		if err := forgetWinBlock(id); err != nil {
+		// Held from reading its record again to forgetting it: a block
+		// renewed since the rules were read (its record ends in the
+		// future) or unblocked meanwhile is left to its process.
+		gone := false
+		var perr error
+		err := withWinBlocks(func(m map[string]time.Time) bool {
+			if until, ok := m[id]; !ok || time.Now().Before(until) {
+				return false
+			}
+			rctx, cancel := context.WithTimeout(ctx, winSweepRemoveTimeout)
+			defer cancel()
+			if _, perr = runPowerShell(rctx, winRemoveScript(id)); perr != nil {
+				return false
+			}
+			delete(m, id)
+			gone = true
+			return true
+		})
+		switch {
+		case perr != nil:
+			errs = append(errs, fmt.Errorf("%s: %v", id, perr))
+		case err != nil:
 			errs = append(errs, err)
 		}
-		removed = append(removed, id)
+		if gone {
+			removed = append(removed, id)
+		}
 	}
 	return removed, errors.Join(errs...)
 }

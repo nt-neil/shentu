@@ -16,8 +16,11 @@ Chinese for the zh-TW pages; keep the two in step.
   shentu removes only rules it made (named `Shentu-Block-` and in its own record in the state
   directory): a rule of its name in another group is refused, and one the user put in the group stays;
   uninstall skips, with a warning, a rule shentu made that was since moved to another group. The patrol
-  service and ShentuBot change that record in turn, under a lock across processes; a damaged record
-  stops blocking and removing until it is repaired, and the error says where it is and how.
+  service and ShentuBot change that record in turn, under a lock across processes (a change waits at
+  most 30 seconds for the other process, then is refused), and the patrol removes an expired block
+  only if its record still says so once it holds the lock, so a block renewed meanwhile stays; a
+  damaged record stops blocking and removing until it is repaired, and the error says where it is and
+  how.
   Each block is read back from the firewall store and the task store, the task's start included; one
   that does not read back as written, or whose PowerShell fails or is cut off midway, is taken out
   again and reported as failed, and if that fails too the error names the rule left behind. A block

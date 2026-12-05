@@ -6,11 +6,13 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/nt-neil/shentu/hostenv"
+	"github.com/nt-neil/shentu/internal/osutil"
 )
 
 // shentu's record of its Windows blocks (winblocks.json) is changed by two
@@ -208,5 +210,63 @@ func TestWinBlockRecordNamesChecked(t *testing.T) {
 		if strings.Contains(s, "*") || strings.Contains(s, "?") || strings.Contains(s, ";x") {
 			t.Errorf("a recorded name went to PowerShell: %.120s", s)
 		}
+	}
+}
+
+// S-366-12: a block renewed after the sweep read the rules (its record now
+// ends in the future) is not removed by the sweep: the sweep reads the
+// record again, held, right before removing.
+func TestWinSweepSkipsRenewed(t *testing.T) {
+	f := onWinFirewall(t)
+	ip := net.ParseIP("203.0.113.40").To4()
+	id := winRuleID(ip)
+	f.rules[id] = storedRule(id, ip.String(), "shentu block_ip until=2000-01-01T00:00:00Z") // its task did not run
+	recordWinBlock(id, time.Unix(946684800, 0))
+	h := &sweepRace{fwFake: f}
+	h.hook = func() { // the bot renews it
+		hostSource = func() hostenv.Source { return f }
+		if _, err := winBlock(context.Background(), ip, time.Hour); err != nil {
+			t.Errorf("renew: %v", err)
+		}
+		hostSource = func() hostenv.Source { return h }
+	}
+	hostSource = func() hostenv.Source { return h }
+	removed, err := SweepWinBlocks(context.Background())
+	m, _ := winBlocks()
+	_, rec := m[id]
+	if err != nil || len(removed) != 0 || f.rules[id] == "" || !f.tasks[id] || !rec {
+		t.Errorf("sweep removed %v (%v): renewed rule there=%v task=%v record=%v", removed, err, f.rules[id] != "", f.tasks[id], rec)
+	}
+}
+
+// S-366-13: a record held too long by another process is not waited on
+// for ever: block_ip is refused, with nothing written.
+func TestWinBlocksLockTimeout(t *testing.T) {
+	f := onWinFirewall(t)
+	prev := winBlocksLockWait
+	winBlocksLockWait = 300 * time.Millisecond
+	t.Cleanup(func() { winBlocksLockWait = prev })
+	lf, err := os.OpenFile(filepath.Join(attackStateDir, winBlocksLock), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lf.Close()
+	if err := osutil.Lock(lf); err != nil { // as another process would
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := runBlock(t, `{"ip":"203.0.113.41","reason":"test"}`)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "held by another") || len(f.scripts) != 0 {
+			t.Errorf("block while the record is held: %v (scripts %d)", err, len(f.scripts))
+		}
+	case <-time.After(10 * time.Second):
+		osutil.Unlock(lf)
+		<-done
+		t.Fatal("block_ip still waited for the record after 10s")
 	}
 }
