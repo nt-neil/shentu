@@ -86,6 +86,20 @@ Chinese for the zh-TW pages; keep the two in step.
   end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
   text, and a self-closing element never closed: the rest of the file was not analysed, and code
   after the element, a sink too, was not reported.
+- MCP servers: a tool's arguments, which the model calling the tool chooses, are input for the
+  command, SQL and code rules (not for path, fetch or other rules: a file or fetch tool is meant
+  to read what it is given). JavaScript and TypeScript: the handler of `McpServer`'s `tool()` and
+  `registerTool()` (its first parameter, destructured too) and `request.params.arguments` in a
+  `setRequestHandler(CallToolRequestSchema, ...)` handler (not `request.params.name`, nor another
+  request's handler). Python: each parameter of a FastMCP `@mcp.tool()` function, except one
+  annotated `int`, `float`, `bool`, `Literal[...]`, `Context` or an enum the file declares, and the
+  `arguments` of an `@server.call_tool()` function. Such a finding's route has no method or URL.
+- JavaScript: `const { arguments: args } = request.params` gives `args` the value of
+  `request.params.arguments` when that member holds input and `request.params` as a whole does not;
+  before, `args` held nothing.
+- Python (FastAPI, Flask, Django and MCP handlers): a parameter annotated with an enum the file
+  declares (`class Color(str, Enum)`, `level: Color`) is not input: the framework takes only one of
+  its values.
 
 ### Known issues
 
@@ -128,6 +142,11 @@ Chinese for the zh-TW pages; keep the two in step.
   called on a typed receiver in a file that has no other call of it is not followed when the file is
   scanned on its own (`$c = new C(); $c->m($_GET['x'])` too); on the product path the project pass
   follows it from other files.
+- MCP: a tool whose handler is kept in a table or a class (`tools[name].handler(args)`,
+  `toolMap.get(name).run(args)`) is not followed yet; a TypeScript tool's argument declared with a
+  zod number, boolean or enum (`z.number()`, `z.enum([...])`) is still input; a Python parameter
+  annotated `Optional[Color]` or with an enum of another file is still input; a file must name
+  `McpServer`, `CallToolRequestSchema`, `FastMCP` or `mcp` (an import from it) for its tools to be read.
 
 ## v0.5.9 — 2026-11-30
 
