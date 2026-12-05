@@ -426,7 +426,10 @@ func SetAdminNetworks(list []string) error {
 			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
 		}
 		if p.Addr().Is4In6() {
-			p = netip.PrefixFrom(p.Addr().Unmap(), max(p.Bits()-96, 0))
+			if p.Bits() < 96 {
+				return fmt.Errorf("%q is an IPv4-mapped network shorter than /96, which is not one IPv4 network; write the IPv4 network (198.51.100.0/24)", s)
+			}
+			p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
 		}
 		ps = append(ps, p.Masked())
 	}
@@ -434,6 +437,25 @@ func SetAdminNetworks(list []string) error {
 	adminNets = ps
 	adminNetsMu.Unlock()
 	return nil
+}
+
+// AdminNetworkWarnings: entries SetAdminNetworks takes that cover a whole
+// address family (0.0.0.0/0, ::/0), so no address of it can be blocked.
+// Loading warns, it does not refuse. ::/0 does not cover IPv4.
+func AdminNetworkWarnings(list []string) []string {
+	var w []string
+	for _, s := range list {
+		p, err := netip.ParsePrefix(strings.TrimSpace(s))
+		if err != nil || p.Bits() != 0 {
+			continue
+		}
+		fam, other := "IPv4", "IPv6"
+		if p.Addr().Is6() {
+			fam, other = "IPv6", "IPv4"
+		}
+		w = append(w, fmt.Sprintf("%q covers every %s address, so block_ip will refuse every %s address (it does not cover %s)", strings.TrimSpace(s), fam, fam, other))
+	}
+	return w
 }
 
 // inAdminNets is the admin network that holds ip, if any.

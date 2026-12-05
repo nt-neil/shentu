@@ -22,6 +22,10 @@ func TestConfigAdminNetworks(t *testing.T) {
 	if err != nil || len(cfg.Tools.AdminNetworks) != 2 {
 		t.Fatalf("valid: %v %+v", err, cfg)
 	}
+	os.WriteFile(p, []byte("[tools]\nadmin_networks = [\"0.0.0.0/0\"]\n"), 0o644)
+	if _, err := loadConfig(p); err != nil {
+		t.Errorf("0.0.0.0/0 is warned about, not refused: %v", err)
+	}
 	os.WriteFile(p, []byte("[tools]\nadmin_networks = [\"203.0.113.0/24\", \"203.0.113.0/40\"]\n"), 0o644)
 	if _, err := loadConfig(p); err == nil || !strings.Contains(err.Error(), "admin_networks") || !strings.Contains(err.Error(), "203.0.113.0/40") {
 		t.Errorf("invalid: %v", err)

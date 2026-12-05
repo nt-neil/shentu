@@ -434,7 +434,7 @@ func (b *bot) run(ctx context.Context) error {
 	withBotState(b.cfg.StateDir, func(s *botState) error { s.CanAct = b.canAct; return nil })
 	defer withBotState(b.cfg.StateDir, func(s *botState) error { s.CanAct = false; return nil })
 	if b.cfg.Bot.Interaction >= 3 && !b.canAct {
-		fmt.Fprintln(os.Stderr, "shentu bot: interaction >= 3 but the service cannot change the firewall; "+netAdminFix+". Answering questions only.")
+		fmt.Fprintln(os.Stderr, "shentu bot: interaction >= 3 but the service cannot change the firewall ("+netAdminWhy()+"); "+netAdminFix+". Answering questions only.")
 	}
 	if err := b.call(ctx, "deleteWebhook", map[string]any{}, nil); err != nil {
 		return err

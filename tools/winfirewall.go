@@ -461,6 +461,16 @@ func winTask(ws hostenv.WinSource, id string) (hostenv.WinTask, bool, error) {
 	return hostenv.WinTask{}, false, nil
 }
 
+// WinFirewallReady is winFirewallReady on this host: whether a block rule
+// would be in force (a profile on, local rules merged), for canAct.
+func WinFirewallReady() error {
+	ws, err := fwHost()
+	if err != nil {
+		return err
+	}
+	return winFirewallReady(ws)
+}
+
 // winBlock blocks ip until now+ttl: the rule, its expiry task, both read
 // back. A block that does not read back is taken out again.
 func winBlock(ctx context.Context, ip net.IP, ttl time.Duration) (map[string]any, error) {

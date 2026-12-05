@@ -17,7 +17,7 @@ func withAdminNets(t *testing.T, list ...string) {
 
 func TestSetAdminNetworks(t *testing.T) {
 	t.Cleanup(func() { SetAdminNetworks(nil) })
-	for _, bad := range []string{"203.0.113.0/33", "not-a-net", "fe80::1%eth0", "203.0.113.0/24,198.51.100.0/24"} {
+	for _, bad := range []string{"203.0.113.0/33", "not-a-net", "fe80::1%eth0", "203.0.113.0/24,198.51.100.0/24", "::ffff:198.51.100.0/64", "::ffff:0.0.0.0/95"} {
 		if err := SetAdminNetworks([]string{"192.0.2.0/24", bad}); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
@@ -30,6 +30,22 @@ func TestSetAdminNetworks(t *testing.T) {
 		if _, ok := inAdminNets(parseIP(t, ip)); ok != want {
 			t.Errorf("%s in admin networks: %v, want %v", ip, ok, want)
 		}
+	}
+}
+
+// S-374-3: a /0 loads with a warning naming its family; ::/0 does not cover
+// IPv4 (nor 0.0.0.0/0 IPv6); a narrower network warns nothing.
+func TestAdminNetworkWarnings(t *testing.T) {
+	w := AdminNetworkWarnings([]string{"203.0.113.0/24", " 0.0.0.0/0 ", "::/0", "198.51.100.7"})
+	if len(w) != 2 || !strings.Contains(w[0], `"0.0.0.0/0" covers every IPv4`) || !strings.Contains(w[1], `"::/0" covers every IPv6`) || !strings.Contains(w[1], "does not cover IPv4") {
+		t.Errorf("warnings: %q", w)
+	}
+	withAdminNets(t, "::/0")
+	if _, ok := inAdminNets(parseIP(t, "192.0.2.1")); ok {
+		t.Error("::/0 holds an IPv4 address")
+	}
+	if _, ok := inAdminNets(parseIP(t, "2001:db8::1")); !ok {
+		t.Error("::/0 does not hold an IPv6 address")
 	}
 }
 

@@ -69,6 +69,22 @@ func TestWinFirewallLive(t *testing.T) {
 	if ports, err := winRMPorts(ws); err != nil || !ports[5985] || !ports[5986] {
 		t.Errorf("WinRM ports: %v %v", ports, err)
 	}
+	// S-374-2: a listener on a port of its own, made through WinRM, is read
+	// back from the registry (the Port value where winRMPorts looks), then
+	// taken out; the WinRM service is left as it was.
+	const lsnAddr = "IP:127.0.0.2"
+	wasRunning := strings.TrimSpace(ps("(Get-Service WinRM).Status")) == "Running"
+	ps("Start-Service WinRM; New-Item -Path WSMan:\\localhost\\Listener -Transport HTTP -Address '" + lsnAddr + "' -Port 15985 -Force | Out-Null")
+	t.Cleanup(func() {
+		runPowerShell(ctx, "Get-ChildItem WSMan:\\localhost\\Listener | Where-Object { $_.Keys -contains 'Address="+lsnAddr+"' } | Remove-Item -Recurse -Force")
+		if !wasRunning {
+			runPowerShell(ctx, "Stop-Service WinRM -Force")
+		}
+	})
+	if ports, err := winRMPorts(ws); err != nil || !ports[15985] {
+		t.Errorf("WinRM listener on 15985 not read: %v %v", ports, err)
+	}
+	step("WinRM listener read")
 	withAdminNets(t, "203.0.113.64/26")
 	if _, err := blockIP.Run(ctx, &Env{}, json.RawMessage(`{"ip":"203.0.113.70","reason":"live test"}`)); codeOf(err) != BlockLockout || !strings.Contains(err.Error(), "admin_networks") {
 		t.Errorf("block in admin_networks: %v", err)

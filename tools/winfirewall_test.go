@@ -695,3 +695,21 @@ func TestWinUserRuleInGroupLeftAlone(t *testing.T) {
 		t.Errorf("user rules removed: %v", f.rules)
 	}
 }
+
+// S-374-4: canAct reads WinFirewallReady, the same check winBlock makes, so
+// a profile off or group policy not merging local rules offers no buttons.
+func TestWinFirewallReadyExported(t *testing.T) {
+	f := onWinFirewall(t)
+	if err := WinFirewallReady(); err != nil {
+		t.Fatalf("on: %v", err)
+	}
+	f.pol.Profiles["Public"] = hostenv.WinFirewallProfile{Enabled: false}
+	if err := WinFirewallReady(); err == nil || !strings.Contains(err.Error(), "off for the Public profile") {
+		t.Errorf("profile off: %v", err)
+	}
+	f = onWinFirewall(t)
+	f.gpo = map[string]map[string]hostenv.RegValue{"PublicProfile": {"AllowLocalPolicyMerge": {Type: "DWORD", Int: 0}}}
+	if err := WinFirewallReady(); err == nil || !strings.Contains(err.Error(), "AllowLocalPolicyMerge") {
+		t.Errorf("no local merge: %v", err)
+	}
+}

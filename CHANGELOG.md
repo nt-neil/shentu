@@ -58,19 +58,25 @@ Chinese for the zh-TW pages; keep the two in step.
   it to Disabled. A local model needs Ollama for Windows installed and running first.
 - Windows: attack detection's block proposals and automatic incident checks, as on Linux, with the
   same gates: the attack and incident sub-agents read `attack_attempts` there and may propose
-  blocks; a proposal's button blocks only an address in a verified L2 or L3 group (or with verified
-  failed logins, event 4625), never L1, unverified or overflow groups, and never from Telegram with
-  an override. `[agents] auto_incident` is off by default, `[bot] interaction` must be 3 or more for
+  blocks; a proposal's button blocks only an address in a verified L2 or L3 group, or one with login
+  events of its own in the Security log (failed logons, 4625, or successful remote logons, 4624 of
+  type 3, 8 or 10), as sshd's login events count on Linux. An L1, unverified or overflow group alone
+  blocks nothing, and Telegram cannot override these checks. An address you once logged on from
+  remotely has that evidence and can be blocked, so put your management addresses in
+  `[tools] admin_networks`. `[agents] auto_incident` is off by default, `[bot] interaction` must be 3 or more for
   the buttons, and `[bot] confirm` 2 (✅ and a one-time code) is the default. The bot may act only
   while it runs elevated (ShentuBot as LocalSystem) with the Windows Firewall and Task Scheduler
-  services running. `block_ip` on Windows also refuses an address with an established WinRM
+  services running and a block rule would be in force (the profile in force on, group policy merging
+  local rules); when it may not, its log says why. `block_ip` on Windows also refuses an address with an established WinRM
   connection (5985, 5986 and the ports of WinRM's listeners); if the listeners cannot be read it
   refuses every block and says so. The bot's messages name commands as they are run on Windows
   (`shentu …` in an elevated prompt, not `sudo shentu …`).
 - `[tools] admin_networks` (Linux and Windows): networks or addresses this server is managed from.
   `block_ip` refuses an address in them, from a chat button or on the server, with the same message
   on both. Empty by default, which changes nothing; an entry that does not parse stops loading the
-  configuration, naming the entry.
+  configuration, naming the entry, as does an IPv4-mapped network shorter than /96. Write IPv4 and
+  IPv6 networks separately: `::/0` does not cover IPv4. `0.0.0.0/0` or `::/0` is loaded with a
+  warning, since no address of that family can then be blocked.
 - `shentu setup` removes, when it starts, the new files an earlier run left in the configuration
   folder when it stopped before renaming them (`env.<digits>.tmp` may hold an older key): only
   regular files with those names that root (on Windows SYSTEM or Administrators) owns.
@@ -171,6 +177,12 @@ Chinese for the zh-TW pages; keep the two in step.
 - `shentu setup` reads a key from stdin as it is when stdin is a pipe: through `ssh -T` (no
   terminal on the server) your own terminal may show it as you type. Use `ssh -t`, or
   `SHENTU_API_KEY`.
+- `block_ip` on Windows does not read WinRM's compatibility listeners (80 and 443, when
+  `EnableCompatibilityHttpListener` or `EnableCompatibilityHttpsListener` is set): a session through
+  one is not protected. A WinRM listener on 443 protects every HTTPS client of the server, so an
+  attacking address there cannot be blocked.
+- Two `shentu setup` runs at the same time: one may remove the other's new file before it is
+  renamed, and that run then stops with an error (nothing is written in its place).
 - On Windows, setup restarts a running `Shentu` service at once, also in the middle of a patrol:
   that round's progress is not saved, and the next round may send its alerts again.
 - `shentu setup` on Windows does not install Ollama.

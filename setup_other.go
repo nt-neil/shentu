@@ -178,6 +178,14 @@ func asAdmin(cmd string) string { return "sudo " + cmd }
 // are run here: unchanged ("sudo shentu …").
 func onServer(s string) string { return s }
 
+// netAdminWhy is why this process may not change the firewall, "" if it may.
+func netAdminWhy() string {
+	if hasNetAdmin() {
+		return ""
+	}
+	return "this process does not have CAP_NET_ADMIN"
+}
+
 // netAdminFix is how the bot service is let change the firewall.
 const netAdminFix = "run `sudo shentu setup` (it adds the systemd drop-in)"
 

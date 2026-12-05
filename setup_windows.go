@@ -13,6 +13,8 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/nt-neil/shentu/tools"
+
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
@@ -123,7 +125,8 @@ func ownedBySetup(p string, _ os.FileInfo) bool {
 func hasNetAdmin() bool { return netAdminWhy() == "" }
 
 // netAdminWhy is why this process may not change the firewall, "" if it
-// may. The services are opened for their status only: MpsSvc is
+// may: also when a rule would not be in force (winFirewallReady: a profile
+// off, or group policy not merging local rules). The services are opened for their status only: MpsSvc is
 // protected, and asking it for more is refused even to administrators.
 func netAdminWhy() string {
 	if !privileged() {
@@ -149,6 +152,9 @@ func netAdminWhy() string {
 		if st.CurrentState != windows.SERVICE_RUNNING {
 			return name + " is not running"
 		}
+	}
+	if err := tools.WinFirewallReady(); err != nil {
+		return err.Error()
 	}
 	return ""
 }

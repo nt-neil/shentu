@@ -126,6 +126,9 @@ func loadConfig(path string) (*Config, error) {
 	if err := tools.SetAdminNetworks(c.Tools.AdminNetworks); err != nil {
 		return nil, fmt.Errorf("%s: [tools] admin_networks: %w", path, err)
 	}
+	for _, w := range tools.AdminNetworkWarnings(c.Tools.AdminNetworks) {
+		fmt.Fprintf(os.Stderr, "shentu: warning: %s: [tools] admin_networks: %s\n", path, w)
+	}
 	for _, v := range []*int{&c.Bot.Interaction, &c.Bot.Answers, &c.Bot.Confirm, &c.Bot.Protection} {
 		*v = min(max(*v, 1), 4)
 	}
