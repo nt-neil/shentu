@@ -123,6 +123,12 @@ Chinese for the zh-TW pages; keep the two in step.
   text, and a self-closing element never closed: the rest of the file was not analysed, and code
   after the element, a sink too, was not reported.
 
+- PHP: a method no code calls that calls through a property whose class the same file declares
+  (`private C $c;`, a constructor's `private C $c` parameter, or a private untyped property the
+  constructor sets with `new C()`) is followed into that class's method: `$this->c->m($_GET['x'])`
+  in such a method reports a sink in `C::m`, on its own and in a project, as it did already when the
+  method was called or `C` was declared in another file.
+
 ### Known issues
 
 - `block_ip` on Windows, as on Linux: the address in `SSH_CLIENT` is compared as written (not
@@ -180,6 +186,9 @@ Chinese for the zh-TW pages; keep the two in step.
   called on a typed receiver in a file that has no other call of it is not followed when the file is
   scanned on its own (`$c = new C(); $c->m($_GET['x'])` too); on the product path the project pass
   follows it from other files.
+- PHP, a call through a property (`$this->c->m()`) is not followed when the property is declared in
+  a parent class, when its class is given only in a docblock (`/** @var C */`), or in a method of
+  another file that a call of the scanned file reaches.
 
 ## v0.5.9 — 2026-11-30
 
