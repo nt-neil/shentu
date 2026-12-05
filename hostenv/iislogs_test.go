@@ -56,6 +56,7 @@ func TestParseIISLogs(t *testing.T) {
 func iisHost() *fakeWin {
 	w := newFakeWin()
 	w.files[`C:\Windows`+winIISConfig] = iisLogsConfig
+	w.files[`C:\Windows`+winIISLogModule] = "MZ"
 	w.dirList[`C:\inetpub\logs\LogFiles\W3SVC1`] = []string{"u_ex261203.log", "u_ex261205.log", "u_ex261204.log", "notes.txt"}
 	w.dirList[`D:\logs\W3SVC2`] = []string{"u_ex261205.log"}
 	return w
@@ -85,7 +86,12 @@ func TestIISWebLogs(t *testing.T) {
 	}
 	w.files[`C:\Windows`+winIISConfig] = strings.Replace(iisLogsConfig, "HttpLoggingModule", "SomeModule", 1)
 	if l := (WindowsCollector{}).WebLogs(w); l.Status != StatusPartial || l.Reason != ReasonNotInstalled || len(l.Value) != 0 {
-		t.Errorf("no HTTP Logging: %+v", l)
+		t.Errorf("no HTTP Logging module: %+v", l)
+	}
+	w.files[`C:\Windows`+winIISConfig] = iisLogsConfig
+	delete(w.files, `C:\Windows`+winIISLogModule)
+	if l := (WindowsCollector{}).WebLogs(w); l.Status != StatusPartial || l.Reason != ReasonNotInstalled || len(l.Value) != 0 {
+		t.Errorf("no loghttp.dll: %+v", l)
 	}
 	delete(w.files, `C:\Windows`+winIISConfig)
 	if l := (WindowsCollector{}).WebLogs(w); l.Status != StatusOK || len(l.Value) != 0 {
