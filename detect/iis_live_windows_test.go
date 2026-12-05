@@ -37,9 +37,19 @@ func TestIISLive(t *testing.T) {
 		"/index.html",
 	}
 	for _, r := range reqs {
-		ps("try { Invoke-WebRequest -UseBasicParsing -UserAgent 'sqlmap/1.7 (https://sqlmap.org)' -Uri 'http://127.0.0.1" + r + "' | Out-Null } catch { }")
+		t.Logf("GET %s: %s", r, ps("try { (Invoke-WebRequest -UseBasicParsing -UserAgent 'sqlmap/1.7 (https://sqlmap.org)' -Uri 'http://127.0.0.1"+r+"').StatusCode } catch { $_.Exception.Message }"))
 	}
-	ps("netsh http flush logbuffer | Out-Null")
+	// HTTP.sys writes the log from a buffer: flushed, then waited for.
+	for i := 0; ; i++ {
+		ps("netsh http flush logbuffer | Out-Null")
+		files := ps("Get-ChildItem -Recurse -File C:\\inetpub\\logs\\LogFiles -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName + ' ' + $_.Length }")
+		if files != "" || i == 12 {
+			t.Logf("log files: %s", files)
+			break
+		}
+		time.Sleep(5 * time.Second)
+	}
+	t.Logf("logFile settings: %s", ps("Select-String -Path $env:SystemRoot\\System32\\inetsrv\\config\\applicationHost.config -Pattern '<site |<logFile|centralLogFileMode' | ForEach-Object { $_.Line.Trim() }"))
 
 	src, err := hostenv.NewLive(hostenv.ForOS("windows").Allowlist())
 	if err != nil {
