@@ -791,6 +791,11 @@ func installedSet(ctx context.Context) (string, hostenv.PatchFeed, hostenv.Packa
 		if id == "amzn" {
 			return "", feed, hostenv.PackageSet{}, "", errors.New("cannot tell: Amazon Linux " + ver + " is past its end of life and has no security feed here")
 		}
+		if id == "rhel" || id == "centos" || id == "ol" {
+			// Red Hat's own advisories are not read yet (Rocky and Alma are):
+			// say so, never "nothing found".
+			return "", feed, hostenv.PackageSet{}, "", errors.New("cannot tell: " + id + " " + ver + " has no security data source here, so its packages are not checked (Rocky Linux and AlmaLinux are)")
+		}
 		return "", feed, hostenv.PackageSet{}, "", errors.New("unsupported distribution for package_vulns: " + id + " " + ver)
 	}
 	eco := ""

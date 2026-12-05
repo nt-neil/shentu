@@ -466,12 +466,19 @@ func SetAdminNetworks(list []string) error {
 
 // AdminNetworkWarnings: entries SetAdminNetworks takes that cover a whole
 // address family (0.0.0.0/0, ::/0), so no address of it can be blocked.
-// Loading warns, it does not refuse. ::/0 does not cover IPv4.
+// Loading warns, it does not refuse. ::/0 does not cover IPv4; an
+// IPv4-mapped network is judged as the IPv4 network it is read as.
 func AdminNetworkWarnings(list []string) []string {
 	var w []string
 	for _, s := range list {
 		p, err := netip.ParsePrefix(strings.TrimSpace(s))
-		if err != nil || p.Bits() != 0 {
+		if err != nil {
+			continue
+		}
+		if p.Addr().Is4In6() && p.Bits() >= 96 { // as SetAdminNetworks reads it: ::ffff:0:0/96 is 0.0.0.0/0
+			p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
+		}
+		if p.Bits() != 0 {
 			continue
 		}
 		fam, other := "IPv4", "IPv6"
