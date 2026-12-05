@@ -29,20 +29,12 @@ func TestIISLive(t *testing.T) {
 	}
 	t0 := time.Now()
 	t.Logf("before: Web-Server %s, Web-Http-Logging %s", ps("(Get-WindowsFeature Web-Server).InstallState"), ps("(Get-WindowsFeature Web-Http-Logging).InstallState"))
-	// With no HTTP Logging, IIS writes no access log, and WebLogs says so.
-	if ps("(Get-WindowsFeature Web-Http-Logging).Installed") != "True" {
-		ps("Install-WindowsFeature Web-Server | Out-Null")
-		src, err := hostenv.NewLive(hostenv.ForOS("windows").Allowlist())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if l := (hostenv.WindowsCollector{}).WebLogs(src); l.Status != hostenv.StatusPartial || !strings.Contains(l.Detail, "HTTP Logging") {
-			t.Errorf("IIS without HTTP Logging: %s %s %s (%d logs); InetStp components: %s", l.Status, l.Reason, l.Detail, len(l.Value),
-				ps("Get-ItemProperty HKLM:\\SOFTWARE\\Microsoft\\InetStp\\Components | Out-String"))
-		}
-	}
+	// The runner images list Web-Http-Logging as not installed while its
+	// module, its dll and InetStp\Components say it is, and IIS writes no
+	// log until the feature is installed: no host here without HTTP Logging
+	// to check WebLogs on (hostenv's tests cover it).
+	t.Logf("InetStp HttpLogging before: %s", ps("(Get-ItemProperty HKLM:\\SOFTWARE\\Microsoft\\InetStp\\Components).HttpLogging"))
 	ps("Install-WindowsFeature Web-Server, Web-Http-Logging | Out-Null")
-	t.Logf("HttpLogging component: %s", ps("(Get-ItemProperty HKLM:\\SOFTWARE\\Microsoft\\InetStp\\Components).HttpLogging"))
 	t.Logf("IIS installed: %v", time.Since(t0).Round(time.Second))
 	ps("Set-Content -Path C:\\inetpub\\wwwroot\\index.html -Value ok")
 	reqs := []string{
