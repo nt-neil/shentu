@@ -436,6 +436,7 @@ arguments, not the options).
 | `when` | the call is a sink only if one of these appears among its arguments |
 | `unless` | the call is not a sink if one of these appears among its arguments: an option with its value (`shell=True`), a string, a whole argument, or a name among flags joined by `\|` (`LIBXML_NOENT` in `LIBXML_DTDLOAD \| LIBXML_NOENT`) |
 | `unless_at` | where `unless` looks: `start`, only at the start of the argument (`arg`, or the first): a Server-Sent Events line `"data: " + x`, not a ternary one branch of which is a line; `top`, only as an element or key of the argument itself (`arg`, or any one), not inside what it holds: TypeORM's `{ relations: [...] }`, not `{ projection: { relations: 1 } }`. Empty: anywhere among the arguments |
+| `when_at` | where `when` looks: `top`, only as an argument itself (`arg`, or any one: Python's `verify=False`, a PHP named argument) or as an element or key of a literal argument (`{ rejectUnauthorized: false }`), not inside what either holds: `json=dict(verify=False)`, `headers=g(a, verify=False)`. Empty: anywhere among the arguments |
 | `unless_content_type` | the call is not a sink once the response's Content-Type was set to one of these on every path before it in the same function: `res.setHeader("Content-Type", ...)`, `res.set`, `res.header`, `res.type`, `res.contentType`, `res.writeHead(200, {...})`, each as a statement of its own. Set in one branch only, asked about (`req.accepts(...)`) or set elsewhere (middleware) does not count. For Server-Sent Events: `text/event-stream` is read by EventSource, not rendered |
 | `whole` | the argument must be the input itself (or spread from it), not an object or array literal holding a value from it |
 | `context` | output sinks only (`echo`, `res.send(`): the input counts only when it is written into one of these places of an HTML page: `html` (between tags), `attr` (an attribute value, or inside a tag), `url` (the start of an `href`, `src`, `action`... value), `js` (inside `<script>`, an `on*` handler, or after `javascript:`); see [Output contexts](#output-contexts) |
@@ -624,6 +625,19 @@ the call (`when = ["'aes-128-ecb'"]`), XML entity expansion turned on
 code (`literal = true`). Samples of `hardcoded-secret` rules write `__SECRET__` where
 the value goes; the sample test puts a made-up value there at run time, so no
 credential-like string is kept in the repository.
+
+A sink of such a rule need not be a call. It can be any code fragment, matched token
+by token where it is written:
+
+- an assignment: `.verify = False`, `ssl._create_default_https_context = ssl._create_unverified_context`,
+  `process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'`;
+- an option written in an object literal: `rejectUnauthorized: false`, wherever the literal
+  is (an argument of any call or `new`, a variable, a nested option).
+
+The value is matched as written: `'0'` and `"0"` are the same string, `0` is not. The
+fragment is not followed through variables. With a leading `.`, `receiver_from` and
+`receiver_names` apply to the receiver as they do to a method sink
+(`s.verify = False` only after `s = requests.Session()`).
 
 ## Rules and attack detection
 
