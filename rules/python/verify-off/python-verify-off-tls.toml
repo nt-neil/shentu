@@ -25,8 +25,9 @@ when = ["verify=False"]
 
 # aiohttp spells it ssl=False (verify_ssl=False before 3.0). Only on a receiver aiohttp made, or one
 # named as a session: ssl=False on another client (redis, a key-value store) may mean no
-# TLS at all. `name` only lets this second block of the same sinks be told apart; with no sources
-# the rule reads `when` over all the call's arguments as above.
+# TLS at all. A second block of the same sinks must name its argument (rules_test checks that `arg`
+# is set; `name` alone does not count), so `arg = 10` and `name = "ssl"` are here only for that:
+# with no sources the rule reads `when` over all the call's arguments, as in the block above.
 [[args]]
 sinks = [".get(", ".post(", ".put(", ".patch(", ".delete(", ".head(", ".options(", ".request(", ".ws_connect("]
 arg = 10
