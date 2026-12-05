@@ -7,13 +7,13 @@ import (
 )
 
 // windowsSupported are the tools that work on Windows. Default deny: a
-// tool not listed (a new Linux-only one, or block_ip and unblock_ip, which
-// drive iptables/nftables while the Windows MVP changes nothing) refuses
+// tool not listed (a new Linux-only one) refuses
 // on Windows rather than returning an empty, clean-looking result.
 var windowsSupported = map[string]bool{
 	"ssh_logins": true, "listening_ports": true, "processes": true, "accounts_audit": true,
 	"package_vulns": true, "app_vulns": true, "app_code_audit": true, "site_profile": true,
 	"file_changes": true, "cert_expiry": true, "log_search": true, "notify": true,
+	"block_ip": true, "unblock_ip": true, // Windows Firewall rules in the Shentu group (winfirewall.go)
 }
 
 // darwinSupported are the tools that read macOS itself; the others still

@@ -234,7 +234,11 @@ sudo shentu bot pair
 4. `shentu service start` 與 `shentu service start --bot` 啟動；兩個服務都以 LocalSystem 執行
    （讀取 Security 事件記錄需要），各自啟停、失敗自動重啟。
 
-目前的限制：Windows 版只讀不寫（不支援 `block_ip`、`unblock_ip`）；`shentu setup` 還不能在
+`block_ip`、`unblock_ip` 在 Windows 上用 Windows 防火牆規則（群組 `Shentu`），每筆封鎖由
+`\Shentu\` 裡一次性的排程工作在到期時移除；`shentu service uninstall` 會全部移除。Shentu 在
+Windows 上只會改動這些規則和排程工作。
+
+目前的限制：`shentu setup` 還不能在
 Windows 上執行，設定需要手動撰寫；沒有 MSI；執行檔沒有程式碼簽章，SmartScreen 可能警告，
 Microsoft Defender 或其他防毒也可能誤判（Shentu 會讀取事件記錄、自動啟動機碼與 WMI 訂閱，
 行為和惡意程式掃描工具相似）。完整步驟見 `packaging/windows/INSTALL.md`。

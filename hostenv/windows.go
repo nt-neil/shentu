@@ -172,6 +172,7 @@ type WinSocket struct {
 	Port     int    `json:"port"`
 	State    string `json:"state,omitempty"` // LISTEN for TCP; empty for UDP
 	OwnerPID int    `json:"owner_pid"`
+	Remote   string `json:"remote,omitempty"` // the peer, for a TCP row not in LISTEN (WinTCPConnections)
 }
 
 // WinUser is one NetUserEnum entry.

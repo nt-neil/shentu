@@ -55,8 +55,11 @@ from an elevated prompt; unelevated, some checks report "unknown".
 
 ### Limits (v0.4.0)
 
-- Read-only: `block_ip` and `unblock_ip` are not supported on Windows;
-  Shentu reports, it does not change the host.
+- The one change Shentu makes: `block_ip` (confirmed by the operator) adds a
+  Windows Firewall rule in the group `Shentu` and a one-time scheduled task in
+  `\Shentu\` that removes it when the block ends; `unblock_ip` removes both, the
+  patrol removes rules past their time, and `shentu service uninstall` removes
+  every rule and task of the group. Rules outside the group are never touched.
 - No attack detection: it reads Linux web server and journald logs only.
 - Windows Server 2019 is best effort: expected to work (build 17763, the
   same APIs) but not verified on GitHub-hosted runners (they offer no 2019 image).
@@ -121,7 +124,10 @@ shentu.exe service start --bot
 
 ### 目前的限制（v0.4.0）
 
-- 只讀不寫：Windows 上不支援 `block_ip`、`unblock_ip`，Shentu 只回報，不改動主機。
+- Shentu 只會做一種改動：`block_ip`（要管理者確認）在 Windows 防火牆的 `Shentu` 群組加一條規則，
+  並在 `\Shentu\` 建一個一次性的排程工作，封鎖到期時移除規則；`unblock_ip` 兩者一起移除，
+  patrol 會移除已到期的規則，`shentu service uninstall` 會移除這個群組全部的規則與排程工作。
+  群組以外的規則一律不動。
 - 沒有攻擊偵測：攻擊偵測只讀 Linux 的網站伺服器紀錄與 journald。
 - Windows Server 2019 為 best effort：預期可用（build 17763，相同的 API），但沒有在 GitHub 提供的測試機上驗證。
 - 執行檔沒有程式碼簽章。啟動時 SmartScreen 可能出現警告，Microsoft Defender

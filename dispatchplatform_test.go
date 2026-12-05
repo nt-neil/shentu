@@ -125,7 +125,7 @@ func TestToolsSupportedOn(t *testing.T) {
 		{"processes", "windows", true}, {"processes", "darwin", true}, {"listening_ports", "darwin", true}, // M0
 		{"accounts_audit", "darwin", true}, {"log_search", "darwin", true}, {"package_vulns", "darwin", true}, // M0
 		{"cert_expiry", "darwin", true}, {"file_changes", "darwin", true}, {"ssh_logins", "darwin", true}, // M0
-		{"block_ip", "windows", false}, {"block_ip", "darwin", false}, {"processes", "plan9", false},
+		{"block_ip", "windows", true}, {"block_ip", "darwin", false}, {"processes", "plan9", false},
 	} {
 		if got := tools.SupportedOn(c.name, c.goos); got != c.want {
 			t.Errorf("%s on %s: %v", c.name, c.goos, got)

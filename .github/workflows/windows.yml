@@ -71,6 +71,11 @@ jobs:
           echo "${out}"
           n=$(echo "${out}" | wc -l | tr -d ' ')
           [ "${n}" -eq 21 ] || { echo "expected 21 tests listed, got ${n}"; exit 1; } # S-301-2: a name gone or renamed is said
+      - name: block_ip on Windows Firewall (live; changes this runner's firewall, so runners only)
+        if: ${{ !cancelled() }}
+        env:
+          SHENTU_LIVE_FIREWALL: "1"
+        run: go test -v -count=1 -run '^TestWinFirewallLive$' -timeout 10m ./tools/
       - name: fuzz VARIANT / SAFEARRAY decoding
         if: ${{ !cancelled() }}
         run: |

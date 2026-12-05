@@ -8,6 +8,19 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Windows: `block_ip` and `unblock_ip` work. A block is one Windows Firewall rule in the rule group
+  `Shentu`, named `Shentu-Block-<address>`, inbound, on every profile, and a one-time scheduled task
+  `\Shentu\Shentu-Block-<address>`, run as SYSTEM (and at the next start if the host was off), that
+  removes the rule when the block ends, so a block ends even if shentu stops or is removed. The patrol
+  also removes rules past their time, and `shentu service uninstall` removes the whole group. shentu
+  never adds to, changes or removes a rule outside the group, and a rule of its name in another group
+  is refused. Each block is read back from the firewall store and the task store; one that does not
+  read back as written is taken out again and reported as failed. A block is refused when Windows
+  Firewall is off for a profile in force, or when group policy ignores local rules
+  (`AllowLocalPolicyMerge` 0). As on Linux it refuses loopback, this host's own addresses, its default
+  gateways and DNS servers and the addresses of current SSH and RDP sessions, and goes through the
+  same gate: the login evidence is the Security log (4624, 4625), and from a chat channel only an
+  address with verified evidence is blocked, with no override.
 - Design change: app_code_audit no longer lists in its findings a finding that the calls across
   files show checked, when the check is certain: every file's calls pass of the audit ran to its end
   with nothing cut (no limit, no capped or ambiguous call, no clock), none of them reports the line,
