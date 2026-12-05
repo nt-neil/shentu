@@ -22,6 +22,9 @@ func TestWinFirewallLive(t *testing.T) {
 		t.Skip("changes this host's firewall: GitHub windows runners only (SHENTU_LIVE_FIREWALL=1)")
 	}
 	onBlockPlatform(t, "windows")
+	prevD := attackStateDir
+	attackStateDir = t.TempDir() // shentu's record of its blocks (winblocks.json)
+	t.Cleanup(func() { attackStateDir = prevD })
 	ctx := context.Background()
 	ps := func(script string) string {
 		t.Helper()
@@ -81,6 +84,14 @@ func TestWinFirewallLive(t *testing.T) {
 		t.Errorf("rules after renewing: %s", n)
 	}
 
+	// A rule shentu did not make, in the Shentu group, is left alone.
+	const userRule = "Shentu-Block-203.0.113.89"
+	ps("New-NetFirewallRule -Name '" + userRule + "' -DisplayName 'user' -Group 'Shentu' -Direction Inbound -Action Block -RemoteAddress 203.0.113.89 | Out-Null")
+	t.Cleanup(func() { runPowerShell(ctx, "Get-NetFirewallRule -Name '"+userRule+"' -ErrorAction SilentlyContinue | Remove-NetFirewallRule") })
+	if _, err := winUnblock(ctx, net.ParseIP("203.0.113.89").To4()); err == nil {
+		t.Error("unblock of a rule shentu did not make")
+	}
+
 	// A rule of shentu's name in another group is left alone by unblock,
 	// the sweep and the removal of everything.
 	ps("New-NetFirewallRule -Name '" + foreign + "' -DisplayName 'not shentu' -Group 'ShentuLiveForeign' -Direction Inbound -Action Block -RemoteAddress 203.0.113.88 | Out-Null")
@@ -129,8 +140,11 @@ func TestWinFirewallLive(t *testing.T) {
 	if err := RemoveWinBlocks(ctx); err != nil {
 		t.Fatalf("remove all: %v", err)
 	}
-	if n := strings.TrimSpace(ps("@(Get-NetFirewallRule -Group 'Shentu' -ErrorAction SilentlyContinue).Count")); n != "0" {
-		t.Errorf("Shentu rules left: %s", n)
+	if n := strings.TrimSpace(ps("@(Get-NetFirewallRule -Group 'Shentu' -ErrorAction SilentlyContinue).Count")); n != "1" {
+		t.Errorf("Shentu rules left: %s, want the user's one", n)
+	}
+	if got := strings.TrimSpace(ps("(Get-NetFirewallRule -Name '" + userRule + "').Group")); got != "Shentu" {
+		t.Errorf("the user's rule in the group: %q", got)
 	}
 	if n := strings.TrimSpace(ps("@(Get-ScheduledTask -TaskPath '\\Shentu\\' -ErrorAction SilentlyContinue).Count")); n != "0" {
 		t.Errorf("Shentu tasks left: %s", n)
