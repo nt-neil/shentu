@@ -64,10 +64,25 @@ Chinese for the zh-TW pages; keep the two in step.
   after the element, a sink too, was not reported.
 - Rules: the `verify-off` class also takes CWE-295, a TLS certificate check turned off in the code
   (it held only CWE-347, a token whose signature is not checked); its label reads "Signature or
-  certificate check turned off".
+  certificate check turned off". One new rule, tier `info`:
+  - `python-verify-off-tls`: `ssl._create_unverified_context()`; `verify=False` in a requests or
+    httpx call or client; `ssl=False` or `verify_ssl=False` in an aiohttp session call or
+    `TCPConnector`; urllib3's `PoolManager(cert_reqs='CERT_NONE')`; python-ldap's
+    `set_option(..., OPT_X_TLS_NEVER)` or `OPT_X_TLS_ALLOW`. Only a switch written in the call: one
+    read from configuration, a CA bundle or a default context is not reported. A request call counts
+    on a receiver requests, httpx or aiohttp made, or one named as a session or client.
+  - Three new bench cases: apache-airflow-providers-databricks (CVE-2026-32794) and lemur
+    (CVE-2026-44305), both caught, and DIRAC (CVE-2026-61668), a known gap: the call is in code kept
+    as a string template. The cves set may hold up to 140 cases.
 
 ### Known issues
 
+- `python-verify-off-tls` does not read a check turned off by an assignment
+  (`session.verify = False`, `ctx.verify_mode = ssl.CERT_NONE`,
+  `ssl._create_default_https_context = ssl._create_unverified_context`), a call through a
+  from-import or an import alias (`from requests import get`, `import ssl as s`), or options kept in
+  a variable (`requests.get(u, **opts)`). It reports `verify=False` also when it is nested in another
+  argument (`requests.post(u, json=dict(verify=False))`), not only as the call's own keyword.
 - A line one file's calls pass reports in another file, past the cap of 20 findings of one rule in
   one file, may still be marked `checked_by` there (it is never moved to `checked`): what a pass's
   cap left out is kept per pass, not per file it names.

@@ -33,17 +33,31 @@ Kind: cve
   (`sources = []`): the sink is the call that turns the check off, reported only when the
   switch is written out in it.
   - `ssl._create_unverified_context(`, any call.
-  - HTTP calls and clients (`.get(`, `.post(`, `.put(`, `.patch(`, `.delete(`, `.head(`,
-    `.options(`, `.request(`, `.stream(`, `.Client(`, `.AsyncClient(`, `TCPConnector(`) with
-    `verify=False`, `ssl=False` or `verify_ssl=False` among their arguments: requests, httpx
-    and aiohttp spell the switch so.
+  - Request calls (`.get(`, `.post(`, `.put(`, `.patch(`, `.delete(`, `.head(`, `.options(`,
+    `.request(`, `.stream(`, `.ws_connect(`) with `verify=False`, `ssl=False` or `verify_ssl=False`
+    among their arguments, on a receiver requests, httpx or aiohttp made (`requests.post`,
+    `s = requests.Session()`, `aiohttp.ClientSession()`) or one named `session`, `_session`,
+    `client` and the like (`self._session.post` in airflow). Another object's
+    `.get(..., verify=False)` (a dict, a key-value store) is not read as an HTTP call.
+  - httpx's `.Client(` and `.AsyncClient(` with `verify=False` only: `ssl=False` on another
+    library's client often means no TLS at all, not a check turned off.
+  - aiohttp's `TCPConnector(` and `.TCPConnector(` with `ssl=False` or `verify_ssl=False`, on its
+    own or inside `ClientSession(connector=...)`.
+  - urllib3's `.PoolManager(` and `PoolManager(` with `cert_reqs='CERT_NONE'` (either quote) or
+    `cert_reqs=ssl.CERT_NONE`.
   - `.set_option(` with `OPT_X_TLS_NEVER` or `OPT_X_TLS_ALLOW` (python-ldap).
 - Not reported: a switch read from configuration (`verify=settings.VERIFY_TLS`), a CA bundle
   (`verify="/path/ca.pem"`), a default context, `OPT_X_TLS_DEMAND`.
-- Not chosen: `ssl.CERT_NONE` assigned to a context's `verify_mode`. That is an assignment,
-  and a rule with no source has no assignment sink; none of the cases needs it.
-- Known limits: a switch kept in a variable (`opts = {"verify": False}`, `requests.get(u, **opts)`)
-  is not read; neither is code kept in a string, as DIRAC's.
+- Not read, all in the CHANGELOG's known issues: a check turned off by an assignment
+  (`session.verify = False`, `ctx.verify_mode = ssl.CERT_NONE`,
+  `ssl._create_default_https_context = ssl._create_unverified_context`): a rule with no source has no
+  assignment sink (asked of the engine with R2's option and assignment sinks); a call through a
+  from-import or an import alias (`from requests import get`, `import ssl as s`); a switch kept in a
+  variable (`opts = {"verify": False}`, `requests.get(u, **opts)`); code kept in a string, as
+  DIRAC's.
+- Known false positive: `when` reads every argument, nested ones too, so
+  `requests.post(u, json=dict(verify=False))` is reported. A `when` that reads only the call's own
+  keywords is asked of the engine.
 - Tier `info`: a check turned off in a test or a one-off script is common, so the rule says
   where it is and leaves the call to the reader.
 - The class label on the site now reads "Signature or certificate check turned off".
@@ -64,6 +78,10 @@ The rule's samples, on base a48ff35c and on this change:
 | `ssl.create_default_context(cafile=...)` | no rule | not reported | not reported |
 | LDAP with `OPT_X_TLS_DEMAND` and a CA file | no rule | not reported | not reported |
 | `options.get("verify", False)` (a dict) | no rule | not reported | not reported |
+| `aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=False))` | no rule | reported | reported |
+| `urllib3.PoolManager(cert_reqs="CERT_NONE")` | no rule | reported | reported |
+| `kvstore.Client(host, port, ssl=False)` | no rule | not reported | not reported |
+| `urllib3.PoolManager(cert_reqs="CERT_REQUIRED", ca_certs=...)` | no rule | not reported | not reported |
 
 ## Process
 - Rule lane: the case search (GitHub advisories with CWE-295, fix diffs only), the root
@@ -72,7 +90,11 @@ The rule's samples, on base a48ff35c and on this change:
   findings sampled by hand, those in test files and scripts counted apart.
 
 ## Review
-- Not reviewed yet.
+- Round 1 (第二期審查, a58a0d71): B0 N2 S4. Fixed: `.TCPConnector(` and urllib3's `PoolManager`
+  added; the uncovered forms listed as known issues; request calls only on an HTTP library's
+  receiver and httpx clients with `verify=False` only (a plain `kv.Client(..., ssl=False)` and a
+  dict's `.get(..., verify=False)` no longer reported); lemur's fixed lines match the vulnerable
+  ones; the cves bounds are one constant. Left to the engine: `when` on the call's own keywords.
 
 ## Measurement
 CVE bench, three groups, and E7, base a48ff35c against this change 4fa5f5b2, on the bench VM
