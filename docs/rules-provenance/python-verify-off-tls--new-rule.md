@@ -34,11 +34,12 @@ Kind: cve
   switch is written out in it.
   - `ssl._create_unverified_context(`, any call.
   - Request calls (`.get(`, `.post(`, `.put(`, `.patch(`, `.delete(`, `.head(`, `.options(`,
-    `.request(`, `.stream(`, `.ws_connect(`) with `verify=False`, `ssl=False` or `verify_ssl=False`
-    among their arguments, on a receiver requests, httpx or aiohttp made (`requests.post`,
-    `s = requests.Session()`, `aiohttp.ClientSession()`) or one named `session`, `_session`,
-    `client` and the like (`self._session.post` in airflow). Another object's
-    `.get(..., verify=False)` (a dict, a key-value store) is not read as an HTTP call.
+    `.request(`, `.stream(`, `.ws_connect(`) with `verify=False` among their arguments, on any
+    receiver: the keyword is specific enough, and the tier is info.
+  - The same calls with `ssl=False` or `verify_ssl=False` (aiohttp's spelling) only on a receiver
+    aiohttp made (`aiohttp.request`, `cs = aiohttp.ClientSession()`) or one named `session`,
+    `_session` and the like (`self._session.post` in airflow): on another client (`redis.Redis()`,
+    a key-value store) `ssl=False` may mean no TLS at all.
   - httpx's `.Client(` and `.AsyncClient(` with `verify=False` only: `ssl=False` on another
     library's client often means no TLS at all, not a check turned off.
   - aiohttp's `TCPConnector(` and `.TCPConnector(` with `ssl=False` or `verify_ssl=False`, on its
@@ -55,6 +56,9 @@ Kind: cve
   from-import or an import alias (`from requests import get`, `import ssl as s`); a switch kept in a
   variable (`opts = {"verify": False}`, `requests.get(u, **opts)`); code kept in a string, as
   DIRAC's.
+- Not read either (CHANGELOG known issues): `ssl=False` on a session bound by `with` or
+  `async with`, or passed in or returned by a function under another name (`s`, `get_session()`);
+  httpx given a context whose check is off (`verify=ctx`); urllib3's `HTTPSConnectionPool`.
 - Known false positive: `when` reads every argument, nested ones too, so
   `requests.post(u, json=dict(verify=False))` is reported. A `when` that reads only the call's own
   keywords is asked of the engine.
@@ -82,6 +86,8 @@ The rule's samples, on base a48ff35c and on this change:
 | `urllib3.PoolManager(cert_reqs="CERT_NONE")` | no rule | reported | reported |
 | `kvstore.Client(host, port, ssl=False)` | no rule | not reported | not reported |
 | `urllib3.PoolManager(cert_reqs="CERT_REQUIRED", ca_certs=...)` | no rule | not reported | not reported |
+| `async with aiohttp.ClientSession() as s` then `s.get(url, ssl=False)` | no rule | not reported | reported (known issue) |
+| `client = redis.Redis(...)` then `client.get(key, ssl=False)` | no rule | not reported | not reported |
 
 ## Process
 - Rule lane: the case search (GitHub advisories with CWE-295, fix diffs only), the root
@@ -95,8 +101,18 @@ The rule's samples, on base a48ff35c and on this change:
   receiver and httpx clients with `verify=False` only (a plain `kv.Client(..., ssl=False)` and a
   dict's `.get(..., verify=False)` no longer reported); lemur's fixed lines match the vulnerable
   ones; the cves bounds are one constant. Left to the engine: `when` on the call's own keywords.
+- Round 2 (b7056b5d): B0 N1 S3. Fixed: `verify=False` counts on any receiver again (r1 had limited
+  it, which lost `with requests.Session() as s`); `ssl=False` stays limited to aiohttp's receivers,
+  now without `client` names (a `redis.Redis()` client was reported); the forms still missed are
+  known issues. Left to the engine: receiver_from following `with` and `async with` bindings.
 
 ## Measurement
+The VM run below is of the rule as first written (4fa5f5b2); the review changed its sinks and
+`when`. On the work Mac, the rule after review 2 gives the same verdicts and finding counts in the
+five cases it touches (CVE-2026-32794, CVE-2026-44305, CVE-2026-61668, CVE-2025-15598,
+CVE-2026-46745). The cves and holdout groups and the hand-read reports are run again on the bench
+VM with the final head before merging.
+
 CVE bench, three groups, and E7, base a48ff35c against this change 4fa5f5b2, on the bench VM
 (Mac mini's 1-minute load at most 5.0 in every segment, the VM's at most 2.9; no segment voided).
 
