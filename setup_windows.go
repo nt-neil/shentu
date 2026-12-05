@@ -120,27 +120,37 @@ func ownedBySetup(p string, _ os.FileInfo) bool {
 // elevated token (ShentuBot runs as LocalSystem), with the Windows
 // Firewall (MpsSvc) and Task Scheduler (Schedule) services running, which
 // a block's rule and its expiry task need. Anything unknown is false.
-func hasNetAdmin() bool {
+func hasNetAdmin() bool { return netAdminWhy() == "" }
+
+// netAdminWhy is why this process may not change the firewall, "" if it
+// may. The services are opened for their status only: MpsSvc is
+// protected, and asking it for more is refused even to administrators.
+func netAdminWhy() string {
 	if !privileged() {
-		return false
+		return "not elevated"
 	}
-	m, err := mgr.Connect()
+	scm, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
 	if err != nil {
-		return false
+		return "the service manager: " + err.Error()
 	}
-	defer m.Disconnect()
+	defer windows.CloseServiceHandle(scm)
 	for _, name := range []string{"MpsSvc", "Schedule"} {
-		s, err := m.OpenService(name)
+		n, _ := windows.UTF16PtrFromString(name)
+		h, err := windows.OpenService(scm, n, windows.SERVICE_QUERY_STATUS)
 		if err != nil {
-			return false
+			return name + ": " + err.Error()
 		}
-		st, err := s.Query()
-		s.Close()
-		if err != nil || st.State != svc.Running {
-			return false
+		var st windows.SERVICE_STATUS
+		err = windows.QueryServiceStatus(h, &st)
+		windows.CloseServiceHandle(h)
+		if err != nil {
+			return name + ": " + err.Error()
+		}
+		if st.CurrentState != windows.SERVICE_RUNNING {
+			return name + " is not running"
 		}
 	}
-	return true
+	return ""
 }
 
 // fileMode: the new file takes the folder's ACL (inherited); its owner is
