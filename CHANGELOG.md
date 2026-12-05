@@ -63,6 +63,10 @@ Chinese for the zh-TW pages; keep the two in step.
   text, and a self-closing element never closed: the rest of the file was not analysed, and code
   after the element, a sink too, was not reported.
 
+- Rules: the `verify-off` class also takes CWE-295, a TLS certificate check turned off in the code
+  (it held only CWE-347, a token whose signature is not checked); its label reads "Signature or
+  certificate check turned off".
+
 ### Known issues
 
 - A line one file's calls pass reports in another file, past the cap of 20 findings of one rule in

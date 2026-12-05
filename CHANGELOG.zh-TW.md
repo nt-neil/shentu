@@ -12,6 +12,8 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - PHP：用別名引入的類別（`use Lib\K as KK;` 之後寫 `new KK()`、`KK::m()`）現在找得到：索引原本把別名記成類別本身的名稱（`K`），所以這種呼叫不會追進去。群組 use（`use Lib\{K as KK};`）和 `use A, B as C;` 的每一項都會建索引，`use function`、`use const` 不算類別。use 寫出完整名稱、但專案裡沒有的類別（例如在 vendor/ 裡）不追進去，原本會接到專案裡同名的類別。完整寫出的名稱（`new \KK()`、`new \K()`）不套用 use；一個檔案有多個 namespace 時，只追完整寫出的名稱，因為 use 和 namespace 只在檔案的一部分有效。singleton 的 `self::$i instanceof C` 和 `$this->c instanceof C` 都算成讀取。
 - TypeScript（.tsx）：JSX tag 帶型別參數時（`<List<Item> value={v} />`、`<List<Item>>{...}</List>`、`<ui.List<A<B>> />`），型別參數在對應的 `>` 結束，tag 會讀到真正的結尾。之前型別參數的 `>` 被當成 tag 結尾，後面的屬性被當成文字；自閉合的 tag 一直沒有關上，檔案其餘部分沒有分析，之後的程式碼（包括 sink）也不會報告。
 
+- 規則：`verify-off` 類別也收 CWE-295，也就是程式碼把 TLS 憑證檢查關掉（原本只收 CWE-347，token 的簽章沒有檢查）；類別名稱改為「跳過簽章或憑證驗證」。
+
 ### 已知問題
 
 - 一個檔案的跨檔追蹤報到另一個檔案的發現，如果超過「每條規則每個檔案 20 筆」的上限而沒有列出，另一個檔案的那一行仍可能標上 `checked_by`（不會移到 `checked`）：上限沒列出的筆數只記在追蹤的那個檔案，沒有記到發現所在的檔案。

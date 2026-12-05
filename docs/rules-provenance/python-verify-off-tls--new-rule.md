@@ -1,0 +1,102 @@
+# python-verify-off-tls: new rule, TLS certificate verification turned off in the code
+Kind: cve
+
+## Case
+- CVE-2026-32794 (`bench/cves/CVE-2026-32794.toml`): pypi apache-airflow-providers-databricks 7.11.0 → 7.12.0, verify-off.
+- CVE-2026-44305 (`bench/cves/CVE-2026-44305.toml`): pypi lemur 1.8.2 → 1.9.0, verify-off.
+- CVE-2026-61668 (`bench/cves/CVE-2026-61668.toml`): pypi DIRAC 8.0.78 → 8.0.79, verify-off, a known gap (below).
+- All three are cited in the new rule's `refs`, so they count as "rule source".
+- Missed because `verify-off` held only signature checks (CWE-347): no rule read a TLS
+  connection whose certificate check is off.
+
+## Root cause
+- airflow-providers-databricks: the Kubernetes token exchange in
+  `src/airflow/providers/databricks/hooks/databricks_base.py` posts the service account token
+  with the check off, once with requests (`:673`, the option at `:680`) and once with aiohttp
+  (`:736`, the option at `:743`):
+  ```
+  resp = requests.post(token_request_url, ..., verify=False, ...)
+  async with self._session.post(token_request_url, ..., ssl=False, ...) as resp:
+  ```
+  The fix (PR 63704, released in 7.12.0) verifies against the in-cluster CA file
+  (`verify=K8S_CA_CERT_PATH`, `ssl=ssl.create_default_context(cafile=...)`).
+- lemur: `lemur/auth/ldap.py:173`, with LDAP over TLS on, sets the global option
+  `ldap.set_option(ldap.OPT_X_TLS_REQUIRE_CERT, ldap.OPT_X_TLS_NEVER)`, so the login bind
+  accepts any server certificate. The fix (commit 898717d4) takes the level from
+  configuration, `OPT_X_TLS_DEMAND` by default, on the connection.
+- DIRAC: `src/DIRAC/WorkloadManagementSystem/Utilities/PilotWrapper.py:247` downloads the
+  second stage pilot through `ssl._create_unverified_context()` and runs it. The fix (commit
+  68029dfb) uses `ssl.create_default_context()` with the grid CA folder.
+
+## Design
+- A new rule in the `verify-off` class, which now takes CWE-295 as well as CWE-347; no source
+  (`sources = []`): the sink is the call that turns the check off, reported only when the
+  switch is written out in it.
+  - `ssl._create_unverified_context(`, any call.
+  - HTTP calls and clients (`.get(`, `.post(`, `.put(`, `.patch(`, `.delete(`, `.head(`,
+    `.options(`, `.request(`, `.stream(`, `.Client(`, `.AsyncClient(`, `TCPConnector(`) with
+    `verify=False`, `ssl=False` or `verify_ssl=False` among their arguments: requests, httpx
+    and aiohttp spell the switch so.
+  - `.set_option(` with `OPT_X_TLS_NEVER` or `OPT_X_TLS_ALLOW` (python-ldap).
+- Not reported: a switch read from configuration (`verify=settings.VERIFY_TLS`), a CA bundle
+  (`verify="/path/ca.pem"`), a default context, `OPT_X_TLS_DEMAND`.
+- Not chosen: `ssl.CERT_NONE` assigned to a context's `verify_mode`. That is an assignment,
+  and a rule with no source has no assignment sink; none of the cases needs it.
+- Known limits: a switch kept in a variable (`opts = {"verify": False}`, `requests.get(u, **opts)`)
+  is not read; neither is code kept in a string, as DIRAC's.
+- Tier `info`: a check turned off in a test or a one-off script is common, so the rule says
+  where it is and leaves the call to the reader.
+- The class label on the site now reads "Signature or certificate check turned off".
+- The cves set may hold up to 140 cases (it was 120): these three take it to 123.
+
+## Probes
+The rule's samples, on base a48ff35c and on this change:
+
+| fixture | base a48ff35c | this change | expected |
+|---|---|---|---|
+| `ssl._create_unverified_context()` passed to `urlopen` | no rule | reported | reported |
+| `requests.post(..., verify=False)` | no rule | reported | reported |
+| aiohttp `session.post(..., ssl=False)` | no rule | reported | reported |
+| `httpx.Client(..., verify=False)` | no rule | reported | reported |
+| `ldap.set_option(OPT_X_TLS_REQUIRE_CERT, OPT_X_TLS_NEVER)` | no rule | reported | reported |
+| `requests.post(..., verify="/etc/ssl/private-ca.pem")` | no rule | not reported | not reported |
+| `requests.get(..., verify=settings.VERIFY_TLS)` | no rule | not reported | not reported |
+| `ssl.create_default_context(cafile=...)` | no rule | not reported | not reported |
+| LDAP with `OPT_X_TLS_DEMAND` and a CA file | no rule | not reported | not reported |
+| `options.get("verify", False)` (a dict) | no rule | not reported | not reported |
+
+## Process
+- Rule lane: the case search (GitHub advisories with CWE-295, fix diffs only), the root
+  causes, the rule, the single-case runs.
+- Commander: the batch (R1 to R6) and its order; only switches written out, tier `info`; E7
+  findings sampled by hand, those in test files and scripts counted apart.
+
+## Review
+- Not reviewed yet.
+
+## Measurement
+CVE bench, three groups, and E7, base a48ff35c against this change 4fa5f5b2, on the bench VM
+(Mac mini's 1-minute load at most 5.0 in every segment, the VM's at most 2.9; no segment voided).
+
+| group | cases (base / this change) | caught (base / this change) | fixed FP |
+|---|---|---|---|
+| cves | 115 / 117 (one more, DIRAC, as a known gap) | 29 / 31 | 5 / 5 |
+| cves-ts | 18 / 18 | 1 / 1 | 1 / 1 |
+| holdout | 53 / 53 | 5 / 5 | 0 / 0 |
+
+- The two cases caught are this rule's own: CVE-2026-32794 (`databricks_base.py:673` and
+  `:736`) and CVE-2026-44305 (`ldap.py:173`), neither reported in its fixed release. DIRAC's
+  pilot wrapper is a known gap.
+- No other case changed its verdict. Findings changed in two cases only, by this rule:
+  CVE-2025-15598 (SQLBot, 22 / 23 → 24 / 24) and CVE-2026-46745 (airflow FAB, 2 / 0 → 3 / 1).
+- E7: the same 131 findings on both sides, both runs. Its corpus is PHP, so it holds no file
+  this rule reads.
+- Every report of this rule outside the cases it was designed from, read by hand (7 reports,
+  4 places, none in a test file):
+
+| release | place | what it is | verdict |
+|---|---|---|---|
+| SQLBot v1.4.0 | `backend/apps/db/es_engine.py:113` | `requests.post(..., verify=False)` to an Elasticsearch data source | check off, as written |
+| SQLBot v1.4.0, v1.5.0 | `backend/common/utils/http_utils.py:15` | `requests.get(url, ..., verify=False)`, a reachability check | check off, as written |
+| airflow FAB 3.6.3, 3.6.4 | `security_manager/override.py:1898`, `:1947` | `OPT_X_TLS_ALLOW` when the deployment sets `AUTH_LDAP_ALLOW_SELF_SIGNED` | check off, behind a setting |
+| DIRAC 8.0.78, 8.0.79 | `TransformationSystem/scripts/dirac_production_runjoblocal.py:60` | `ssl._create_unverified_context()` in a command-line script | check off, in a script |
