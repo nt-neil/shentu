@@ -10,13 +10,9 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
-
-	"github.com/nt-neil/shentu/hostenv"
 )
 
 // setup chooses the LLM for this server: a local model that Shentu downloads
@@ -37,28 +33,24 @@ var providers = []provider{
 
 const ollamaURL = "http://127.0.0.1:11434"
 
-// errSetupWindows: setup installs Ollama with curl | sh and manages systemd
-// units, neither of which exists on Windows.
-var errSetupWindows = errors.New("shentu setup is not supported on Windows yet; write %ProgramData%\\Shentu\\shentu.toml by hand (see INSTALL.md in the zip)")
-
 func setup(ctx context.Context, args []string) error {
-	if runtime.GOOS == "windows" {
-		return errSetupWindows
-	}
 	fs := flag.NewFlagSet("setup", flag.ExitOnError)
 	local := fs.Bool("local", false, "use a local model (installs Ollama if needed, downloads a model sized for this server)")
 	model := fs.String("model", "", "model name (default: chosen from available memory, or the provider default)")
 	prov := fs.String("provider", "", "hosted provider: anthropic, openai, openrouter or appletoken; the key is read from SHENTU_API_KEY or prompted")
 	yes := fs.Bool("yes", false, "do not ask for confirmation")
 	fs.Parse(args)
-	if os.Geteuid() != 0 {
-		return errors.New("setup writes to /etc/shentu; run it with sudo")
+	if err := setupPrivilege(); err != nil {
+		return err
+	}
+	if err := prepareConfigDir(); err != nil {
+		return err
 	}
 	in := bufio.NewReader(os.Stdin)
 	if !*local && *prov == "" && *model == "" {
 		// No flags: the guided setup, from the model to the first report.
 		if st, err := os.Stdin.Stat(); err != nil || st.Mode()&os.ModeCharDevice == 0 {
-			return errors.New("setup asks questions and needs a terminal; for scripts use flags, e.g. SHENTU_API_KEY=… shentu setup --provider anthropic")
+			return errors.New("setup asks questions and needs a terminal; for scripts use flags: set SHENTU_API_KEY and run shentu setup --provider anthropic")
 		}
 		return wizard(ctx, in, *yes)
 	}
@@ -79,21 +71,8 @@ func setupLocal(ctx context.Context, in *bufio.Reader, model string, yes bool) e
 	fmt.Printf("Memory: %.1f GB → model %s\n", memGB, model)
 
 	if !ollamaUp(ctx) {
-		if _, err := exec.LookPath("ollama"); err != nil {
-			fmt.Println("Ollama (the local model runtime) is not installed.")
-			fmt.Println("It will be installed with its official script: curl -fsSL https://ollama.com/install.sh | sh")
-			if !yes && !strings.EqualFold(ask(in, "Install Ollama now? [y/N] "), "y") {
-				return errors.New("cancelled")
-			}
-			cmd := exec.CommandContext(ctx, "sh", "-c", "curl -fsSL https://ollama.com/install.sh | sh")
-			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-			if err := cmd.Run(); err != nil {
-				return fmt.Errorf("installing Ollama: %w", err)
-			}
-		}
-		exec.CommandContext(ctx, "systemctl", "enable", "--now", "ollama").Run()
-		for i := 0; i < 30 && !ollamaUp(ctx); i++ {
-			time.Sleep(time.Second)
+		if err := startOllama(ctx, in, yes); err != nil {
+			return err
 		}
 		if !ollamaUp(ctx) {
 			return errors.New("Ollama is installed but not answering on " + ollamaURL)
@@ -174,14 +153,6 @@ func modelForMemory(gb float64) string {
 	return ""
 }
 
-func memTotalGB() float64 {
-	src, err := hostenv.NewLive(nil)
-	if err != nil {
-		return 0
-	}
-	return float64(hostenv.LinuxCollector{}.Resources(src).Value.MemTotalBytes) / (1 << 30)
-}
-
 func ollamaUp(ctx context.Context) bool {
 	req, _ := http.NewRequestWithContext(ctx, "GET", ollamaURL+"/api/version", nil)
 	resp, err := (&http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{DialContext: localDialer}}).Do(req)
@@ -232,15 +203,28 @@ func ollamaPull(ctx context.Context, model string) error {
 func configDir() string { return filepath.Dir(configPath()) }
 
 func writeLLM(baseURL, model, keyVar string) error {
-	if err := os.MkdirAll(configDir(), 0o755); err != nil {
-		return err
-	}
 	text := fmt.Sprintf("# Written by `shentu setup`; overrides [llm] in shentu.toml.\n[llm]\nbase_url = %q\nmodel = %q\napi_key_env = %q\n", baseURL, model, keyVar)
 	p := filepath.Join(configDir(), "llm.toml")
-	if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+	if err := writeConfigFile(p, []byte(text), 0o644); err != nil {
 		return err
 	}
 	fmt.Println("Saved", p)
+	return nil
+}
+
+// writeConfigFile writes a new file next to p and renames it over p: the
+// new file gets the folder's permissions on Windows (inherited) and perm
+// here, never whatever an older p had.
+func writeConfigFile(p string, b []byte, perm os.FileMode) error {
+	tmp := p + ".tmp"
+	os.Remove(tmp)
+	if err := os.WriteFile(tmp, b, perm); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, p); err != nil {
+		os.Remove(tmp)
+		return err
+	}
 	return nil
 }
 
@@ -258,16 +242,11 @@ func setEnv(key, value string) error {
 		}
 	}
 	lines = append(lines, key+"="+value)
-	// Write a new root-only file and rename it, so the key is never in a file with looser permissions.
-	tmp := p + ".tmp"
-	os.Remove(tmp)
-	if err := os.WriteFile(tmp, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+	// A new root-only file renamed over the old, so the key is never in a file with looser permissions.
+	if err := writeConfigFile(p, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, p); err != nil {
-		return err
-	}
-	fmt.Println("Saved the key to", p, "(root only)")
+	fmt.Println("Saved the key to", p, "("+secretReaders+")")
 	return nil
 }
 
@@ -291,18 +270,12 @@ func ask(in *bufio.Reader, prompt string) string {
 	return strings.TrimSpace(line)
 }
 
-// askSecret turns off terminal echo with stty while the key is typed.
+// askSecret turns off the terminal's echo while the key is typed.
 func askSecret(in *bufio.Reader, prompt string) string {
 	fmt.Print(prompt)
-	off := exec.Command("stty", "-echo")
-	off.Stdin = os.Stdin
-	echoOff := off.Run() == nil
+	on := echoOff()
 	line, _ := in.ReadString('\n')
-	if echoOff {
-		on := exec.Command("stty", "echo")
-		on.Stdin = os.Stdin
-		on.Run()
-	}
+	on()
 	fmt.Println()
 	return strings.TrimSpace(line)
 }
