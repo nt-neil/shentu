@@ -158,9 +158,9 @@ func TestDetectRoundFailures(t *testing.T) {
 	if len(*out) != 1 || !strings.Contains((*out)[0].text, "漏洞面資料尚未建立") {
 		t.Errorf("stale surface not said: %+v", *out)
 	}
-	detectOS = "windows"
+	detectOS = "darwin"
 	if sum = detectRound(context.Background(), cfg, nil, now, false, false); sum.Due != 0 || sum.Err != "" || sum.Levels != nil {
-		t.Errorf("not linux: %+v", sum)
+		t.Errorf("not linux or windows: %+v", sum)
 	}
 }
 
@@ -407,5 +407,18 @@ func TestBuildSurfaceKeepsCheckedSinks(t *testing.T) {
 	}
 	if len(audit.Findings) != 1 || audit.Findings[0].Path != listed.Path {
 		t.Errorf("buildSurface changed the audit's findings: %+v", audit.Findings)
+	}
+}
+
+// Windows hosts are read too: IIS's logs, through WindowsCollector.
+func TestDetectOnWindows(t *testing.T) {
+	if !detectOn("windows") || !detectOn("linux") || detectOn("darwin") {
+		t.Error("detectOn")
+	}
+	if _, ok := detectSourcesFor("windows").(hostenv.WindowsCollector); !ok {
+		t.Error("Windows sources")
+	}
+	if _, ok := detectSourcesFor("linux").(hostenv.LinuxCollector); !ok {
+		t.Error("Linux sources")
 	}
 }

@@ -43,8 +43,10 @@ type Cursor struct {
 	Head    string `json:"head,omitempty"`
 	HeadLen int    `json:"head_len,omitempty"`
 	// Journal is journald's __CURSOR, for a journal source.
-	Journal string    `json:"journal_cursor,omitempty"`
-	ReadAt  time.Time `json:"read_at"`
+	Journal string `json:"journal_cursor,omitempty"`
+	// W3CFields is the "#Fields:" directive an IIS log was last read by.
+	W3CFields string    `json:"w3c_fields,omitempty"`
+	ReadAt    time.Time `json:"read_at"`
 }
 
 // Cursors is the file's content, keyed by source (a log's path, or

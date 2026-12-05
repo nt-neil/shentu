@@ -106,6 +106,9 @@ type ReadOpts struct {
 	// lines are unverified.
 	Want  *hostenv.LogSource
 	Trust TrustFunc
+	// Before, if set, is given the opened file and the offset the read of
+	// it starts at, before anything is read (the W3C field order then).
+	Before func(f io.ReadSeeker, start int64)
 }
 
 // rootUID is who alone may write a verified log: root. (Tests, run as a
@@ -128,6 +131,20 @@ func opened(st hostenv.FileStat, judgedID string, judgedUID int) (bool, hostenv.
 	return true, ""
 }
 
+// openedWin is opened for a Windows log (IIS): Windows has no owner uid
+// or mode bits to check again; its ACLs were judged on the path when the
+// log was listed (hostenv.WebLogs), and the file opened must be the one
+// judged.
+func openedWin(st hostenv.FileStat, judgedID string) (bool, hostenv.Reason) {
+	switch {
+	case judgedID == "" || st.ID == "" || st.ID != judgedID:
+		return false, hostenv.ReasonUnverified
+	case !st.Mode.IsRegular():
+		return false, hostenv.ReasonNotRegular
+	}
+	return true, ""
+}
+
 // ReadLog reads p's lines added since cur (nil: none, a first run), giving
 // each to fn, and returns the cursor to keep. When p is no longer the file
 // cur was in (renamed by logrotate, copied and truncated, compressed), the
@@ -144,7 +161,9 @@ func ReadLog(src hostenv.Source, p string, cur *Cursor, b *Budget, opts ReadOpts
 	defer f.Close()
 	st := f.Stat()
 	res.Reason = hostenv.ReasonUnverified
-	if opts.Want != nil && opts.Want.Verified {
+	if opts.Want != nil && opts.Want.Verified && opts.Want.Server == "iis" {
+		res.Verified, res.Reason = openedWin(st, opts.Want.FileID)
+	} else if opts.Want != nil && opts.Want.Verified {
 		res.Verified, res.Reason = opened(st, opts.Want.FileID, opts.Want.FileUID)
 	} else if opts.Want != nil && opts.Want.Reason != "" {
 		res.Reason = opts.Want.Reason
@@ -187,6 +206,9 @@ func ReadLog(src hostenv.Source, p string, cur *Cursor, b *Budget, opts ReadOpts
 		skip = cur.MidLine
 	} else if cur == nil && start > 0 {
 		skip = !newlineBefore(f, start)
+	}
+	if opts.Before != nil {
+		opts.Before(f, start)
 	}
 	if _, err := f.Seek(start, io.SeekStart); err != nil {
 		return keep(cur), res, err
