@@ -45,12 +45,6 @@ func TestWinFirewallLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The runner is in UTC: the blocks below are made in another zone, to
-	// see the task's start written with its offset and kept by Windows.
-	zone := strings.TrimSpace(ps("(Get-TimeZone).Id"))
-	ps("Set-TimeZone -Id 'Taipei Standard Time'")
-	t.Cleanup(func() { runPowerShell(ctx, "Set-TimeZone -Id "+psQuote(zone)) })
-	step("zone set")
 
 	// The self-lockout readers read this host: its gateway is refused.
 	infra, err := winInfra()
@@ -84,11 +78,6 @@ func TestWinFirewallLive(t *testing.T) {
 	}
 	if got := ps("(Get-ScheduledTask -TaskPath '\\Shentu\\' -TaskName '" + id + "').Principal.UserId"); strings.TrimSpace(got) != "SYSTEM" {
 		t.Errorf("the task runs as %q", got)
-	}
-	sb := strings.TrimSpace(ps("(Get-ScheduledTask -TaskPath '\\Shentu\\' -TaskName '" + id + "').Triggers[0].StartBoundary"))
-	t.Logf("the task's StartBoundary in zone %s (was %s): %s", strings.TrimSpace(ps("(Get-TimeZone).Id")), zone, sb)
-	if st, err := time.Parse(time.RFC3339, sb); err != nil || st.Sub(time.Now().Add(time.Hour)).Abs() > 2*time.Minute {
-		t.Errorf("the task's StartBoundary %q: %v", sb, err)
 	}
 	step("blocked and read")
 	// Again: renewed, still one rule.
@@ -172,4 +161,25 @@ func TestWinFirewallLive(t *testing.T) {
 	if got := strings.TrimSpace(ps("(Get-NetFirewallRule -Name '" + foreign + "').Group")); got != "ShentuLiveForeign" {
 		t.Errorf("the other group's rule: %q", got)
 	}
+	step("uninstall checked")
+
+	// In another zone (the runner is in UTC; PowerShell is slow after the
+	// change, so this comes last) the task's start keeps its offset.
+	zone := strings.TrimSpace(ps("(Get-TimeZone).Id"))
+	ps("Set-TimeZone -Id 'Taipei Standard Time'")
+	t.Cleanup(func() { runPowerShell(ctx, "Set-TimeZone -Id "+psQuote(zone)) })
+	out, err := winBlock(ctx, ip, time.Hour)
+	if err != nil {
+		t.Fatalf("block in Taipei time: %v", err)
+	}
+	until, _ := out["until"].(time.Time)
+	sb := strings.TrimSpace(ps("(Get-ScheduledTask -TaskPath '\\Shentu\\' -TaskName '" + id + "').Triggers[0].StartBoundary"))
+	t.Logf("the task's StartBoundary in Taipei time (the runner was %s): %s, the block ends %s", zone, sb, until.Format(time.RFC3339))
+	if st, err := time.Parse(time.RFC3339, sb); err != nil || !st.Equal(until) {
+		t.Errorf("the task's StartBoundary %q: %v", sb, err)
+	}
+	if _, err := winUnblock(ctx, ip); err != nil {
+		t.Errorf("unblock: %v", err)
+	}
+	step("zone checked")
 }
