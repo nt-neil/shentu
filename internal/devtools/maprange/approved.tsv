@@ -67,4 +67,6 @@ Project.ownMethodOnly	p.pkgs	1	8f7f0d76eb92			SAFE	Returns false when any packag
 Project.ownMethodOnly	p.files	1	a06671a0bdd3			SAFE	Adds each class's methods to the set p.methods; the set is the same in any order.
 Project.memberWritten	p.files	1	da2c7f9b1c7e			SAFE	Builds the set of names any file writes as a member; a set union does not depend on the order.
 Project.shadowed	p.funcs["php"]	1	206fe525b25e			SAFE	Returns true as soon as any key is name or ends with \\name (lower case); whether one does is the same in any order.
+Project.declUsed	p.files	1	ed899de65098			SAFE	Builds the set of declaration route models whose requires some file names; a set union does not depend on the order.
+Engine.scan	routeFns	1	91a939f2b053			SAFE	Sets viaProject when any handler comes from a declaration model the file's own names do not meet; whether any does is the same in every order.
 enumClasses	other	1	5b505ffd2ce1			SAFE	Deletes from out each name the file also declares otherwise or imports; set difference does not depend on the order.

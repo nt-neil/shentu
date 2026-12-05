@@ -284,6 +284,19 @@ type Route struct {
 	// and Django pass the raw string whatever the annotation says.
 	ChecksTypes bool `toml:"checks_types"`
 
+	// A declaration model (JavaScript) finds a handler by what declares it, not
+	// by a call registering it (an MCP tool kept in a table or a class, called
+	// through it by name). ObjectKeys: an object literal holding a key of each
+	// entry ("schema|inputSchema": either), whose ObjectHandlers key holds the
+	// handler, a function or a method. ClassMembers: a class setting each of
+	// these (a field, or this.x = in its constructor), whose ClassMethods are
+	// handlers. Requires is then met by a name in any file of the project (a
+	// file scanned on its own: in it): the server and its tools may be apart.
+	ObjectKeys     []string `toml:"object_keys"`
+	ObjectHandlers []string `toml:"object_handlers"`
+	ClassMembers   []string `toml:"class_members"`
+	ClassMethods   []string `toml:"class_methods"`
+
 	File string `toml:"-"`
 }
 
@@ -306,8 +319,29 @@ func (r Route) check() error {
 			return fmt.Errorf("hooks: %q is not a hook name", h)
 		}
 	}
+	if (len(r.ObjectKeys) > 0) != (len(r.ObjectHandlers) > 0) {
+		return fmt.Errorf("object_keys and object_handlers go together")
+	}
+	if (len(r.ClassMembers) > 0) != (len(r.ClassMethods) > 0) {
+		return fmt.Errorf("class_members and class_methods go together")
+	}
+	if r.Declares() {
+		if r.Lang != "js" {
+			return fmt.Errorf("declarations are read in JavaScript only")
+		}
+		if len(r.Register) > 0 || len(r.Decorator) > 0 || r.Extends != "" {
+			return fmt.Errorf("a declaration model registers nothing: no register, decorator or extends")
+		}
+		if len(r.Requires) == 0 {
+			return fmt.Errorf("a declaration model needs requires: any table with a handler key would do otherwise")
+		}
+	}
 	return nil
 }
+
+// Declares reports whether the model finds handlers by declaration
+// (object_keys, class_members).
+func (r Route) Declares() bool { return len(r.ObjectKeys) > 0 || len(r.ClassMembers) > 0 }
 
 // LoadRoutes parses the route models. As with rules, unknown keys are an error.
 func LoadRoutes() ([]Route, error) {

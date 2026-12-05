@@ -530,10 +530,16 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 	}
 	tree := parse(base, toks, b)
 	ff := newFileFuncs(collectFuncs(tree, base), base)
-	routeFns := e.handlers(base, toks, tree, ff) // functions a framework calls with request data (routes.go)
+	routeFns := e.handlers(base, toks, tree, ff, proj) // functions a framework calls with request data (routes.go)
 	local := len(routeFns)
 	routeFns = e.projectHandlers(proj, path, ff, routeFns) // ... registered in another file (urls.py, routes/web.php)
 	viaProject := len(routeFns) > local
+	for _, sd := range routeFns { // a declaration model this file's own names do not meet: the project's do (Project.declUsed)
+		if sd.route != nil && sd.route.r.Declares() && !namesAny(toks, sd.route.requires) {
+			viaProject = true
+			break
+		}
+	}
 	var hooks []hookRef
 	var retCls map[string]string
 	var props map[string]map[string]string

@@ -42,6 +42,21 @@ func memberWrites(t []Token) []string {
 	return slices.Sorted(maps.Keys(seen))
 }
 
+// declUsed reports whether a file of the project names the requires of the
+// declaration route model id (fileIndex.Declared): an MCP server's tools may
+// be declared in files that do not name the SDK.
+func (p *Project) declUsed(id string) bool {
+	if p.declModels == nil {
+		p.declModels = map[string]bool{}
+		for _, fi := range p.files {
+			for _, n := range fi.Declared {
+				p.declModels[n] = true
+			}
+		}
+	}
+	return p.declModels[id]
+}
+
 // memberWritten reports whether a JavaScript or Python file of the project
 // writes name as a member (fileIndex.Members).
 func (p *Project) memberWritten(name string) bool {
