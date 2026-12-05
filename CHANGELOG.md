@@ -187,8 +187,13 @@ Chinese for the zh-TW pages; keep the two in step.
   scanned on its own (`$c = new C(); $c->m($_GET['x'])` too); on the product path the project pass
   follows it from other files.
 - PHP, a call through a property (`$this->c->m()`) is not followed when the property is declared in
-  a parent class, when its class is given only in a docblock (`/** @var C */`), or in a method of
-  another file that a call of the scanned file reaches.
+  a parent class or a trait, when its type is a union or an intersection (`A|B`, `A&B`), when its
+  class is given only in a docblock (`/** @var C */`), when the class has no `m` of its own (only a
+  parent class has it), or in a method of another file that a call of the scanned file reaches. It is
+  not followed either for a property an anonymous class inside the class names as `$this->c` (that
+  `$this` is the anonymous object), nor, in a file of several namespaces, for a class not written in
+  full (`\X\C`) or whose short name the file declares twice; before, these could reach the wrong
+  class's method.
 
 ## v0.5.9 — 2026-11-30
 

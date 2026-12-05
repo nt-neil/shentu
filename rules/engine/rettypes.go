@@ -368,11 +368,22 @@ func retClasses(toks []Token, funcs map[string][]*fnInfo) map[string]string {
 // propClasses maps each class of the file (lower case, short name) to the
 // class of each of its properties (name with $) that has one: declared with a
 // class type (or promoted in the constructor with one), or private, untyped,
-// and passing propNew.
+// and passing propNew. Left out (review 1 of #375): a property an anonymous
+// class inside the class names as $this->p, whose $this is the anonymous
+// object (N-375-1); and in a file of several namespaces, a class not written
+// in full or whose short name the file declares twice (N-375-2).
 func propClasses(toks []Token) map[string]map[string]string {
 	cs := phpClasses(toks)
+	anon := anonThisProps(toks, cs)
+	multi, decls := phpNamespaceFacts(toks)
 	var out map[string]map[string]string
 	set := func(cls, p, c string) {
+		if anon[strings.ToLower(cls)][p] {
+			return
+		}
+		if multi && (!strings.HasPrefix(c, `\`) || decls[strings.ToLower(c[strings.LastIndex(c, `\`)+1:])] > 1) {
+			return
+		}
 		if out == nil {
 			out = map[string]map[string]string{}
 		}
@@ -397,6 +408,71 @@ func propClasses(toks []Token) map[string]map[string]string {
 		}
 	}
 	return out
+}
+
+// anonThisProps maps a class of the file (lower case) to the properties
+// ($p) that an anonymous class written inside it names as $this->p.
+func anonThisProps(toks []Token, cs []phpClass) map[string]map[string]bool {
+	var out map[string]map[string]bool
+	for i := 0; i+1 < len(toks); i++ {
+		if !wordFold(toks[i], "new") || !wordFold(toks[i+1], "class") {
+			continue
+		}
+		owner := classAt(cs, i)
+		if owner == nil {
+			continue
+		}
+		open, depth := -1, 0
+		for k := i + 2; k < len(toks) && open < 0; k++ {
+			switch {
+			case toks[k].op("(") || toks[k].op("["):
+				depth++
+			case toks[k].op(")") || toks[k].op("]"):
+				depth--
+			case depth == 0 && toks[k].op("{"):
+				open = k
+			case depth == 0 && toks[k].op(";"):
+				k = len(toks)
+			}
+		}
+		if open < 0 {
+			continue
+		}
+		end := closeOf(toks, open)
+		for k := open + 1; k+2 < end; k++ {
+			if toks[k].Kind == Var && toks[k].Text == "$this" && memberOp(true, toks[k+1]) && toks[k+2].Kind == Ident {
+				if out == nil {
+					out = map[string]map[string]bool{}
+				}
+				c := strings.ToLower(owner.name)
+				if out[c] == nil {
+					out[c] = map[string]bool{}
+				}
+				out[c]["$"+toks[k+2].Text] = true
+			}
+		}
+	}
+	return out
+}
+
+// phpNamespaceFacts reports whether a PHP file declares more than one
+// namespace, and how many times it declares each class name (lower case,
+// short), as the project index counts them (fileIndex.MultiNS).
+func phpNamespaceFacts(toks []Token) (bool, map[string]int) {
+	ns := 0
+	decls := map[string]int{}
+	for i, t := range toks {
+		if t.Kind != Ident || i > 0 && memberOp(true, toks[i-1]) {
+			continue
+		}
+		switch {
+		case wordFold(t, "namespace") && !(i+1 < len(toks) && toks[i+1].op(`\`)):
+			ns++
+		case wordFold(t, "class") && i+1 < len(toks) && toks[i+1].Kind == Ident && !(i > 0 && wordFold(toks[i-1], "new")):
+			decls[strings.ToLower(toks[i+1].Text)]++
+		}
+	}
+	return ns > 1, decls
 }
 
 // propNew is the class an untyped private property p of class c holds when
