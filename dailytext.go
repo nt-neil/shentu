@@ -18,7 +18,9 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"dry_surface": {"\nAttack detection: --dry-run does not build the vulnerability surface (surface.json); `shentu patrol --daily` does.\n", "\n攻擊偵測：--dry-run 不會建立漏洞面（surface.json）；`shentu patrol --daily` 才會。\n"},
 	"det_err":     {"\nAttack detection: %s\n", "\n攻擊偵測：%s\n"},
 
-	"ssh_failed":  {"\n\nNot checked: SSH logins (%q).\n", "\n\n沒檢查到：SSH 登入（%q）。\n"},
+	"ssh_failed": {"\n\nNot checked: SSH logins (%q).\n", "\n\n沒檢查到：SSH 登入（%q）。\n"},
+	"winblock_sweep": {"\n\nNot done: removing the expired Windows Firewall blocks (%q); each block's own scheduled task still removes it at its time.\n",
+		"\n\n沒做到：移除已到期的 Windows 防火牆封鎖（%q）；每筆封鎖到期時，它自己的排程工作仍會移除它。\n"},
 	"ssh_cut":     {"a login log was cut short or could not be read", "有登入紀錄被截斷或讀不到"},
 	"ssh_partial": {"\n\nNot checked in full: SSH logins (%q); the failed logins counted are a lower bound%s.\n", "\n\n沒有全部檢查到：SSH 登入（%q）；算到的登入失敗次數只是下限%s。\n"},
 	"ssh_root":    {" (run Shentu as root to read every log)", "（用 root 執行神荼才讀得到所有紀錄）"},

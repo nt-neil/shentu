@@ -8,6 +8,25 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Windows: `block_ip` and `unblock_ip` work. A block is one Windows Firewall rule in the rule group
+  `Shentu`, named `Shentu-Block-<address>`, inbound, on every profile, and a one-time scheduled task
+  `\Shentu\Shentu-Block-<address>`, run as SYSTEM (and at the next start if the host was off), that
+  removes the rule when the block ends, so a block ends even if shentu stops or is removed. The patrol
+  also removes rules past their time, and `shentu service uninstall` removes every block shentu made.
+  shentu removes only rules it made (named `Shentu-Block-` and in its own record in the state
+  directory): a rule of its name in another group is refused, and one the user put in the group stays;
+  uninstall skips, with a warning, a rule shentu made that was since moved to another group. The patrol
+  service and ShentuBot change that record in turn, under a lock across processes; a damaged record
+  stops blocking and removing until it is repaired, and the error says where it is and how.
+  Each block is read back from the firewall store and the task store, the task's start included; one
+  that does not read back as written, or whose PowerShell fails or is cut off midway, is taken out
+  again and reported as failed, and if that fails too the error names the rule left behind. A block
+  lasts at least a minute on Windows. A block is refused when Windows
+  Firewall is off for a profile in force, or when group policy ignores local rules
+  (`AllowLocalPolicyMerge` 0). As on Linux it refuses loopback, this host's own addresses, its default
+  gateways and DNS servers and the addresses of current SSH and RDP sessions, and goes through the
+  same gate: the login evidence is the Security log (4624, 4625), and from a chat channel only an
+  address with verified evidence is blocked, with no override.
 - Design change: app_code_audit no longer lists in its findings a finding that the calls across
   files show checked, when the check is certain: every file's calls pass of the audit ran to its end
   with nothing cut (no limit, no capped or ambiguous call, no clock), none of them reports the line,
@@ -64,6 +83,17 @@ Chinese for the zh-TW pages; keep the two in step.
   after the element, a sink too, was not reported.
 
 ### Known issues
+
+- `block_ip` on Windows, as on Linux: the address in `SSH_CLIENT` is compared as written (not
+  normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and a
+  session opened between the connection table's read and the rule being written is not protected.
+  Both platforms are to be fixed together.
+- `block_ip` on Windows checks that Windows Firewall is on and that group policy does not ignore local
+  rules; a firewall policy set by MDM (Intune) is not checked, and under one a block rule may do
+  nothing.
+- `block_ip` on Windows: a block's task is due at the block's end written with its UTC offset; if it
+  does not run then (for example the host's clock or time zone was changed during the block), the
+  patrol removes the rule after the block's end, within one patrol run.
 
 - A line one file's calls pass reports in another file, past the cap of 20 findings of one rule in
   one file, may still be marked `checked_by` there (it is never moved to `checked`): what a pass's

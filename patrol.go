@@ -648,6 +648,11 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 	}()
 	zh := isZh(cfg)
 	all, sshUnchecked := checks(ctx, cfg, env, st, daily)
+	// Windows: blocks past their time, should their own task not have
+	// run (block_ip, winfirewall.go). Elsewhere nothing.
+	if _, err := tools.SweepWinBlocks(ctx); err != nil {
+		sshUnchecked += fmt.Sprintf(dt(zh, "winblock_sweep"), cutLine(mask(err.Error())))
+	}
 	unchecked := uncheckedSection(st.Profile.Risks, zh) + notYetSection(st.Profile.Risks, zh) + sshUnchecked // listed in every report, never pushed
 	if daily {
 		// Once a day: installed packages with vulnerabilities that are being exploited now.

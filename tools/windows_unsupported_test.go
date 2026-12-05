@@ -34,8 +34,8 @@ func TestLinuxOnlyToolsErrorOnWindows(t *testing.T) {
 			t.Errorf("%s is listed as supported on Windows but is no tool", n)
 		}
 	}
-	if !names["block_ip"] || windowsSupported["block_ip"] || windowsSupported["unblock_ip"] || refused < 2 {
-		t.Error("block_ip and unblock_ip must be refused on Windows")
+	if !names["block_ip"] || !windowsSupported["block_ip"] || !windowsSupported["unblock_ip"] || refused == 0 {
+		t.Error("block_ip and unblock_ip run on Windows (winfirewall.go); the Linux-only tools are refused")
 	}
 }
 

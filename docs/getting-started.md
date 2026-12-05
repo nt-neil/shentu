@@ -268,7 +268,11 @@ Windows APIs, build 17763) but not verified on GitHub-hosted runners (they offer
 4. Start them with `shentu service start` and `shentu service start --bot`. Both run as
    LocalSystem (reading the Security log needs it), each stopped and restarted on its own.
 
-Limits: Windows is read-only (`block_ip` and `unblock_ip` are not supported); `shentu setup`
+`block_ip` and `unblock_ip` work on Windows with Windows Firewall rules in the group `Shentu`,
+each removed at its end by a one-time scheduled task in `\Shentu\`; `shentu service uninstall`
+removes every block Shentu made (rules you put in the group stay). The only change Shentu makes on Windows is these rules and tasks.
+
+Limits: `shentu setup`
 does not run on Windows yet, so the configuration is written by hand; no MSI; the binary is not
 code-signed, so SmartScreen may warn and Microsoft Defender or another antivirus may flag it
 (Shentu reads the event log, autostart keys and WMI subscriptions, as malware scanners do).
