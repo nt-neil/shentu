@@ -911,6 +911,16 @@ func regText(r RegValue) string {
 // winIISConfig is applicationHost.config under the system root.
 const winIISConfig = `\System32\inetsrv\config\applicationHost.config`
 
+// winSystemRoot is the host's system root (C:\Windows when unread).
+func winSystemRoot(ws WinSource) string {
+	if v, err := ws.RegValues(KeyCurrentVersion); err == nil {
+		if r := strings.TrimRight(regString(v, "SystemRoot"), `\`); r != "" { // masked: the root is output too (web roots, unread notes)
+			return r
+		}
+	}
+	return `C:\Windows`
+}
+
 // Accounts reports the local accounts alone, for the accounts_audit tool.
 func (WindowsCollector) Accounts(src Source) Obs[[]Account] {
 	ws, ok := src.(WinSource)
@@ -955,12 +965,7 @@ func (WindowsCollector) Web(src Source) Obs[Web] {
 // service means no IIS, which is an empty, known web fact (as on Linux
 // without nginx or Apache).
 func winWeb(ws WinSource, svcs []WinService, svcErr error) Obs[Web] {
-	root := `C:\Windows`
-	if v, err := ws.RegValues(KeyCurrentVersion); err == nil {
-		if r := strings.TrimRight(regString(v, "SystemRoot"), `\`); r != "" { // masked: the root is output too (web roots, unread notes)
-			root = r
-		}
-	}
+	root := winSystemRoot(ws)
 	path := root + winIISConfig
 	b, err := ws.ReadFile(path)
 	switch {

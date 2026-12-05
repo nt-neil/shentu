@@ -35,6 +35,13 @@ Chinese for the zh-TW pages; keep the two in step.
 - Windows `block_ip` cleanup: the patrol forgets a block that ended, whose rule and task are both gone,
   without starting PowerShell; uninstall removes a task left in `\Shentu\` only when its name is
   exactly of shentu's form (`Shentu-Block-` and the address, compared case-sensitively).
+- Windows: attack detection reads IIS's access logs (the W3C format, IIS's default), in the patrol and
+  in `shentu detect`. Each site's log folder comes from applicationHost.config (the site's own
+  `<logFile>`, else the site defaults', then `W3SVC<id>`), and the newest two files of each site are
+  read, so the end of one period is read after IIS moved on to the next file. The fields are read in the
+  order of the `#Fields` line above them, also when IIS writes a new one in the middle of a file. A log
+  is verified when only SYSTEM, Administrators and TrustedInstaller can change it, and the folders
+  above it up to the log directory; the lines of any other log are read as unverified.
 - Design change: app_code_audit no longer lists in its findings a finding that the calls across
   files show checked, when the check is certain: every file's calls pass of the audit ran to its end
   with nothing cut (no limit, no capped or ambiguous call, no clock), none of them reports the line,
@@ -99,6 +106,10 @@ Chinese for the zh-TW pages; keep the two in step.
 - `block_ip` on Windows checks that Windows Firewall is on and that group policy does not ignore local
   rules; a firewall policy set by MDM (Intune) is not checked, and under one a block rule may do
   nothing.
+- Attack detection on Windows reads no error log, so no attempt there is backed by one; IIS's central
+  logging (one file for every site) and its IIS, NCSA and custom formats are not read (a site using one
+  is reported as not read); the folders above the log directory are not judged. Block proposals from
+  detection on Windows come later.
 - `block_ip` on Windows: a block's task is due at the block's end written with its UTC offset; if it
   does not run then (for example the host's clock or time zone was changed during the block), the
   patrol removes the rule after the block's end, within one patrol run.

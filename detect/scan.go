@@ -51,7 +51,17 @@ func ScanAccess(src hostenv.Source, ls hostenv.LogSource, cur *Cursor, dropped s
 	if err != nil {
 		return keep(cur), ReadResult{}, sig, err
 	}
+	if p.w3c { // the field order the read starts in: the cursor's, else the log's head
+		if cur != nil && cur.W3CFields != "" {
+			p.Directive([]byte(cur.W3CFields))
+		} else {
+			p.Directive([]byte(w3cHead(src, ls.Path)))
+		}
+	}
 	c, res, err := ReadLog(src, ls.Path, cur, b, ReadOpts{Want: &ls, Trust: trust}, scanLine(p, &sig, fn))
+	if p.w3c {
+		c.W3CFields = p.W3CFields()
+	}
 	return c, res, sig, err
 }
 
@@ -59,6 +69,9 @@ func ScanAccess(src hostenv.Source, ls hostenv.LogSource, cur *Cursor, dropped s
 // and gives fn the records.
 func scanLine(p *Parser, sig *Signals, fn func(AccessRecord, Line)) func(Line) {
 	return func(l Line) {
+		if !l.Cut && p.Directive(l.Text) {
+			return
+		}
 		sig.Lines++
 		var r AccessRecord
 		var ok bool
