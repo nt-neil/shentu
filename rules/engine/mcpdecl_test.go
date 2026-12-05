@@ -102,6 +102,8 @@ func TestSchemaParsePasses(t *testing.T) {
 		{"safeParse(...).data, helper in the file", map[string]string{"tools.ts": sdk + same + "export const TOOLS = [{ name: \"g\", schema: Args, handler: async (args) => {\n  const r = Args.safeParse(args);\n  return runGit(r.data.branch);\n} }];\n"}, true},
 		{"await parseAsync, helper in the file", map[string]string{"tools.ts": sdk + same + "export const TOOLS = [{ name: \"g\", schema: Args, handler: async (args) => {\n  const p = await Args.parseAsync(args);\n  return runGit(p.branch);\n} }];\n"}, true},
 		{"JSON.parse, helper in the file: as before", map[string]string{"tools.ts": sdk + same + "export const TOOLS = [{ name: \"g\", schema: Args, handler: async (args) => {\n  const p = JSON.parse(args.raw);\n  return runGit(p.branch);\n} }];\n"}, false},
+		{"semver.parse and acorn.parse, helper in the file: as before", map[string]string{"tools.ts": sdk + same + "export const TOOLS = [{ name: \"g\", schema: Args, handler: async (args) => {\n  runGit(semver.parse(args.v));\n  return runGit(acorn.parse(args.src));\n} }];\n"}, false},
+		{"this.schema.parse, helper in the file", map[string]string{"tools.ts": sdk + same + "export class GitLogTool {\n  inputSchema = Args;\n  async run(params) {\n    const p = this.schema.parse(params);\n    return runGit(p.branch);\n  }\n}\n"}, true},
 		{"Date.parse, helper in the file: as before", map[string]string{"tools.ts": sdk + same + "export const TOOLS = [{ name: \"g\", schema: Args, handler: async (args) => runGit(Date.parse(args.when)) }];\n"}, false},
 	} {
 		var paths []string

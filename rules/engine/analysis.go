@@ -2019,15 +2019,17 @@ var passModules = words("base64 parse binascii codecs html Buffer")
 // returns its input checked for type, the strings unchanged, so input through
 // it is still the input, followed into project functions (an MCP tool's
 // Args.parse(args) handed to a helper running execSync). A well-known parser
-// (JSON.parse, Date.parse, path.parse, url.parse, querystring.parse) is not
-// one: what it returns stays a guess, as before.
+// named by its usual receiver (knownParsers: JSON.parse, path.parse,
+// semver.parse, acorn.parse...) is not one: what it returns stays a guess, as
+// before. The receiver is the chain's first name, so this.schema.parse and
+// z.object({...}).parse count.
 func schemaParse(t []Token, start, n int) bool {
 	return schemaParseNames[t[n].Text] && n >= start+2 && memberOp(false, t[n-1]) && !knownParsers[t[start].Text]
 }
 
 var (
 	schemaParseNames = words("parse safeParse parseAsync safeParseAsync")
-	knownParsers     = words("JSON Date Number BigInt Math path url querystring qs URLSearchParams")
+	knownParsers     = words("JSON Date Number BigInt Math path url querystring qs URLSearchParams ipaddr semver uuid bytes acorn esprima espree parse5 chrono")
 )
 
 // arrayPassArgs are, for the PHP array functions among passFuncs, how many

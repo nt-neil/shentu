@@ -113,8 +113,9 @@ Chinese for the zh-TW pages; keep the two in step.
   `Args.safeParse(x).data`, `await Args.parseAsync(x)`) returns its input checked for type, the
   strings unchanged: what it returns is still the input when passed to a function of the project, in
   the same file or another (`const { branch } = Args.parse(args); runGit(branch)`, `runGit` running
-  `execSync`). Before, only a sink right after it was reported. `JSON.parse`, `Date.parse`,
-  `path.parse`, `url.parse` and `querystring.parse` are as before.
+  `execSync`). Before, only a sink right after it was reported. A receiver written in lower case,
+  a chain (`z.object({...}).parse(x)`) and `this.schema.parse(x)` count. The well-known parsers
+  are as before, named by their receiver: `JSON`, `Date`, `Number`, `BigInt`, `Math`, `path`, `url`, `querystring`, `qs`, `URLSearchParams`, `ipaddr`, `semver`, `uuid`, `bytes`, `acorn`, `esprima`, `espree`, `parse5`, `chrono`.
 
 ### Known issues
 
@@ -165,6 +166,10 @@ Chinese for the zh-TW pages; keep the two in step.
   annotated `Optional[Color]`, `Color | None` or with an enum of another file is still input, and so
   is one whose enum's name the file also gives another class or imports; a file must name
   `McpServer`, `CallToolRequestSchema`, `FastMCP` or `mcp` (an import from it) for its tools to be read.
+- JavaScript schema checks: the parsers left out are named by the receiver only, so one reached
+  another way (`globalThis.JSON.parse(x)`, a parser imported under another name) passes its input
+  into functions, and `contentType.parse(req).type` is input; what `JSON.parse` and
+  `querystring.parse` return is still not followed into functions.
 - MCP tool declarations not read: a handler imported from another file (`handler: runLog`, `runLog`
   imported) or written as a member or a bound function (`impl.fn`, `fn.bind(this)`); a class whose
   `inputSchema` or `run` is its parent class's, a class expression, and `inputSchema` set as a
