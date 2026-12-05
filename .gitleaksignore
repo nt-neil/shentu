@@ -1,0 +1,6 @@
+# File names in /var/lib/dpkg/info ("libkeyutils1:amd64.triggers") in recorded
+# fixtures, read as generic-api-key: no secret.
+hostenv/testdata/linux/debian11-root/manifest.json:generic-api-key:1389
+hostenv/testdata/linux/debian11-root/manifest.json:generic-api-key:1438
+hostenv/testdata/linux/ubuntu2004-root/manifest.json:generic-api-key:1859
+hostenv/testdata/linux/ubuntu2004-root/manifest.json:generic-api-key:1910
