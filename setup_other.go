@@ -30,6 +30,12 @@ func setupPrivilege() error {
 // replace it).
 var configOwner = 0
 
+// ownedBySetup: fi (p's) is owned by configOwner, root.
+func ownedBySetup(_ string, fi os.FileInfo) bool {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return ok && int(st.Uid) == configOwner
+}
+
 // prepareConfigDir makes the folder setup writes its files to, and checks
 // it is root's alone, as secureDir does on Windows: a link, a folder
 // another user owns, or one that group or others may write is refused,

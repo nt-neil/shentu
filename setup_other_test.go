@@ -139,3 +139,38 @@ func TestPrepareConfigDirTrusted(t *testing.T) {
 		t.Errorf("link: %v", err)
 	}
 }
+
+// S-373-r3-2: setup starts by removing the new files an earlier run left
+// (env.<digits>.tmp may hold an old key): only regular files with those
+// names that root owns; links, other names, folders and others' files stay.
+func TestCleanSetupTemps(t *testing.T) {
+	prev := configOwner
+	t.Cleanup(func() { configOwner = prev })
+	configOwner = os.Geteuid()
+	d := t.TempDir()
+	other := filepath.Join(t.TempDir(), "victim")
+	os.WriteFile(other, []byte("x"), 0o600)
+	for _, n := range []string{"env.123.tmp", "llm.toml.4.tmp", "setup.toml.987654.tmp", "env.tmp", "shentu.toml.1.tmp", "env.12a.tmp"} {
+		os.WriteFile(filepath.Join(d, n), []byte("old"), 0o600)
+	}
+	os.Symlink(other, filepath.Join(d, "env.55.tmp"))
+	os.Mkdir(filepath.Join(d, "setup.toml.7.tmp"), 0o700)
+	cleanSetupTemps(d)
+	gone := map[string]bool{"env.123.tmp": true, "llm.toml.4.tmp": true, "setup.toml.987654.tmp": true}
+	for _, n := range []string{"env.123.tmp", "llm.toml.4.tmp", "setup.toml.987654.tmp", "env.tmp", "shentu.toml.1.tmp", "env.12a.tmp", "env.55.tmp", "setup.toml.7.tmp"} {
+		_, err := os.Lstat(filepath.Join(d, n))
+		if gone[n] != (err != nil) {
+			t.Errorf("%s: removed %v, want %v", n, err != nil, gone[n])
+		}
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Error("the link's target was removed")
+	}
+	// Someone else's file of that name stays.
+	os.WriteFile(filepath.Join(d, "env.9.tmp"), []byte("x"), 0o600)
+	configOwner = os.Geteuid() + 1
+	cleanSetupTemps(d)
+	if _, err := os.Lstat(filepath.Join(d, "env.9.tmp")); err != nil {
+		t.Error("a file root does not own was removed")
+	}
+}

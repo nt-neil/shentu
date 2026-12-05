@@ -289,6 +289,8 @@ Full steps: `packaging/windows/INSTALL.md`.
 | A block fails with "nft not found" | Install nftables (step 0) |
 | `LLM unavailable` in a report | Check the key and the network; for a local model, `systemctl status ollama` |
 | Patrol says `notify failed` | Check the URL in `/etc/shentu/env`; findings are kept and sent next time |
+| `shentu setup` says `refusing /etc/shentu` | The folder must be root's, not a link, and not writable by group or others: `sudo chown root /etc/shentu && sudo chmod go-w /etc/shentu`, or replace a link with the folder itself. With `SHENTU_CONFIG=/path/shentu.toml` the same holds for `/path` |
+| `shentu setup` says `… is a link` | `env`, `llm.toml` and `setup.toml` in the configuration folder must be files of their own: remove the link (keep a copy of what it pointed to if you need it) and run setup again |
 
 ## What Shentu will and will not do
 

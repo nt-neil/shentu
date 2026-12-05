@@ -253,6 +253,8 @@ Microsoft Defender 或其他防毒也可能誤判（Shentu 會讀取事件記錄
 | 封鎖失敗，說找不到 nft | 照步驟 0 安裝 nftables |
 | 報告裡出現 `LLM unavailable` | 檢查金鑰和網路；用本機模型的話，檢查 `systemctl status ollama` |
 | 巡邏出現 `notify failed` | 檢查 `/etc/shentu/env` 裡的網址；這次的告警會保留，下次巡邏再送 |
+| `shentu setup` 出現 `refusing /etc/shentu` | 這個資料夾必須是 root 的、不是連結、群組和其他人不能寫入：`sudo chown root /etc/shentu && sudo chmod go-w /etc/shentu`；是連結的話，改成實際的資料夾。用 `SHENTU_CONFIG=/path/shentu.toml` 指定位置時，`/path` 也要符合同樣的條件 |
+| `shentu setup` 出現 `… is a link` | 設定資料夾裡的 `env`、`llm.toml`、`setup.toml` 必須是一般檔案：移除連結（需要的話先保留它指向的內容），再重跑 setup |
 
 ## Shentu 會做和不會做的事
 

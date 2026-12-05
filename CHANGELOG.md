@@ -56,6 +56,9 @@ Chinese for the zh-TW pages; keep the two in step.
   service that is starting or stopping, sets one changed to Manual or Disabled back to start with
   Windows, and refuses one that runs another binary. Notifications only stops `ShentuBot` and sets
   it to Disabled. A local model needs Ollama for Windows installed and running first.
+- `shentu setup` removes, when it starts, the new files an earlier run left in the configuration
+  folder when it stopped before renaming them (`env.<digits>.tmp` may hold an older key): only
+  regular files with those names that root (on Windows SYSTEM or Administrators) owns.
 - `shentu setup`, on every system: a key, webhook URL or bot token is asked for only where it can be
   hidden as it is typed. Where the terminal's echo cannot be turned off it is not asked for: set
   `SHENTU_API_KEY`, `SHENTU_NOTIFY_URL` or `SHENTU_BOT_TOKEN`, or with `--provider` send the key on
@@ -122,6 +125,15 @@ Chinese for the zh-TW pages; keep the two in step.
   end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
   text, and a self-closing element never closed: the rest of the file was not analysed, and code
   after the element, a sink too, was not reported.
+
+### Upgrade notes
+
+- `shentu setup` now stops, changing nothing, where the configuration folder (`/etc/shentu`, or the
+  folder of `SHENTU_CONFIG`) is a link, is not root's, or group or others may write to it, and where
+  `env`, `llm.toml` or `setup.toml` in it is a link. Fix: `sudo chown root /etc/shentu && sudo chmod
+  go-w /etc/shentu`; replace a link with the folder or file itself. On Windows `%ProgramData%\Shentu`
+  must be SYSTEM's and Administrators' only, as the services already required. Patrols and the bot
+  read the configuration as before.
 
 ### Known issues
 

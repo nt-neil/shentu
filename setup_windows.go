@@ -105,6 +105,17 @@ func echoOff() (func(), error) {
 	return func() { windows.SetConsoleMode(h, mode) }, nil
 }
 
+// ownedBySetup: p is owned by SYSTEM or Administrators (or
+// TrustedInstaller), as a file an elevated setup made is.
+func ownedBySetup(p string, _ os.FileInfo) bool {
+	sd, err := windows.GetNamedSecurityInfo(p, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err != nil {
+		return false
+	}
+	o, _, err := sd.Owner()
+	return err == nil && trustedSID(o)
+}
+
 // fileMode: the new file takes the folder's ACL (inherited); its owner is
 // the elevated administrator's default (Administrators).
 func fileMode(*os.File, os.FileMode) error { return nil }
