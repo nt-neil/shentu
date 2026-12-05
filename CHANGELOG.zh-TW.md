@@ -17,6 +17,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - PHP：變數沒有寫型別，但程式碼看得出物件屬於哪個類別時，呼叫它的方法現在會接到那個類別的方法，同一個檔案或專案裡其他檔案都算：`get_c` 的每個 `return` 都是 `new C(...)` 時的 `$c = get_c()` 和 `get_c()->m()`；方法的每個 `return` 都是 `new self`、`new C(...)` 或 `self::$instance`，而且 `$instance` 是 `private static` 屬性、類別裡每次寫入它都是 `new self` 或 `new C(...)` 時的 `$c = C::instance()` 和 `C::instance()->m()`；`make`（宣告在 `K` 或 `K` 繼承的類別）的每個 `return` 都是 `new static` 時的 `K::make()->m()`，類別是 `K`；以及在宣告屬性 `c` 的類別方法裡寫 `$this->c->m()`，條件是 `c` 宣告了類別型別（`private C $c`，或寫在 `__construct(private C $c)` 的參數裡），或是沒寫型別的 private，而且檔案裡每一處 `->c` 都是 `$this->c = new C(...)`（同一個類別）或 `$this->c->...`。
 - PHP：用別名引入的類別（`use Lib\K as KK;` 之後寫 `new KK()`、`KK::m()`）現在找得到：索引原本把別名記成類別本身的名稱（`K`），所以這種呼叫不會追進去。群組 use（`use Lib\{K as KK};`）和 `use A, B as C;` 的每一項都會建索引，`use function`、`use const` 不算類別。use 寫出完整名稱、但專案裡沒有的類別（例如在 vendor/ 裡）不追進去，原本會接到專案裡同名的類別。完整寫出的名稱（`new \KK()`、`new \K()`）不套用 use；一個檔案有多個 namespace 時，只追完整寫出的名稱，因為 use 和 namespace 只在檔案的一部分有效。singleton 的 `self::$i instanceof C` 和 `$this->c instanceof C` 都算成讀取。
 - TypeScript（.tsx）：JSX tag 帶型別參數時（`<List<Item> value={v} />`、`<List<Item>>{...}</List>`、`<ui.List<A<B>> />`），型別參數在對應的 `>` 結束，tag 會讀到真正的結尾。之前型別參數的 `>` 被當成 tag 結尾，後面的屬性被當成文字；自閉合的 tag 一直沒有關上，檔案其餘部分沒有分析，之後的程式碼（包括 sink）也不會報告。
+- PHP：沒有人呼叫的方法，透過屬性呼叫同一個檔案宣告的類別（`private C $c;`、建構子的 `private C $c` 參數，或建構子用 `new C()` 設定、沒寫型別的 private 屬性）時，現在會追進那個類別的方法：這種方法裡的 `$this->c->m($_GET['x'])`，單獨掃描和專案掃描都會報 `C::m` 裡的 sink。之前只有方法有人呼叫，或 `C` 宣告在別的檔案時才會報。
 
 ### 已知問題
 
@@ -33,6 +34,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - 以下寫法不追蹤：hook 名稱不是字面值（`apply_filters($name, ...)`）；註冊時直接寫 closure（`add_filter('hook', function ($v) { ... })`）；callback 放在變數裡或用 new 建立（`[$obj, 'm']`、`[new C(), 'm']`）；有 namespace 的函式名稱（`'NS\\cb'`）；`_ref_array` 的清單不是字面值或帶有 key。
 - callback 寫成 `[$this, 'm']` 或 `[static::class, 'm']` 時，一律接到寫註冊的那個類別的 `m`，子類別覆寫的 `m` 不追；`[parent::class, 'm']` 則完全不追。`accepted_args` 寫成字串（`'0'`）或 `-1` 時，當成不是字面值，所有參數都傳。
 - 來自 `global $c` 或沒寫型別的參數的物件，不推斷類別；沒寫型別的 public、protected 屬性，以及可能回傳其他值（`return null`）或有 `yield` 的函式也一樣。類別不確定時不追：透過 `self::make()`、`static::make()` 或函式拿到的 `new static`；`public`、`protected` 的 static 屬性，或寫入 `new static` 的 static 屬性；沒寫型別的 private 屬性有其他寫法（`return $this->c`、當參數、在 `list()`／`foreach`／`[...] =` 裡、前面有 `&`、`unset`、寫在別的物件上如 `$o->c`），或檔案裡有 `->{...}`、`->$name`，或類別有 trait、`__get`／`__set`、`foreach ($this as ...)`；singleton 用 `??` 讀取（`return self::$i ?? (self::$i = new self())`）。完整寫出命名空間的呼叫（`\App\get_c()`）不推斷類別。透過 Reflection（`ReflectionProperty::setValue`）或 `unserialize` 寫入的屬性，仍然當成檔案裡寫入的那個類別。有型別的屬性接到宣告型別的方法，子類別覆寫的方法不追。檔案裡沒有其他地方呼叫這個方法時，單獨掃這個檔案不會追進去（`$c = new C(); $c->m($_GET['x'])` 也是）；完整掃描時，專案那一輪會從其他檔案追進去。
+- PHP 透過屬性呼叫（`$this->c->m()`）時，這幾種情況不追：屬性宣告在上層類別、類別只寫在註解裡（`/** @var C */`），以及掃描的檔案呼叫到另一個檔案的方法，而呼叫寫在那個方法裡。
 
 ## v0.5.9 — 2026-11-30
 
