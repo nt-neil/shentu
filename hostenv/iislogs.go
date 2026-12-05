@@ -24,6 +24,7 @@ type IISLogSite struct {
 	Dir     string // the directory the site's W3SVC<id> folder is in
 	Format  string // W3C, IIS, NCSA or Custom
 	Enabled bool
+	Target  string // logTargetW3C: File, ETW or both ("File,ETW")
 }
 
 // iisLogFile is <logFile>'s attributes detect reads (empty: not set).
@@ -31,12 +32,14 @@ type iisLogFile struct {
 	Directory string `xml:"directory,attr"`
 	LogFormat string `xml:"logFormat,attr"`
 	Enabled   string `xml:"enabled,attr"`
+	Target    string `xml:"logTargetW3C,attr"`
 }
 
 // ParseIISLogs returns each site's logging from an applicationHost.config,
 // in file order, its directory's %SystemDrive%, %windir% and %SystemRoot%
 // expanded from systemRoot. central is the server's centralLogFileMode
 // when it is not the per-site default ("CentralW3C", "CentralBinary").
+// ErrIISSitesElsewhere: the sites are in another file (configSource).
 func ParseIISLogs(b []byte, systemRoot string) (sites []IISLogSite, central string, err error) {
 	var cfg struct {
 		Log struct {
@@ -51,6 +54,9 @@ func ParseIISLogs(b []byte, systemRoot string) (sites []IISLogSite, central stri
 	}
 	if err := xml.Unmarshal(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")), &cfg); err != nil {
 		return nil, "", err
+	}
+	if bytes.Contains(b, []byte("configSource")) && sitesElsewhere(b) {
+		return nil, "", ErrIISSitesElsewhere
 	}
 	if m := strings.TrimSpace(cfg.Log.Mode); m != "" && !strings.EqualFold(m, "Site") {
 		central = m
@@ -80,12 +86,59 @@ func ParseIISLogs(b []byte, systemRoot string) (sites []IISLogSite, central stri
 		sites = append(sites, IISLogSite{
 			ID:      strings.TrimSpace(s.ID),
 			Name:    s.Name,
-			Dir:     strings.TrimRight(dir, `\`),
+			Dir:     winDirClean(dir),
 			Format:  pick(own.LogFormat, cfg.Defaults.LogFormat, "W3C"),
 			Enabled: !strings.EqualFold(pick(own.Enabled, cfg.Defaults.Enabled, "true"), "false"),
+			Target:  pick(own.Target, cfg.Defaults.Target, "File"),
 		})
 	}
 	return sites, central, nil
+}
+
+// ErrIISSitesElsewhere: <sites configSource=…> keeps the sites, and their
+// logging, in another file, which is not read.
+var ErrIISSitesElsewhere = errors.New("the sites are in another file (configSource)")
+
+// sitesElsewhere reports a <sites> element with a configSource attribute.
+func sitesElsewhere(b []byte) bool {
+	d := xml.NewDecoder(bytes.NewReader(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))))
+	var path []string
+	for {
+		tok, err := d.Token()
+		if err != nil {
+			return false
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			path = append(path, t.Name.Local)
+			if strings.Join(path, ">") == "configuration>system.applicationHost>sites" {
+				for _, a := range t.Attr {
+					if a.Name.Local == "configSource" {
+						return true
+					}
+				}
+				return false
+			}
+		case xml.EndElement:
+			path = path[:len(path)-1]
+		}
+	}
+}
+
+// winDirClean drops a directory's trailing backslashes, keeping a drive
+// root's own ("D:\", not "D:", which is the drive's current directory).
+func winDirClean(dir string) string {
+	d := strings.TrimRight(dir, `\`)
+	if len(d) == 2 && d[1] == ':' {
+		d += `\`
+	}
+	return d
+}
+
+// winAbsDir: a drive's absolute path (X:\…) or a UNC one (\\…).
+func winAbsDir(d string) bool {
+	return strings.HasPrefix(d, `\\`) || len(d) >= 3 && d[1] == ':' && d[2] == '\\' &&
+		(d[0] >= 'A' && d[0] <= 'Z' || d[0] >= 'a' && d[0] <= 'z')
 }
 
 // keyIISComponents lists IIS's installed role services, HttpLogging 1
@@ -115,6 +168,9 @@ func (WindowsCollector) WebLogs(src Source) Obs[[]LogSource] {
 		return Unknown[[]LogSource](Classify(err), "applicationHost.config could not be read")
 	}
 	sites, central, err := ParseIISLogs(b, root)
+	if errors.Is(err, ErrIISSitesElsewhere) {
+		return Partial[[]LogSource](nil, ReasonUnsupported, "IIS logs not read: "+err.Error())
+	}
 	if err != nil {
 		return Unknown[[]LogSource](ReasonParse, "applicationHost.config could not be parsed")
 	}
@@ -125,12 +181,20 @@ func (WindowsCollector) WebLogs(src Source) Obs[[]LogSource] {
 		return Partial[[]LogSource](nil, ReasonUnsupported, "IIS logs every site to one file (centralLogFileMode "+central+"): not read yet")
 	}
 	var out []LogSource
-	var unread []string
+	var unread, unsupported []string
 	for _, s := range sites {
 		if !s.Enabled || s.ID == "" {
 			continue
 		}
-		dir := s.Dir + `\W3SVC` + s.ID
+		if !strings.Contains(strings.ToLower(s.Target), "file") {
+			unsupported = append(unsupported, "site "+s.Name+" (logs to "+s.Target+", not to a file)")
+			continue
+		}
+		if strings.Contains(s.Dir, "%") || !winAbsDir(s.Dir) {
+			unsupported = append(unsupported, "site "+s.Name+" (log directory "+s.Dir+" is not an absolute path once expanded)")
+			continue
+		}
+		dir := strings.TrimSuffix(s.Dir, `\`) + `\W3SVC` + s.ID
 		cfg := path + " (site " + s.Name + ")"
 		if !strings.EqualFold(s.Format, "W3C") {
 			out = append(out, LogSource{Path: dir, Server: "iis", Kind: "access", Format: s.Format, Config: cfg})
@@ -179,32 +243,58 @@ func (WindowsCollector) WebLogs(src Source) Obs[[]LogSource] {
 			out = append(out, ls)
 		}
 	}
-	if len(unread) > 0 {
-		return Partial(out, ReasonPermission, "IIS log folders unread: "+strings.Join(unread, ", "))
+	switch {
+	case len(unread) > 0:
+		return Partial(out, ReasonPermission, "IIS logs not read: "+strings.Join(append(unread, unsupported...), ", "))
+	case len(unsupported) > 0:
+		return Partial(out, ReasonUnsupported, "IIS logs not read: "+strings.Join(unsupported, ", "))
 	}
 	return OK(out)
 }
 
 // winLogTrust says whether only SYSTEM, Administrators and TrustedInstaller
 // can change the log at p: the file and every folder from it up to the
-// sites' log directory top (where a folder could be replaced). The folders
-// above top are not judged.
+// sites' log directory top may be written by them only; the folders above
+// top, up to the drive or share root, may have entries added by others
+// (a drive root lets Users create folders) but not replaced: owner,
+// delete, delete-child and permission rights, and links (UntrustedAbove).
 func winLogTrust(ws WinSource, p, top string) (bool, Reason, string) {
-	if !strings.HasPrefix(strings.ToLower(p), strings.ToLower(top)+`\`) {
+	base := strings.TrimSuffix(top, `\`)
+	if !strings.HasPrefix(strings.ToLower(p), strings.ToLower(base)+`\`) {
 		return false, ReasonUnverified, p + " is not under " + top
 	}
-	for cur := p; ; cur = cur[:strings.LastIndex(cur, `\`)] {
+	above := false
+	for cur := p; cur != ""; cur = winLogParent(cur) {
 		sec, err := ws.FileSecurity(cur)
 		if err != nil {
 			return false, ReasonUnverified, cur + ": " + whyUnread(err)
 		}
-		if u := sec.Untrusted(); len(u) > 0 {
+		u := sec.Untrusted()
+		if above {
+			u = sec.UntrustedAbove()
+		}
+		if len(u) > 0 {
 			return false, ReasonUntrusted, cur + " can be changed by " + strings.Join(u, ", ")
 		}
-		if strings.EqualFold(cur, top) {
-			return true, "", ""
-		}
+		above = above || strings.EqualFold(strings.TrimSuffix(cur, `\`), base)
 	}
+	return true, "", ""
+}
+
+// winLogParent is the folder above p ("" above a drive root, X:\, or a share
+// root, \\server\share).
+func winLogParent(p string) string {
+	if strings.HasPrefix(p, `\\`) && strings.Count(strings.TrimSuffix(p[2:], `\`), `\`) <= 1 {
+		return ""
+	}
+	i := strings.LastIndex(strings.TrimSuffix(p, `\`), `\`)
+	switch {
+	case i < 0, len(p) <= 3 && len(p) >= 2 && p[1] == ':':
+		return ""
+	case i == 2 && p[1] == ':':
+		return p[:3]
+	}
+	return p[:i]
 }
 
 // AppUnits: IIS's applications have no journal: none.

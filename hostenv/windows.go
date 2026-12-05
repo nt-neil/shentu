@@ -79,9 +79,15 @@ func RedactRegValues(v map[string]RegValue) map[string]RegValue {
 // target's, and Link is the link's own: whoever may change the link can
 // point it elsewhere.
 type WinFileSecurity struct {
-	Owner   string           `json:"owner"`
-	Writers []string         `json:"writers,omitempty"`
-	Link    *WinFileSecurity `json:"link,omitempty"`
+	Owner   string   `json:"owner"`
+	Writers []string `json:"writers,omitempty"`
+	// Replacers may delete, rename or re-permission the entry, or delete a
+	// folder's children (DELETE, FILE_DELETE_CHILD, WRITE_DAC, WRITE_OWNER,
+	// GENERIC_ALL): a subset of Writers, which is what matters for the
+	// folders above a trusted one (a drive root lets Users add entries,
+	// not replace the ones there).
+	Replacers []string         `json:"replacers,omitempty"`
+	Link      *WinFileSecurity `json:"link,omitempty"`
 	// Dangling: a link whose target is missing. Owner and Writers are then
 	// empty; Link is the link's own. Never trusted: whoever can create the
 	// target decides what is read.
@@ -103,6 +109,30 @@ func (s WinFileSecurity) Untrusted() []string {
 		out = append(out, "owner "+s.Owner)
 	}
 	for _, w := range s.Writers {
+		if !trustedSIDs[w] {
+			out = append(out, w)
+		}
+	}
+	if s.Link != nil {
+		for _, u := range s.Link.Untrusted() {
+			out = append(out, "link "+u)
+		}
+	}
+	return out
+}
+
+// UntrustedAbove is Untrusted for a folder above a trusted one: who,
+// besides SYSTEM, Administrators and TrustedInstaller, owns it or may
+// replace what is in it (Replacers, not every writer). A link is judged
+// as Untrusted: whoever may change it may point it elsewhere.
+func (s WinFileSecurity) UntrustedAbove() []string {
+	var out []string
+	if s.Dangling {
+		out = append(out, "a link to a missing target")
+	} else if !trustedSIDs[s.Owner] {
+		out = append(out, "owner "+s.Owner)
+	}
+	for _, w := range s.Replacers {
 		if !trustedSIDs[w] {
 			out = append(out, w)
 		}

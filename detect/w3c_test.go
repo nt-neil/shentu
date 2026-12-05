@@ -125,3 +125,66 @@ func TestOpenedWin(t *testing.T) {
 		}
 	}
 }
+
+// A first run that starts past the log's first 64 KiB reads by the last
+// #Fields above where it starts, not the head's (S-369-2); the order kept
+// in the cursor is that one.
+func TestW3CFirstRunLastFields(t *testing.T) {
+	src, d := logDir(t)
+	var b strings.Builder
+	b.WriteString("#Software: Microsoft Internet Information Services 10.0\r\n" + iisFields + "\r\n")
+	for b.Len() < 200<<10 { // well past the head
+		b.WriteString("2026-12-05 10:11:12 10.0.0.5 GET /old - 80 - 203.0.113.7 x - 200 0 0 15\r\n")
+	}
+	swapped := "#Fields: date time cs-uri-stem cs-method c-ip sc-status"
+	b.WriteString("#Software: Microsoft Internet Information Services 10.0\r\n" + swapped + "\r\n")
+	for i := 0; i < 3000; i++ { // more than the first run reads, and past a 64 KiB chunk back
+		b.WriteString("2026-12-05 11:00:00 /new GET 203.0.113.9 200\r\n")
+	}
+	write(t, filepath.Join(d, "u_ex261205.log"), b.String(), os.O_CREATE)
+	ls := hostenv.LogSource{Path: "/logs/u_ex261205.log", Server: "iis", Kind: "access", Format: "W3C", Spec: "#Fields"}
+	var recs []AccessRecord
+	c, _, sig, err := ScanAccess(src, ls, nil, "", NewBudget(100<<10, time.Minute), nil, func(r AccessRecord, _ Line) { recs = append(recs, r) })
+	if err != nil || sig.Unparsed.Count != 0 || len(recs) == 0 || recs[0].Path != "/new" || recs[0].Method != "GET" || c.W3CFields != swapped {
+		t.Fatalf("%v unparsed %d records %d %.1v fields %q", err, sig.Unparsed.Count, len(recs), recs, c.W3CFields)
+	}
+}
+
+func TestW3CBefore(t *testing.T) {
+	head := iisFields + "\r\n"
+	body := strings.Repeat("2026-12-05 10:11:12 10.0.0.5 GET /a - 80 - 203.0.113.7 x - 200 0 0 15\r\n", 2000)
+	mid := "#Fields: date time c-ip\r\n"
+	s := head + body + mid + body
+	for _, c := range []struct {
+		name  string
+		start int
+		want  string
+	}{
+		{"after the second", len(s) - 10, "#Fields: date time c-ip"},
+		{"right after it", len(head + body + mid), "#Fields: date time c-ip"},
+		{"inside it: not whole", len(head+body) + 5, iisFields},
+		{"before it", len(head + body), iisFields},
+		{"at the start", 0, ""},
+	} {
+		if got := w3cBefore(strings.NewReader(s), int64(c.start)); got != c.want {
+			t.Errorf("%s: %q", c.name, got)
+		}
+	}
+}
+
+// IIS logs the stem decoded once: detect reads it as nginx reads the
+// request sent (S-369-4). A stem logged as /a%41 was sent as /a%2541, a
+// double encoding.
+func TestW3CStemDecodedOnce(t *testing.T) {
+	r, ok := W3CParser(iisFields).Parse([]byte("2026-12-05 10:11:12 10.0.0.5 GET /a%41 - 80 - 203.0.113.7 x - 200 0 0 15"))
+	if !ok || r.Request != "GET /a%41" {
+		t.Fatalf("%+v %v", r, ok)
+	}
+	q := Normalize(r)
+	n, _ := NginxParser(ngxCombinedSpec, "")
+	nr, _ := n.Parse([]byte(`203.0.113.7 - - [05/Dec/2026:10:11:12 +0000] "GET /a%2541 HTTP/1.1" 200 0 "-" "x"`))
+	nq := Normalize(nr)
+	if q.Path != nq.Path || q.RawPath != nq.RawPath || q.Encoded != nq.Encoded || !q.Encoded {
+		t.Errorf("IIS %q %q encoded %v; nginx %q %q encoded %v", q.Path, q.RawPath, q.Encoded, nq.Path, nq.RawPath, nq.Encoded)
+	}
+}

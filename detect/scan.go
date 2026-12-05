@@ -2,6 +2,7 @@ package detect
 
 import (
 	"context"
+	"io"
 
 	"github.com/nt-neil/shentu/hostenv"
 )
@@ -51,14 +52,15 @@ func ScanAccess(src hostenv.Source, ls hostenv.LogSource, cur *Cursor, dropped s
 	if err != nil {
 		return keep(cur), ReadResult{}, sig, err
 	}
-	if p.w3c { // the field order the read starts in: the cursor's, else the log's head
+	opts := ReadOpts{Want: &ls, Trust: trust}
+	if p.w3c { // the field order the read starts in: the cursor's, else the last one above the start
 		if cur != nil && cur.W3CFields != "" {
 			p.Directive([]byte(cur.W3CFields))
 		} else {
-			p.Directive([]byte(w3cHead(src, ls.Path)))
+			opts.Before = func(f io.ReadSeeker, start int64) { p.Directive([]byte(w3cBefore(f, start))) }
 		}
 	}
-	c, res, err := ReadLog(src, ls.Path, cur, b, ReadOpts{Want: &ls, Trust: trust}, scanLine(p, &sig, fn))
+	c, res, err := ReadLog(src, ls.Path, cur, b, opts, scanLine(p, &sig, fn))
 	if p.w3c {
 		c.W3CFields = p.W3CFields()
 	}

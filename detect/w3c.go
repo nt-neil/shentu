@@ -5,8 +5,6 @@ import (
 	"io"
 	"strings"
 	"time"
-
-	"github.com/nt-neil/shentu/hostenv"
 )
 
 // IIS access logs, W3C extended format: lines of fields separated by one
@@ -38,9 +36,13 @@ var w3cFields = map[string]string{
 	"x-forwarded-for": "xff",
 }
 
-// w3cHeadBytes is how much of a log's start is read for its first #Fields
-// when there is no cursor to say (a first run reads only the tail).
-const w3cHeadBytes = 64 << 10
+// w3cBackBytes is how far back from where a read starts the last
+// "#Fields:" is looked for when there is no cursor to say (a first run
+// reads only the tail); past it, the log's first w3cHeadBytes are.
+const (
+	w3cBackBytes = 16 << 20
+	w3cHeadBytes = 64 << 10
+)
 
 // W3CParser is the parser of IIS's W3C logs; fields is a "#Fields:"
 // directive already known for the log ("" for none yet).
@@ -128,20 +130,59 @@ func (p *Parser) parseW3C(line []byte, cut bool) (AccessRecord, bool) {
 	if r.Proto != "" {
 		r.Request += " " + r.Proto
 	}
+	// IIS logs the stem decoded once; detect decodes a path as sent. Its
+	// '%' put back as %25, a "%41" IIS logged reads as "%41", not "A"
+	// (a second round would be taken for a double encoding the client
+	// never sent). The query is logged as sent.
+	r.Path = strings.ReplaceAll(r.Path, "%", "%25")
 	r.Cut = cut
 	p.Parsed++
 	return r, true
 }
 
-// w3cHead is the last "#Fields:" directive in the first w3cHeadBytes of
-// the log at path ("" for none, or a log that cannot be opened: its lines
+// w3cBefore is the last "#Fields:" directive wholly before start in f,
+// looked for back from start for up to w3cBackBytes, then in the log's
+// first w3cHeadBytes ("" for none, or a log that cannot be read: its lines
 // are then unparsed until a directive comes).
-func w3cHead(src hostenv.Source, path string) string {
-	f, err := hostenv.OpenLog(src, path)
-	if err != nil {
+func w3cBefore(f io.ReadSeeker, start int64) string {
+	const chunk = 64 << 10
+	var carry []byte // the start of the chunk read last, up to its first newline
+	pos := start
+	for pos > 0 && start-pos < w3cBackBytes {
+		n := min(int64(chunk), pos)
+		pos -= n
+		buf := make([]byte, n, int(n)+len(carry))
+		if _, err := f.Seek(pos, io.SeekStart); err != nil {
+			return ""
+		}
+		if _, err := io.ReadFull(f, buf); err != nil {
+			return ""
+		}
+		data := append(buf, carry...)
+		for end := len(data); ; {
+			i := bytes.LastIndex(data[:end], []byte("#Fields:"))
+			if i < 0 {
+				break
+			}
+			if i > 0 && data[i-1] == '\n' || i == 0 && pos == 0 {
+				if j := bytes.IndexByte(data[i:], '\n'); j >= 0 {
+					return string(bytes.TrimRight(data[i:i+j], " \r"))
+				}
+			}
+			end = i
+		}
+		if k := bytes.IndexByte(data, '\n'); k >= 0 {
+			carry = data[:k+1]
+		} else {
+			carry = data
+		}
+	}
+	if pos == 0 {
 		return ""
 	}
-	defer f.Close()
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return ""
+	}
 	b, _ := io.ReadAll(io.LimitReader(f, w3cHeadBytes))
 	ls := bytes.Split(b, []byte("\n"))
 	if len(b) == w3cHeadBytes {

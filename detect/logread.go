@@ -106,6 +106,9 @@ type ReadOpts struct {
 	// lines are unverified.
 	Want  *hostenv.LogSource
 	Trust TrustFunc
+	// Before, if set, is given the opened file and the offset the read of
+	// it starts at, before anything is read (the W3C field order then).
+	Before func(f io.ReadSeeker, start int64)
 }
 
 // rootUID is who alone may write a verified log: root. (Tests, run as a
@@ -203,6 +206,9 @@ func ReadLog(src hostenv.Source, p string, cur *Cursor, b *Budget, opts ReadOpts
 		skip = cur.MidLine
 	} else if cur == nil && start > 0 {
 		skip = !newlineBefore(f, start)
+	}
+	if opts.Before != nil {
+		opts.Before(f, start)
 	}
 	if _, err := f.Seek(start, io.SeekStart); err != nil {
 		return keep(cur), res, err
