@@ -112,6 +112,9 @@ func (WindowsCollector) WebLogs(src Source) Obs[[]LogSource] {
 	if err != nil {
 		return Unknown[[]LogSource](ReasonParse, "applicationHost.config could not be parsed")
 	}
+	if !bytes.Contains(b, []byte(`name="HttpLoggingModule"`)) {
+		return Partial[[]LogSource](nil, ReasonNotInstalled, "IIS writes no access log: its HTTP Logging role service (HttpLoggingModule) is not installed")
+	}
 	if central != "" {
 		return Partial[[]LogSource](nil, ReasonUnsupported, "IIS logs every site to one file (centralLogFileMode "+central+"): not read yet")
 	}

@@ -28,7 +28,19 @@ func TestIISLive(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	t0 := time.Now()
-	ps("if (-not (Get-WindowsFeature Web-Server).Installed) { Install-WindowsFeature Web-Server | Out-Null }")
+	t.Logf("before: Web-Server %s, Web-Http-Logging %s", ps("(Get-WindowsFeature Web-Server).InstallState"), ps("(Get-WindowsFeature Web-Http-Logging).InstallState"))
+	// With no HTTP Logging, IIS writes no access log, and WebLogs says so.
+	if ps("(Get-WindowsFeature Web-Http-Logging).Installed") != "True" {
+		ps("Install-WindowsFeature Web-Server | Out-Null")
+		src, err := hostenv.NewLive(hostenv.ForOS("windows").Allowlist())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l := (hostenv.WindowsCollector{}).WebLogs(src); l.Status != hostenv.StatusPartial || !strings.Contains(l.Detail, "HTTP Logging") {
+			t.Errorf("IIS without HTTP Logging: %s %s", l.Status, l.Detail)
+		}
+	}
+	ps("Install-WindowsFeature Web-Server, Web-Http-Logging | Out-Null")
 	t.Logf("IIS installed: %v", time.Since(t0).Round(time.Second))
 	ps("Set-Content -Path C:\\inetpub\\wwwroot\\index.html -Value ok")
 	reqs := []string{

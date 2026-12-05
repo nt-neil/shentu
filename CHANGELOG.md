@@ -41,7 +41,8 @@ Chinese for the zh-TW pages; keep the two in step.
   read, so the end of one period is read after IIS moved on to the next file. The fields are read in the
   order of the `#Fields` line above them, also when IIS writes a new one in the middle of a file. A log
   is verified when only SYSTEM, Administrators and TrustedInstaller can change it, and the folders
-  above it up to the log directory; the lines of any other log are read as unverified.
+  above it up to the log directory; the lines of any other log are read as unverified. IIS without its
+  HTTP Logging role service writes no access log, and the round's notices say so.
 - Design change: app_code_audit no longer lists in its findings a finding that the calls across
   files show checked, when the check is certain: every file's calls pass of the audit ran to its end
   with nothing cut (no limit, no capped or ambiguous call, no clock), none of them reports the line,

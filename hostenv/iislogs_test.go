@@ -25,6 +25,9 @@ const iisLogsConfig = `<?xml version="1.0" encoding="UTF-8"?>
         <logFile logFormat="W3C" directory="%SystemDrive%\inetpub\logs\LogFiles" />
       </siteDefaults>
     </sites>
+    <globalModules>
+      <add name="HttpLoggingModule" image="%windir%\System32\inetsrv\loghttp.dll" />
+    </globalModules>
   </system.applicationHost>
 </configuration>`
 
@@ -79,6 +82,10 @@ func TestIISWebLogs(t *testing.T) {
 		`C:\inetpub\logs\LogFiles\W3SVC3|NCSA|`
 	if strings.Join(got, " ") != want {
 		t.Errorf("logs\n%s\nwant\n%s", strings.Join(got, "\n"), strings.ReplaceAll(want, " ", "\n"))
+	}
+	w.files[`C:\Windows`+winIISConfig] = strings.Replace(iisLogsConfig, "HttpLoggingModule", "SomeModule", 1)
+	if l := (WindowsCollector{}).WebLogs(w); l.Status != StatusPartial || l.Reason != ReasonNotInstalled || len(l.Value) != 0 {
+		t.Errorf("no HTTP Logging: %+v", l)
 	}
 	delete(w.files, `C:\Windows`+winIISConfig)
 	if l := (WindowsCollector{}).WebLogs(w); l.Status != StatusOK || len(l.Value) != 0 {
