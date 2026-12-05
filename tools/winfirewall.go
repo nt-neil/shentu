@@ -20,6 +20,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/nt-neil/shentu/hostenv"
+	"github.com/nt-neil/shentu/internal/osutil"
 )
 
 // block_ip on Windows: one Windows Firewall rule per address, in the rule
@@ -129,6 +130,7 @@ try {
 	$ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 	$a = New-ScheduledTaskAction -Execute $ps -Argument ` + psQuote("-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand "+expire) + `
 	$t = New-ScheduledTaskTrigger -Once -At ([DateTimeOffset]::FromUnixTimeSeconds(` + fmt.Sprint(until.Unix()) + `).LocalDateTime)
+	$t.StartBoundary = ` + psQuote(winStartBoundary(until)) + `
 	$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
 	$p = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
 	Register-ScheduledTask -TaskPath ` + psQuote(winTaskPath) + ` -TaskName $id -Action $a -Trigger $t -Settings $s -Principal $p -Force | Out-Null
@@ -150,9 +152,21 @@ try { $ts.GetFolder('\').DeleteFolder('Shentu', 0) } catch { }
 // made and their ends: unblock, the sweep and uninstall remove a rule only
 // when it is named winRulePrefix and recorded here. A block is recorded
 // before its rule is written, so a block cut off midway is still shentu's.
-const winBlocksFile = "winblocks.json"
+// Two processes change it, the patrol service (the sweep) and ShentuBot
+// (block_ip): every change holds the lock file winBlocksLock, across
+// processes, from reading the record to writing it back.
+const (
+	winBlocksFile = "winblocks.json"
+	winBlocksLock = "winblocks.lock"
+)
 
+// winBlocksMu keeps this process's own changes in turn (the file lock is
+// held per open file, not per process).
 var winBlocksMu sync.Mutex
+
+// winBlocksHeld, when set (tests), runs while the record is held, between
+// reading it and writing it back.
+var winBlocksHeld func()
 
 func winBlocksPath() (string, error) {
 	if attackStateDir == "" {
@@ -161,37 +175,78 @@ func winBlocksPath() (string, error) {
 	return filepath.Join(attackStateDir, winBlocksFile), nil
 }
 
-// loadWinBlocks reads the record (none yet: empty); held winBlocksMu.
-func loadWinBlocks() (map[string]time.Time, error) {
+// reWinBlockID is the form of the names shentu gives its rules
+// (winRuleID); a name in the record not of this form is never passed to
+// PowerShell, whose -Name and -TaskName take wildcards.
+var reWinBlockID = regexp.MustCompile(`^` + regexp.QuoteMeta(winRulePrefix) + `[0-9a-f.-]+$`)
+
+func winBlockID(id string) bool { return reWinBlockID.MatchString(id) }
+
+// withWinBlocks runs change on the record, held against this process's
+// other changes and the other process's; it writes the record back when
+// change says so.
+func withWinBlocks(change func(map[string]time.Time) bool) error {
+	winBlocksMu.Lock()
+	defer winBlocksMu.Unlock()
 	p, err := winBlocksPath()
 	if err != nil {
-		return nil, err
+		return err
 	}
+	lf, err := osutil.OpenNoFollow(filepath.Join(filepath.Dir(p), winBlocksLock), os.O_RDWR|os.O_CREATE, 0o600, false)
+	if err != nil {
+		return fmt.Errorf("shentu's record of its blocks could not be locked: %v", err)
+	}
+	defer lf.Close()
+	if err := osutil.Lock(lf); err != nil {
+		return fmt.Errorf("shentu's record of its blocks could not be locked: %v", err)
+	}
+	defer osutil.Unlock(lf)
+	m, err := loadWinBlocks(p)
+	if err != nil {
+		return err
+	}
+	if winBlocksHeld != nil {
+		winBlocksHeld()
+	}
+	if !change(m) {
+		return nil
+	}
+	return saveWinBlocks(p, m)
+}
+
+// loadWinBlocks reads the record (none yet: empty).
+func loadWinBlocks(p string) (map[string]time.Time, error) {
 	m := map[string]time.Time{}
 	b, err := os.ReadFile(p)
 	if errors.Is(err, fs.ErrNotExist) {
 		return m, nil
 	}
-	if err == nil {
-		err = json.Unmarshal(b, &m)
-	}
 	if err != nil {
 		return nil, fmt.Errorf("shentu's record of its blocks (%s) could not be read: %v", p, err)
+	}
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, fmt.Errorf("shentu's record of its blocks (%s) is damaged (%v): block_ip, unblock_ip, the patrol's sweep and uninstall stop until it is repaired; each block still ends by its own task. To repair it, list shentu's rules (Get-NetFirewallRule -Group Shentu | Where-Object Name -like 'Shentu-Block-*') and write the file as a JSON object of each rule's name and its end, from the until= in its description: {\"Shentu-Block-203.0.113.5\":\"2026-12-05T10:00:00Z\"}; or move the file aside, and those rules then end only by their tasks", p, err)
 	}
 	return m, nil
 }
 
-func saveWinBlocks(m map[string]time.Time) error {
-	p, err := winBlocksPath()
-	if err != nil {
-		return err
-	}
+// saveWinBlocks writes the record through a file of its own (CreateTemp)
+// renamed over it.
+func saveWinBlocks(p string, m map[string]time.Time) error {
 	b, _ := json.Marshal(m)
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(p), winBlocksFile+".*.tmp")
+	if err != nil {
 		return fmt.Errorf("shentu's record of its blocks could not be written: %v", err)
 	}
-	if err := os.Rename(tmp, p); err != nil {
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), p)
+	}
+	if err != nil {
+		os.Remove(f.Name())
 		return fmt.Errorf("shentu's record of its blocks could not be written: %v", err)
 	}
 	return nil
@@ -199,34 +254,27 @@ func saveWinBlocks(m map[string]time.Time) error {
 
 // recordWinBlock and forgetWinBlock change one entry of the record.
 func recordWinBlock(id string, until time.Time) error {
-	winBlocksMu.Lock()
-	defer winBlocksMu.Unlock()
-	m, err := loadWinBlocks()
-	if err != nil {
-		return err
-	}
-	m[id] = until
-	return saveWinBlocks(m)
+	return withWinBlocks(func(m map[string]time.Time) bool {
+		m[id] = until
+		return true
+	})
 }
 
 func forgetWinBlock(id string) error {
-	winBlocksMu.Lock()
-	defer winBlocksMu.Unlock()
-	m, err := loadWinBlocks()
-	if err != nil {
-		return err
-	}
-	if _, ok := m[id]; !ok {
-		return nil
-	}
-	delete(m, id)
-	return saveWinBlocks(m)
+	return withWinBlocks(func(m map[string]time.Time) bool {
+		_, ok := m[id]
+		delete(m, id)
+		return ok
+	})
 }
 
 func winBlocks() (map[string]time.Time, error) {
-	winBlocksMu.Lock()
-	defer winBlocksMu.Unlock()
-	return loadWinBlocks()
+	var out map[string]time.Time
+	err := withWinBlocks(func(m map[string]time.Time) bool {
+		out = m
+		return false
+	})
+	return out, err
 }
 
 // fwHost is the host as a WinSource (the registry, the firewall
@@ -467,9 +515,8 @@ func winReadBack(ws hostenv.WinSource, id string, ip net.IP, until time.Time) st
 
 var reStartBoundary = regexp.MustCompile(`<StartBoundary>([^<]+)</StartBoundary>`)
 
-// winTaskStart reads the task's start (StartBoundary) from its file: with
-// an offset, or in the host's own zone, as Task Scheduler writes a time
-// given in local time.
+// winTaskStart reads the task's start (StartBoundary) from its file, with
+// the offset winBlockScript writes.
 func winTaskStart(ws hostenv.WinSource, id string) (time.Time, error) {
 	b, err := ws.ReadFile(winTaskFile(id))
 	if err != nil {
@@ -480,15 +527,17 @@ func winTaskStart(ws hostenv.WinSource, id string) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("the task %s%s has no start time", winTaskPath, id)
 	}
 	s := strings.TrimSpace(m[1])
-	if t, err := time.Parse(time.RFC3339, s); err == nil {
-		return t, nil
-	}
-	t, err := time.ParseInLocation("2006-01-02T15:04:05", s, winTaskLoc())
+	t, err := time.Parse(time.RFC3339, s)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("the task %s%s's start %q could not be read", winTaskPath, id, s)
+		return time.Time{}, fmt.Errorf("the task %s%s's start %q has no time zone offset, or could not be read", winTaskPath, id, s)
 	}
 	return t, nil
 }
+
+// winStartBoundary is a task's start as written: the time with its offset
+// (UTC), so Task Scheduler starts it then whatever the host's zone, and
+// it reads back as one time (a wall time is two once a year).
+func winStartBoundary(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05") + "+00:00" }
 
 // winUnblock removes the block of ip (its rule and task) and reads it
 // back; a rule of its name outside the Shentu group is left alone.
@@ -553,14 +602,25 @@ func SweepWinBlocks(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var ids []string
-	for id := range made {
-		if _, ok := rules[id]; !ok {
-			forgetWinBlock(id) // gone already (its task ran)
+	// A record whose rule is gone and whose time has passed is forgotten
+	// (its task ran). One whose time has not passed may be a block another
+	// process recorded after the rules were read, its rule not written yet.
+	now := time.Now()
+	if err := withWinBlocks(func(m map[string]time.Time) bool {
+		gone := false
+		for id, until := range m {
+			if _, ok := rules[id]; !ok && now.After(until) {
+				delete(m, id)
+				gone = true
+			}
 		}
+		return gone
+	}); err != nil {
+		return nil, err
 	}
+	var ids []string
 	for id, r := range rules {
-		if _, ok := made[id]; !ok || !strings.HasPrefix(id, winRulePrefix) || r.one("EmbedCtxt") != winFwGroup {
+		if _, ok := made[id]; !ok || !winBlockID(id) || r.one("EmbedCtxt") != winFwGroup {
 			continue
 		}
 		if t, ok := r.until(); ok && time.Now().Before(t) {
@@ -586,19 +646,34 @@ func SweepWinBlocks(ctx context.Context) ([]string, error) {
 
 // RemoveWinBlocks removes every block shentu made, rule and task, and
 // reads back that none is left (shentu service uninstall). Rules it did
-// not make stay, in the Shentu group or not.
-func RemoveWinBlocks(ctx context.Context) error {
+// not make stay, in the Shentu group or not: a recorded rule now in
+// another group is skipped, with a warning (returned).
+func RemoveWinBlocks(ctx context.Context) ([]string, error) {
 	made, err := winBlocks()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	ids := make([]string, 0, len(made))
+	ws, err := fwHost()
+	if err != nil {
+		return nil, err
+	}
+	rules, err := winRules(ws)
+	if err != nil {
+		return nil, err
+	}
+	var ids, warn []string
 	for id := range made {
-		if strings.HasPrefix(id, winRulePrefix) {
-			ids = append(ids, id)
+		if !winBlockID(id) {
+			continue
 		}
+		if r, ok := rules[id]; ok && r.one("EmbedCtxt") != winFwGroup {
+			warn = append(warn, fmt.Sprintf("the firewall rule %s is in the group %q, not Shentu: left alone", id, r.one("EmbedCtxt")))
+			continue
+		}
+		ids = append(ids, id)
 	}
 	sort.Strings(ids)
+	sort.Strings(warn)
 	var errs []error
 	for _, id := range ids {
 		if _, err := runPowerShell(ctx, winRemoveScript(id)); err != nil {
@@ -610,23 +685,18 @@ func RemoveWinBlocks(ctx context.Context) error {
 		}
 	}
 	if len(errs) > 0 {
-		return errors.Join(errs...)
+		return warn, errors.Join(errs...)
 	}
 	runPowerShell(ctx, winDropTaskFolderScript) // an empty folder left is harmless
-	ws, err := fwHost()
-	if err != nil {
-		return err
-	}
-	rules, err := winRules(ws)
-	if err != nil {
-		return err
+	if rules, err = winRules(ws); err != nil {
+		return warn, err
 	}
 	for _, id := range ids {
 		if _, ok := rules[id]; ok {
-			return fmt.Errorf("the firewall rule %s that shentu made is still there", id)
+			return warn, fmt.Errorf("the firewall rule %s that shentu made is still there", id)
 		}
 	}
-	return nil
+	return warn, nil
 }
 
 // winInfra and winConns read the host (tests replace them). They call
@@ -673,10 +743,6 @@ func winSessionPeers() (map[string]bool, error) {
 	}
 	return peers, nil
 }
-
-// winTaskLoc is the host's zone, the one a task's StartBoundary is
-// written in (tests set it).
-var winTaskLoc = func() *time.Location { return time.Local }
 
 // winTaskFile is the task store's file of the task \Shentu\<id>.
 func winTaskFile(id string) string {

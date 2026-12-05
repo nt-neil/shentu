@@ -215,7 +215,11 @@ func uninstallService(sp svcSpec) error {
 	eventlog.Remove(sp.name)
 	if sp.name == patrolSpec.name {
 		// block_ip's rules and their expiry tasks go with the service.
-		if err := tools.RemoveWinBlocks(context.Background()); err != nil {
+		warn, err := tools.RemoveWinBlocks(context.Background())
+		for _, w := range warn {
+			fmt.Fprintln(os.Stderr, "warning:", w)
+		}
+		if err != nil {
 			return fmt.Errorf("removed the %s service, but not all of block_ip's firewall rules: %v; the blocks shentu made are listed in winblocks.json in its state directory: remove those Shentu-Block-* rules (Remove-NetFirewallRule -Name <name>) and their tasks in \\Shentu\\", sp.name, err)
 		}
 	}

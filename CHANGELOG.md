@@ -14,7 +14,10 @@ Chinese for the zh-TW pages; keep the two in step.
   removes the rule when the block ends, so a block ends even if shentu stops or is removed. The patrol
   also removes rules past their time, and `shentu service uninstall` removes every block shentu made.
   shentu removes only rules it made (named `Shentu-Block-` and in its own record in the state
-  directory): a rule of its name in another group is refused, and one the user put in the group stays.
+  directory): a rule of its name in another group is refused, and one the user put in the group stays;
+  uninstall skips, with a warning, a rule shentu made that was since moved to another group. The patrol
+  service and ShentuBot change that record in turn, under a lock across processes; a damaged record
+  stops blocking and removing until it is repaired, and the error says where it is and how.
   Each block is read back from the firewall store and the task store, the task's start included; one
   that does not read back as written, or whose PowerShell fails or is cut off midway, is taken out
   again and reported as failed, and if that fails too the error names the rule left behind. A block
@@ -88,6 +91,9 @@ Chinese for the zh-TW pages; keep the two in step.
 - `block_ip` on Windows checks that Windows Firewall is on and that group policy does not ignore local
   rules; a firewall policy set by MDM (Intune) is not checked, and under one a block rule may do
   nothing.
+- `block_ip` on Windows: a block's task is due at the block's end written with its UTC offset; if it
+  does not run then (for example the host's clock or time zone was changed during the block), the
+  patrol removes the rule after the block's end, within one patrol run.
 
 - A line one file's calls pass reports in another file, past the cap of 20 findings of one rule in
   one file, may still be marked `checked_by` there (it is never moved to `checked`): what a pass's

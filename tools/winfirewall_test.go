@@ -34,8 +34,8 @@ type fwFake struct {
 	write  func(id, ip, desc string) string
 	noTask bool
 	psErr  error
-	// tz is the host's zone the task's start is written in; taskSkew
-	// moves it off the block's end.
+	// tz writes the task's start without its offset, as a wall time in
+	// that zone; taskSkew moves it off the block's end.
 	tz       *time.Location
 	taskSkew time.Duration
 }
@@ -99,12 +99,20 @@ func (f *fwFake) ps(_ context.Context, script string) ([]byte, error) {
 		f.rules[id] = f.write(id, ip, desc)
 		if !f.noTask {
 			f.tasks[id] = true
-			sec, _ := strconv.ParseInt(between(script, "FromUnixTimeSeconds(", ")"), 10, 64)
-			tz := f.tz
-			if tz == nil {
-				tz = time.UTC
+			// Task Scheduler keeps the StartBoundary given; f.tz drops its
+			// offset, writing the wall time in that zone instead.
+			start := between(script, "$t.StartBoundary = '", "'")
+			if st, err := time.Parse(time.RFC3339, start); err == nil && f.taskSkew != 0 {
+				start = st.Add(f.taskSkew).Format(time.RFC3339)
 			}
-			start := time.Unix(sec, 0).Add(f.taskSkew).In(tz).Format("2006-01-02T15:04:05")
+			if f.tz != nil || start == "" {
+				tz := f.tz
+				if tz == nil {
+					tz = time.UTC
+				}
+				sec, _ := strconv.ParseInt(between(script, "FromUnixTimeSeconds(", ")"), 10, 64)
+				start = time.Unix(sec, 0).Add(f.taskSkew).In(tz).Format("2006-01-02T15:04:05")
+			}
 			f.files[winTaskFile(id)] = "<Task><Triggers><TimeTrigger><StartBoundary>" + start + "</StartBoundary></TimeTrigger></Triggers></Task>"
 		}
 	case strings.Contains(script, "Get-NetFirewallRule -Group 'Shentu'"):
@@ -158,10 +166,9 @@ func onWinFirewall(t *testing.T) *fwFake {
 		return 0, nil, nil
 	}
 	t.Setenv("SSH_CLIENT", "")
-	prevD, prevL := attackStateDir, winTaskLoc
-	t.Cleanup(func() { attackStateDir, winTaskLoc = prevD, prevL })
+	prevD := attackStateDir
+	t.Cleanup(func() { attackStateDir = prevD })
 	attackStateDir = t.TempDir()
-	winTaskLoc = func() *time.Location { return time.UTC }
 	return f
 }
 
@@ -444,7 +451,7 @@ func TestRemoveWinBlocks(t *testing.T) {
 		}
 	}
 	f.rules["Admin-1"] = strings.Replace(storedRule("", "203.0.113.4", ""), "EmbedCtxt=Shentu", "EmbedCtxt=Admin", 1)
-	if err := RemoveWinBlocks(context.Background()); err != nil || len(f.rules) != 1 || f.rules["Admin-1"] == "" || len(f.tasks) != 0 {
+	if _, err := RemoveWinBlocks(context.Background()); err != nil || len(f.rules) != 1 || f.rules["Admin-1"] == "" || len(f.tasks) != 0 {
 		t.Errorf("%v rules %v tasks %v", err, f.rules, f.tasks)
 	}
 }
@@ -560,27 +567,36 @@ func TestWinLogonXPathProvider(t *testing.T) {
 	}
 }
 
-// S-366-2: the task's start is read back against the block's end, in the
-// host's own zone (with and without daylight saving); off by more than a
-// minute, the block is undone.
+// S-366-2, S-366-11: the task's start is written with its offset and read
+// back against the block's end; a start off by more than a minute, or
+// without an offset (a wall time, off by an hour once a year at the end of
+// daylight saving), undoes the block.
 func TestWinBlockTaskStartReadBack(t *testing.T) {
-	for _, zone := range []string{"Asia/Taipei", "America/New_York", "UTC"} {
+	f := onWinFirewall(t)
+	if _, err := runBlock(t, `{"ip":"203.0.113.77","ttl":"3h","reason":"test"}`); err != nil {
+		t.Fatal(err)
+	}
+	sb := between(f.scripts[0], "$t.StartBoundary = '", "'")
+	if st, err := time.Parse(time.RFC3339, sb); err != nil || !strings.HasSuffix(sb, "+00:00") || st.Sub(time.Now().Add(3*time.Hour)).Abs() > time.Minute {
+		t.Errorf("the task's start as written: %q %v", sb, err)
+	}
+	if !strings.Contains(f.files[winTaskFile("Shentu-Block-203.0.113.77")], sb) {
+		t.Errorf("task file %q", f.files[winTaskFile("Shentu-Block-203.0.113.77")])
+	}
+	f = onWinFirewall(t)
+	f.taskSkew = 2 * time.Minute
+	if _, err := runBlock(t, `{"ip":"203.0.113.77","ttl":"3h","reason":"test"}`); err == nil || !strings.Contains(err.Error(), "starts at") || len(f.rules) != 0 {
+		t.Errorf("a task two minutes off: %v rules %v", err, f.rules)
+	}
+	for _, zone := range []string{"UTC", "America/New_York"} {
 		loc, err := time.LoadLocation(zone)
 		if err != nil {
 			t.Skip(err)
 		}
-		f := onWinFirewall(t)
-		f.tz = loc
-		prev := winTaskLoc
-		winTaskLoc = func() *time.Location { return loc }
-		t.Cleanup(func() { winTaskLoc = prev })
-		if _, err := runBlock(t, `{"ip":"203.0.113.77","ttl":"3h","reason":"test"}`); err != nil {
-			t.Errorf("%s: %v", zone, err)
-		}
 		f = onWinFirewall(t)
-		f.tz, f.taskSkew = loc, 2*time.Minute
-		if _, err := runBlock(t, `{"ip":"203.0.113.77","ttl":"3h","reason":"test"}`); err == nil || !strings.Contains(err.Error(), "starts at") || len(f.rules) != 0 {
-			t.Errorf("%s, a task two minutes off: %v rules %v", zone, err, f.rules)
+		f.tz = loc
+		if _, err := runBlock(t, `{"ip":"203.0.113.77","ttl":"3h","reason":"test"}`); err == nil || !strings.Contains(err.Error(), "no time zone offset") || len(f.rules) != 0 {
+			t.Errorf("%s, a start without its offset: %v rules %v", zone, err, f.rules)
 		}
 	}
 }
@@ -614,7 +630,7 @@ func TestWinUserRuleInGroupLeftAlone(t *testing.T) {
 	if removed, err := SweepWinBlocks(context.Background()); err != nil || len(removed) != 0 {
 		t.Errorf("sweep: %v %v", removed, err)
 	}
-	if err := RemoveWinBlocks(context.Background()); err != nil {
+	if _, err := RemoveWinBlocks(context.Background()); err != nil {
 		t.Errorf("remove all: %v", err)
 	}
 	if _, ok := f.rules["Shentu-Block-203.0.113.70"]; ok {

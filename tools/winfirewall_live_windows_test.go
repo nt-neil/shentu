@@ -43,6 +43,11 @@ func TestWinFirewallLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The runner is in UTC: the blocks below are made in another zone, to
+	// see the task's start written with its offset and kept by Windows.
+	zone := strings.TrimSpace(ps("(Get-TimeZone).Id"))
+	ps("Set-TimeZone -Id 'Taipei Standard Time'")
+	t.Cleanup(func() { runPowerShell(ctx, "Set-TimeZone -Id "+psQuote(zone)) })
 
 	// The self-lockout readers read this host: its gateway is refused.
 	infra, err := winInfra()
@@ -76,6 +81,11 @@ func TestWinFirewallLive(t *testing.T) {
 	if got := ps("(Get-ScheduledTask -TaskPath '\\Shentu\\' -TaskName '" + id + "').Principal.UserId"); strings.TrimSpace(got) != "SYSTEM" {
 		t.Errorf("the task runs as %q", got)
 	}
+	sb := strings.TrimSpace(ps("(Get-ScheduledTask -TaskPath '\\Shentu\\' -TaskName '" + id + "').Triggers[0].StartBoundary"))
+	t.Logf("the task's StartBoundary in zone %s (was %s): %s", strings.TrimSpace(ps("(Get-TimeZone).Id")), zone, sb)
+	if st, err := time.Parse(time.RFC3339, sb); err != nil || st.Sub(time.Now().Add(time.Hour)).Abs() > 2*time.Minute {
+		t.Errorf("the task's StartBoundary %q: %v", sb, err)
+	}
 	// Again: renewed, still one rule.
 	if _, err := winBlock(ctx, ip, 2*time.Hour); err != nil {
 		t.Fatalf("renew: %v", err)
@@ -87,7 +97,9 @@ func TestWinFirewallLive(t *testing.T) {
 	// A rule shentu did not make, in the Shentu group, is left alone.
 	const userRule = "Shentu-Block-203.0.113.89"
 	ps("New-NetFirewallRule -Name '" + userRule + "' -DisplayName 'user' -Group 'Shentu' -Direction Inbound -Action Block -RemoteAddress 203.0.113.89 | Out-Null")
-	t.Cleanup(func() { runPowerShell(ctx, "Get-NetFirewallRule -Name '"+userRule+"' -ErrorAction SilentlyContinue | Remove-NetFirewallRule") })
+	t.Cleanup(func() {
+		runPowerShell(ctx, "Get-NetFirewallRule -Name '"+userRule+"' -ErrorAction SilentlyContinue | Remove-NetFirewallRule")
+	})
 	if _, err := winUnblock(ctx, net.ParseIP("203.0.113.89").To4()); err == nil {
 		t.Error("unblock of a rule shentu did not make")
 	}
@@ -137,8 +149,8 @@ func TestWinFirewallLive(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := RemoveWinBlocks(ctx); err != nil {
-		t.Fatalf("remove all: %v", err)
+	if warn, err := RemoveWinBlocks(ctx); err != nil || len(warn) != 0 {
+		t.Fatalf("remove all: %v %v", warn, err)
 	}
 	if n := strings.TrimSpace(ps("@(Get-NetFirewallRule -Group 'Shentu' -ErrorAction SilentlyContinue).Count")); n != "1" {
 		t.Errorf("Shentu rules left: %s, want the user's one", n)
