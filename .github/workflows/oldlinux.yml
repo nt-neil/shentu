@@ -84,6 +84,12 @@ jobs:
         run: |
           if command -v apt-get > /dev/null; then
             export DEBIAN_FRONTEND=noninteractive
+            # Debian 11's security archive is past its LTS (pool 404s): the
+            # release packages are enough for these checks.
+            . /etc/os-release
+            if [ "$ID" = debian ] && [ "$VERSION_ID" = 11 ]; then
+              sed -i '/debian-security/d' /etc/apt/sources.list
+            fi
             apt-get update -qq
             apt-get install -y -qq nftables openssh-server nginx systemd ca-certificates > /dev/null
           else
@@ -107,9 +113,14 @@ jobs:
           ls /etc/systemd/system/shentu-*
       - name: systemd-analyze verify (the units' directives on this systemd)
         run: |
+          bad='Unknown (lvalue|key name|section)|Failed to parse|Invalid|unknown'
+          # the check itself: a made-up directive must be reported
+          mkdir -p /tmp/neg && sed 's/^\[Service\]$/[Service]\nNoSuchDirective=1/' /etc/systemd/system/shentu-patrol.service > /tmp/neg/shentu-neg.service
+          systemd-analyze verify /tmp/neg/shentu-neg.service > neg.txt 2>&1 || true
+          grep -qE "$bad" neg.txt || { echo "FAIL: verify does not report an unknown directive here"; cat neg.txt; exit 1; }
           systemd-analyze verify /etc/systemd/system/shentu-*.service /etc/systemd/system/shentu-*.timer > verify.txt 2>&1 || true
-          cat verify.txt
-          if grep -E "Unknown (lvalue|key name|section)|Failed to parse|Invalid|unknown" verify.txt; then
+          echo "--- verify output (empty is clean):"; cat verify.txt
+          if grep -E "$bad" verify.txt; then
             echo "FAIL: a directive this systemd does not know"; exit 1
           fi
       - name: block_ip's nft commands on this nft
