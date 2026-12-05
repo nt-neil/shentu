@@ -26,8 +26,8 @@ func TestCases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) < 40 || len(cases) > 120 {
-		t.Errorf("%d cases, want 40 to 120", len(cases))
+	if len(cases) < 40 || len(cases) > 140 {
+		t.Errorf("%d cases, want 40 to 140", len(cases))
 	}
 	first := map[string]bool{"sqli": true, "cmdi": true, "code-eval": true, "deserialization": true, "path-traversal": true}
 	wp, n := 0, 0

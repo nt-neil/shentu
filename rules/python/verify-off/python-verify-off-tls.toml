@@ -1,0 +1,137 @@
+id = "python-verify-off-tls"
+lang = "python"
+class = "verify-off"
+cwe = "CWE-295"
+severity = "high"
+tier = "info"
+title = "TLS certificate verification turned off in the code (anyone on the network path can read or change the connection)"
+sources = []
+sinks = [
+  "ssl._create_unverified_context(",
+  ".get(", ".post(", ".put(", ".patch(", ".delete(", ".head(", ".options(", ".request(", ".stream(",
+  ".Client(", ".AsyncClient(", "TCPConnector(",
+  ".set_option(",
+]
+sanitizers = []
+fix = "Keep certificate verification on; for a private CA, give its bundle (verify='/path/ca.pem', ssl.create_default_context(cafile=...), OPT_X_TLS_DEMAND with OPT_X_TLS_CACERTFILE) instead of turning the check off."
+refs = ["CVE-2026-61668", "CVE-2026-32794", "CVE-2026-44305"]
+
+# requests, httpx and aiohttp take the switch as a keyword written in the call.
+[[args]]
+sinks = [".get(", ".post(", ".put(", ".patch(", ".delete(", ".head(", ".options(", ".request(", ".stream(", ".Client(", ".AsyncClient(", "TCPConnector("]
+when = ["verify=False", "ssl=False", "verify_ssl=False"]
+
+# python-ldap: require_cert never or allow accepts any server certificate.
+[[args]]
+sinks = [".set_option("]
+when = ["OPT_X_TLS_NEVER", "OPT_X_TLS_ALLOW"]
+
+[[samples]]
+kind = "vulnerable"
+note = "a file downloaded over a context that checks no certificate"
+code = '''
+import ssl
+from urllib.request import urlopen
+
+def fetch(url):
+    context = ssl._create_unverified_context()
+    return urlopen(url, timeout=10, context=context).read()
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a token exchange with verification turned off"
+code = '''
+import requests
+
+def exchange(url, token):
+    resp = requests.post(url, headers={"Authorization": "Bearer " + token}, verify=False, timeout=10)
+    return resp.json()
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "an aiohttp session request with ssl=False"
+code = '''
+async def exchange(session, url, body):
+    async with session.post(url, json=body, ssl=False) as resp:
+        return await resp.json()
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "an httpx client that verifies nothing"
+code = '''
+import httpx
+
+def client():
+    return httpx.Client(base_url="https://api.example.com", verify=False)
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "LDAP over TLS accepting any server certificate"
+code = '''
+import ldap
+
+def bind(url, user, password):
+    ldap.set_option(ldap.OPT_X_TLS_REQUIRE_CERT, ldap.OPT_X_TLS_NEVER)
+    conn = ldap.initialize(url)
+    conn.simple_bind_s(user, password)
+    return conn
+'''
+
+[[samples]]
+kind = "safe"
+note = "a private CA bundle instead of turning the check off"
+code = '''
+import requests
+
+def exchange(url, token):
+    return requests.post(url, headers={"Authorization": "Bearer " + token}, verify="/etc/ssl/private-ca.pem", timeout=10).json()
+'''
+
+[[samples]]
+kind = "safe"
+note = "verification from configuration, not written in the code"
+code = '''
+import requests
+
+def fetch(url, settings):
+    return requests.get(url, verify=settings.VERIFY_TLS, timeout=10).text
+'''
+
+[[samples]]
+kind = "safe"
+note = "a default context with a CA file"
+code = '''
+import ssl
+from urllib.request import urlopen
+
+def fetch(url, cafile):
+    context = ssl.create_default_context(cafile=cafile)
+    return urlopen(url, timeout=10, context=context).read()
+'''
+
+[[samples]]
+kind = "safe"
+note = "LDAP demanding a valid certificate"
+code = '''
+import ldap
+
+def bind(url, user, password, cafile):
+    conn = ldap.initialize(url)
+    conn.set_option(ldap.OPT_X_TLS_REQUIRE_CERT, ldap.OPT_X_TLS_DEMAND)
+    conn.set_option(ldap.OPT_X_TLS_CACERTFILE, cafile)
+    conn.set_option(ldap.OPT_X_TLS_NEWCTX, 0)
+    conn.simple_bind_s(user, password)
+    return conn
+'''
+
+[[samples]]
+kind = "safe"
+note = "a dict lookup is no HTTP call"
+code = '''
+def flag(options):
+    return options.get("verify", False)
+'''
