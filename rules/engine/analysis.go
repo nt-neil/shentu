@@ -877,6 +877,9 @@ func (a *analysis) memberTargets(st state, lhs, rhs []Token) {
 		if len(tg) != 1 || tg[0].Kind != Ident {
 			continue
 		}
+		if len(a.reqs[tg[0].Text]) > 0 {
+			continue // const { headers } = r, r the request: an alias of r.headers (reqalias.go), route_not and all
+		}
 		if mv := a.expr(st, member, false); mv.taint {
 			a.setTarget(st, tg, mv, "=", false)
 		}
