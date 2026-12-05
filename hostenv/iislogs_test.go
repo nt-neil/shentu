@@ -56,6 +56,11 @@ func TestParseIISLogs(t *testing.T) {
 	if sites, _, _ := ParseIISLogs([]byte(c), `C:\Windows`); sites[1].Dir != `D:\` {
 		t.Errorf("drive root: %q", sites[1].Dir)
 	}
+	// Forward slashes, as IIS takes them (S-369-r2-5).
+	c = strings.Replace(iisLogsConfig, `directory="D:\logs"`, `directory="D:/logs/"`, 1)
+	if sites, _, _ := ParseIISLogs([]byte(c), `C:\Windows`); sites[1].Dir != `D:\logs` {
+		t.Errorf("slashes: %q", sites[1].Dir)
+	}
 	c = strings.Replace(iisLogsConfig, "<sites>", `<sites configSource="sites.config">`, 1)
 	if _, _, err := ParseIISLogs([]byte(c), `C:\Windows`); err != ErrIISSitesElsewhere {
 		t.Errorf("configSource: %v", err)

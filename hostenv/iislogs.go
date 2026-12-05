@@ -125,10 +125,11 @@ func sitesElsewhere(b []byte) bool {
 	}
 }
 
-// winDirClean drops a directory's trailing backslashes, keeping a drive
+// winDirClean turns a directory's slashes into backslashes (IIS takes
+// D:/logs) and drops the trailing ones, keeping a drive
 // root's own ("D:\", not "D:", which is the drive's current directory).
 func winDirClean(dir string) string {
-	d := strings.TrimRight(dir, `\`)
+	d := strings.TrimRight(strings.ReplaceAll(dir, "/", `\`), `\`)
 	if len(d) == 2 && d[1] == ':' {
 		d += `\`
 	}

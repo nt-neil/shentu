@@ -45,7 +45,10 @@ type Cursor struct {
 	// Journal is journald's __CURSOR, for a journal source.
 	Journal string `json:"journal_cursor,omitempty"`
 	// W3CFields is the "#Fields:" directive an IIS log was last read by.
-	W3CFields string    `json:"w3c_fields,omitempty"`
+	W3CFields string `json:"w3c_fields,omitempty"`
+	// W3CSought: the log was searched back for a "#Fields:" and had none
+	// (W3CFields empty); later reads do not search again.
+	W3CSought bool      `json:"w3c_sought,omitempty"`
 	ReadAt    time.Time `json:"read_at"`
 }
 

@@ -52,7 +52,7 @@ jobs:
           go test -v -run 'TestVtableSlotsMatchSDK|TestCollectLeavesHostUnchanged|TestFirewallPolicyLive' ./hostenv/
           go test ./hostenv/ ./checks/ ./internal/msrc/ ./internal/osutil/
           SHENTU_SNAPSHOT_WATCH=2m go test -v -count=1 -run 'TestSnapshotNoise' -timeout 10m ./hostenv/ # after collections: delayed writes
-          go test -v -run 'TestSecureDir|TestSecureDirRefusesSquatted|TestTrustConfig|TestTrustConfigMissingAndLinks|TestSkillsNeedTrustedFolder|TestStateReadyRefusesForeignState|TestCheckTrustedACETypes|TestSetupNotOnWindows|TestSecureDirRepairOnlyAtInstall|TestStateDirParentsChecked|TestStateDirParentsForms|TestAppendBadWindows|TestOpaqueDoError' .
+          go test -v -run 'TestSecureDir|TestSecureDirRefusesSquatted|TestTrustConfig|TestTrustConfigMissingAndLinks|TestSkillsNeedTrustedFolder|TestStateReadyRefusesForeignState|TestCheckTrustedACETypes|TestSetupFilesProtected|TestSecureDirRepairOnlyAtInstall|TestStateDirParentsChecked|TestStateDirParentsForms|TestAppendBadWindows|TestOpaqueDoError' .
           # Telegram bot, offline: a fake Bot API and a fake model (httptest).
           go test -run 'Bot|TOTP|MarkdownToTelegram|Welcome|Schedule|NextDaily' .
           # Known Windows failures, by exact name and class: .github/windows-known-failures.txt.
@@ -177,6 +177,11 @@ jobs:
           st=$("$dest/shentu.exe" service status)
           echo "after stop: $st"
           [ "$st" = stopped ]
+          # shentu setup's last step against the service manager: starts
+          # the stopped service, leaves it running, restarts it.
+          SHENTU_LIVE_SETUP=1 go test -v -count=1 -run '^TestSetupServicesLive$' .
+          "$dest/shentu.exe" service stop
+          [ "$("$dest/shentu.exe" service status)" = stopped ]
           # ShentuBot beside it, with a fake token made here (never stored in
           # the repository). Telegram refuses it, so the bot stops with an
           # error: the event log must hold that error without the token, and

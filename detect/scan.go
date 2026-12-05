@@ -53,16 +53,24 @@ func ScanAccess(src hostenv.Source, ls hostenv.LogSource, cur *Cursor, dropped s
 		return keep(cur), ReadResult{}, sig, err
 	}
 	opts := ReadOpts{Want: &ls, Trust: trust}
+	sought := false
 	if p.w3c { // the field order the read starts in: the cursor's, else the last one above the start
-		if cur != nil && cur.W3CFields != "" {
+		switch {
+		case cur != nil && cur.W3CFields != "":
 			p.Directive([]byte(cur.W3CFields))
-		} else {
-			opts.Before = func(f io.ReadSeeker, start int64) { p.Directive([]byte(w3cBefore(f, start))) }
+		case cur != nil && cur.W3CSought: // searched before, none: not again
+			sought = true
+		default:
+			opts.Before = func(f io.ReadSeeker, start int64) {
+				p.Directive([]byte(w3cSeek(f, start)))
+				sought = true
+			}
 		}
 	}
 	c, res, err := ReadLog(src, ls.Path, cur, b, opts, scanLine(p, &sig, fn))
 	if p.w3c {
 		c.W3CFields = p.W3CFields()
+		c.W3CSought = c.W3CFields == "" && sought
 	}
 	return c, res, sig, err
 }

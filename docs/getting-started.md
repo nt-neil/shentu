@@ -258,22 +258,25 @@ Windows APIs, build 17763) but not verified on GitHub-hosted runners (they offer
 
 1. Download `shentu_windows_amd64.zip` and check it against `checksums.txt` or with
    `gh attestation verify shentu_windows_amd64.zip --repo nt-neil/shentu`.
-2. In an elevated prompt copy `shentu.exe` to `%ProgramFiles%\Shentu` and run
-   `shentu service install` (patrol) and, for Telegram, `shentu service install --bot`.
+2. In an elevated prompt copy `shentu.exe` to `%ProgramFiles%\Shentu` and run `shentu setup`
+   there. It asks for the model, notifications and the bot, as on Linux, and writes them to
+   `%ProgramData%\Shentu`, open to SYSTEM and Administrators only (the keys to `env` in it).
+3. It then installs and starts the `Shentu` service (patrol every 30 minutes, daily report), and
+   `ShentuBot` when the bot is to answer. Both run as LocalSystem (reading the Security log needs
+   it), each stopped and restarted on its own (`shentu service status|stop|start [--bot]`).
    `service install` accepts the binary only in `%ProgramFiles%\Shentu` and locks that folder to
    administrators.
-3. Configuration and state live in `%ProgramData%\Shentu`, open to SYSTEM and Administrators
-   only. Copy the zip's `shentu.toml` there and edit it; secrets go in `env` in the same folder
-   (`NAME=value`, referenced as `${NAME}`).
-4. Start them with `shentu service start` and `shentu service start --bot`. Both run as
-   LocalSystem (reading the Security log needs it), each stopped and restarted on its own.
+4. By hand instead: `shentu service install`, copy the zip's `shentu.toml` to
+   `%ProgramData%\Shentu` and edit it, secrets in `env` there (`NAME=value`, referenced as
+   `${NAME}`), then `shentu service start`.
 
 `block_ip` and `unblock_ip` work on Windows with Windows Firewall rules in the group `Shentu`,
 each removed at its end by a one-time scheduled task in `\Shentu\`; `shentu service uninstall`
 removes every block Shentu made (rules you put in the group stay). The only change Shentu makes on Windows is these rules and tasks.
 
 Limits: `shentu setup`
-does not run on Windows yet, so the configuration is written by hand; no MSI; the binary is not
+does not install Ollama on Windows (install Ollama for Windows first for a local model); the bot
+does not change the firewall on Windows yet; no MSI; the binary is not
 code-signed, so SmartScreen may warn and Microsoft Defender or another antivirus may flag it
 (Shentu reads the event log, autostart keys and WMI subscriptions, as malware scanners do).
 Full steps: `packaging/windows/INSTALL.md`.

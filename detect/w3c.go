@@ -140,6 +140,9 @@ func (p *Parser) parseW3C(line []byte, cut bool) (AccessRecord, bool) {
 	return r, true
 }
 
+// w3cSeek is w3cBefore; tests count its calls.
+var w3cSeek = w3cBefore
+
 // w3cBefore is the last "#Fields:" directive wholly before start in f,
 // looked for back from start for up to w3cBackBytes, then in the log's
 // first w3cHeadBytes ("" for none, or a log that cannot be read: its lines

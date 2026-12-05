@@ -46,6 +46,14 @@ Chinese for the zh-TW pages; keep the two in step.
   unverified. IIS without its HTTP Logging role service writes no access log, and the round's notices
   say so, as they do for a site whose log directory is not an absolute path once expanded, a site
   logging to ETW only, and sites kept in another file (`configSource`).
+- Windows: `shentu setup` runs, from an elevated prompt, with the same questions as on Linux. It
+  makes `%ProgramData%\Shentu` readable and writable by SYSTEM and Administrators only (a folder
+  someone else made first is refused), writes each file anew so none keeps an older file's
+  permissions (the keys go to its `env` file), hides the key as it is typed, and at the end installs
+  and starts the `Shentu` service, and `ShentuBot` when the bot is to answer (restarted so it reads
+  the new settings). A local model needs Ollama for Windows installed and running first.
+- IIS logs: a log with no `#Fields` line is searched back for one once, not on every round; a log
+  directory written with forward slashes (`D:/logs`) is read as `D:\logs`.
 - Design change: app_code_audit no longer lists in its findings a finding that the calls across
   files show checked, when the check is certain: every file's calls pass of the audit ran to its end
   with nothing cut (no limit, no capped or ambiguous call, no clock), none of them reports the line,
@@ -116,7 +124,11 @@ Chinese for the zh-TW pages; keep the two in step.
   encoded slashes and dots in the path are logged as the path they resolve to, so path traversal and
   encoding tricks in the path are not seen on IIS (the query is logged as sent and read as on Linux).
   A line cut at 16 KiB before its client address (a very long query) is counted as unparsed, not
-  read. Block proposals from detection on Windows come later.
+  read. Block proposals from detection on Windows come later. A folder above an IIS log that is a
+  junction to another drive is judged itself, but the folders above its target are not.
+- `shentu setup` on Windows does not install Ollama, and the bot does not change the firewall on
+  Windows yet: at interaction 3 or 4 it answers questions only. The bot's own messages still say
+  `sudo shentu …`.
 - `block_ip` on Windows: a block's task is due at the block's end written with its UTC offset; if it
   does not run then (for example the host's clock or time zone was changed during the block), the
   patrol removes the rule after the block's end, within one patrol run.

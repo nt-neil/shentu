@@ -15,17 +15,20 @@ Run these in an elevated prompt (Run as administrator):
 mkdir "%ProgramFiles%\Shentu"
 copy shentu.exe "%ProgramFiles%\Shentu\"
 cd /d "%ProgramFiles%\Shentu"
-shentu.exe service install
-copy shentu.toml "%ProgramData%\Shentu\shentu.toml"
-notepad "%ProgramData%\Shentu\shentu.toml"
-shentu.exe service start
+shentu.exe setup
 ```
 
-`service install` also creates `%ProgramData%\Shentu` with its protected
-permissions. In `shentu.toml` set `[llm]` (a local Ollama, or an API with
-`api_key_env`) and `[notify] url`. Secrets go in `%ProgramData%\Shentu\env`,
-one `NAME=value` per line, referenced as `${NAME}` (`shentu setup` does not
-run on Windows yet).
+`shentu setup` asks for the AI model, the notification channel and the
+Telegram bot, writes them to `%ProgramData%\Shentu` (the keys to its `env`
+file, readable by SYSTEM and Administrators only), surveys the server, then
+installs and starts the `Shentu` service (and `ShentuBot`, if you let the bot
+answer). A local model needs Ollama for Windows installed and running first.
+
+Or by hand: `shentu.exe service install` (it creates `%ProgramData%\Shentu`
+with its protected permissions), copy `shentu.toml` there and set `[llm]` (a
+local Ollama, or an API with `api_key_env`) and `[notify] url`; secrets go in
+`%ProgramData%\Shentu\env`, one `NAME=value` per line, referenced as
+`${NAME}`; then `shentu.exe service start`.
 
 The Telegram bot is a second service, optional:
 
@@ -63,7 +66,8 @@ from an elevated prompt; unelevated, some checks report "unknown".
   its state); rules outside the group, or put in it by you, are never touched.
 - Only Windows Firewall and group policy are checked; a firewall policy set by
   MDM (Intune) is not, and under one a block rule may have no effect.
-- No attack detection: it reads Linux web server and journald logs only.
+- Attack detection reads IIS's W3C access logs only (no error log); see
+  `docs/attack-detection-limits.md`. Its block proposals are Linux only for now.
 - Windows Server 2019 is best effort: expected to work (build 17763, the
   same APIs) but not verified on GitHub-hosted runners (they offer no 2019 image).
 - The binary is not code-signed. SmartScreen may warn when it is started,
@@ -72,8 +76,9 @@ from an elevated prompt; unelevated, some checks report "unknown".
   malware scanners do). Check the download against `checksums.txt` and the
   release attestation:
   `gh attestation verify shentu_windows_amd64.zip --repo nt-neil/shentu`.
-- No MSI installer yet, and `shentu setup` does not run on Windows yet:
-  the configuration is written by hand (see Install).
+- No MSI installer yet. `shentu setup` does not install Ollama on Windows,
+  and the bot does not change the firewall on Windows yet (interaction 3 and 4
+  answer questions only).
 
 ## 繁體中文
 
@@ -89,16 +94,19 @@ Windows Server 2019 為 best effort：預期可用（相同的 Windows API，bui
 mkdir "%ProgramFiles%\Shentu"
 copy shentu.exe "%ProgramFiles%\Shentu\"
 cd /d "%ProgramFiles%\Shentu"
-shentu.exe service install
-copy shentu.toml "%ProgramData%\Shentu\shentu.toml"
-notepad "%ProgramData%\Shentu\shentu.toml"
-shentu.exe service start
+shentu.exe setup
 ```
 
-`service install` 會一併建立權限受保護的 `%ProgramData%\Shentu`。在
-`shentu.toml` 設定 `[llm]`（本機 Ollama，或用 `api_key_env` 指定 API 金鑰的
-環境變數）與 `[notify] url`。金鑰寫在 `%ProgramData%\Shentu\env`，一行一個
-`NAME=value`，設定檔中以 `${NAME}` 引用（Windows 上目前還不能用 `shentu setup`）。
+`shentu setup` 會依序詢問 AI 模型、通知管道和 Telegram bot，把設定寫進
+`%ProgramData%\Shentu`（金鑰寫在其中的 `env` 檔，只有 SYSTEM 和 Administrators
+能讀），勘查這台伺服器，最後安裝並啟動 `Shentu` 服務（允許 bot 回覆時也會啟動
+`ShentuBot`）。要用本機模型，請先安裝並啟動 Ollama for Windows。
+
+也可以手動設定：執行 `shentu.exe service install`（會一併建立權限受保護的
+`%ProgramData%\Shentu`），把 `shentu.toml` 複製過去並設定 `[llm]`（本機 Ollama，
+或用 `api_key_env` 指定 API 金鑰的環境變數）與 `[notify] url`；金鑰寫在
+`%ProgramData%\Shentu\env`，一行一個 `NAME=value`，設定檔中以 `${NAME}` 引用；
+最後執行 `shentu.exe service start`。
 
 Telegram bot 是另一個服務，可選：
 
@@ -132,11 +140,12 @@ shentu.exe service start --bot
   patrol 會移除已到期的規則，`shentu service uninstall` 會移除 Shentu 建立的全部封鎖。
   Shentu 只移除自己建立的規則（記錄在它的狀態目錄）；群組以外的規則、你自己放進群組的規則都不動。
 - 只檢查 Windows 防火牆與群組原則；MDM（Intune）設定的防火牆政策沒有檢查，在這種政策下封鎖規則可能沒有效果。
-- 沒有攻擊偵測：攻擊偵測只讀 Linux 的網站伺服器紀錄與 journald。
+- 攻擊偵測只讀 IIS 的 W3C 存取紀錄（不讀錯誤紀錄），詳見
+  `docs/attack-detection-limits.zh-TW.md`；由偵測提出的封鎖建議目前只在 Linux。
 - Windows Server 2019 為 best effort：預期可用（build 17763，相同的 API），但沒有在 GitHub 提供的測試機上驗證。
 - 執行檔沒有程式碼簽章。啟動時 SmartScreen 可能出現警告，Microsoft Defender
   或其他防毒也可能誤判（Shentu 會讀取事件記錄、登錄檔的自動啟動機碼與 WMI
   訂閱，行為與惡意程式掃描工具相似）。請用 `checksums.txt` 與發布證明核對下載檔：
   `gh attestation verify shentu_windows_amd64.zip --repo nt-neil/shentu`。
-- 目前沒有 MSI 安裝檔；`shentu setup` 也還不能在 Windows 上執行，設定需要手動
-  撰寫（見「安裝」）。
+- 目前沒有 MSI 安裝檔。Windows 上的 `shentu setup` 不會安裝 Ollama；bot 在 Windows
+  上還不能改防火牆（互動等級 3、4 只會回答問題）。
