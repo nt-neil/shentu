@@ -389,3 +389,25 @@ func TestWinBlocksLockWaitCtx(t *testing.T) {
 		t.Errorf("block with a 50ms context while the record is held: %v after %v (scripts %d)", err, d.Round(time.Millisecond), len(f.scripts))
 	}
 }
+
+// S-368-5: a record whose rule and task are both gone (the task ran) is
+// forgotten without PowerShell.
+func TestWinSweepForgetsWithoutPowerShell(t *testing.T) {
+	f := onWinFirewall(t)
+	recordWinBlock(context.Background(), "Shentu-Block-203.0.113.63", time.Now().Add(-time.Hour))
+	if _, err := SweepWinBlocks(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := winBlocks(context.Background())
+	if len(m) != 0 || len(f.scripts) != 0 {
+		t.Errorf("record %v, PowerShell run %d times", m, len(f.scripts))
+	}
+}
+
+// S-368-6: uninstall's task pattern is matched case-sensitively, as the
+// names shentu gives (PowerShell's -match ignores case).
+func TestWinDropTaskFolderCaseSensitive(t *testing.T) {
+	if !strings.Contains(winDropTaskFolderScript, "-cmatch '"+reWinBlockID.String()+"'") {
+		t.Error(winDropTaskFolderScript)
+	}
+}

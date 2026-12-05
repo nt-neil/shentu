@@ -172,12 +172,24 @@ func buildSurface(audit tools.CodeAudit, apps []tools.AppResult, osVulns []detec
 
 // Seams for tests.
 var (
-	detectSource                 = func() (hostenv.Source, error) { return hostenv.NewLive(hostenv.ForOS("linux").Allowlist()) }
-	detectSources detect.Sources = hostenv.LinuxCollector{}
+	detectSource                 = func() (hostenv.Source, error) { return hostenv.NewLive(hostenv.ForOS(detectOS).Allowlist()) }
+	detectSources detect.Sources = detectSourcesFor(runtime.GOOS)
 	detectNotify                 = tools.Notify
 	detectOS                     = runtime.GOOS
 	detectSigs                   = sig.Load
 )
+
+// detectOn: attack detection reads this OS's web logs (Linux: nginx and
+// Apache; Windows: IIS).
+func detectOn(goos string) bool { return goos == "linux" || goos == "windows" }
+
+// detectSourcesFor is where an OS's web logs are listed.
+func detectSourcesFor(goos string) detect.Sources {
+	if goos == "windows" {
+		return hostenv.WindowsCollector{}
+	}
+	return hostenv.LinuxCollector{}
+}
 
 // detectSummary is what a round gives the daily report.
 type detectSummary struct {
@@ -217,7 +229,7 @@ type detectRun struct {
 // state's lock by detect.LockTries). Its sum says what failed.
 func detectJudge(ctx context.Context, cfg *Config, now time.Time, daily, dryRun bool) *detectRun {
 	r := &detectRun{cfg: cfg, now: now, daily: daily, dryRun: dryRun}
-	if detectOS != "linux" {
+	if !detectOn(detectOS) {
 		return r
 	}
 	surface, roots, notes := loadSurface(cfg.StateDir, now)
@@ -592,8 +604,8 @@ func detectSection(s detectSummary, zh bool) string {
 // since (addresses in full: this is the server's own terminal) and the
 // round's notices.
 func detectCommand(ctx context.Context, cfg *Config, since time.Duration, asJSON bool, out io.Writer) error {
-	if detectOS != "linux" {
-		return errors.New("attack detection reads Linux web logs; this host is " + detectOS)
+	if !detectOn(detectOS) {
+		return errors.New("attack detection reads Linux web logs (nginx, Apache) and Windows IIS logs; this host is " + detectOS)
 	}
 	now := time.Now()
 	surface, roots, notes := loadSurface(cfg.StateDir, now)
