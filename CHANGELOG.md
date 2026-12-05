@@ -46,6 +46,28 @@ Chinese for the zh-TW pages; keep the two in step.
   unverified. IIS without its HTTP Logging role service writes no access log, and the round's notices
   say so, as they do for a site whose log directory is not an absolute path once expanded, a site
   logging to ETW only, and sites kept in another file (`configSource`).
+- Windows: `shentu setup` runs, from an elevated prompt, with the same questions as on Linux. It
+  makes `%ProgramData%\Shentu` readable and writable by SYSTEM and Administrators only (a folder
+  someone else made first is refused), writes each file anew so none keeps an older file's
+  permissions (the keys go to its `env` file), hides the key as it is typed, and at the end installs
+  and starts the `Shentu` service, and `ShentuBot` when the bot is to answer (restarted so it reads
+  the new settings). Run again while `Shentu` runs, it restarts it so the new settings take effect
+  (if that fails it says to run `shentu service stop` and `shentu service start`). It waits for a
+  service that is starting or stopping, sets one changed to Manual or Disabled back to start with
+  Windows, and refuses one that runs another binary. Notifications only stops `ShentuBot` and sets
+  it to Disabled. A local model needs Ollama for Windows installed and running first.
+- `shentu setup`, on every system: a key, webhook URL or bot token is asked for only where it can be
+  hidden as it is typed. Where the terminal's echo cannot be turned off it is not asked for: set
+  `SHENTU_API_KEY`, `SHENTU_NOTIFY_URL` or `SHENTU_BOT_TOKEN`, or with `--provider` send the key on
+  stdin from a pipe or a file. Each file setup writes is written anew, to a new file made under a
+  random name in the same folder, and renamed over the old one; its owner is root, `env` is 0600, and
+  `llm.toml` and `setup.toml` keep the old file's mode where that is stricter. A link in place of
+  `env`, `llm.toml` or `setup.toml` is refused (remove it and run setup again), on every system.
+  `/etc/shentu` is created before the questions and must be root's, not a link, and not writable by
+  group or others, or setup stops (it does not change it); `setup --provider` no longer fails where
+  the folder did not exist. The error for a setup without a terminal now names `SHENTU_API_KEY`.
+- IIS logs: a log with no `#Fields` line is searched back for one once, not on every round; a log
+  directory written with forward slashes (`D:/logs`) is read as `D:\logs`.
 - Design change: app_code_audit no longer lists in its findings a finding that the calls across
   files show checked, when the check is certain: every file's calls pass of the audit ran to its end
   with nothing cut (no limit, no capped or ambiguous call, no clock), none of them reports the line,
@@ -116,7 +138,16 @@ Chinese for the zh-TW pages; keep the two in step.
   encoded slashes and dots in the path are logged as the path they resolve to, so path traversal and
   encoding tricks in the path are not seen on IIS (the query is logged as sent and read as on Linux).
   A line cut at 16 KiB before its client address (a very long query) is counted as unparsed, not
-  read. Block proposals from detection on Windows come later.
+  read. Block proposals from detection on Windows come later. A folder above an IIS log that is a
+  junction to another drive is judged itself, but the folders above its target are not.
+- `shentu setup` reads a key from stdin as it is when stdin is a pipe: through `ssh -T` (no
+  terminal on the server) your own terminal may show it as you type. Use `ssh -t`, or
+  `SHENTU_API_KEY`.
+- On Windows, setup restarts a running `Shentu` service at once, also in the middle of a patrol:
+  that round's progress is not saved, and the next round may send its alerts again.
+- `shentu setup` on Windows does not install Ollama, and the bot does not change the firewall on
+  Windows yet: at interaction 3 or 4 it answers questions only. The bot's own messages still say
+  `sudo shentu …`.
 - `block_ip` on Windows: a block's task is due at the block's end written with its UTC offset; if it
   does not run then (for example the host's clock or time zone was changed during the block), the
   patrol removes the rule after the block's end, within one patrol run.

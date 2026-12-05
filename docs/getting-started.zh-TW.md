@@ -189,9 +189,9 @@ sudo shentu bot pair
 - 傳 `/new` 可以開始新的對話。
 - 從舊版升級時，原本的 `shentu.toml` 會保留，不會被覆蓋，所以要自己補上 `[bot]` 區塊（範例見 `packaging/shentu.toml`）；或者直接沿用 `telegram://` 通知網址裡的 bot。
 
-## 第一次看到攻擊告警（Linux，v0.4.0 起）
+## 第一次看到攻擊告警（v0.4.0 起；Windows 從 v0.6.0 起）
 
-開啟自動巡邏之後，Shentu 也會讀 nginx 或 Apache 的存取紀錄，針對打向這台伺服器真的有的漏洞的請求發出告警。不需要另外設定：紀錄的路徑取自網站伺服器自己的設定檔。
+開啟自動巡邏之後，Shentu 也會讀 nginx 或 Apache 的存取紀錄（Windows 上是 IIS），針對打向這台伺服器真的有的漏洞的請求發出告警。不需要另外設定：紀錄的路徑取自網站伺服器自己的設定檔。
 
 1. **先建立漏洞面。** 告警是拿每日巡檢找到的東西來判斷的（程式碼稽核、應用程式與 OS 套件的安全公告、WordPress 外掛）。不想等到早上 09:00，就先跑一次：
 
@@ -224,23 +224,24 @@ sudo shentu bot pair
 
 1. 下載 `shentu_windows_amd64.zip`，用 `checksums.txt` 或
    `gh attestation verify shentu_windows_amd64.zip --repo nt-neil/shentu` 核對。
-2. 以系統管理員身分開啟命令列，把 `shentu.exe` 複製到 `%ProgramFiles%\Shentu`，執行
-   `shentu service install`（巡邏服務）；要用 Telegram 再執行 `shentu service install --bot`。
-   `service install` 只接受放在 `%ProgramFiles%\Shentu` 的執行檔，並把該資料夾鎖成只有系統
-   管理員能寫入。
-3. 設定與狀態放在 `%ProgramData%\Shentu`，只有 SYSTEM 與 Administrators 能存取。把 zip 裡的
-   `shentu.toml` 複製過去後編輯，金鑰寫在同一資料夾的 `env`（`NAME=value`，設定檔中以
-   `${NAME}` 引用）。
-4. `shentu service start` 與 `shentu service start --bot` 啟動；兩個服務都以 LocalSystem 執行
-   （讀取 Security 事件記錄需要），各自啟停、失敗自動重啟。
+2. 以系統管理員身分開啟命令列，把 `shentu.exe` 複製到 `%ProgramFiles%\Shentu`，在那裡執行
+   `shentu setup`。它和 Linux 一樣依序詢問模型、通知管道和 bot，把設定寫進
+   `%ProgramData%\Shentu`，只有 SYSTEM 與 Administrators 能存取（金鑰寫在其中的 `env`）。
+3. 接著安裝並啟動 `Shentu` 服務（每 30 分鐘巡邏、每天日報）；允許 bot 回覆時也會啟動
+   `ShentuBot`。兩個服務都以 LocalSystem 執行（讀取 Security 事件記錄需要），各自啟停、
+   失敗自動重啟（`shentu service status|stop|start [--bot]`）。`service install` 只接受放在
+   `%ProgramFiles%\Shentu` 的執行檔，並把該資料夾鎖成只有系統管理員能寫入。
+4. 也可以手動設定：執行 `shentu service install`，把 zip 裡的 `shentu.toml` 複製到
+   `%ProgramData%\Shentu` 後編輯，金鑰寫在同一資料夾的 `env`（`NAME=value`，設定檔中以
+   `${NAME}` 引用），再執行 `shentu service start`。
 
 `block_ip`、`unblock_ip` 在 Windows 上用 Windows 防火牆規則（群組 `Shentu`），每筆封鎖由
 `\Shentu\` 裡一次性的排程工作在到期時移除；`shentu service uninstall` 會移除 Shentu 建立的全部封鎖
 （你自己放進群組的規則不動）。Shentu 在
 Windows 上只會改動這些規則和排程工作。
 
-目前的限制：`shentu setup` 還不能在
-Windows 上執行，設定需要手動撰寫；沒有 MSI；執行檔沒有程式碼簽章，SmartScreen 可能警告，
+目前的限制：Windows 上的 `shentu setup`
+不會安裝 Ollama（要用本機模型請先裝好 Ollama for Windows）；bot 在 Windows 上還不能改防火牆；沒有 MSI；執行檔沒有程式碼簽章，SmartScreen 可能警告，
 Microsoft Defender 或其他防毒也可能誤判（Shentu 會讀取事件記錄、自動啟動機碼與 WMI 訂閱，
 行為和惡意程式掃描工具相似）。完整步驟見 `packaging/windows/INSTALL.md`。
 

@@ -1,6 +1,7 @@
 package detect
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -186,5 +187,33 @@ func TestW3CStemDecodedOnce(t *testing.T) {
 	nq := Normalize(nr)
 	if q.Path != nq.Path || q.RawPath != nq.RawPath || q.Encoded != nq.Encoded || !q.Encoded {
 		t.Errorf("IIS %q %q encoded %v; nginx %q %q encoded %v", q.Path, q.RawPath, q.Encoded, nq.Path, nq.RawPath, nq.Encoded)
+	}
+}
+
+// A log with no #Fields is searched back once: the cursor says so and the
+// next reads do not search again (S-369-r2-2).
+func TestW3CSoughtOnce(t *testing.T) {
+	src, d := logDir(t)
+	write(t, filepath.Join(d, "u_ex261205.log"), strings.Repeat("2026-12-05 10:11:12 GET /a 203.0.113.7 200\r\n", 3000), os.O_CREATE)
+	ls := hostenv.LogSource{Path: "/logs/u_ex261205.log", Server: "iis", Kind: "access", Format: "W3C", Spec: "#Fields"}
+	calls := 0
+	defer func(f func(io.ReadSeeker, int64) string) { w3cSeek = f }(w3cSeek)
+	w3cSeek = func(f io.ReadSeeker, start int64) string { calls++; return w3cBefore(f, start) }
+	none := func(AccessRecord, Line) {}
+	c, _, sig, err := ScanAccess(src, ls, nil, "", NewBudget(4096, time.Minute), nil, none)
+	if err != nil || !c.W3CSought || c.W3CFields != "" || calls != 1 || sig.Unparsed.Count == 0 {
+		t.Fatalf("first run: %v sought %v fields %q calls %d unparsed %d", err, c.W3CSought, c.W3CFields, calls, sig.Unparsed.Count)
+	}
+	write(t, filepath.Join(d, "u_ex261205.log"), "2026-12-05 10:11:13 GET /b 203.0.113.7 200\r\n", os.O_APPEND)
+	c2, _, _, err := ScanAccess(src, ls, &c, "", NewBudget(DefaultBudgetBytes, time.Minute), nil, none)
+	if err != nil || !c2.W3CSought || calls != 1 {
+		t.Errorf("next run: %v sought %v calls %d", err, c2.W3CSought, calls)
+	}
+	// A #Fields written later is read, and the mark goes.
+	write(t, filepath.Join(d, "u_ex261205.log"), "#Fields: date time cs-method cs-uri-stem c-ip sc-status\r\n2026-12-05 10:11:14 GET /c 203.0.113.7 200\r\n", os.O_APPEND)
+	var paths []string
+	c3, _, _, err := ScanAccess(src, ls, &c2, "", NewBudget(DefaultBudgetBytes, time.Minute), nil, func(r AccessRecord, _ Line) { paths = append(paths, r.Path) })
+	if err != nil || c3.W3CSought || c3.W3CFields == "" || strings.Join(paths, ",") != "/c" || calls != 1 {
+		t.Errorf("after a #Fields: %v sought %v fields %q paths %v calls %d", err, c3.W3CSought, c3.W3CFields, paths, calls)
 	}
 }

@@ -15,9 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -56,9 +54,6 @@ func (w *wiz) yesNo(in *bufio.Reader, question string, def bool) bool {
 }
 
 func wizard(ctx context.Context, in *bufio.Reader, yes bool) error {
-	if runtime.GOOS == "windows" {
-		return errSetupWindows
-	}
 	w := &wiz{yes: yes}
 	fmt.Println("Shentu setup · 神荼設定")
 	fmt.Println("[1/5] Language / 語言:  1) English   2) 繁體中文")
@@ -82,8 +77,8 @@ func wizard(ctx context.Context, in *bufio.Reader, yes bool) error {
 		}
 		fmt.Println(w.t("Problem: ", "發生問題：") + err.Error())
 		if !w.yesNo(in, w.t("Try again?", "要重試嗎？"), true) {
-			fmt.Println(w.t("Skipped. Without a model, reports contain the raw findings only. Run `sudo shentu setup` later.",
-				"已跳過。沒有模型時，報告只會列出原始發現。之後可以再執行 `sudo shentu setup`。"))
+			fmt.Println(w.t("Skipped. Without a model, reports contain the raw findings only. Run `"+asAdmin("shentu setup")+"` later.",
+				"已跳過。沒有模型時，報告只會列出原始發現。之後可以再執行 `"+asAdmin("shentu setup")+"`。"))
 			break
 		}
 	}
@@ -143,18 +138,19 @@ notify:
 	for _, r := range p.Risks {
 		fmt.Printf("  [%s] %s\n", r.Severity, r.Summary)
 	}
-	if _, err := exec.LookPath("nft"); err != nil {
-		fmt.Println(w.t("  Note: nftables is not installed, so blocking IPs will not work (apt/dnf install nftables).",
-			"  提醒：沒有安裝 nftables，封鎖 IP 功能無法使用（apt/dnf install nftables）。"))
+	if n := firewallNote(w); n != "" {
+		fmt.Println(n)
 	}
 
 	w.step(5, "Turn on patrols", "開啟自動巡邏")
-	if exec.CommandContext(ctx, "systemctl", "is-enabled", "--quiet", "shentu-patrol.timer").Run() == nil {
+	if patrolsOn(ctx) {
 		fmt.Println(w.t("Patrols are already on.", "巡邏已經是開啟狀態。"))
+		if err := reloadPatrols(ctx); err != nil {
+			fmt.Println(w.t("Could not restart them: ", "無法重新啟動巡邏：") + err.Error())
+		}
 	} else if w.yesNo(in, w.t("Check every 30 minutes and send a report every morning?", "每 30 分鐘巡邏一次，每天早上發一份日報？"), true) {
-		out, err := exec.CommandContext(ctx, "systemctl", "enable", "--now", "shentu-patrol.timer", "shentu-daily.timer").CombinedOutput()
-		if err != nil {
-			fmt.Println(w.t("Could not enable the timers: ", "無法開啟排程：") + strings.TrimSpace(string(out)))
+		if err := enablePatrols(ctx, cfg); err != nil {
+			fmt.Println(w.t("Could not turn patrols on: ", "無法開啟巡邏：") + err.Error())
 		} else {
 			fmt.Println(w.t("Patrols are on.", "巡邏已開啟。"))
 		}
@@ -166,9 +162,9 @@ notify:
 	}
 
 	fmt.Println("\n" + w.t("Done. Shentu is running.", "完成，神荼已經上線。"))
-	fmt.Println(w.t("  Ask a question:      sudo shentu chat", "  問問題：            sudo shentu chat"))
-	fmt.Println(w.t("  Change settings:     sudo shentu setup", "  修改設定：          sudo shentu setup"))
-	fmt.Println(w.t("  Settings files:      /etc/shentu/ (secrets in /etc/shentu/env, root only)", "  設定檔：            /etc/shentu/（機密在 /etc/shentu/env，只有 root 能讀）"))
+	fmt.Println(w.t("  Ask a question:      ", "  問問題：            ") + asAdmin("shentu chat"))
+	fmt.Println(w.t("  Change settings:     ", "  修改設定：          ") + asAdmin("shentu setup"))
+	fmt.Println(w.t("  Settings files:      "+settingsWhere[0], "  設定檔：            "+settingsWhere[1]))
 	return nil
 }
 
@@ -217,7 +213,13 @@ func (w *wiz) chooseNotify(ctx context.Context, in *bufio.Reader) (string, error
 }
 
 func (w *wiz) webhook(in *bufio.Reader, name, prefix string) (string, error) {
-	u := askSecret(in, fmt.Sprintf(w.t("%s webhook URL (input hidden): ", "%s Webhook 網址（輸入時不會顯示）："), name))
+	u, err := askSecret(in, fmt.Sprintf(w.t("%s webhook URL (input hidden): ", "%s Webhook 網址（輸入時不會顯示）："), name),
+		fmt.Sprintf(w.t("%s webhook URL: ", "%s Webhook 網址："), name), "SHENTU_NOTIFY_URL",
+		w.t("the webhook URL would show on the screen as it is typed here, so it is not asked for; set SHENTU_NOTIFY_URL and run shentu setup again",
+			"這裡無法隱藏輸入，Webhook 網址會顯示在畫面上，所以不詢問；請設定環境變數 SHENTU_NOTIFY_URL 後重新執行 shentu setup"))
+	if err != nil {
+		return "", err
+	}
 	if !strings.HasPrefix(u, prefix) {
 		return "", fmt.Errorf(w.t("a %s webhook URL starts with %s", "%s 的 Webhook 網址開頭應該是 %s"), name, prefix)
 	}
@@ -232,7 +234,12 @@ var setupTelegramAPI = "https://api.telegram.org"
 func (w *wiz) telegram(ctx context.Context, in *bufio.Reader) (string, error) {
 	fmt.Println(w.t("Create a bot: in Telegram open @BotFather, send /newbot, and copy the token it gives you.",
 		"建立 bot：在 Telegram 打開 @BotFather，傳 /newbot，複製它給你的 token。"))
-	token := askSecret(in, w.t("Bot token (input hidden): ", "Bot token（輸入時不會顯示）："))
+	token, err := askSecret(in, w.t("Bot token (input hidden): ", "Bot token（輸入時不會顯示）："), w.t("Bot token: ", "Bot token："), "SHENTU_BOT_TOKEN",
+		w.t("the bot token would show on the screen as it is typed here, so it is not asked for; set SHENTU_BOT_TOKEN and run shentu setup again",
+			"這裡無法隱藏輸入，Bot token 會顯示在畫面上，所以不詢問；請設定環境變數 SHENTU_BOT_TOKEN 後重新執行 shentu setup"))
+	if err != nil {
+		return "", err
+	}
 	if !strings.Contains(token, ":") {
 		return "", errors.New(w.t("that does not look like a bot token (123456:ABC…)", "這不像 bot token（格式是 123456:ABC…）"))
 	}
@@ -250,7 +257,7 @@ func (w *wiz) telegram(ctx context.Context, in *bufio.Reader) (string, error) {
 		return "", err
 	}
 	if !w.yesNo(in, fmt.Sprintf(w.t("Telegram user %s (id %d) sent the code. Is this you?", "Telegram 使用者 %s（ID %d）傳來了正確的代碼。這是你嗎？"), who, chat), false) {
-		return "", errors.New(w.t("not confirmed; run `sudo shentu setup` again for a new link", "未確認；請重新執行 `sudo shentu setup` 取得新連結"))
+		return "", errors.New(w.t("not confirmed; run `"+asAdmin("shentu setup")+"` again for a new link", "未確認；請重新執行 `"+asAdmin("shentu setup")+"` 取得新連結"))
 	}
 	w.tgChat, w.tgWho = chat, who
 	return fmt.Sprintf("telegram://%s@telegram?chats=%d", token, chat), nil
@@ -380,13 +387,13 @@ func writeSetup(lang string, notify bool, botBlock string) error {
 	b.WriteString("# Written by `shentu setup`; overrides shentu.toml. Run setup again to change it.\n")
 	fmt.Fprintf(&b, "language = %q\n", lang)
 	if notify {
-		b.WriteString("\n[notify]\nurl = \"${NOTIFY_URL}\"   # the value is in /etc/shentu/env\n")
+		b.WriteString("\n[notify]\nurl = \"${NOTIFY_URL}\"   # the value is in the env file next to this one\n")
 	}
 	if botBlock != "" {
 		b.WriteString("\n" + strings.TrimLeft(botBlock, "\n"))
 	}
 	p := filepath.Join(configDir(), "setup.toml")
-	if err := os.WriteFile(p, []byte(b.String()), 0o644); err != nil {
+	if err := writeConfigFile(p, []byte(b.String()), 0o644, false); err != nil {
 		return err
 	}
 	fmt.Println("Saved", p)
@@ -441,8 +448,8 @@ func (w *wiz) chooseInteraction(ctx context.Context, in *bufio.Reader) string {
 	}
 	block := fmt.Sprintf("[bot]\ninteraction = %d\nanswers     = %d\nconfirm     = %d\nprotection  = %d\n", l[0], l[1], l[2], l[3])
 	if l[0] < 2 {
-		writeActionDropIn(false)
-		exec.CommandContext(ctx, "systemctl", "disable", "--now", "shentu-bot").Run()
+		botActions(false)
+		disableBot(ctx)
 		return block
 	}
 	cfg, err := loadConfig(configPath())
@@ -461,12 +468,12 @@ func (w *wiz) chooseInteraction(ctx context.Context, in *bufio.Reader) string {
 		fmt.Println(w.t("\nSet up the one-time code app now:", "\n現在設定動態密碼 App："))
 		for botTOTP(cfg, in, os.Stdout) != nil {
 			if !w.yesNo(in, w.t("Try again?", "要重試嗎？"), true) {
-				fmt.Println(w.t("Later: sudo shentu bot totp. Until then actions are refused.", "之後可執行：sudo shentu bot totp。在那之前，動作一律拒絕。"))
+				fmt.Println(w.t("Later: "+asAdmin("shentu bot totp")+". Until then actions are refused.", "之後可執行："+asAdmin("shentu bot totp")+"。在那之前，動作一律拒絕。"))
 				break
 			}
 		}
 	}
-	if err := writeActionDropIn(l[0] >= 3); err != nil {
+	if err := botActions(l[0] >= 3); err != nil {
 		fmt.Println(err)
 	}
 	w.startBot = true
@@ -475,10 +482,12 @@ func (w *wiz) chooseInteraction(ctx context.Context, in *bufio.Reader) string {
 
 // startBotService (re)starts shentu-bot so it reads the levels just saved.
 func (w *wiz) startBotService(ctx context.Context) {
-	exec.CommandContext(ctx, "systemctl", "daemon-reload").Run()
-	exec.CommandContext(ctx, "systemctl", "enable", "shentu-bot").Run()
-	if out, err := exec.CommandContext(ctx, "systemctl", "restart", "shentu-bot").CombinedOutput(); err != nil {
-		fmt.Println(w.t("Could not start the bot: ", "無法啟動 bot：") + strings.TrimSpace(string(out)))
+	cfg, err := loadConfig(configPath())
+	if err == nil {
+		err = restartBot(ctx, cfg)
+	}
+	if err != nil {
+		fmt.Println(w.t("Could not start the bot: ", "無法啟動 bot：") + err.Error())
 		return
 	}
 	fmt.Println(w.t("The bot is running. Send /lockdown to it at any time to stop it.", "bot 已啟動。隨時傳 /lockdown 給它就能緊急關閉。"))
@@ -503,7 +512,7 @@ func (w *wiz) askBudget(in *bufio.Reader) {
 	}
 	v, err := strconv.ParseFloat(strings.TrimPrefix(a, "$"), 64)
 	if err != nil || v < 0 {
-		fmt.Println(w.t("Not a number; skipped. Set it later with: sudo shentu budget --cost 5", "不是數字，已略過。之後可以執行：sudo shentu budget --cost 5"))
+		fmt.Println(w.t("Not a number; skipped. Set it later with: ", "不是數字，已略過。之後可以執行：") + asAdmin("shentu budget --cost 5"))
 		return
 	}
 	if err := writeBudget(v, cfg.Budget.MonthlyTokens); err != nil {

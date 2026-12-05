@@ -8,15 +8,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
-
-	"github.com/nt-neil/shentu/hostenv"
 )
 
 // setup chooses the LLM for this server: a local model that Shentu downloads
@@ -37,35 +34,37 @@ var providers = []provider{
 
 const ollamaURL = "http://127.0.0.1:11434"
 
-// errSetupWindows: setup installs Ollama with curl | sh and manages systemd
-// units, neither of which exists on Windows.
-var errSetupWindows = errors.New("shentu setup is not supported on Windows yet; write %ProgramData%\\Shentu\\shentu.toml by hand (see INSTALL.md in the zip)")
-
 func setup(ctx context.Context, args []string) error {
-	if runtime.GOOS == "windows" {
-		return errSetupWindows
-	}
 	fs := flag.NewFlagSet("setup", flag.ExitOnError)
 	local := fs.Bool("local", false, "use a local model (installs Ollama if needed, downloads a model sized for this server)")
 	model := fs.String("model", "", "model name (default: chosen from available memory, or the provider default)")
 	prov := fs.String("provider", "", "hosted provider: anthropic, openai, openrouter or appletoken; the key is read from SHENTU_API_KEY or prompted")
 	yes := fs.Bool("yes", false, "do not ask for confirmation")
 	fs.Parse(args)
-	if os.Geteuid() != 0 {
-		return errors.New("setup writes to /etc/shentu; run it with sudo")
+	if err := setupPrivilege(); err != nil {
+		return err
+	}
+	if err := prepareConfigDir(); err != nil {
+		return err
 	}
 	in := bufio.NewReader(os.Stdin)
+	var err error
 	if !*local && *prov == "" && *model == "" {
 		// No flags: the guided setup, from the model to the first report.
 		if st, err := os.Stdin.Stat(); err != nil || st.Mode()&os.ModeCharDevice == 0 {
-			return errors.New("setup asks questions and needs a terminal; for scripts use flags, e.g. SHENTU_API_KEY=… shentu setup --provider anthropic")
+			return errors.New("setup asks questions and needs a terminal; for scripts use flags: set SHENTU_API_KEY and run shentu setup --provider anthropic")
 		}
 		return wizard(ctx, in, *yes)
 	}
 	if *local {
-		return setupLocal(ctx, in, *model, *yes)
+		err = setupLocal(ctx, in, *model, *yes)
+	} else {
+		err = setupHosted(ctx, in, *prov, *model)
 	}
-	return setupHosted(ctx, in, *prov, *model)
+	if err != nil {
+		return err
+	}
+	return reloadPatrols(ctx)
 }
 
 func setupLocal(ctx context.Context, in *bufio.Reader, model string, yes bool) error {
@@ -79,21 +78,8 @@ func setupLocal(ctx context.Context, in *bufio.Reader, model string, yes bool) e
 	fmt.Printf("Memory: %.1f GB → model %s\n", memGB, model)
 
 	if !ollamaUp(ctx) {
-		if _, err := exec.LookPath("ollama"); err != nil {
-			fmt.Println("Ollama (the local model runtime) is not installed.")
-			fmt.Println("It will be installed with its official script: curl -fsSL https://ollama.com/install.sh | sh")
-			if !yes && !strings.EqualFold(ask(in, "Install Ollama now? [y/N] "), "y") {
-				return errors.New("cancelled")
-			}
-			cmd := exec.CommandContext(ctx, "sh", "-c", "curl -fsSL https://ollama.com/install.sh | sh")
-			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-			if err := cmd.Run(); err != nil {
-				return fmt.Errorf("installing Ollama: %w", err)
-			}
-		}
-		exec.CommandContext(ctx, "systemctl", "enable", "--now", "ollama").Run()
-		for i := 0; i < 30 && !ollamaUp(ctx); i++ {
-			time.Sleep(time.Second)
+		if err := startOllama(ctx, in, yes); err != nil {
+			return err
 		}
 		if !ollamaUp(ctx) {
 			return errors.New("Ollama is installed but not answering on " + ollamaURL)
@@ -121,9 +107,10 @@ func setupHosted(ctx context.Context, in *bufio.Reader, name, model string) erro
 	if model == "" {
 		model = p.model
 	}
-	key := strings.TrimSpace(os.Getenv("SHENTU_API_KEY"))
-	if key == "" {
-		key = askSecret(in, p.name+" API key (input hidden): ")
+	key, err := askSecret(in, p.name+" API key (input hidden): ", p.name+" API key: ", "SHENTU_API_KEY",
+		"the key would show on the screen as it is typed here, so it is not asked for; set SHENTU_API_KEY, or send the key on stdin (shentu setup --provider "+p.name+" < keyfile)")
+	if err != nil {
+		return err
 	}
 	if key == "" {
 		return errors.New("no API key given")
@@ -172,14 +159,6 @@ func modelForMemory(gb float64) string {
 		return "qwen2.5:3b"
 	}
 	return ""
-}
-
-func memTotalGB() float64 {
-	src, err := hostenv.NewLive(nil)
-	if err != nil {
-		return 0
-	}
-	return float64(hostenv.LinuxCollector{}.Resources(src).Value.MemTotalBytes) / (1 << 30)
 }
 
 func ollamaUp(ctx context.Context) bool {
@@ -232,15 +211,55 @@ func ollamaPull(ctx context.Context, model string) error {
 func configDir() string { return filepath.Dir(configPath()) }
 
 func writeLLM(baseURL, model, keyVar string) error {
-	if err := os.MkdirAll(configDir(), 0o755); err != nil {
-		return err
-	}
 	text := fmt.Sprintf("# Written by `shentu setup`; overrides [llm] in shentu.toml.\n[llm]\nbase_url = %q\nmodel = %q\napi_key_env = %q\n", baseURL, model, keyVar)
 	p := filepath.Join(configDir(), "llm.toml")
-	if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+	if err := writeConfigFile(p, []byte(text), 0o644, false); err != nil {
 		return err
 	}
 	fmt.Println("Saved", p)
+	return nil
+}
+
+// notLink refuses p if it is a link: setup writes only files of its own
+// in the configuration folder, never through a link to somewhere else.
+func notLink(p string) error {
+	fi, err := os.Lstat(p)
+	if err == nil && fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+		return fmt.Errorf("%s is a link; setup writes only a file of its own there: remove the link (as an administrator) and run setup again", p)
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// writeConfigFile writes p anew: to a new file in p's folder, created
+// exclusively under a random name (never through a link someone left
+// there), then renamed over p. A link at p is refused. The new file is
+// this process's (root's; on Windows it takes the folder's ACL), with
+// perm, narrowed to an older p's mode where that is stricter unless exact.
+func writeConfigFile(p string, b []byte, perm os.FileMode, exact bool) error {
+	if err := notLink(p); err != nil {
+		return err
+	}
+	if old, err := os.Stat(p); err == nil && !exact {
+		perm &= old.Mode().Perm()
+	}
+	f, err := os.CreateTemp(filepath.Dir(p), filepath.Base(p)+".*.tmp") // O_CREATE|O_EXCL: a planted link fails it
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	_, werr := f.Write(b)
+	merr := fileMode(f, perm)
+	if err := errors.Join(werr, merr, f.Close()); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, p); err != nil {
+		os.Remove(tmp)
+		return err
+	}
 	return nil
 }
 
@@ -250,6 +269,9 @@ func setEnv(key, value string) error {
 		return errors.New("the value must be a single line")
 	}
 	p := filepath.Join(configDir(), "env")
+	if err := notLink(p); err != nil {
+		return err
+	}
 	old, _ := os.ReadFile(p)
 	var lines []string
 	for _, l := range strings.Split(string(old), "\n") {
@@ -258,16 +280,14 @@ func setEnv(key, value string) error {
 		}
 	}
 	lines = append(lines, key+"="+value)
-	// Write a new root-only file and rename it, so the key is never in a file with looser permissions.
-	tmp := p + ".tmp"
-	os.Remove(tmp)
-	if err := os.WriteFile(tmp, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+	// A new root-only file renamed over the old, so the key is never in a file with looser permissions.
+	if err := writeConfigFile(p, []byte(strings.Join(lines, "\n")+"\n"), 0o600, true); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, p); err != nil {
-		return err
+	if a, err := filepath.Abs(p); err == nil {
+		p = a
 	}
-	fmt.Println("Saved the key to", p, "(root only)")
+	fmt.Println("Saved the key to", p, "("+secretReaders+")") // the file itself: setup refuses a link there
 	return nil
 }
 
@@ -291,18 +311,36 @@ func ask(in *bufio.Reader, prompt string) string {
 	return strings.TrimSpace(line)
 }
 
-// askSecret turns off terminal echo with stty while the key is typed.
-func askSecret(in *bufio.Reader, prompt string) string {
-	fmt.Print(prompt)
-	off := exec.Command("stty", "-echo")
-	off.Stdin = os.Stdin
-	echoOff := off.Run() == nil
-	line, _ := in.ReadString('\n')
-	if echoOff {
-		on := exec.Command("stty", "echo")
-		on.Stdin = os.Stdin
-		on.Run()
+// Where askSecret reads from; tests replace them.
+var (
+	secretTerminal = stdinTerminal
+	secretEcho     = echoOff
+)
+
+// askSecret reads a secret: from the environment variable env when it is
+// set; else from stdin, asked with hidden when stdin is a terminal whose
+// echo is turned off while it is typed, and with plain when stdin is a
+// pipe or a file (nothing is shown). A terminal whose echo cannot be
+// turned off is not asked: the secret would show on the screen, so the
+// error is refused (how to give it otherwise).
+func askSecret(in *bufio.Reader, hidden, plain, env, refused string) (string, error) {
+	if v := strings.TrimSpace(os.Getenv(env)); v != "" {
+		fmt.Println("Read from " + env + ".")
+		return v, nil
 	}
+	if !secretTerminal() {
+		fmt.Print(plain)
+		line, _ := in.ReadString('\n')
+		fmt.Println()
+		return strings.TrimSpace(line), nil
+	}
+	on, err := secretEcho()
+	if err != nil {
+		return "", fmt.Errorf("%s (%v)", refused, err)
+	}
+	fmt.Print(hidden)
+	line, _ := in.ReadString('\n')
+	on()
 	fmt.Println()
-	return strings.TrimSpace(line)
+	return strings.TrimSpace(line), nil
 }
