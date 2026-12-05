@@ -130,7 +130,8 @@ Chinese for the zh-TW pages; keep the two in step.
   (`httpx.Client(verify=ctx)` after `ctx.verify_mode = ssl.CERT_NONE`); and urllib3's
   `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`.
 - `js-verify-off-tls` does not read the value through a variable (`const insecure = false;
-  { rejectUnauthorized: insecure }`) or spread from one (`{ ...tlsOptions }`), the request library's
+  { rejectUnauthorized: insecure }`) or spread from one (`{ ...tlsOptions }`), the option written
+  with a quoted key (`{ 'rejectUnauthorized': false }`), the request library's
   `strictSSL: false`, a `checkServerIdentity` that accepts any host, or `NODE_TLS_REJECT_UNAUTHORIZED`
   set outside the code (a command line, a `.env` file).
 

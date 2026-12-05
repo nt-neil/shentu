@@ -34,7 +34,8 @@ Kind: cve
 - Values are matched as written: `'0'` and `"0"` are the same string, `0` is listed apart.
   `=== '0'` (a test of the switch) and `rejectUnauthorized: true` are not reported.
 - Not read, all in the CHANGELOG's known issues: a value through a variable
-  (`{ rejectUnauthorized: insecure }`) or spread from one (`{ ...tlsOptions }`); the request
+  (`{ rejectUnauthorized: insecure }`) or spread from one (`{ ...tlsOptions }`); the option with
+  a quoted key (`{ 'rejectUnauthorized': false }`: the engine matches the bare key only); the request
   library's `strictSSL: false`; a `checkServerIdentity` that accepts any host; the switch set
   outside the code (a command line, a `.env` file).
 - Tier `info`: a check turned off in a test, a fixture or a development script is common, so the
@@ -55,6 +56,8 @@ The rule's samples, on base f3a40e16 and on this change:
 | `new https.Agent({ rejectUnauthorized: true, ca: ... })` | no rule | not reported | not reported |
 | `if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0')` | no rule | not reported | not reported |
 | `{ rejectUnauthorized: process.env.NODE_ENV === "production" }` | no rule | not reported | not reported |
+| `process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = '0'` (double-quoted key) | no rule | reported | reported |
+| `{ 'rejectUnauthorized': false }` (quoted key) | no rule | not reported | reported (known issue) |
 
 ## Process
 - Rule lane: the case search (GitHub advisories with CWE-295, fix diffs only), the root cause,

@@ -23,7 +23,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - Windows 上的 `block_ip` 會檢查 Windows 防火牆有開、群組原則沒有不讀本機規則；MDM（Intune）設定的防火牆政策沒有檢查，在這種政策下封鎖規則可能沒有效果。
 - Windows 上的 `block_ip`：到期工作的開始時間寫明 UTC 時差；如果到期工作沒有準時執行（例如封鎖期間改了主機的時間或時區），patrol 會在封鎖到期後的下一輪移除規則。
 - `python-verify-off-tls` 讀不到把屬性設成固定值來關掉的檢查（`session.verify = False`、`ctx.verify_mode = ssl.CERT_NONE`、`ssl._create_default_https_context = ssl._create_unverified_context`）、經過 from-import 或 import 別名的呼叫（`from requests import get`、`import ssl as s`），也讀不到放在變數裡的選項（`requests.get(u, **opts)`）。`verify=False` 包在其他引數裡時（`requests.post(u, json=dict(verify=False))`）也會報，不限於呼叫本身的關鍵字引數。另外也讀不到：用 `with` 或 `async with` 綁定的 aiohttp session（`async with aiohttp.ClientSession() as s`），或從參數、函式回傳拿到、名稱不同（`s`、`get_session()`）的 session 帶 `ssl=False`；httpx 傳入已關掉檢查的 context（先 `ctx.verify_mode = ssl.CERT_NONE` 再 `httpx.Client(verify=ctx)`）；urllib3 的 `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`。
-- `js-verify-off-tls` 讀不到經過變數的值（`const insecure = false;` 再寫 `{ rejectUnauthorized: insecure }`）或用 `...` 帶進來的選項（`{ ...tlsOptions }`）、request 套件的 `strictSSL: false`、任何主機都接受的 `checkServerIdentity`，也讀不到在程式外設定的 `NODE_TLS_REJECT_UNAUTHORIZED`（命令列、`.env` 檔）。
+- `js-verify-off-tls` 讀不到經過變數的值（`const insecure = false;` 再寫 `{ rejectUnauthorized: insecure }`）或用 `...` 帶進來的選項（`{ ...tlsOptions }`）、key 加了引號的選項（`{ 'rejectUnauthorized': false }`）、request 套件的 `strictSSL: false`、任何主機都接受的 `checkServerIdentity`，也讀不到在程式外設定的 `NODE_TLS_REJECT_UNAUTHORIZED`（命令列、`.env` 檔）。
 
 - 一個檔案的跨檔追蹤報到另一個檔案的發現，如果超過「每條規則每個檔案 20 筆」的上限而沒有列出，另一個檔案的那一行仍可能標上 `checked_by`（不會移到 `checked`）：上限沒列出的筆數只記在追蹤的那個檔案，沒有記到發現所在的檔案。
 - PHP 有多個 namespace 的檔案：檔案裡的 use 別名一律不推斷；同一個檔案裡宣告兩次的類別名稱不追；沒有 namespace 的類別寫在這種檔案的 `namespace { }` 區塊裡時（`namespace A {} namespace { class K {} }`），用 `\K` 找不到。
