@@ -5,10 +5,11 @@ Kind: cve
 - CVE-2026-103921 (`bench/cves/CVE-2026-103921.toml`): npm @graphql-tools/executor-legacy-ws 1.1.34 → 1.1.35, verify-off.
 - Cited in the new rule's `refs`, so it counts as "rule source".
 - Missed because no JavaScript rule read a TLS connection whose certificate check is off.
-- The other npm advisories with CWE-295 do not fit: nodemailer's fixed release still writes
-  `rejectUnauthorized: false` (the caller may override it), so its fixed release would be
-  reported too; xmlhttprequest-ssl's issue is a default left undefined, with no `false` written
-  in the code; the rest are flaws in how a chain is checked, not a check turned off.
+- The only qualifying case found: in the other npm advisories with CWE-295, the fixed release
+  does not remove a value written in the code. nodemailer's fixed release still writes
+  `rejectUnauthorized: false` (the caller may override it), so it would be reported too;
+  xmlhttprequest-ssl's issue is a default left undefined, with no `false` written in the code; the
+  rest are flaws in how a chain is checked, not a check turned off.
 
 ## Root cause
 - `cjs/index.js:30` (and `esm/index.js:25`), in the executor that opens the legacy subscriptions
