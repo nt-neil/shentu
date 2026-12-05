@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -47,6 +48,7 @@ func setup(ctx context.Context, args []string) error {
 	if err := prepareConfigDir(); err != nil {
 		return err
 	}
+	cleanSetupTemps(configDir())
 	in := bufio.NewReader(os.Stdin)
 	var err error
 	if !*local && *prov == "" && *model == "" {
@@ -231,6 +233,30 @@ func notLink(p string) error {
 		return err
 	}
 	return nil
+}
+
+// setupTemp is the name writeConfigFile gives its new files (CreateTemp's
+// random digits between the name and .tmp).
+var setupTemp = regexp.MustCompile(`^(env|llm\.toml|setup\.toml)\.[0-9]+\.tmp$`)
+
+// cleanSetupTemps removes from dir the new files an earlier setup left
+// when it stopped before renaming them (one may hold an older key): only
+// regular files with writeConfigFile's names that root (on Windows
+// SYSTEM or Administrators) owns; links and anything else are left.
+func cleanSetupTemps(dir string) {
+	es, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range es {
+		if !setupTemp.MatchString(e.Name()) {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() && ownedBySetup(p, fi) {
+			os.Remove(p)
+		}
+	}
 }
 
 // writeConfigFile writes p anew: to a new file in p's folder, created

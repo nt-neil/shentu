@@ -87,6 +87,11 @@ func TestSetupServicesLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 1d: elevated, with Windows Firewall and Task Scheduler running, the
+	// bot may act (canAct); not elevated it may not (privileged() false).
+	if why := netAdminWhy(); why != "" || !hasNetAdmin() {
+		t.Errorf("hasNetAdmin false on an elevated runner with MpsSvc and Schedule running: %s", why)
+	}
 	if st, ok := serviceState(patrolSpec); !ok || st != svc.Stopped {
 		t.Fatalf("expects the Shentu service installed and stopped: installed %v, state %v", ok, st)
 	}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -30,6 +31,12 @@ func setupPrivilege() error {
 // configOwner is who must own the configuration folder: root (tests
 // replace it).
 var configOwner = 0
+
+// ownedBySetup: fi (p's) is owned by configOwner, root.
+func ownedBySetup(_ string, fi os.FileInfo) bool {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return ok && int(st.Uid) == configOwner
+}
 
 // prepareConfigDir makes the folder setup writes its files to, and checks
 // it is root's alone, as secureDir does on Windows: a link, a folder
@@ -88,6 +95,22 @@ func echoOff() (func(), error) {
 // fileMode gives the new file f the mode perm exactly (not narrowed by
 // the umask); its owner is this process's, root.
 func fileMode(f *os.File, perm os.FileMode) error { return f.Chmod(perm) }
+
+// hasNetAdmin: this process may change the firewall (CAP_NET_ADMIN,
+// bit 12 of CapEff).
+func hasNetAdmin() bool {
+	b, err := os.ReadFile("/proc/self/status")
+	if err != nil {
+		return false
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(l, "CapEff:"); ok {
+			caps, err := strconv.ParseUint(strings.TrimSpace(v), 16, 64)
+			return err == nil && caps&(1<<12) != 0
+		}
+	}
+	return false
+}
 
 // reloadPatrols: the patrol timers start a new process each time, which
 // reads the configuration just saved; nothing to do.
@@ -151,6 +174,21 @@ const secretReaders = "root only"
 
 // asAdmin is how a command that changes the configuration is run.
 func asAdmin(cmd string) string { return "sudo " + cmd }
+
+// onServer is a message naming commands to run on the server, as they
+// are run here: unchanged ("sudo shentu …").
+func onServer(s string) string { return s }
+
+// netAdminWhy is why this process may not change the firewall, "" if it may.
+func netAdminWhy() string {
+	if hasNetAdmin() {
+		return ""
+	}
+	return "this process does not have CAP_NET_ADMIN"
+}
+
+// netAdminFix is how the bot service is let change the firewall.
+const netAdminFix = "run `sudo shentu setup` (it adds the systemd drop-in)"
 
 // The wizard's last lines: where the settings are, English and Chinese.
 var settingsWhere = [2]string{"/etc/shentu/ (secrets in /etc/shentu/env, root only)", "/etc/shentu/（機密在 /etc/shentu/env，只有 root 能讀）"}

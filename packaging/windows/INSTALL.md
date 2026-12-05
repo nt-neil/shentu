@@ -67,7 +67,13 @@ from an elevated prompt; unelevated, some checks report "unknown".
 - Only Windows Firewall and group policy are checked; a firewall policy set by
   MDM (Intune) is not, and under one a block rule may have no effect.
 - Attack detection reads IIS's W3C access logs only (no error log); see
-  `docs/attack-detection-limits.md`. Its block proposals are Linux only for now.
+  `docs/attack-detection-limits.md`. Its block proposals and automatic incident
+  checks work as on Linux (`[bot] interaction` 3 or 4, `[agents] auto_incident`).
+- `block_ip` never blocks an address with an SSH, RDP or WinRM connection to
+  this server, its gateways and DNS servers, or one in `[tools] admin_networks`
+  (add the networks you manage it from; IPv4 and IPv6 separately, as `::/0`
+  does not cover IPv4). An address you once logged on from remotely has login
+  evidence and could be blocked from a proposal's button, so list yours there.
 - Windows Server 2019 is best effort: expected to work (build 17763, the
   same APIs) but not verified on GitHub-hosted runners (they offer no 2019 image).
 - The binary is not code-signed. SmartScreen may warn when it is started,
@@ -76,9 +82,7 @@ from an elevated prompt; unelevated, some checks report "unknown".
   malware scanners do). Check the download against `checksums.txt` and the
   release attestation:
   `gh attestation verify shentu_windows_amd64.zip --repo nt-neil/shentu`.
-- No MSI installer yet. `shentu setup` does not install Ollama on Windows,
-  and the bot does not change the firewall on Windows yet (interaction 3 and 4
-  answer questions only).
+- No MSI installer yet. `shentu setup` does not install Ollama on Windows.
 
 ## 繁體中文
 
@@ -141,11 +145,11 @@ shentu.exe service start --bot
   Shentu 只移除自己建立的規則（記錄在它的狀態目錄）；群組以外的規則、你自己放進群組的規則都不動。
 - 只檢查 Windows 防火牆與群組原則；MDM（Intune）設定的防火牆政策沒有檢查，在這種政策下封鎖規則可能沒有效果。
 - 攻擊偵測只讀 IIS 的 W3C 存取紀錄（不讀錯誤紀錄），詳見
-  `docs/attack-detection-limits.zh-TW.md`；由偵測提出的封鎖建議目前只在 Linux。
+  `docs/attack-detection-limits.zh-TW.md`；由偵測提出的封鎖建議和自動事件調查和 Linux 相同（`[bot] interaction` 3 或 4、`[agents] auto_incident`）。
+- `block_ip` 不會封鎖：與這台伺服器有 SSH、RDP、WinRM 連線的位址、預設閘道和 DNS 伺服器，以及 `[tools] admin_networks` 裡的位址（請加上你管理它所用的網段，IPv4 和 IPv6 分開寫，`::/0` 不包含 IPv4）。從某個位址遠端登入成功過，那個位址就有登入證據，可能被建議的按鈕封鎖，所以請把你的位址放進去。
 - Windows Server 2019 為 best effort：預期可用（build 17763，相同的 API），但沒有在 GitHub 提供的測試機上驗證。
 - 執行檔沒有程式碼簽章。啟動時 SmartScreen 可能出現警告，Microsoft Defender
   或其他防毒也可能誤判（Shentu 會讀取事件記錄、登錄檔的自動啟動機碼與 WMI
   訂閱，行為與惡意程式掃描工具相似）。請用 `checksums.txt` 與發布證明核對下載檔：
   `gh attestation verify shentu_windows_amd64.zip --repo nt-neil/shentu`。
-- 目前沒有 MSI 安裝檔。Windows 上的 `shentu setup` 不會安裝 Ollama；bot 在 Windows
-  上還不能改防火牆（互動等級 3、4 只會回答問題）。
+- 目前沒有 MSI 安裝檔。Windows 上的 `shentu setup` 不會安裝 Ollama。

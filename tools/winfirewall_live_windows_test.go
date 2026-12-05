@@ -64,6 +64,58 @@ func TestWinFirewallLive(t *testing.T) {
 		}
 	}
 
+	// 1d: WinRM's listeners read on this host (5985 and 5986 at least), and
+	// an address in admin_networks refused before anything is written.
+	if ports, err := winRMPorts(ws); err != nil || !ports[5985] || !ports[5986] {
+		t.Errorf("WinRM ports: %v %v", ports, err)
+	}
+	// S-374-2: a listener on a port of its own, made through WinRM, is read
+	// back from the registry (the Port value where winRMPorts looks), then
+	// taken out; the WinRM service is left as it was.
+	const lsnAddr = "IP:127.0.0.2"
+	wasRunning := strings.TrimSpace(ps("(Get-Service WinRM).Status")) == "Running"
+	ps("Start-Service WinRM; New-Item -Path WSMan:\\localhost\\Listener -Transport HTTP -Address '" + lsnAddr + "' -Port 15985 -Force | Out-Null")
+	t.Cleanup(func() {
+		runPowerShell(ctx, "Get-ChildItem WSMan:\\localhost\\Listener | Where-Object { $_.Keys -contains 'Address="+lsnAddr+"' } | Remove-Item -Recurse -Force")
+		if !wasRunning {
+			runPowerShell(ctx, "Stop-Service WinRM -Force")
+		}
+	})
+	if ports, err := winRMPorts(ws); err != nil || !ports[15985] {
+		t.Errorf("WinRM listener on 15985 not read: %v %v", ports, err)
+	}
+	step("WinRM listener read")
+	withAdminNets(t, "203.0.113.64/26")
+	if _, err := blockIP.Run(ctx, &Env{}, json.RawMessage(`{"ip":"203.0.113.70","reason":"live test"}`)); codeOf(err) != BlockLockout || !strings.Contains(err.Error(), "admin_networks") {
+		t.Errorf("block in admin_networks: %v", err)
+	}
+	if got := strings.TrimSpace(ps("@(Get-NetFirewallRule -Name 'Shentu-Block-203.0.113.70' -ErrorAction SilentlyContinue).Count")); got != "0" {
+		t.Errorf("a rule for the admin network's address: %s", got)
+	}
+	SetAdminNetworks(nil)
+	// 1d: the button path, as a proposal pressed in Telegram runs it: a
+	// verified L2 group listing the address, RemoteBlockCheck, then
+	// block_ip from a chat channel (24 h), the rule and its task made;
+	// then unblocked.
+	gateState(t, grp("live", "203.0.113.0/24", "L2", true, "203.0.113.79"))
+	remoteLogins(t, "203.0.113.79", 0)
+	bip := net.ParseIP("203.0.113.79").To4()
+	if _, code, err := RemoteBlockCheck(ctx, &Env{}, bip); code != BlockOK {
+		t.Fatalf("button check: %q %v", code, err)
+	}
+	if _, err := blockIP.Run(ctx, &Env{Remote: true}, ProposalBlockArgs(bip)); err != nil {
+		t.Fatalf("block from the button: %v", err)
+	}
+	bid := winRuleID(bip)
+	if got := strings.TrimSpace(ps("$r = Get-NetFirewallRule -Name '" + bid + "'; '{0}|{1}' -f $r.Group, $r.Action")); got != "Shentu|Block" {
+		t.Errorf("the button's rule: %q", got)
+	}
+	if got := strings.TrimSpace(ps("@(Get-ScheduledTask -TaskPath '\\Shentu\\' -TaskName '" + bid + "' -ErrorAction SilentlyContinue).Count")); got != "1" {
+		t.Errorf("the button's task: %s", got)
+	}
+	if _, err := winUnblock(ctx, bip); err != nil {
+		t.Errorf("unblock the button's block: %v", err)
+	}
 	step("lockout checked")
 	// A block: the rule as Windows itself reports it, and its task.
 	ip := net.ParseIP("203.0.113.77").To4()
