@@ -3,14 +3,18 @@ package tools
 import (
 	"bufio"
 	"context"
+	"errors"
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/nt-neil/shentu/hostenv"
+	"github.com/nt-neil/shentu/internal/osutil"
 )
 
 // shentu's record of its Windows blocks (winblocks.json) is changed by two
@@ -26,7 +30,7 @@ func TestWinBlocksOtherProcess(t *testing.T) {
 	}
 	attackStateDir = dir
 	os.Stdout.WriteString("recording\n")
-	if err := recordWinBlock(os.Getenv("SHENTU_WINBLOCKS_ID"), time.Now().Add(time.Hour)); err != nil {
+	if err := recordWinBlock(context.Background(), os.Getenv("SHENTU_WINBLOCKS_ID"), time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -87,7 +91,7 @@ func TestWinBlocksTwoProcesses(t *testing.T) {
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
-	if err := recordWinBlock("Shentu-Block-203.0.113.22", time.Now().Add(time.Hour)); err != nil {
+	if err := recordWinBlock(context.Background(), "Shentu-Block-203.0.113.22", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -98,7 +102,7 @@ func TestWinBlocksTwoProcesses(t *testing.T) {
 	case <-time.After(time.Minute):
 		t.Fatal("the other process still waits after this one let go of the record")
 	}
-	m, err := winBlocks()
+	m, err := winBlocks(context.Background())
 	_, a := m["Shentu-Block-203.0.113.21"]
 	_, b := m["Shentu-Block-203.0.113.22"]
 	if err != nil || !a || !b {
@@ -135,11 +139,11 @@ func TestWinSweepKeepsBlockInFlight(t *testing.T) {
 		}
 	}
 	hostSource = func() hostenv.Source { return h }
-	recordWinBlock("Shentu-Block-203.0.113.24", time.Now().Add(-time.Minute)) // its task removed it
+	recordWinBlock(context.Background(), "Shentu-Block-203.0.113.24", time.Now().Add(-time.Minute)) // its task removed it
 	if _, err := SweepWinBlocks(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	m, _ := winBlocks()
+	m, _ := winBlocks(context.Background())
 	if _, ok := m[id]; !ok {
 		t.Errorf("the sweep forgot a block in flight: %v", m)
 	}
@@ -172,7 +176,7 @@ func TestRemoveWinBlocksOtherGroup(t *testing.T) {
 	}
 	moved := "Shentu-Block-203.0.113.27"
 	f.rules[moved] = strings.Replace(storedRule("", "203.0.113.27", ""), "EmbedCtxt=Shentu", "EmbedCtxt=Admin", 1)
-	recordWinBlock(moved, time.Now().Add(time.Hour))
+	recordWinBlock(context.Background(), moved, time.Now().Add(time.Hour))
 	warn, err := RemoveWinBlocks(context.Background())
 	if err != nil || len(warn) != 1 || !strings.Contains(warn[0], moved) {
 		t.Errorf("remove all: %v %v", warn, err)
@@ -192,7 +196,7 @@ func TestWinBlockRecordNamesChecked(t *testing.T) {
 	past := winUntilTag + time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
 	for _, id := range []string{"Shentu-Block-*", "Shentu-Block-203.0.113.2?", "Shentu-Block-1' ;x"} {
 		f.rules[id] = storedRule("", "203.0.113.28", "shentu block_ip "+past)
-		recordWinBlock(id, time.Now().Add(-time.Hour))
+		recordWinBlock(context.Background(), id, time.Now().Add(-time.Hour))
 	}
 	for _, id := range []string{"Shentu-Block-203.0.113.29", "Shentu-Block-2001-db8--1"} {
 		if !winBlockID(id) {
@@ -208,5 +212,180 @@ func TestWinBlockRecordNamesChecked(t *testing.T) {
 		if strings.Contains(s, "*") || strings.Contains(s, "?") || strings.Contains(s, ";x") {
 			t.Errorf("a recorded name went to PowerShell: %.120s", s)
 		}
+	}
+}
+
+// S-366-12: a block renewed after the sweep read the rules (its record now
+// ends in the future) is not removed by the sweep: the sweep reads the
+// record again, held, right before removing.
+func TestWinSweepSkipsRenewed(t *testing.T) {
+	f := onWinFirewall(t)
+	ip := net.ParseIP("203.0.113.40").To4()
+	id := winRuleID(ip)
+	f.rules[id] = storedRule(id, ip.String(), "shentu block_ip until=2000-01-01T00:00:00Z") // its task did not run
+	recordWinBlock(context.Background(), id, time.Unix(946684800, 0))
+	h := &sweepRace{fwFake: f}
+	h.hook = func() { // the bot renews it
+		hostSource = func() hostenv.Source { return f }
+		if _, err := winBlock(context.Background(), ip, time.Hour); err != nil {
+			t.Errorf("renew: %v", err)
+		}
+		hostSource = func() hostenv.Source { return h }
+	}
+	hostSource = func() hostenv.Source { return h }
+	removed, err := SweepWinBlocks(context.Background())
+	m, _ := winBlocks(context.Background())
+	_, rec := m[id]
+	if err != nil || len(removed) != 0 || f.rules[id] == "" || !f.tasks[id] || !rec {
+		t.Errorf("sweep removed %v (%v): renewed rule there=%v task=%v record=%v", removed, err, f.rules[id] != "", f.tasks[id], rec)
+	}
+}
+
+// S-366-13: a record held too long by another process is not waited on
+// for ever: block_ip is refused, with nothing written.
+func TestWinBlocksLockTimeout(t *testing.T) {
+	f := onWinFirewall(t)
+	prev := winBlocksLockWait
+	winBlocksLockWait = 300 * time.Millisecond
+	t.Cleanup(func() { winBlocksLockWait = prev })
+	lf, err := os.OpenFile(filepath.Join(attackStateDir, winBlocksLock), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lf.Close()
+	if err := osutil.Lock(lf); err != nil { // as another process would
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := runBlock(t, `{"ip":"203.0.113.41","reason":"test"}`)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "held by another") || len(f.scripts) != 0 {
+			t.Errorf("block while the record is held: %v (scripts %d)", err, len(f.scripts))
+		}
+	case <-time.After(10 * time.Second):
+		osutil.Unlock(lf)
+		<-done
+		t.Fatal("block_ip still waited for the record after 10s")
+	}
+}
+
+// lockFromOther is another process's wait for the record's lock, as
+// withWinBlocks waits: its own open of the lock file, TryLock every 50ms,
+// refused past wait. It says how long it waited and whether it got it.
+func lockFromOther(wait time.Duration) (time.Duration, bool) {
+	lf, err := os.OpenFile(filepath.Join(attackStateDir, winBlocksLock), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return 0, false
+	}
+	defer lf.Close()
+	start := time.Now()
+	for {
+		err := osutil.TryLock(lf)
+		if err == nil {
+			osutil.Unlock(lf)
+			return time.Since(start), true
+		}
+		if !errors.Is(err, osutil.ErrWouldBlock) || time.Since(start) > wait {
+			return time.Since(start), false
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// N-368-1: the sweep lets go of the record between rules long enough for
+// the other process, polling every 50ms, to get it within its time: with
+// many rules (L1) and with removals that run to their bound (L2).
+func TestWinSweepLetsOtherIn(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		n    int
+		ps   time.Duration // one removal's PowerShell
+		wait time.Duration // the other process's limit
+		hang bool
+	}{
+		{"L1 twelve rules", 12, 100 * time.Millisecond, 600 * time.Millisecond, false},
+		{"L2 two hung removals", 2, 400 * time.Millisecond, 600 * time.Millisecond, true},
+	} {
+		f := onWinFirewall(t)
+		for i := 0; i < c.n; i++ {
+			ip := net.IPv4(203, 0, 113, byte(100+i)).To4()
+			id := winRuleID(ip)
+			f.rules[id] = storedRule(id, ip.String(), "shentu block_ip until=2000-01-01T00:00:00Z")
+			recordWinBlock(context.Background(), id, time.Unix(946684800, 0))
+		}
+		started := make(chan struct{})
+		var once sync.Once
+		runPowerShell = func(ctx context.Context, s string) ([]byte, error) {
+			once.Do(func() { close(started) })
+			select {
+			case <-time.After(c.ps):
+			case <-ctx.Done():
+			}
+			if c.hang {
+				return nil, errors.New("killed: PowerShell ran past its time")
+			}
+			return f.ps(ctx, s)
+		}
+		type got struct {
+			waited time.Duration
+			ok     bool
+		}
+		res := make(chan got, 1)
+		go func() {
+			<-started
+			time.Sleep(c.ps / 4) // the sweep is in its first rule
+			w, ok := lockFromOther(c.wait)
+			res <- got{w, ok}
+		}()
+		SweepWinBlocks(context.Background())
+		if r := <-res; !r.ok {
+			t.Errorf("%s: the other process waited %v and did not get the record (its limit %v)", c.name, r.waited.Round(time.Millisecond), c.wait)
+		}
+	}
+}
+
+// S-368-2: the sweep, forgetting a block whose rule is gone, removes its
+// task too; uninstall removes shentu's tasks left in \Shentu\ without a
+// record, so the folder can go.
+func TestWinTasksLeftBehind(t *testing.T) {
+	f := onWinFirewall(t)
+	id := "Shentu-Block-203.0.113.60"
+	f.tasks[id] = true // its rule was removed, its PowerShell cut off before the task
+	recordWinBlock(context.Background(), id, time.Now().Add(-time.Hour))
+	SweepWinBlocks(context.Background())
+	m, _ := winBlocks(context.Background())
+	if _, ok := m[id]; ok || f.tasks[id] {
+		t.Errorf("after the sweep: record %v, task left %v", m, f.tasks[id])
+	}
+	f.tasks["Shentu-Block-203.0.113.61"] = true // no record
+	if _, err := RemoveWinBlocks(context.Background()); err != nil || len(f.tasks) != 0 {
+		t.Errorf("uninstall: %v, tasks left %v", err, f.tasks)
+	}
+}
+
+// S-368-3: waiting for the record ends with the caller's context.
+func TestWinBlocksLockWaitCtx(t *testing.T) {
+	f := onWinFirewall(t)
+	prev := winBlocksLockWait
+	winBlocksLockWait = 5 * time.Second
+	t.Cleanup(func() { winBlocksLockWait = prev })
+	lf, err := os.OpenFile(filepath.Join(attackStateDir, winBlocksLock), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lf.Close()
+	if err := osutil.Lock(lf); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	t0 := time.Now()
+	_, err = winBlock(ctx, net.ParseIP("203.0.113.62").To4(), time.Hour)
+	if d := time.Since(t0); err == nil || d > time.Second || len(f.scripts) != 0 {
+		t.Errorf("block with a 50ms context while the record is held: %v after %v (scripts %d)", err, d.Round(time.Millisecond), len(f.scripts))
 	}
 }
