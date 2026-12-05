@@ -426,7 +426,7 @@ func TestWinSweep(t *testing.T) {
 	for id := range f.rules {
 		recordWinBlock(id, time.Now()) // as if shentu made them all
 	}
-	recordWinBlock("Shentu-Block-203.0.113.6", time.Now()) // its task removed it already
+	recordWinBlock("Shentu-Block-203.0.113.6", time.Now().Add(-time.Minute)) // ended; its task removed it already
 	removed, err := SweepWinBlocks(context.Background())
 	if err != nil || strings.Join(removed, ",") != "Shentu-Block-203.0.113.1,Shentu-Block-203.0.113.3" {
 		t.Errorf("removed %v %v", removed, err)
