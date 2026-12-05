@@ -393,7 +393,7 @@ func writeSetup(lang string, notify bool, botBlock string) error {
 		b.WriteString("\n" + strings.TrimLeft(botBlock, "\n"))
 	}
 	p := filepath.Join(configDir(), "setup.toml")
-	if err := writeConfigFile(p, []byte(b.String()), 0o644); err != nil {
+	if err := writeConfigFile(p, []byte(b.String()), 0o644, false); err != nil {
 		return err
 	}
 	fmt.Println("Saved", p)

@@ -105,8 +105,9 @@ func echoOff() (func(), error) {
 	return func() { windows.SetConsoleMode(h, mode) }, nil
 }
 
-// keepMode: the new file takes the folder's ACL (inherited), not old's.
-func keepMode(string, os.FileInfo, os.FileMode) error { return nil }
+// fileMode: the new file takes the folder's ACL (inherited); its owner is
+// the elevated administrator's default (Administrators).
+func fileMode(*os.File, os.FileMode) error { return nil }
 
 // startOllama: Ollama for Windows is installed and started by its own
 // installer, not by setup.

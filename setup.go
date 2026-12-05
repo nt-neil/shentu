@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 )
@@ -214,46 +213,46 @@ func configDir() string { return filepath.Dir(configPath()) }
 func writeLLM(baseURL, model, keyVar string) error {
 	text := fmt.Sprintf("# Written by `shentu setup`; overrides [llm] in shentu.toml.\n[llm]\nbase_url = %q\nmodel = %q\napi_key_env = %q\n", baseURL, model, keyVar)
 	p := filepath.Join(configDir(), "llm.toml")
-	if err := writeConfigFile(p, []byte(text), 0o644); err != nil {
+	if err := writeConfigFile(p, []byte(text), 0o644, false); err != nil {
 		return err
 	}
 	fmt.Println("Saved", p)
 	return nil
 }
 
-// writeConfigFile writes a new file next to p and renames it over p. On
-// Windows the new file gets the folder's permissions (inherited), never
-// whatever an older p had, and a link at p is refused. Elsewhere it gets
-// perm, or the older file's mode where that is stricter, and its owner; a
-// link at p is followed, its target replaced and the link kept.
-func writeConfigFile(p string, b []byte, perm os.FileMode) error {
-	old, err := os.Lstat(p)
-	switch {
-	case err == nil && old.Mode()&os.ModeSymlink != 0:
-		if runtime.GOOS == "windows" {
-			return fmt.Errorf("%s is a link; setup writes only a file of its own there: remove the link and run setup again", p)
-		}
-		if p, err = filepath.EvalSymlinks(p); err != nil {
-			return err
-		}
-		if old, err = os.Stat(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-	case err != nil && !errors.Is(err, fs.ErrNotExist):
+// notLink refuses p if it is a link: setup writes only files of its own
+// in the configuration folder, never through a link to somewhere else.
+func notLink(p string) error {
+	fi, err := os.Lstat(p)
+	if err == nil && fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+		return fmt.Errorf("%s is a link; setup writes only a file of its own there: remove the link (as an administrator) and run setup again", p)
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err != nil {
-		old = nil
+	return nil
+}
+
+// writeConfigFile writes p anew: to a new file in p's folder, created
+// exclusively under a random name (never through a link someone left
+// there), then renamed over p. A link at p is refused. The new file is
+// this process's (root's; on Windows it takes the folder's ACL), with
+// perm, narrowed to an older p's mode where that is stricter unless exact.
+func writeConfigFile(p string, b []byte, perm os.FileMode, exact bool) error {
+	if err := notLink(p); err != nil {
+		return err
 	}
-	if old != nil {
+	if old, err := os.Stat(p); err == nil && !exact {
 		perm &= old.Mode().Perm()
 	}
-	tmp := p + ".tmp"
-	os.Remove(tmp)
-	if err := os.WriteFile(tmp, b, perm); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(p), filepath.Base(p)+".*.tmp") // O_CREATE|O_EXCL: a planted link fails it
+	if err != nil {
 		return err
 	}
-	if err := keepMode(tmp, old, perm); err != nil {
+	tmp := f.Name()
+	_, werr := f.Write(b)
+	merr := fileMode(f, perm)
+	if err := errors.Join(werr, merr, f.Close()); err != nil {
 		os.Remove(tmp)
 		return err
 	}
@@ -270,6 +269,9 @@ func setEnv(key, value string) error {
 		return errors.New("the value must be a single line")
 	}
 	p := filepath.Join(configDir(), "env")
+	if err := notLink(p); err != nil {
+		return err
+	}
 	old, _ := os.ReadFile(p)
 	var lines []string
 	for _, l := range strings.Split(string(old), "\n") {
@@ -279,10 +281,13 @@ func setEnv(key, value string) error {
 	}
 	lines = append(lines, key+"="+value)
 	// A new root-only file renamed over the old, so the key is never in a file with looser permissions.
-	if err := writeConfigFile(p, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+	if err := writeConfigFile(p, []byte(strings.Join(lines, "\n")+"\n"), 0o600, true); err != nil {
 		return err
 	}
-	fmt.Println("Saved the key to", p, "("+secretReaders+")")
+	if a, err := filepath.Abs(p); err == nil {
+		p = a
+	}
+	fmt.Println("Saved the key to", p, "("+secretReaders+")") // the file itself: setup refuses a link there
 	return nil
 }
 
