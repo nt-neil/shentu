@@ -26,8 +26,34 @@ func setupPrivilege() error {
 	return nil
 }
 
-// prepareConfigDir makes the folder setup writes its files to.
-func prepareConfigDir() error { return os.MkdirAll(configDir(), 0o755) }
+// configOwner is who must own the configuration folder: root (tests
+// replace it).
+var configOwner = 0
+
+// prepareConfigDir makes the folder setup writes its files to, and checks
+// it is root's alone, as secureDir does on Windows: a link, a folder
+// another user owns, or one that group or others may write is refused,
+// not repaired.
+func prepareConfigDir() error {
+	dir := configDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	fi, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	switch {
+	case fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir():
+		return fmt.Errorf("refusing %s: it is a link or not a folder; remove it and run setup again", dir)
+	case !ok || int(st.Uid) != configOwner:
+		return fmt.Errorf("refusing %s: root does not own it; make it root's (chown root %s) or remove it, and run setup again", dir, dir)
+	case fi.Mode().Perm()&0o022 != 0:
+		return fmt.Errorf("refusing %s: its group or others may write to it (mode %v); chmod go-w %s and run setup again", dir, fi.Mode().Perm(), dir)
+	}
+	return nil
+}
 
 func memTotalGB() float64 {
 	src, err := hostenv.NewLive(nil)
@@ -58,20 +84,9 @@ func echoOff() (func(), error) {
 	}, nil
 }
 
-// keepMode gives the new file tmp, which replaces old, the mode perm
-// exactly (not narrowed by the umask) and old's owner and group.
-func keepMode(tmp string, old os.FileInfo, perm os.FileMode) error {
-	if old == nil {
-		return nil
-	}
-	if err := os.Chmod(tmp, perm); err != nil {
-		return err
-	}
-	if st, ok := old.Sys().(*syscall.Stat_t); ok {
-		return os.Lchown(tmp, int(st.Uid), int(st.Gid))
-	}
-	return nil
-}
+// fileMode gives the new file f the mode perm exactly (not narrowed by
+// the umask); its owner is this process's, root.
+func fileMode(f *os.File, perm os.FileMode) error { return f.Chmod(perm) }
 
 // reloadPatrols: the patrol timers start a new process each time, which
 // reads the configuration just saved; nothing to do.

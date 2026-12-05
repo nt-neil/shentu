@@ -59,11 +59,13 @@ Chinese for the zh-TW pages; keep the two in step.
 - `shentu setup`, on every system: a key, webhook URL or bot token is asked for only where it can be
   hidden as it is typed. Where the terminal's echo cannot be turned off it is not asked for: set
   `SHENTU_API_KEY`, `SHENTU_NOTIFY_URL` or `SHENTU_BOT_TOKEN`, or with `--provider` send the key on
-  stdin from a pipe or a file. Each file setup writes is written anew and renamed over the old one:
-  on Linux it keeps the old file's owner and its mode where that is stricter (`env` stays 0600), and
-  through a link the link's target is replaced, the link kept. `/etc/shentu` is created before the
-  questions, so `setup --provider` no longer fails where it did not exist; the error for a setup
-  without a terminal now names `SHENTU_API_KEY`.
+  stdin from a pipe or a file. Each file setup writes is written anew, to a new file made under a
+  random name in the same folder, and renamed over the old one; its owner is root, `env` is 0600, and
+  `llm.toml` and `setup.toml` keep the old file's mode where that is stricter. A link in place of
+  `env`, `llm.toml` or `setup.toml` is refused (remove it and run setup again), on every system.
+  `/etc/shentu` is created before the questions and must be root's, not a link, and not writable by
+  group or others, or setup stops (it does not change it); `setup --provider` no longer fails where
+  the folder did not exist. The error for a setup without a terminal now names `SHENTU_API_KEY`.
 - IIS logs: a log with no `#Fields` line is searched back for one once, not on every round; a log
   directory written with forward slashes (`D:/logs`) is read as `D:\logs`.
 - Design change: app_code_audit no longer lists in its findings a finding that the calls across
@@ -138,6 +140,11 @@ Chinese for the zh-TW pages; keep the two in step.
   A line cut at 16 KiB before its client address (a very long query) is counted as unparsed, not
   read. Block proposals from detection on Windows come later. A folder above an IIS log that is a
   junction to another drive is judged itself, but the folders above its target are not.
+- `shentu setup` reads a key from stdin as it is when stdin is a pipe: through `ssh -T` (no
+  terminal on the server) your own terminal may show it as you type. Use `ssh -t`, or
+  `SHENTU_API_KEY`.
+- On Windows, setup restarts a running `Shentu` service at once, also in the middle of a patrol:
+  that round's progress is not saved, and the next round may send its alerts again.
 - `shentu setup` on Windows does not install Ollama, and the bot does not change the firewall on
   Windows yet: at interaction 3 or 4 it answers questions only. The bot's own messages still say
   `sudo shentu …`.
