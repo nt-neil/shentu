@@ -3,6 +3,8 @@ package engine
 import (
 	"slices"
 	"testing"
+
+	"github.com/nt-neil/shentu/rules"
 )
 
 func TestPatternNames(t *testing.T) {
@@ -126,6 +128,56 @@ func TestRouteEnumTyped(t *testing.T) {
 		fs, _ := e.Scan("python", "a.py", []byte(src))
 		if got := len(taintOnly(fs)) > 0; got != c.want {
 			t.Errorf("%s: reported %v, want %v", c.param, got, c.want)
+		}
+	}
+}
+
+// memberModelEngine is the full engine with one more JS route model, without
+// applies: on.message(...) handlers whose evt.data.cmd is input, and nothing
+// else of evt (not evt.data as a whole, not evt.data.other).
+func memberModelEngine(t *testing.T) *Engine {
+	t.Helper()
+	e := engineForTest(t)
+	if err := e.compileRoutes([]rules.Route{{ID: "test-member", Lang: "js", Framework: "test", Register: []string{"*.message"}, Handler: -1, Params: []int{1}, Members: []string{"data.cmd"}}}); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// TestMemberTargets: destructuring from a path whose member holds input, the
+// path as a whole not, gives a target that member's value: renamed ({ a: b }),
+// with a default ({ a = 1 }) and nested ({ a: { b } }). A target taken from a
+// sibling member gets nothing.
+func TestMemberTargets(t *testing.T) {
+	e := memberModelEngine(t)
+	head := "const { exec } = require(\"child_process\");\non.message(async (evt) => {\n"
+	for _, c := range []struct {
+		name, body string
+		want       bool
+	}{
+		{"renamed", "  const { cmd: c } = evt.data;\n  exec(c);\n", true},
+		{"renamed, a sibling", "  const { other: c } = evt.data;\n  exec(c);\n", false},
+		{"default", "  const { cmd = \"ls\" } = evt.data;\n  exec(cmd);\n", true},
+		{"default, a sibling", "  const { other = \"ls\" } = evt.data;\n  exec(other);\n", false},
+		{"nested", "  const { data: { cmd } } = evt;\n  exec(cmd);\n", true},
+		{"nested, a sibling", "  const { data: { other } } = evt;\n  exec(other);\n", false},
+	} {
+		fs, _ := e.Scan("js", "a.js", []byte(head+c.body+"});\n"))
+		if got := len(taintOnly(fs)) > 0; got != c.want {
+			t.Errorf("%s: reported %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// TestRouteNoAppliesNoReq: a route model without applies does not make its
+// handler's parameter Express's req (reqalias.go): evt.query, evt.body and
+// evt.params are not req.query, req.body and req.params there.
+func TestRouteNoAppliesNoReq(t *testing.T) {
+	e := memberModelEngine(t)
+	for _, m := range []string{"query.dir", "body.dir", "params.dir", "headers.dir", "cookies.dir"} {
+		src := "const { exec } = require(\"child_process\");\non.message(async (evt) => {\n  exec(\"ls \" + evt." + m + ");\n});\n"
+		if fs, _ := e.Scan("js", "a.js", []byte(src)); len(taintOnly(fs)) != 0 {
+			t.Errorf("evt.%s: reported as the request's", m)
 		}
 	}
 }

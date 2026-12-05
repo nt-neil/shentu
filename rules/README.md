@@ -367,7 +367,10 @@ analysed. Next.js route and page `params` are not sources yet (that needs the
 route model).
 
 A route handler's request is read by the rules' `req.` and `ctx.` sources
-whatever it is called (reqalias.go). The names that hold it in a function are
+whatever it is called (reqalias.go), for a route model that names the request's
+roots (`applies`, Express's): a model without `applies` (an MCP tool's handler,
+which takes the tool's arguments, no request) gets no `req` or `ctx`, so
+`call.params.name` there is not `req.params`. The names that hold it in a function are
 followed: the handler's request parameter (`(r, s) => r.hostname`,
 `r.get('host')`; a parameter used as a Koa context, `c.request` or
 `c.body = ...`, stands for `ctx`, any other for `req`; a destructured one taking
