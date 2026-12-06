@@ -724,10 +724,32 @@ func (a *analysis) exitOf(t []Token) uint8 {
 	if len(t) > 3 && (t[0].Text == "sys" || t[0].Text == "process") && t[1].op(".") && t[2].word("exit") {
 		return hardExit
 	}
+	if a.py && a.moduleAbort(t) {
+		return hardExit // bottle.abort(400), import flask as f; f.abort(403)
+	}
 	if a.js && len(t) > 3 && (t[0].Text == "ctx" || t[0].Text == "this") && t[1].op(".") && t[2].word("throw") && t[3].op("(") {
 		return hardExit // Koa: ctx.throw(400) throws, ending the request
 	}
 	return noExit
+}
+
+// abortModules are the modules whose abort(...) raises, ending the request.
+var abortModules = map[string]bool{"bottle": true, "flask": true, "werkzeug.exceptions": true}
+
+// moduleAbort reports whether a Python statement is a call of abort through
+// the module it comes from (bottle.abort(400), werkzeug.exceptions.abort(403)),
+// the name before it resolved through the file's imports: not a value's
+// abort (resp.abort(), bottle = Obj()), nor a module of the project.
+func (a *analysis) moduleAbort(t []Token) bool {
+	k := 0
+	for k+2 < len(t) && t[k].Kind == Ident && t[k+1].op(".") {
+		k += 2
+	}
+	if k == 0 || k+1 >= len(t) || !t[k].word("abort") || !t[k+1].op("(") {
+		return false
+	}
+	mod, ok := a.importedModuleCall(t, k)
+	return ok && abortModules[mod]
 }
 
 // ---- assignments ----

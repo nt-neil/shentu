@@ -214,6 +214,12 @@ Chinese for the zh-TW pages; keep the two in step.
   end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
   text, and a self-closing element never closed: the rest of the file was not analysed, and code
   after the element, a sink too, was not reported.
+- Python: `abort(...)` called through its module ends the request as `abort(...)` does:
+  `bottle.abort(400)`, `flask.abort(403)`, `werkzeug.exceptions.abort(404)`, and the same through an
+  alias (`import flask as fl`) or `from werkzeug import exceptions`, so a check that rejects with it
+  guards what follows. The name before it must be the file's import of that module: another object's
+  `abort`, a name assigned again, or a module of the project is not one. `from flask import Flask` no
+  longer counts as binding the name `flask` again, and `import m as x` makes `x` the module.
 
 ### Upgrade notes
 
