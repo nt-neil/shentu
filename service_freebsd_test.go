@@ -97,7 +97,7 @@ func TestFreeBSDServiceInstallUninstall(t *testing.T) {
 		}
 		return nil
 	})
-	if strings.Join(left, " ") != "log log/shentu" { // logs stay, as on macOS; etc and its folders were made by install
+	if strings.Join(left, " ") != "etc log log/shentu" { // logs stay, as on macOS; etc (the test's /usr/local/etc) is not one of the three
 		t.Errorf("left after uninstall: %v", left)
 	}
 }
@@ -154,5 +154,34 @@ func TestFreeBSDServiceKeepsFoldersThatWere(t *testing.T) {
 	})
 	if got := strings.Join(left, " "); got != "etc etc/cron.d etc/rc.d log log/shentu" {
 		t.Errorf("left after uninstall: %s", got)
+	}
+}
+
+// S-393-4: .made-folders names only the three folders under
+// /usr/local/etc; any other line in it is not removed.
+func TestFreeBSDServiceMadeFoldersAllowlist(t *testing.T) {
+	dir, _ := bsdFiles(t)
+	ctx := context.Background()
+	if err := serviceCommand(ctx, nil, nil, []string{"install"}); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(dir, "other")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(bsdMadeDirs())
+	if err := os.WriteFile(bsdMadeDirs(), append(b, []byte(other+"\n"+filepath.Join(dir, "etc")+"\n")...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := serviceCommand(ctx, nil, nil, []string{"uninstall"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{other, filepath.Join(dir, "etc")} {
+		if _, err := os.Lstat(d); err != nil {
+			t.Errorf("%s removed: %v", d, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Dir(bsdCronFile)); err == nil {
+		t.Errorf("cron.d, made by install, left")
 	}
 }

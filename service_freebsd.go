@@ -166,9 +166,17 @@ func bsdPrepare() error {
 // kept with the logs, which stay.
 func bsdMadeDirs() string { return filepath.Join(bsdLogDir, ".made-folders") }
 
+// bsdOwnDirs are the only folders install may make and uninstall may
+// remove: the three under /usr/local/etc holding its files. A line naming
+// any other folder is ignored (S-393-4): the list sits beside the logs,
+// root's alone, but it is no authority on what else to delete.
+func bsdOwnDirs() []string {
+	return []string{filepath.Dir(bsdCronFile), filepath.Dir(bsdRcScript), filepath.Dir(bsdNewsyslog)}
+}
+
 func readMadeDirs() []string {
 	b, _ := os.ReadFile(bsdMadeDirs())
-	return strings.Fields(string(b))
+	return slices.DeleteFunc(strings.Fields(string(b)), func(d string) bool { return !slices.Contains(bsdOwnDirs(), d) })
 }
 
 func writeMadeDirs(dirs []string) error {
@@ -185,11 +193,10 @@ func writeMadeDirs(dirs []string) error {
 // noting each folder made.
 func writeBSDFile(p string, b []byte, mode os.FileMode) error {
 	var missing []string
-	for d := filepath.Dir(p); ; d = filepath.Dir(d) {
-		if _, err := os.Lstat(d); err == nil || d == filepath.Dir(d) {
-			break
+	if d := filepath.Dir(p); slices.Contains(bsdOwnDirs(), d) {
+		if _, err := os.Lstat(d); err != nil {
+			missing = append(missing, d)
 		}
-		missing = append(missing, d)
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
@@ -271,10 +278,7 @@ func removeBSDFile(p string) error {
 		return err
 	}
 	made := readMadeDirs()
-	for d := filepath.Dir(p); slices.Contains(made, d); d = filepath.Dir(d) {
-		if os.Remove(d) != nil { // only an empty folder goes
-			break
-		}
+	if d := filepath.Dir(p); slices.Contains(made, d) && os.Remove(d) == nil { // only an empty folder goes
 		made = slices.DeleteFunc(made, func(x string) bool { return x == d })
 	}
 	return writeMadeDirs(made)
