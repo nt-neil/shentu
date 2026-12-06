@@ -293,6 +293,14 @@ func uncheckedVulns(what string, r map[string]any, err error, zh bool) string {
 		return fmt.Sprintf(dt(zh, "vuln_failed"), what, cutLine(mask(err.Error())), dnsHint(err, zh))
 	}
 	var lines []string
+	if e, ok := r["end_of_support"].(tools.EndOfSupport); ok {
+		// Past its support, none found is not none (plan 743e09, 2 A2).
+		key := "vuln_eol"
+		if n, _ := r["total_vulns"].(int); n > 0 {
+			key = "vuln_eol_some"
+		}
+		lines = append(lines, fmt.Sprintf(dt(zh, key), e.Release, e.Ended, e.Source))
+	}
 	if p, ok := r["partial"]; ok {
 		// The images' lines are each their own, never cut away behind the
 		// site-packages' (N-244-1); containerd's store is under what this

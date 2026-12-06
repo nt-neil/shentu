@@ -85,6 +85,11 @@ Chinese for the zh-TW pages; keep the two in step.
 - `package_vulns` on RHEL itself, CentOS and Oracle Linux: says it cannot tell and that the packages
   are not checked (no security data source for them yet; Rocky Linux and AlmaLinux are checked),
   never that nothing was found.
+- `package_vulns` and the daily report on a release past its support (Debian 11 since 2026-08-31,
+  Ubuntu 20.04 LTS since 2025-05-31): OSV is still asked and what it lists is reported, but finding
+  nothing no longer reads as no vulnerabilities. Both say the release's support ended, on which date,
+  with the vendor's announcement, since vulnerabilities found later may have no fix data. Amazon
+  Linux 1, which has no feed here, now says its end date (2023-12-31) and AWS's page too.
 - Debian 11, Ubuntu 20.04, Rocky Linux 8 and AlmaLinux 8 are checked in containers on every pull
   request: the release packages install, the units pass `systemd-analyze verify`, `block_ip`'s nft
   commands work with their nft, and each package feed is the right one. Their systemd and journald
