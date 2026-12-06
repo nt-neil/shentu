@@ -83,6 +83,9 @@ func printUsage(cmd string, stdout, stderr io.Writer) int {
 			"                              run patrol as a Windows service (LocalSystem): every 30 minutes, daily report at 09:00;\n"+
 			"                              --bot: the Telegram bot as its own service (ShentuBot)\n  shentu version\n", 1)
 	}
+	if runtime.GOOS == "darwin" { // sudo with the full path (S-378-1); the long one's text on its own line
+		u = onServer(strings.Replace(u, "  sudo shentu dispatch repair move", "  sudo shentu dispatch repair\n                              move", 1))
+	}
 	if cmd == "help" || cmd == "--help" || cmd == "-h" {
 		fmt.Fprint(stdout, u)
 		return 0

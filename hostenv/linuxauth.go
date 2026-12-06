@@ -663,6 +663,13 @@ func (c LinuxCollector) AuthEvents(ctx context.Context, src Source, at time.Time
 		aggs = append(aggs, a)
 		return a.Add
 	})
+	return authEventsFrom(aggs, source, verified, err)
+}
+
+// authEventsFrom is AuthEvents from what ScanAuthLogs counted (Linux's
+// files and journal, macOS's unified log): failed logins by source over
+// 24 hours, with how complete they are.
+func authEventsFrom(aggs []*SSHLogins, source string, verified bool, err error) Obs[AuthEvents] {
 	sources, evicted := MaxLogins(aggs...)
 	ev := AuthEvents{WindowHours: 24, FailedBySrc: map[string]int{}}
 	for _, s := range sources {
@@ -678,6 +685,8 @@ func (c LinuxCollector) AuthEvents(ctx context.Context, src Source, at time.Time
 			return Partial(ev, ReasonTruncated, "from "+source+": "+err.Error())
 		case errors.Is(err, ErrTimeout), errors.Is(err, context.DeadlineExceeded):
 			return Partial(ev, ReasonTimeout, "from "+source)
+		case errors.Is(err, ErrUnreadEvents): // macOS: events it could not read; the counts are a lower bound
+			return Partial(ev, ReasonTruncated, "from "+source+": "+err.Error())
 		}
 	}
 	if err != nil {

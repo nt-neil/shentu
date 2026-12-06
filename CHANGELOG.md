@@ -23,6 +23,15 @@ Chinese for the zh-TW pages; keep the two in step.
   the memory with sysctl, asks to start the Ollama app instead of installing Ollama, and says that
   blocking IPs is not available there; so do `block_ip`'s refusal, its description and the survey's
   `firewall:none` risk on macOS (they named nftables). See `packaging/macos/INSTALL.md`.
+- macOS host facts: `auth_events` counts sshd's failed logins by source over 24 hours from the unified
+  log (root's sshd only, as `ssh_logins` reads it; it said not collected). Run as root (the launchd
+  daemons), the listeners lsof lists are every process's, so the fact is complete, not `partial`. Two
+  facts only macOS has for now: `connections`, the established TCP connections counted by remote
+  address (the 50 busiest named), the inbound ones by listener port and the rest as outbound, with
+  no process, command line or user; and `remote_access.screen_sharing`, whether Screen Sharing (tcp
+  5900, whatever program listens there) and Remote Management (ARDAgent, 3283) are on, read from the
+  listeners and processes. As root, lsof reporting errors, or address lines not understood, make
+  the listeners and connections `partial`. Linux and Windows facts are unchanged.
 - Windows: `block_ip` and `unblock_ip` work. A block is one Windows Firewall rule in the rule group
   `Shentu`, named `Shentu-Block-<address>`, inbound, on every profile, and a one-time scheduled task
   `\Shentu\Shentu-Block-<address>`, run as SYSTEM (and at the next start if the host was off), that
