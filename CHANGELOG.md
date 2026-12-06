@@ -16,10 +16,11 @@ Chinese for the zh-TW pages; keep the two in step.
   may be hidden). An answer from pkg, sockstat, freebsd-version or ps that is empty or not understood
   is said unknown or partial, never read as none.
 - FreeBSD: `package_vulns` checks the installed packages with `pkg audit` against FreeBSD's
-  vulnerability database (VuXML) as the host keeps it, and marks those on CISA's KEV list. When pkg
-  is missing, the database is missing or more than 7 days old (`pkg audit -F` fetches it; FreeBSD's
-  daily security run does), or pkg's answer is not understood, it says it cannot tell, never that
-  nothing is vulnerable. The base system's patches are not checked yet.
+  vulnerability database (VuXML) as the host keeps it, and marks those on CISA's KEV list. When pkg is
+  missing, the database is missing, more than 7 days old (`pkg audit -F` fetches it; FreeBSD's daily
+  security run does), not a regular file, under 1 MB or dated ahead of the clock, or pkg's answer is
+  not understood, it says it cannot tell, never that nothing is vulnerable. The base system's patches
+  are not checked yet.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.

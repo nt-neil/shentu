@@ -2,6 +2,7 @@ package hostenv
 
 import (
 	"context"
+	"encoding/json"
 	"io/fs"
 	"path/filepath"
 	"strings"
@@ -29,7 +30,8 @@ const auditOneVuln = `{"pkg_count":1,"packages":{"curl":{"version":"7.80.0","iss
 	`{"Affected":["curl<8.0.0"],"description":"curl -- multiple vulnerabilities","url":"https://vuxml.FreeBSD.org/freebsd/0f8c4d3e-c3a2-11ed-9a4c-e34d5d4e8d79.html"}]}}}`
 
 func TestFreeBSDAudit(t *testing.T) {
-	fresh := FileStat{Mode: 0o644, ModTime: time.Date(2026, 11, 11, 3, 0, 0, 0, time.UTC)} // a day before recordedAt
+	fresh := FileStat{Mode: 0o444, Size: 10683868, ModTime: time.Date(2026, 11, 11, 3, 0, 0, 0, time.UTC)} // a day before recordedAt; the runner's size
+	with := func(f func(*FileStat)) *FileStat { st := fresh; f(&st); return &st }
 	for name, c := range map[string]struct {
 		db      *FileStat
 		out     string
@@ -40,10 +42,17 @@ func TestFreeBSDAudit(t *testing.T) {
 		vulns   int
 		cves    int
 	}{
-		"one vulnerable":    {db: &fresh, out: auditOneVuln, exit: 1, vulns: 1, cves: 2},
-		"none":              {db: &fresh, out: `{"pkg_count":0}`, exit: 0},
-		"no database":       {out: auditOneVuln, exit: 1, want: "could not be read"},
-		"stale database":    {db: &FileStat{ModTime: fresh.ModTime.Add(-8 * 24 * time.Hour)}, out: auditOneVuln, exit: 1, want: "days old"},
+		"one vulnerable": {db: &fresh, out: auditOneVuln, exit: 1, vulns: 1, cves: 2},
+		"none":           {db: &fresh, out: `{"pkg_count":0}`, exit: 0},
+		"no database":    {out: auditOneVuln, exit: 1, want: "could not be read"},
+		"stale database": {db: with(func(s *FileStat) { s.ModTime = s.ModTime.Add(-8 * 24 * time.Hour) }), out: auditOneVuln, exit: 1, want: "days old"},
+		// S-392-1: a database pkg might read as "nothing vulnerable"
+		"dated in the future": {db: with(func(s *FileStat) { s.ModTime = time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC) }), out: `{"pkg_count":0}`, want: "ahead of this host's clock"},
+		"empty database":      {db: with(func(s *FileStat) { s.Size = 0 }), out: `{"pkg_count":0}`, want: "too small"},
+		"database a folder":   {db: with(func(s *FileStat) { s.Mode = fs.ModeDir | 0o755; s.Size = 4096 }), out: `{"pkg_count":0}`, want: "not a regular file"},
+		// S-392-2: the id from url alone, not from another field
+		"id only in description": {db: &fresh, out: strings.Replace(strings.Replace(auditOneVuln, `"url":"https://vuxml.FreeBSD.org/freebsd/d6c19e8c-6806-11ee-9464-b42e991fc52e.html"`, `"url":"https://example.org/a"`, 1),
+			`"description":"curl -- SOCKS5 heap buffer overflow"`, `"description":"see https://vuxml.FreeBSD.org/freebsd/d6c19e8c-6806-11ee-9464-b42e991fc52e.html"`, 1), exit: 1, want: "no VuXML id"},
 		"not json":          {db: &fresh, out: "pkg: vulnxml file /var/db/pkg/vuln.xml does not exist", exit: 1, want: "not understood"},
 		"no count":          {db: &fresh, out: `{"packages":{}}`, exit: 0, want: "not understood"},
 		"exit 1, none":      {db: &fresh, out: `{"pkg_count":0}`, exit: 1, want: "does not add up"},
@@ -88,11 +97,15 @@ func TestFreeBSDAudit(t *testing.T) {
 }
 
 // A VuXML id in pkg audit's answer names a published advisory: kept when
-// recorded; any other UUID there is still masked.
+// it is an issue's whole url; the same address anywhere else (a
+// description, a package name) is masked like any UUID (N-392-1), and
+// text that looks like a placeholder stays as it is (S-392-3).
 func TestMaskKeepsVuXMLIDs(t *testing.T) {
 	id := "e1dd9b5a-" + "6d5d-11f0-b2d4-" + "a8a1599412c6" // assembled: no machine id in the source
-	other := "0f3c2b1a-" + "aaaa-4bbb-8ccc-" + "1234567890ab"
-	out := `{"pkg_count":1,"packages":{"sudo":{"version":"1.8.31","issue_count":1,"issues":[{"cve":["CVE-2021-3156"],"url":"https://vuxml.FreeBSD.org/freebsd/` + id + `.html","description":"` + other + `"}]}}}`
+	mach := "0f3c2b1a-" + "aaaa-4bbb-8ccc-" + "1234567890ab"
+	url := func(u string) string { return "https://vuxml.FreeBSD.org/freebsd/" + u + ".html" }
+	out := `{"pkg_count":2,"packages":{"sudo":{"version":"1.8.31","issue_count":1,"issues":[{"cve":["CVE-2021-3156"],"url":"` + url(id) +
+		`","description":"` + url(mach) + ` vuxml-url-0-end"}]},"` + url(mach) + `":{"version":"1","issue_count":1,"issues":[{"url":"` + url(id) + `"}]}}}` + "\n"
 	h := freebsdHost()
 	h.cmds[argvKey(pkgAuditArgv)] = CmdResult{Stdout: []byte(out), ExitCode: 1}
 	rec := NewRecorder(h)
@@ -106,7 +119,28 @@ func TestMaskKeepsVuXMLIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, err := rp.Run(context.Background(), pkgAuditArgv)
-	if s := string(r.Stdout); err != nil || !strings.Contains(s, "/freebsd/"+id+".html") || strings.Contains(s, other) {
-		t.Errorf("replayed: %q %v", s, err)
+	got := string(r.Stdout)
+	if err != nil || strings.Contains(got, mach) || strings.Count(got, url(id)) != 2 || !strings.Contains(got, "vuxml-url-0-end") || !strings.HasSuffix(got, "}\n") {
+		t.Errorf("replayed: %q %v", got, err)
+	}
+	var v map[string]any
+	if json.Unmarshal(r.Stdout, &v) != nil || len(v["packages"].(map[string]any)) != 2 {
+		t.Errorf("not the same JSON: %q", got)
+	}
+}
+
+// Nothing to mask: the answer is kept byte for byte, as recorded on the
+// runner (the fixture is what this masker writes).
+func TestMaskPkgAuditUnchanged(t *testing.T) {
+	rp, err := LoadReplay("testdata/freebsd/freebsd14-runner-root")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := rp.Run(context.Background(), pkgAuditArgv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := (&Masker{}).pkgAudit(string(r.Stdout), true, true); got != string(r.Stdout) {
+		t.Errorf("masked again:\n%s\nwas\n%s", got, r.Stdout)
 	}
 }

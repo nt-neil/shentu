@@ -5,9 +5,12 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"path"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -69,8 +72,9 @@ var (
 	// volume ids) and email addresses (Apple ID, iCloud) identify a machine
 	// or a person whatever the user and host lists say.
 	dotLocalRe = regexp.MustCompile(`\b[A-Za-z0-9][A-Za-z0-9.-]*\.local\b`)
-	vuxmlURLRe = regexp.MustCompile(`https://vuxml\.FreeBSD\.org/freebsd/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.html`)
-	uuidRe     = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
+	// vuxmlURL is a whole VuXML advisory address, as pkg audit writes it.
+	vuxmlURL = regexp.MustCompile(`^https://vuxml\.FreeBSD\.org/freebsd/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.html$`)
+	uuidRe   = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
 	// A path in a person's home names their projects and clients; only the
 	// parts the collectors read keep their names.
 	// The rest of a home path runs to the end of the field: a name may hold
@@ -211,17 +215,7 @@ func (m *Masker) apply(entries []*entry) []*entry {
 		case isSudoers:
 			s = m.textWith(MaskSudoers, s, !skipIP(e), !skipUser(e)) // sudo's tags kept in its rules
 		case e.Op == "cmd" && slices.Equal(e.Argv, pkgAuditArgv):
-			// A VuXML id (vuxml.FreeBSD.org/freebsd/<uuid>.html) names a
-			// published advisory, not this machine: kept; the rest masked.
-			var ids []string
-			s = vuxmlURLRe.ReplaceAllStringFunc(s, func(u string) string {
-				ids = append(ids, u)
-				return fmt.Sprintf("vuxml-url-%d-end", len(ids)-1)
-			})
-			s = m.text(s, !skipIP(e), !skipUser(e))
-			for i, u := range ids {
-				s = strings.Replace(s, fmt.Sprintf("vuxml-url-%d-end", i), u, 1)
-			}
+			s = m.pkgAudit(s, !skipIP(e), !skipUser(e))
 		case e.Op == "file" && e.Path == "/etc/nsswitch.conf":
 			// S-388-2: "passwd: files" names a database, not a password;
 			// hosts, users and addresses are still masked.
@@ -799,4 +793,55 @@ func (m *Masker) plistValue(v any, ips, users, versions bool) any {
 		return []byte(m.text(string(t), ips, users))
 	}
 	return v
+}
+
+// pkgAudit masks pkg audit's JSON answer string by string, keys too, but
+// keeps an issue's url that is a whole VuXML address: the id names a
+// published advisory, not this machine (N-392-1). The same text anywhere
+// else is masked. An answer that is not one JSON object is masked as text.
+// Nothing masked: the answer is kept as written.
+func (m *Masker) pkgAudit(s string, ips, users bool) string {
+	dec := json.NewDecoder(strings.NewReader(s))
+	dec.UseNumber()
+	var top any
+	if dec.Decode(&top) != nil || dec.Decode(new(any)) != io.EOF {
+		return m.text(s, ips, users)
+	}
+	if _, ok := top.(map[string]any); !ok {
+		return m.text(s, ips, users)
+	}
+	var walk func(v any, path []string) any
+	walk = func(v any, path []string) any {
+		switch x := v.(type) {
+		case string:
+			if len(path) == 5 && path[0] == "packages" && path[2] == "issues" && path[4] == "url" && vuxmlURL.MatchString(x) {
+				return x
+			}
+			return m.text(x, ips, users)
+		case map[string]any:
+			out := make(map[string]any, len(x))
+			for k, e := range x {
+				out[m.text(k, ips, users)] = walk(e, append(slices.Clip(path), k))
+			}
+			return out
+		case []any:
+			out := make([]any, len(x))
+			for i, e := range x {
+				out[i] = walk(e, append(slices.Clip(path), "[]"))
+			}
+			return out
+		}
+		return v
+	}
+	masked := walk(top, nil)
+	if reflect.DeepEqual(masked, top) {
+		return s
+	}
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(masked) != nil {
+		return m.text(s, ips, users)
+	}
+	return strings.TrimSuffix(b.String(), "\n") + s[len(strings.TrimRight(s, "\n")):]
 }

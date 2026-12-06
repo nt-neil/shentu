@@ -19,6 +19,10 @@ const VuXMLPath = "/var/db/pkg/vuln.xml"
 // not taken: a stale database misses every advisory published since.
 const VuXMLMaxAge = 7 * 24 * time.Hour
 
+// VuXMLMinSize is the least a whole database weighs: the one recorded on
+// the runner (FreeBSD 14.5, December 2026) is 10.6 MB.
+const VuXMLMinSize = 1 << 20
+
 var pkgAuditArgv = []string{FreeBSDPkg, "audit", "--raw=json-compact"}
 
 // Audit is pkg audit's answer: how many packages it checked (pkg query's
@@ -37,7 +41,7 @@ type AuditVuln struct {
 }
 
 var (
-	vuxmlIDRe = regexp.MustCompile(`vuxml\.freebsd\.org/freebsd/([0-9a-f-]{36})\.html`)
+	vuxmlIDRe = regexp.MustCompile(`^https://vuxml\.freebsd\.org/freebsd/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.html$`)
 	auditCVE  = regexp.MustCompile(`CVE-\d{4}-\d{4,}`)
 )
 
@@ -55,6 +59,17 @@ func FreeBSDAudit(ctx context.Context, src Source) (Audit, error) {
 		return a, fmt.Errorf("the vulnerability database %s could not be read (run pkg audit -F): %w", VuXMLPath, err)
 	}
 	a.DBTime = st.ModTime
+	// A database that is not a plain file, too small to be one, or dated
+	// ahead of the host's clock is not taken (S-392-1): pkg might answer
+	// "nothing vulnerable" from it.
+	switch {
+	case !st.Mode.IsRegular():
+		return a, fmt.Errorf("the vulnerability database %s is not a regular file (run pkg audit -F)", VuXMLPath)
+	case st.Size < VuXMLMinSize:
+		return a, fmt.Errorf("the vulnerability database %s is %d bytes, too small to be whole (run pkg audit -F)", VuXMLPath, st.Size)
+	case st.ModTime.After(src.Info().RecordedAt.Add(24 * time.Hour)):
+		return a, fmt.Errorf("the vulnerability database %s is dated %s, ahead of this host's clock", VuXMLPath, st.ModTime.UTC().Format("2006-01-02 15:04 UTC"))
+	}
 	if age := src.Info().RecordedAt.Sub(st.ModTime); age > VuXMLMaxAge {
 		return a, fmt.Errorf("the vulnerability database %s is %d days old (run pkg audit -F; periodic's daily security run keeps it fresh)", VuXMLPath, int(age.Hours()/24))
 	}
@@ -93,8 +108,14 @@ func FreeBSDAudit(ctx context.Context, src Source) (Audit, error) {
 		}
 		v := AuditVuln{Package: name, Version: p.Version, CVEs: map[string][]string{}}
 		for _, is := range p.Issues {
+			var issue struct {
+				URL string `json:"url"`
+			}
+			if err := json.Unmarshal(is, &issue); err != nil {
+				return a, fmt.Errorf("pkg audit: an entry for %s was not understood", name)
+			}
 			text := strings.ToLower(string(is))
-			m := vuxmlIDRe.FindStringSubmatch(text)
+			m := vuxmlIDRe.FindStringSubmatch(strings.ToLower(issue.URL)) // the id from url alone (S-392-2)
 			if m == nil {
 				return a, fmt.Errorf("pkg audit: an entry for %s names no VuXML id", name)
 			}
