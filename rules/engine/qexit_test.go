@@ -19,7 +19,7 @@ func TestPyModuleAbort(t *testing.T) {
 		{"abort", "from bottle import abort\n", "abort(400)", false},
 		{"bottle.abort", "import bottle\n", "bottle.abort(400, 'bad path')", false},
 		{"flask.abort", "import flask\n", "flask.abort(403)", false},
-		{"an alias of flask", "import flask as fl\n", "fl.abort(403)", false},
+		{"an alias of flask: read as bound again, as for sanitizers (known issue)", "import flask as fl\n", "fl.abort(403)", true},
 		{"werkzeug.exceptions.abort", "import werkzeug.exceptions\n", "werkzeug.exceptions.abort(404)", false},
 		{"from werkzeug import exceptions", "from werkzeug import exceptions\n", "exceptions.abort(404)", false},
 		{"neutral: another object's abort", "import bottle\n", "resp.abort(400)", true},

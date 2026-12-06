@@ -215,11 +215,12 @@ Chinese for the zh-TW pages; keep the two in step.
   text, and a self-closing element never closed: the rest of the file was not analysed, and code
   after the element, a sink too, was not reported.
 - Python: `abort(...)` called through its module ends the request as `abort(...)` does:
-  `bottle.abort(400)`, `flask.abort(403)`, `werkzeug.exceptions.abort(404)`, and the same through an
-  alias (`import flask as fl`) or `from werkzeug import exceptions`, so a check that rejects with it
+  `bottle.abort(400)`, `flask.abort(403)`, `werkzeug.exceptions.abort(404)` and
+  `exceptions.abort(404)` after `from werkzeug import exceptions`, so a check that rejects with it
   guards what follows. The name before it must be the file's import of that module: another object's
   `abort`, a name assigned again, or a module of the project is not one. `from flask import Flask` no
-  longer counts as binding the name `flask` again, and `import m as x` makes `x` the module.
+  longer counts as binding the name `flask` again, for this and for a sanitizer called through its
+  module.
 
 ### Upgrade notes
 
@@ -232,6 +233,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- Python: `abort(...)` through a module imported under another name (`import flask as fl`,
+  `fl.abort(403)`) is not taken as ending the request: the alias reads as a name bound again, as it
+  does for a sanitizer called through it.
 - `block_ip` on Windows, as on Linux: the address in `SSH_CLIENT` is compared as written (not
   normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and a
   session opened between the connection table's read and the rule being written is not protected.
