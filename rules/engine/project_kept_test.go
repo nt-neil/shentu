@@ -28,8 +28,10 @@ func TestProjectKeptResults(t *testing.T) {
 	pr := e.NewProject([]string{"a.php", "b.php", "d.php"}, read, ProjectOptions{})
 	fa, timed, _ := pr.ScanCallsTimed("a.php", []byte(files["a.php"]))
 	fd, _, _ := pr.ScanCallsTimed("d.php", []byte(files["d.php"]))
-	if timed || len(fa) != 1 || !reflect.DeepEqual(fa, fd) {
-		t.Errorf("a.php %v (timed %v), d.php %v: want the same b.php:3 for both", fa, timed, fd)
+	if timed || len(fa) != 1 || len(fd) != 1 || !reflect.DeepEqual(fa[0].Via, []Site{{"a.php", 3}}) || !reflect.DeepEqual(fd[0].Via, []Site{{"d.php", 3}}) {
+		t.Errorf("a.php %v (timed %v), d.php %v: want b.php:3 for both, each via its own call", fa, timed, fd)
+	} else if fa[0].Via, fd[0].Via = nil, nil; !reflect.DeepEqual(fa, fd) {
+		t.Errorf("a.php %v, d.php %v: want the same b.php:3 for both", fa, fd)
 	}
 	if !reflect.DeepEqual(pr.Deps("a.php"), []string{"b.php"}) || !reflect.DeepEqual(pr.Deps("d.php"), []string{"b.php"}) {
 		t.Errorf("deps: a.php %v, d.php %v", pr.Deps("a.php"), pr.Deps("d.php"))
