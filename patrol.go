@@ -293,6 +293,14 @@ func uncheckedVulns(what string, r map[string]any, err error, zh bool) string {
 		return fmt.Sprintf(dt(zh, "vuln_failed"), what, cutLine(mask(err.Error())), dnsHint(err, zh))
 	}
 	var lines []string
+	if e, ok := r["end_of_support"].(tools.EndOfSupport); ok {
+		// Past its support, none found is not none (plan 743e09, 2 A2).
+		key := "vuln_eol"
+		if n, _ := r["total_vulns"].(int); n > 0 {
+			key = "vuln_eol_some"
+		}
+		lines = append(lines, fmt.Sprintf(dt(zh, key), e.Release, e.Ended, e.Source))
+	}
 	if p, ok := r["partial"]; ok {
 		// The images' lines are each their own, never cut away behind the
 		// site-packages' (N-244-1); containerd's store is under what this
@@ -648,6 +656,16 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 	}()
 	zh := isZh(cfg)
 	all, sshUnchecked := checks(ctx, cfg, env, st, daily)
+	// Windows: blocks past their time, should their own task not have
+	// run (block_ip, winfirewall.go). Elsewhere nothing.
+	if _, err := tools.SweepWinBlocks(ctx); err != nil {
+		sshUnchecked += fmt.Sprintf(dt(zh, "winblock_sweep"), cutLine(mask(err.Error())))
+	}
+	// macOS: pf has no timeout per address; blocks past their time are
+	// removed here (block_ip, pffirewall.go).
+	if _, err := tools.SweepPfBlocks(ctx, time.Now()); err != nil {
+		sshUnchecked += fmt.Sprintf(dt(zh, "pfblock_sweep"), cutLine(mask(err.Error())))
+	}
 	unchecked := uncheckedSection(st.Profile.Risks, zh) + notYetSection(st.Profile.Risks, zh) + sshUnchecked // listed in every report, never pushed
 	if daily {
 		// Once a day: installed packages with vulnerabilities that are being exploited now.

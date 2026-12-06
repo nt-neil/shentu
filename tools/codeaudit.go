@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"sort"
@@ -452,8 +453,12 @@ func injectionCalls(pr *engine.Project, p string, b []byte, skip map[string]bool
 // (file and function names, never code; mode 0600): the state directory when it
 // can be written (the service runs as root), else the user's cache directory.
 var codeIndexFile = func() string {
-	if info, err := os.Stat("/var/lib/shentu"); err == nil && info.IsDir() && os.Geteuid() == 0 {
-		return "/var/lib/shentu/codeindex.json"
+	state := "/var/lib/shentu"
+	if runtime.GOOS == "darwin" {
+		state = "/var/db/shentu"
+	}
+	if info, err := os.Stat(state); err == nil && info.IsDir() && os.Geteuid() == 0 {
+		return filepath.Join(state, "codeindex.json")
 	}
 	if d, err := os.UserCacheDir(); err == nil {
 		return filepath.Join(d, "shentu", "codeindex.json")

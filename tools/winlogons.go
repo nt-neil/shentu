@@ -27,7 +27,7 @@ const maxListedUsers = 10
 // since a time.
 func logonXPath(since, now time.Time) string {
 	ms := max(now.Sub(since).Milliseconds(), 1)
-	return fmt.Sprintf("*[System[TimeCreated[timediff(@SystemTime) <= %d]] and (System[EventID=4625] or "+
+	return fmt.Sprintf("*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and TimeCreated[timediff(@SystemTime) <= %d]] and (System[EventID=4625] or "+
 		"(System[EventID=4624] and EventData[Data[@Name='LogonType']='3' or Data[@Name='LogonType']='8' or Data[@Name='LogonType']='10']))]", ms)
 }
 
@@ -50,12 +50,14 @@ func winLogonSummary(since time.Time, onlyIP string) (map[string]any, error) {
 				continue // a local logon, not a remote one
 			}
 			ip = "local"
+		} else {
+			ip = hostenv.CanonicalIP(strings.TrimSpace(ip)) // ::ffff:a.b.c.d, upper case or long IPv6: one address, one row
 		}
 		user := e.Data["TargetUserName"]
 		if e.ID == 4624 && (strings.HasSuffix(user, "$") || strings.EqualFold(user, "ANONYMOUS LOGON")) {
 			continue
 		}
-		if onlyIP != "" && ip != onlyIP {
+		if onlyIP != "" && ip != hostenv.CanonicalIP(onlyIP) {
 			continue
 		}
 		s := by[ip]

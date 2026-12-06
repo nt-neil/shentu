@@ -641,6 +641,10 @@ func renderEvent(h uintptr) (string, error) {
 const fileWriteRights = windows.FILE_WRITE_DATA | windows.FILE_APPEND_DATA | windows.FILE_WRITE_EA | 0x40 |
 	windows.FILE_WRITE_ATTRIBUTES | windows.DELETE | windows.WRITE_DAC | windows.WRITE_OWNER | windows.GENERIC_ALL | windows.GENERIC_WRITE
 
+// fileReplaceRights are the fileWriteRights that let a trustee delete,
+// rename or re-permission an entry, or delete a folder's children.
+const fileReplaceRights = 0x40 | windows.DELETE | windows.WRITE_DAC | windows.WRITE_OWNER | windows.GENERIC_ALL
+
 func (l *Live) FileSecurity(path string) (WinFileSecurity, error) {
 	p16, err := windows.UTF16PtrFromString(path)
 	if err != nil {
@@ -707,27 +711,33 @@ func fileSecurityOf(path string, sd *windows.SECURITY_DESCRIPTOR) (WinFileSecuri
 	dacl, _, err := sd.DACL()
 	if err != nil || dacl == nil {
 		sec.Writers = []string{"S-1-1-0"} // no DACL: everyone may write
+		sec.Replacers = sec.Writers
 		return sec, nil
 	}
-	seen := map[string]bool{}
+	seen, seenR := map[string]bool{}, map[string]bool{}
 	for i := uint32(0); i < uint32(dacl.AceCount); i++ {
 		var ace *windows.ACCESS_ALLOWED_ACE
 		if err := windows.GetAce(dacl, i, &ace); err != nil {
 			return sec, winErr("GetAce", path, err)
 		}
-		w := ""
+		w, r := "", false
 		switch ace.Header.AceType {
 		case windows.ACCESS_ALLOWED_ACE_TYPE:
 			if ace.Header.AceFlags&windows.INHERIT_ONLY_ACE == 0 && ace.Mask&fileWriteRights != 0 {
 				w = (*windows.SID)(unsafe.Pointer(&ace.SidStart)).String()
+				r = ace.Mask&fileReplaceRights != 0
 			}
 		case windows.ACCESS_DENIED_ACE_TYPE:
 		default:
-			w = fmt.Sprintf("unknown-ace-%d", ace.Header.AceType)
+			w, r = fmt.Sprintf("unknown-ace-%d", ace.Header.AceType), true
 		}
 		if w != "" && !seen[w] {
 			seen[w] = true
 			sec.Writers = append(sec.Writers, w)
+		}
+		if r && !seenR[w] {
+			seenR[w] = true
+			sec.Replacers = append(sec.Replacers, w)
 		}
 	}
 	return sec, nil

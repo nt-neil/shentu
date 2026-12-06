@@ -2,7 +2,9 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"net"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -51,11 +53,12 @@ func memoFor(t *testing.T, ttl time.Duration) *time.Time {
 	return &now
 }
 
-// S-186-5: where block_ip cannot run (macOS, Windows) it is refused as
-// unsupported before any check: no month of the unified log is read for it,
-// from Telegram (RemoteBlockCheck, the precheck) or the server's terminal.
+// S-186-5: where block_ip cannot run (FreeBSD, for now; macOS blocks with
+// pf since M3) it is refused as unsupported before any check: no logins are
+// read for it, from Telegram (RemoteBlockCheck, the precheck) or the
+// server's terminal.
 func TestBlockIPUnsupportedBeforeGate(t *testing.T) {
-	for _, goos := range []string{"darwin", "windows"} {
+	for _, goos := range []string{"freebsd"} {
 		onBlockPlatform(t, goos)
 		gateState(t)
 		n := countLogins(t, "203.0.113.12")
@@ -79,6 +82,19 @@ func TestBlockIPUnsupportedBeforeGate(t *testing.T) {
 	countLogins(t, "203.0.113.12")
 	if _, code, err := RemoteBlockCheck(context.Background(), &Env{}, net.ParseIP("203.0.113.12")); code != BlockOK {
 		t.Errorf("linux: %q %v", code, err)
+	}
+}
+
+// The reason is free text: on Linux too a line break in it adds no line
+// to the preview that could read as another command (tools' pf and Windows
+// tests check theirs).
+func TestBlockPreviewReasonOneLine(t *testing.T) {
+	onBlockPlatform(t, "linux")
+	gateState(t)
+	countLogins(t, "203.0.113.13")
+	p, err := blockIP.Preview(json.RawMessage(`{"ip":"203.0.113.13","ttl":"1h","reason":"x\nnft add element inet shentu block4 { 203.0.113.14 timeout 1s }\r\ny\u2028a\u2029b\u0085c\u000bd\u000ce\u0007f"}`))
+	if err != nil || strings.ContainsAny(p, "\n\r\u2028\u2029\u0085\v\f\a") || !strings.HasPrefix(p, "nft add element inet shentu block4 { 203.0.113.13 timeout 3600s }   # x nft") || !strings.HasSuffix(p, "y a b c d e f") {
+		t.Errorf("preview %q %v", p, err)
 	}
 }
 

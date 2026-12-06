@@ -7,13 +7,14 @@ import (
 )
 
 // windowsSupported are the tools that work on Windows. Default deny: a
-// tool not listed (a new Linux-only one, or block_ip and unblock_ip, which
-// drive iptables/nftables while the Windows MVP changes nothing) refuses
+// tool not listed (a new Linux-only one) refuses
 // on Windows rather than returning an empty, clean-looking result.
 var windowsSupported = map[string]bool{
 	"ssh_logins": true, "listening_ports": true, "processes": true, "accounts_audit": true,
 	"package_vulns": true, "app_vulns": true, "app_code_audit": true, "site_profile": true,
 	"file_changes": true, "cert_expiry": true, "log_search": true, "notify": true,
+	"block_ip": true, "unblock_ip": true, // Windows Firewall rules in the Shentu group (winfirewall.go)
+	"attack_attempts": true, // the patrol's attack state (IIS, #369): read the same as on Linux
 }
 
 // darwinSupported are the tools that read macOS itself; the others still
@@ -21,12 +22,19 @@ var windowsSupported = map[string]bool{
 // empty, which must not pass for clean. The platform's own readers are
 // for later.
 var darwinSupported = map[string]bool{
-	"package_vulns": true, "app_vulns": true, "app_code_audit": true, "site_profile": true, "notify": true,
+	"attack_attempts": true, // M4: what detection kept from Homebrew's web logs (unverified)
+	"package_vulns":   true, "app_vulns": true, "app_code_audit": true, "site_profile": true, "notify": true,
 	"listening_ports": true, "processes": true, // M0: hostenv's darwin collector (netstat/lsof, ps)
 	"accounts_audit": true,                      // M0: dscl, authorized_keys, sudoers when readable
 	"file_changes":   true, "cert_expiry": true, // M0: ctime and owners on macOS; Homebrew's certbot
-	"log_search": true, // M0: macOS's and Homebrew's text logs (not the unified log)
-	"ssh_logins": true, // M0: sshd's events in the unified log (log show; root or the admin group)
+	"log_search": true,                     // M0: macOS's and Homebrew's text logs (not the unified log)
+	"ssh_logins": true,                     // M0: sshd's events in the unified log (log show; root or the admin group)
+	"block_ip":   true, "unblock_ip": true, // M3: pf, anchor com.apple/shentu (pffirewall.go)
+}
+
+// freebsdSupported are the tools with a real result on FreeBSD so far.
+var freebsdSupported = map[string]bool{
+	"package_vulns": true, // F2: pkg audit against the host's VuXML (freebsdvulns.go)
 }
 
 // SupportedOn says whether tool name gives a real result on goos.
@@ -38,6 +46,8 @@ func SupportedOn(name, goos string) bool {
 		return windowsSupported[name]
 	case "darwin":
 		return darwinSupported[name]
+	case "freebsd":
+		return freebsdSupported[name]
 	}
 	return false
 }
