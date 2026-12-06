@@ -31,10 +31,12 @@ import (
 // A global is written to something else by any other write that names it:
 // $GLOBALS['db'] = ..., foreach (... as $db), $db = &$x, &$db, list($db) = and
 // [$db] =, unset($db), static $db, catch (E $db), a closure's use (&$db) and an
-// arrow function's fn($db) at the top of a file. A write that names no global
-// it can be read from ($$name, ${...}, $GLOBALS[$k], extract(), parse_str()
-// without a result) anywhere in the project turns the globals off for the
-// whole project: no alias, no global object.
+// arrow function's fn($db) at the top of a file. A write that does not name
+// its variable ($$name, ${...}, extract(), parse_str() without a result) at
+// the top of any file of the project, or $GLOBALS[$k] anywhere, turns the
+// globals off for the whole project: no alias, no global object. In a
+// function, the first ones write its own variables: they count as writes of
+// the globals it declares (global $db).
 //
 // A file scanned on its own is not changed: only the project's pass reads
 // these. Not read: a property written from outside its class ($obj->db = ...),
@@ -49,7 +51,8 @@ import (
 //	"g\x00$x\x00x"        a global $x given anything else
 //	"p\x00class\x00prop\x00w" / "...\x00x" a property of class (lower case) given $wpdb / anything else
 //	"t\x00class"          a class that uses a trait
-//	"o"                   a write to a global it cannot name ($$x, extract(), ...)
+//	"o"                   a write to a global it cannot name ($$x, extract(), ... at the
+//	                      top of the file, $GLOBALS[$k] anywhere)
 func wpdbFacts(toks []Token, fi *fileIndex) []string {
 	cl := closers(toks)
 	scope, traits, _ := phpClassScopes(toks, cl)
@@ -88,7 +91,17 @@ func wpdbFacts(toks []Token, fi *fileIndex) []string {
 		}
 		tk := toks[i]
 		if unnamedGlobalWrite(toks, cl, i) {
-			add("o")
+			// In a function it writes the function's own variables, of which
+			// only those it declares global reach the globals.
+			if b := body[i]; b >= 0 {
+				for _, g := range slices.Sorted(maps.Keys(globals[b])) {
+					if g != "$wpdb" {
+						add("g\x00" + g + "\x00x")
+					}
+				}
+			} else if scope[i] == "" {
+				add("o")
+			}
 			continue
 		}
 		if tk.Kind == Var && tk.Text == "$GLOBALS" && (i == 0 || !memberOp(true, toks[i-1])) {

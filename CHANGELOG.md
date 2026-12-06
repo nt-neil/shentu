@@ -214,8 +214,9 @@ Chinese for the zh-TW pages; keep the two in step.
   `accepted_args` written as a string (`'0'`) or as `-1` counts as not a literal: every argument is passed.
 - `$wpdb` across files: a global that any file writes some other way (`$GLOBALS['db'] = ...`,
   `foreach (... as $db)`, `&`, `list()`, `unset()`, `static`, `catch`) is not taken as `$wpdb`, and a
-  write that does not name its variable (`$$name`, `${...}`, `$GLOBALS[$k]`, `extract()`,
-  `parse_str()` with one argument) anywhere in the project turns the cross-file globals off. Not
+  write that does not name its variable (`$$name`, `${...}`, `extract()`, `parse_str()` with one
+  argument) at the top of a file, or `$GLOBALS[$k]` anywhere, turns the cross-file globals off; in a
+  function, the first ones count as writes of the globals it declares (`global $db`). Not
   followed: a property written from outside its class (`$o->db = ...`), a class that uses a trait or
   extends a class outside the project, a subclass that sets the property to something else, a string
   (`"{$db->prefix}"`). An assignment made in one branch only (`if (...) { $db = $wpdb; }`) still
