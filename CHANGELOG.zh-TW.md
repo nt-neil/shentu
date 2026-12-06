@@ -27,6 +27,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 ### 升級說明
 
 - 設定資料夾（`/etc/shentu`，或 `SHENTU_CONFIG` 所在的資料夾）是連結、不是 root 的、或群組和其他人可以寫入時，`shentu setup` 現在會停止，不做任何修改；其中的 `env`、`llm.toml`、`setup.toml` 是連結時也一樣。修法：`sudo chown root /etc/shentu && sudo chmod go-w /etc/shentu`；連結改成實際的資料夾或檔案。Windows 上的 `%ProgramData%\Shentu` 必須只有 SYSTEM 和 Administrators 能存取，和服務原本的要求相同。巡邏和 bot 讀設定的方式不變。
+- 規則：`[[args]]` 新增 `when_at = "top"`，讓 `when` 只比對呼叫最上層的引數：引數本身（`verify=False`），或字面值引數最上層的 key（`{ rejectUnauthorized: false }`），不看裡面包的內容（`json=dict(verify=False)`、`headers=g(a, verify=False)`、`{ tls: { rejectUnauthorized: false } }`）。沒有 source 的規則，sink 可以是不是呼叫的程式片段：指派（`.verify = False`、`process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'`），或物件字面值裡的選項（`rejectUnauthorized: false`）；規則的 README 已補上說明。
 
 ### 已知問題
 
@@ -46,6 +47,10 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - 以下寫法不追蹤：hook 名稱不是字面值（`apply_filters($name, ...)`）；註冊時直接寫 closure（`add_filter('hook', function ($v) { ... })`）；callback 放在變數裡或用 new 建立（`[$obj, 'm']`、`[new C(), 'm']`）；有 namespace 的函式名稱（`'NS\\cb'`）；`_ref_array` 的清單不是字面值或帶有 key。
 - callback 寫成 `[$this, 'm']` 或 `[static::class, 'm']` 時，一律接到寫註冊的那個類別的 `m`，子類別覆寫的 `m` 不追；`[parent::class, 'm']` 則完全不追。`accepted_args` 寫成字串（`'0'`）或 `-1` 時，當成不是字面值，所有參數都傳。
 - 來自 `global $c` 或沒寫型別的參數的物件，不推斷類別；沒寫型別的 public、protected 屬性，以及可能回傳其他值（`return null`）或有 `yield` 的函式也一樣。類別不確定時不追：透過 `self::make()`、`static::make()` 或函式拿到的 `new static`；`public`、`protected` 的 static 屬性，或寫入 `new static` 的 static 屬性；沒寫型別的 private 屬性有其他寫法（`return $this->c`、當參數、在 `list()`／`foreach`／`[...] =` 裡、前面有 `&`、`unset`、寫在別的物件上如 `$o->c`），或檔案裡有 `->{...}`、`->$name`，或類別有 trait、`__get`／`__set`、`foreach ($this as ...)`；singleton 用 `??` 讀取（`return self::$i ?? (self::$i = new self())`）。完整寫出命名空間的呼叫（`\App\get_c()`）不推斷類別。透過 Reflection（`ReflectionProperty::setValue`）或 `unserialize` 寫入的屬性，仍然當成檔案裡寫入的那個類別。有型別的屬性接到宣告型別的方法，子類別覆寫的方法不追。檔案裡沒有其他地方呼叫這個方法時，單獨掃這個檔案不會追進去（`$c = new C(); $c->m($_GET['x'])` 也是）；完整掃描時，專案那一輪會從其他檔案追進去。
+- 寫成選項的 sink（`rejectUnauthorized: false`）在寫法相同的三元運算式（`a ? rejectUnauthorized : false`）也會報。`receiver_from` 不追 `with ... as s` 或 `async with ... as s` 綁定的接收者：這種寫法裡的 `s.verify = False` 不會報，`s = requests.Session()` 之後則會報。
+- `when_at = "top"` 不認用 `**` 傳進呼叫的字面值（`**{'verify': False}`），也不認 PHP 的 `array(...)`（`[...]` 會認）；用 `|` 串起來的 flag 只認第一個（`LIBXML_DTDLOAD | LIBXML_NOENT`）。
+- 片段 sink 照寫法比對：加引號的 key（`'rejectUnauthorized': false`）和中括號寫法（`process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0'`）不會報。
+- `receiver_from`（method sink 和片段 sink 都一樣）不追用中括號寫的接收者（`a[b] = requests.Session()`）、有型別註記的指派（`s: requests.Session = ...`）和 `:=`。tuple 指派時，最後一個名稱拿到等號後面的全部：`s, t = requests.Session(), 1` 會漏報，`t, s = requests.Session(), Other()` 則會把 `s` 當成 session。名稱只要指派過那個類別的物件，之後改指派成別的值仍然算。
 
 ## v0.5.9 — 2026-11-30
 
