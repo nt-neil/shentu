@@ -140,7 +140,7 @@ var hostReadsBypass = map[string]struct {
 	"tools/alas.go: old, _ := filepath.Glob(filepath.Join(dir, \"alas-*\"))":                                              {1, "shentu's own cache of Amazon Linux advisories"},
 	"tools/alas.go: tmps, _ := filepath.Glob(filepath.Join(dir, \".alas-*\"))":                                            {1, "shentu's own cache of Amazon Linux advisories"},
 	"tools/alas.go: if st, err := os.Stat(f); err == nil && time.Since(st.ModTime()) > time.Hour {":                       {1, "shentu's own cache of Amazon Linux advisories"},
-	"tools/codeaudit.go: if info, err := os.Stat(\"/var/lib/shentu\"); err == nil && info.IsDir() && os.Geteuid() == 0 {": {1, "shentu's state directory"},
+	"tools/codeaudit.go: if info, err := os.Stat(state); err == nil && info.IsDir() && os.Geteuid() == 0 {": {1, "shentu's state directory"},
 	"tools/codecalls.go: if info, err := os.Stat(exe); err == nil {":                                                      {1, "shentu's kept audit results and its own executable"},
 	"tools/codecalls.go: b, err := os.ReadFile(name)":                                                                     {2, "shentu's kept audit results and its own executable"},
 	"tools/codecalls.go: names, _ := filepath.Glob(filepath.Join(dir, \"codecalls-*.json\"))":                             {1, "shentu's kept audit results and its own executable"},

@@ -71,8 +71,10 @@ jobs:
           sudo launchctl print system/com.github.nt-neil.shentu.patrol | grep -E 'state|last exit code|runs'
           echo "--- patrol.log"; sudo tail -40 /var/log/shentu/patrol.log
           [ "$(sudo stat -f '%Su %Lp' /var/log/shentu/patrol.log)" = "root 600" ] || { echo "FAIL: patrol.log $(sudo stat -f '%Su %Lp' /var/log/shentu/patrol.log)"; exit 1; }
-          echo "--- state"; sudo ls -l /var/db/shentu
-          [ -n "$(sudo ls -A /var/db/shentu)" ] || { echo "FAIL: the patrol wrote no state"; exit 1; }
+          # No notifier on the runner: the patrol runs every check as root and
+          # stops at sending (exit 1), so its findings are not marked as sent.
+          sudo grep -q "no notify url configured" /var/log/shentu/patrol.log || { echo "FAIL: the patrol did not reach the notifier"; exit 1; }
+          if sudo grep -q "refusing" /var/log/shentu/patrol.log; then echo "FAIL: refused"; exit 1; fi
       - name: a configuration a user could change is refused (as root)
         run: |
           sudo chmod g+w /etc/shentu/shentu.toml
