@@ -12,49 +12,59 @@ import (
 // or an object of the plugin's own class kept in a global ($dbw = new DbWrap()
 // at load, global $dbw; $dbw->select($sql) elsewhere). wpdbProps (lex_wpdb.go)
 // sees one file; this is what the project adds, read from every file's
-// wpdbFacts in the index:
+// wpdbFacts in the index. What may be written some way not read here makes
+// nothing known: the uses allowed are listed, not the writes refused.
 //
-//   - a global every global assignment of which in the project gives $wpdb
-//     (at least one, never anything else) is $wpdb where a function declares
-//     it global, or at the top of a file: $db-> is rewritten to $wpdb->;
-//   - a property every assignment of which in the class and its ancestors
-//     gives $wpdb is $wpdb in that class: $this->db-> is rewritten. Each class
-//     of the chain must be found once in the project and use no trait; a
-//     property of the same name in a class outside the chain counts for
-//     nothing;
-//   - a global every global assignment of which makes an object of one class
-//     has that class where a function declares it global (globalClass): its
-//     method calls are followed into that class like a local's after $x = new C.
-//     What a method does with its argument (to a $wpdb sink as is, through
-//     prepare first) is then its summary's to say, not a list of wrappers.
+//   - a global $x is $wpdb where a function declares it global, or at the top
+//     of a file ($x-> is rewritten to $wpdb->), when every use of the name $x
+//     in the project, in any scope, is global $x, $x-> or $x = $wpdb, and one
+//     such assignment is at the top of a file or in a function that declares
+//     $x global. Any other use (an argument, &, a string, foreach, list(),
+//     unset, a parameter, $GLOBALS['x'] other than $GLOBALS['x']->) makes $x
+//     unknown;
+//   - a global $x has class C (globalClass) on the same terms with $x = new C
+//     in place of $x = $wpdb: its method calls are followed into C like a
+//     local's after $x = new C, and what a method does with its argument (to a
+//     $wpdb sink as is, through prepare first) is its summary's to say;
+//   - a property is $wpdb in a class when every assignment of it in the class
+//     and its ancestors gives $wpdb (each class found once in the project and
+//     using no trait), and every write of ->name or ::$name in the project,
+//     whatever the receiver, gives $wpdb: another write, or ->name used where
+//     it may be written (&, an argument, foreach, list(), unset), makes it
+//     unknown.
 //
-// A global is written to something else by any other write that names it:
-// $GLOBALS['db'] = ..., foreach (... as $db), $db = &$x, &$db, list($db) = and
-// [$db] =, unset($db), static $db, catch (E $db), a closure's use (&$db) and an
-// arrow function's fn($db) at the top of a file. A write that does not name
-// its variable ($$name, ${...}, extract(), parse_str() without a result) at
-// the top of any file of the project, or $GLOBALS[$k] anywhere, turns the
-// globals off for the whole project: no alias, no global object. In a
-// function, the first ones write its own variables: they count as writes of
-// the globals it declares (global $db).
+// What writes globals without naming them turns the globals off for the whole
+// project: eval(), extract() by reference or with flags not written out,
+// &$GLOBALS or $GLOBALS whole, $GLOBALS[$k] written, and $$name, ${...},
+// extract() and parse_str() without a result at the top of a file. In a
+// function those last write its own variables, so they count as uses of the
+// globals it declares (global $db) only.
 //
 // A file scanned on its own is not changed: only the project's pass reads
-// these. Not read: a property written from outside its class ($obj->db = ...),
-// a subclass that sets the property to something else, and interpolated
-// strings ("{$db->prefix}").
+// these.
 
-// wpdbFacts lists what a PHP file assigns that the project reads above, in a
+// wpdbFacts lists what a PHP file uses that the project reads above, in a
 // fixed order:
 //
-//	"g\x00$x\x00w"        a global $x given $wpdb
-//	"g\x00$x\x00n\x00C"   a global $x given new C (C qualified as the file names it)
-//	"g\x00$x\x00x"        a global $x given anything else
+//	"g\x00$x\x00w"        $x = $wpdb
+//	"g\x00$x\x00n\x00C"   $x = new C (C qualified as the file names it)
+//	"g\x00$x\x00x"        any other use of $x than global $x and $x->
+//	"e\x00$x"             one of the first two at the top of the file or where $x is declared global
 //	"p\x00class\x00prop\x00w" / "...\x00x" a property of class (lower case) given $wpdb / anything else
+//	"q\x00name\x00w" / "...\x00x" ->name or ::$name, any receiver, given $wpdb / written otherwise or maybe
 //	"t\x00class"          a class that uses a trait
-//	"o"                   a write to a global it cannot name ($$x, extract(), ... at the
-//	                      top of the file, $GLOBALS[$k] anywhere)
+//	"o"                   a write to globals it does not name
 func wpdbFacts(toks []Token, fi *fileIndex) []string {
 	cl := closers(toks)
+	opener := make([]int, len(toks))
+	for k := range opener {
+		opener[k] = -1
+	}
+	for k, c := range cl {
+		if c > k && c < len(toks) {
+			opener[c] = k
+		}
+	}
 	scope, traits, _ := phpClassScopes(toks, cl)
 	body, globals, head := phpFuncGlobals(toks, cl)
 	seen := map[string]bool{}
@@ -71,6 +81,24 @@ func wpdbFacts(toks []Token, fi *fileIndex) []string {
 		}
 	}
 	for i := range toks {
+		tk := toks[i]
+		if tk.Kind == Str {
+			for _, v := range strVars(tk) {
+				add("g\x00" + v + "\x00x") // "{$db->prefix}": in a string, not a plain read
+			}
+			continue
+		}
+		if wpdbProjectOff(toks, cl, i) {
+			add("o")
+			continue
+		}
+		// A property by its name, whatever the receiver: ->db and ::$db.
+		if (tk.op("->") || tk.op("?->")) && i+1 < len(toks) && toks[i+1].Kind == Ident && !(i+2 < len(toks) && toks[i+2].op("(")) ||
+			tk.op("::") && i+1 < len(toks) && toks[i+1].Kind == Var {
+			if v := propUse(toks, cl, opener, i); v != "" {
+				add("q\x00" + strings.TrimPrefix(toks[i+1].Text, "$") + "\x00" + v)
+			}
+		}
 		if prop, n := wpdbPropAt(toks, i); n > 0 {
 			sc := scope[i]
 			if sc == "" || strings.HasPrefix(sc, "new@") || i+n >= len(toks) {
@@ -89,7 +117,6 @@ func wpdbFacts(toks []Token, fi *fileIndex) []string {
 			}
 			continue
 		}
-		tk := toks[i]
 		if unnamedGlobalWrite(toks, cl, i) {
 			// In a function it writes the function's own variables, of which
 			// only those it declares global reach the globals.
@@ -105,54 +132,165 @@ func wpdbFacts(toks []Token, fi *fileIndex) []string {
 			continue
 		}
 		if tk.Kind == Var && tk.Text == "$GLOBALS" && (i == 0 || !memberOp(true, toks[i-1])) {
-			if name, ok := globalsKey(toks, i); ok && name != "$wpdb" && globalsWritten(toks, cl, i) {
-				if name == "" {
+			name, ok := globalsKey(toks, i)
+			switch {
+			case !ok || i > 0 && toks[i-1].op("&"):
+				add("o") // $GLOBALS whole, or by reference: any global
+			case name == "":
+				if globalsWritten(toks, cl, i) {
 					add("o") // $GLOBALS[$k] = ...: which global is not known
-				} else {
-					add("g\x00" + name + "\x00x")
 				}
+			case name != "$wpdb" && !(i+4 < len(toks) && (toks[i+4].op("->") || toks[i+4].op("?->"))):
+				add("g\x00" + name + "\x00x") // anything but $GLOBALS['x']->
 			}
 			continue
 		}
-		if tk.Kind != Var || tk.Text == "$this" || tk.Text == "$wpdb" || tk.Text == "$GLOBALS" || i+1 >= len(toks) ||
-			i > 0 && (memberOp(true, toks[i-1]) || toks[i-1].op("::") || toks[i-1].op("$")) {
+		if tk.Kind != Var || tk.Text == "$this" || tk.Text == "$wpdb" || tk.Text == "$GLOBALS" ||
+			i > 0 && (memberOp(true, toks[i-1]) || toks[i-1].op("$")) {
 			continue
 		}
-		b := body[i]
-		if b >= 0 && !globals[b][tk.Text] || b < 0 && scope[i] != "" {
-			continue // a function's own variable, or a class's property declaration
-		}
+		// Every other use of a name, in any scope, is one of global $x, $x->
+		// (a call or property read on it) and $x = $wpdb or $x = new C; any
+		// other makes $x unknown. An assignment at the top of a file, or in a
+		// function that declares $x global, is what $x holds ("e").
 		key := "g\x00" + tk.Text + "\x00"
-		if head[i] {
-			// A function's parameter is its own, but use (&$x) writes the $x the
-			// closure is written in.
-			if i > 0 && toks[i-1].op("&") {
-				if o := enclosingOpen(toks, i); o > 0 && toks[o].op("(") && toks[o-1].word("use") {
-					add(key + "x")
-				}
-			}
-			continue
-		}
 		switch {
-		case indirectWrite(toks, cl, i), foreachTarget(toks, i), varWrittenBy(toks, i):
-			add(key + "x")
-		case toks[i+1].Kind == Op && phpAssignOps[toks[i+1].Text]:
-			switch v, cls := wpdbValue(toks, cl, i+1); v {
-			case "w":
+		case globalDecl(toks, i):
+		case i+1 < len(toks) && (toks[i+1].op("->") || toks[i+1].op("?->")):
+		case i+1 < len(toks) && toks[i+1].op("=") && !head[i] && !(i > 0 && toks[i-1].word("static")):
+			b := body[i]
+			glob := b < 0 && scope[i] == "" || b >= 0 && globals[b][tk.Text]
+			switch v, cls := wpdbValue(toks, cl, i+1); {
+			case v == "w":
 				add(key + "w")
-			case "n":
-				if c := qualifyClass(cls, fi); c != "" {
-					add(key + "n\x00" + c)
-				} else {
-					add(key + "x")
-				}
+			case v == "n" && qualifyClass(cls, fi) != "":
+				add(key + "n\x00" + qualifyClass(cls, fi))
 			default:
 				add(key + "x")
+				continue
 			}
+			if glob {
+				add("e\x00" + tk.Text)
+			}
+		default:
+			add(key + "x")
 		}
 	}
 	slices.Sort(out)
 	return out
+}
+
+// strVars lists the variables an interpolated string names.
+func strVars(t Token) []string {
+	var out []string
+	for _, p := range t.Parts {
+		for _, x := range p.Toks {
+			switch {
+			case x.Kind == Var && x.Text != "$this" && x.Text != "$wpdb":
+				out = append(out, x.Text)
+			case x.Kind == Str:
+				out = append(out, strVars(x)...)
+			}
+		}
+	}
+	return out
+}
+
+// globalDecl reports whether toks[i] is in a global statement: global $a, $b;
+func globalDecl(toks []Token, i int) bool {
+	j := i - 1
+	for j >= 0 && (toks[j].op(",") || toks[j].Kind == Var) {
+		j--
+	}
+	return j >= 0 && toks[j].word("global")
+}
+
+// wpdbProjectOff reports what writes any global, named nowhere, wherever it
+// is: eval(...), extract() by reference or with flags that are not written
+// out (extract($a, EXTR_REFS), extract($a, $flags)).
+func wpdbProjectOff(toks []Token, cl []int, i int) bool {
+	tk := toks[i]
+	if tk.Kind != Ident || i+1 >= len(toks) || !toks[i+1].op("(") || cl[i+1] >= len(toks) ||
+		i > 0 && (memberOp(true, toks[i-1]) || toks[i-1].word("function") || toks[i-1].word("new")) {
+		return false
+	}
+	switch strings.ToLower(tk.Text) {
+	case "eval":
+		return true
+	case "extract":
+		args := splitTop(toks[i+2:cl[i+1]], isComma)
+		if len(args) < 2 {
+			return false
+		}
+		for _, x := range args[1] {
+			if !(x.Kind == Ident && strings.HasPrefix(strings.ToUpper(x.Text), "EXTR_") && !strings.EqualFold(x.Text, "EXTR_REFS") || x.op("|") || x.Kind == Num) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// propUse reads the property at toks[i] (-> or ::) and the name after it:
+// "w" for an assignment of $wpdb, "x" for any other write, or a use that may
+// write it (by reference, a foreach target, in list() or [...] =, unset, an
+// argument of a call), "" for a read.
+func propUse(toks []Token, cl, opener []int, i int) string {
+	end := i + 2
+	for end < len(toks) && toks[end].op("[") && cl[end] < len(toks) {
+		end = cl[end] + 1
+	}
+	if end < len(toks) && (toks[end].Kind == Op && phpAssignOps[toks[end].Text] || toks[end].op("++") || toks[end].op("--")) {
+		if end == i+2 {
+			if v, _ := wpdbValue(toks, cl, end); v == "w" {
+				return "w"
+			}
+		}
+		return "x"
+	}
+	s := recvStart(toks, opener, i)
+	if indirectWrite(toks, cl, s) || foreachTarget(toks, s) || varWrittenBy(toks, s) {
+		return "x"
+	}
+	if end < len(toks) && (toks[end].op(",") || toks[end].op(")")) && s > 0 && (toks[s-1].op("(") || toks[s-1].op(",")) {
+		if o := enclosingOpen(toks, s); o > 0 && toks[o].op("(") && phpCallOpen(toks, o) {
+			return "x" // f($this->db): the callee may take it by reference
+		}
+	}
+	return ""
+}
+
+// recvStart is the first token of the receiver chain before toks[i]:
+// $a->b()->c, C::$d, $x[1]->y.
+func recvStart(toks []Token, opener []int, i int) int {
+	k := i - 1
+	for k >= 0 {
+		if isClose(toks[k]) && opener[k] >= 0 {
+			k = opener[k]
+			if toks[k].op("(") && !(k > 0 && (toks[k-1].Kind == Ident || toks[k-1].Kind == Var || isClose(toks[k-1]))) {
+				return k // (expr)->p
+			}
+			k--
+			continue
+		}
+		if toks[k].Kind == Var || toks[k].Kind == Ident {
+			if k > 1 && (memberOp(true, toks[k-1]) || toks[k-1].op(`\`)) {
+				k -= 2
+				continue
+			}
+			return k
+		}
+		return k + 1
+	}
+	return 0
+}
+
+var notCallsPHP = words("if elseif while for foreach switch match isset empty unset array list catch fn function use echo print return and or not include include_once require require_once")
+
+// phpCallOpen reports whether the "(" at toks[o] opens a call's arguments.
+func phpCallOpen(toks []Token, o int) bool {
+	p := toks[o-1]
+	return p.Kind == Ident && !notCallsPHP[strings.ToLower(p.Text)] || p.Kind == Var || isClose(p)
 }
 
 // wpdbValue reads what the assignment operator at toks[op] gives: "w" for
@@ -381,6 +519,7 @@ type wpdbProject struct {
 	glob  map[string]string          // global → "w" ($wpdb only), the class (new of one class only), or "x"
 	props map[string]map[string]bool // file + class + property → "w"/"x" seen
 	trait map[string]bool            // file + class: uses a trait
+	propx map[string]bool            // property name: written something else, or used where it may be, anywhere
 	any   bool                       // some file has a wpdb global or property
 }
 
@@ -388,8 +527,9 @@ func (p *Project) wpdbX() *wpdbProject {
 	if p.wpdb != nil {
 		return p.wpdb
 	}
-	w := &wpdbProject{glob: map[string]string{}, props: map[string]map[string]bool{}, trait: map[string]bool{}}
+	w := &wpdbProject{glob: map[string]string{}, props: map[string]map[string]bool{}, trait: map[string]bool{}, propx: map[string]bool{}}
 	off := false
+	ev := map[string]bool{} // globals assigned at the top of a file or where declared global
 	for _, f := range slices.Sorted(maps.Keys(p.files)) {
 		fi := p.files[f]
 		if fi.Lang != "php" {
@@ -400,6 +540,12 @@ func (p *Project) wpdbX() *wpdbProject {
 			switch parts[0] {
 			case "o":
 				off = true
+			case "e":
+				ev[parts[1]] = true
+			case "q":
+				if parts[2] == "x" {
+					w.propx[parts[1]] = true
+				}
 			case "g":
 				v := parts[2]
 				if v == "n" {
@@ -428,10 +574,11 @@ func (p *Project) wpdbX() *wpdbProject {
 			}
 		}
 	}
-	if off {
+	for _, k := range slices.Sorted(maps.Keys(w.glob)) {
 		// Some file writes a global it does not name: no global is known to be
-		// only $wpdb, or only an object of one class.
-		for _, k := range slices.Sorted(maps.Keys(w.glob)) {
+		// only $wpdb, or only an object of one class. Nor one only a function's
+		// own variable of the same name is given that.
+		if off || !ev[k] {
 			w.glob[k] = "x"
 		}
 	}
@@ -452,6 +599,9 @@ func (p *Project) globalClass(name string) string {
 // every assignment in the class and its ancestors gives $wpdb, and there is one.
 func (p *Project) propWpdb(f, cls, prop string) bool {
 	w := p.wpdbX()
+	if _, name, _ := strings.Cut(prop, ":"); w.propx[strings.TrimPrefix(name, "$")] {
+		return false // ->db or ::$db written something else somewhere, whatever the receiver
+	}
 	unsure, ambig := p.unsure, p.ambig // the class lookups below are not a call's
 	defer func() { p.unsure, p.ambig = unsure, ambig }()
 	any := false

@@ -142,14 +142,15 @@ Chinese for the zh-TW pages; keep the two in step.
   only such names are followed: its use clauses and namespace hold for part of the file only. A
   singleton test `self::$i instanceof C` and `$this->c instanceof C` count as reads.
 - PHP (WordPress): `$wpdb` is followed where another file of the project makes it so, in the calls
-  pass: a global every global assignment of which in the project is `$wpdb` (`$db = $wpdb;` in one
-  file, `global $db; $db->get_results($sql)` in another); a property every assignment of which in the
-  class and the classes it extends is `$wpdb` (`$this->db = $wpdb;` in a base class's constructor,
-  `$this->db->query($sql)` in a subclass in another file), also through a chain (`$this->db = $db =
-  $wpdb;`); and a global every global assignment of which is `new` of one class
-  (`$dbw = new DbWrap();`), whose method calls after `global $dbw;` reach that class's method, so a
-  method that hands its argument to `$wpdb` as is is reported at that sink, and one that prepares it
-  first is not. A file scanned on its own reports what it did before.
+  pass: a global alias (`$db = $wpdb;` in one file, `global $db; $db->get_results($sql)` in another)
+  when every use of `$db` in the project is `global $db`, `$db->...` or `$db = $wpdb`; a property
+  every assignment of which in the class and the classes it extends is `$wpdb` (`$this->db = $wpdb;`
+  in a base class's constructor, `$this->db->query($sql)` in a subclass in another file), also
+  through a chain (`$this->db = $db = $wpdb;`), when every write of `->db` or `::$db` in the project
+  gives `$wpdb`; and a global object of one class (`$dbw = new DbWrap();`) on the same terms, whose
+  method calls after `global $dbw;` reach that class's method, so a method that hands its argument
+  to `$wpdb` as is is reported at that sink, and one that prepares it first is not. A file scanned
+  on its own reports what it did before.
 - TypeScript (.tsx): an element with type arguments (`<List<Item> value={v} />`,
   `<List<Item>>{...}</List>`, `<ui.List<A<B>> />`) is read to the end of its tag: the type arguments
   end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
@@ -212,17 +213,18 @@ Chinese for the zh-TW pages; keep the two in step.
 - A callback `[$this, 'm']` or `[static::class, 'm']` reaches `m` of the class the registration is written in;
   an override of `m` in a subclass is not followed, and `[parent::class, 'm']` is not followed at all. An
   `accepted_args` written as a string (`'0'`) or as `-1` counts as not a literal: every argument is passed.
-- `$wpdb` across files: a global that any file writes some other way (`$GLOBALS['db'] = ...`,
-  `foreach (... as $db)`, `&`, `list()`, `unset()`, `static`, `catch`) is not taken as `$wpdb`, and a
-  write that does not name its variable (`$$name`, `${...}`, `extract()`, `parse_str()` with one
-  argument) at the top of a file, or `$GLOBALS[$k]` anywhere, turns the cross-file globals off; in a
-  function, the first ones count as writes of the globals it declares (`global $db`). Not
-  followed: a property written from outside its class (`$o->db = ...`), a class that uses a trait or
-  extends a class outside the project, a subclass that sets the property to something else, a string
-  (`"{$db->prefix}"`). An assignment made in one branch only (`if (...) { $db = $wpdb; }`) still
-  counts: where the branch is not taken, `$db` is not set.
-- A receiver from `global $c` (unless every global assignment of `$c` in the project is `new` of one
-  class) or an untyped parameter is not typed, nor a public or protected
+- `$wpdb` across files: any other use of the global's name anywhere in the project (an argument,
+  `&`, a string, `foreach`, `list()`, `unset()`, a parameter, `$GLOBALS['db']` other than
+  `$GLOBALS['db']->`) makes it unknown; so does `->db` or `::$db` written anything else, or used
+  where it may be written (`&`, an argument), whatever the receiver. `eval()`, `extract()` by
+  reference or with flags not written out, `&$GLOBALS`, `$GLOBALS` passed whole, `$GLOBALS[$k]`
+  written, and `$$name`, `${...}`, `extract()` or `parse_str()` with one argument at the top of a
+  file turn the cross-file globals off; in a function, those last count as uses of the globals it
+  declares (`global $db`). Not followed: a class that uses a trait or extends a class outside the
+  project. An assignment made in one branch only (`if (...) { $db = $wpdb; }`) still counts: where
+  the branch is not taken, `$db` is not set.
+- A receiver from `global $c` (unless every use of `$c` in the project is `global $c`, `$c->...` or
+  `$c = new C` of one class) or an untyped parameter is not typed, nor a public or protected
   property without a type, nor a function that may return anything else (`return null`) or has a
   `yield`. Where the class is not certain the call is not followed: `new static` reached through
   `self::make()`, `static::make()` or a function; a `public` or `protected` static property, or one
