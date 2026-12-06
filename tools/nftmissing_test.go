@@ -33,14 +33,14 @@ func TestNFTMissing(t *testing.T) {
 	want("unblock preview", err)
 	_, err = unblockIP.Run(context.Background(), &Env{}, un)
 	want("unblock", err)
-	// N-376-1: elsewhere (macOS) unblock_ip is not supported, as block_ip,
-	// in its preview and its run, whatever nft there is.
-	onBlockPlatform(t, "darwin")
+	// N-376-1: elsewhere (FreeBSD, for now) unblock_ip is not supported, as
+	// block_ip, in its preview and its run, whatever nft there is.
+	onBlockPlatform(t, "freebsd")
 	for what, f := range map[string]func() error{
-		"darwin unblock preview": func() error { _, err := unblockIP.Preview(un); return err },
-		"darwin unblock":         func() error { _, err := unblockIP.Run(context.Background(), &Env{}, un); return err },
+		"freebsd unblock preview": func() error { _, err := unblockIP.Preview(un); return err },
+		"freebsd unblock":         func() error { _, err := unblockIP.Run(context.Background(), &Env{}, un); return err },
 	} {
-		if err := f(); codeOf(err) != BlockUnsupported || !strings.Contains(err.Error(), "not supported on darwin") {
+		if err := f(); codeOf(err) != BlockUnsupported || !strings.Contains(err.Error(), "not supported on freebsd") {
 			t.Errorf("%s: %v", what, err)
 		}
 	}

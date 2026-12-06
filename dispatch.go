@@ -101,7 +101,7 @@ func roleFor(role, goos string) (r subRole, missing []string, open bool) {
 		}
 	}
 	r.tools = keep
-	r.propose = r.propose && (goos == "linux" || goos == "windows")
+	r.propose = r.propose && tools.SupportedOn("block_ip", goos) // M3: macOS blocks with pf
 	return r, missing, open
 }
 

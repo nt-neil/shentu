@@ -1,0 +1,99 @@
+package hostenv
+
+import (
+	"context"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// macFail is fakeMac with commands that exit non-zero.
+type macFail struct {
+	fakeMac
+	exit map[string]CmdResult
+}
+
+func (f macFail) Run(ctx context.Context, argv []string) (CmdResult, error) {
+	if r, ok := f.exit[strings.Join(argv, " ")]; ok {
+		return r, nil
+	}
+	return f.fakeMac.Run(ctx, argv)
+}
+
+// M3: block_ip on macOS never blocks the default gateways (IPv6's with its
+// zone) or a DNS server of any resolver, a VPN's scoped and split DNS
+// included (S-384-3); a Mac with no IPv6 default route has none. A route
+// or a resolver list that cannot be read is an error.
+func TestDarwinGatewaysDNS(t *testing.T) {
+	route4 := "   route to: default\ndestination: default\n       mask: default\n    gateway: 192.0.2.1\n  interface: en0\n"
+	route6 := "   route to: default\ndestination: default\n    gateway: fe80::1%en0\n  interface: en0\n"
+	dns := "\nDNS configuration\n\nresolver #1\n  search domain[0] : example\n  nameserver[0] : 192.0.2.53\n  nameserver[1] : 2001:db8::53%en0\n  if_index : 6 (en0)\n  reach    : 0x00000002 (Reachable)\n\n" +
+		"resolver #2\n  domain   : local\n  options  : mdns\n  timeout  : 5\n  order    : 300000\n\n" +
+		"resolver #3\n  domain   : corp.example\n  nameserver[0] : 198.51.100.53\n  if_index : 12 (utun3)\n  flags    : Request A records\n\n" +
+		"DNS configuration (for scoped queries)\n\nresolver #1\n  search domain[0] : corp.example\n  nameserver[0] : 198.51.100.54\n  if_index : 12 (utun3)\n  flags    : Scoped, Request A records\n"
+	cmds := func(m map[string]string) map[string]string {
+		out := map[string]string{key(routeDefault4Argv): route4, key(routeDefault6Argv): route6, key(scutilDNSArgv): dns}
+		for k, v := range m {
+			if v == "" {
+				delete(out, k)
+			} else {
+				out[k] = v
+			}
+		}
+		return out
+	}
+	got, err := DarwinGatewaysDNS(context.Background(), fakeMac{cmds: cmds(nil)})
+	want := map[string]bool{"192.0.2.1": true, "fe80::1": true, "192.0.2.53": true, "2001:db8::53": true, "198.51.100.53": true, "198.51.100.54": true}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%v %v", got, err)
+	}
+	none := macFail{fakeMac{cmds: cmds(map[string]string{key(routeDefault6Argv): ""})}, map[string]CmdResult{
+		key(routeDefault6Argv): {ExitCode: 1, Stderr: "route: writing to routing socket: not in table"}}}
+	if got, err := DarwinGatewaysDNS(context.Background(), none); err != nil || got["fe80::1"] || !got["192.0.2.1"] {
+		t.Errorf("no IPv6 route: %v %v", got, err)
+	}
+	for what, src := range map[string]Source{
+		"route":              macFail{fakeMac{cmds: cmds(nil)}, map[string]CmdResult{key(routeDefault4Argv): {ExitCode: 69, Stderr: "route: sysctl: Operation not permitted"}}},
+		"scutil fails":       macFail{fakeMac{cmds: cmds(nil)}, map[string]CmdResult{key(scutilDNSArgv): {ExitCode: 1}}},
+		"scutil missing":     fakeMac{cmds: cmds(map[string]string{key(scutilDNSArgv): ""})},
+		"no resolver":        fakeMac{cmds: cmds(map[string]string{key(scutilDNSArgv): "\nDNS configuration\n\n"})},
+		"nameserver garbled": fakeMac{cmds: cmds(map[string]string{key(scutilDNSArgv): "resolver #1\n  nameserver[0] : not-an-address\n"})},
+	} {
+		if _, err := DarwinGatewaysDNS(context.Background(), src); err == nil {
+			t.Errorf("%s: passed", what)
+		}
+	}
+}
+
+// The addresses with an established connection to SSH, Screen Sharing or
+// Remote Management on this Mac, from netstat in both layouts (named
+// process, macOS 15's pid columns); not those this Mac connected out to.
+// netstat showing no socket (not root) or a line not understood is an
+// error: the sessions are then not known.
+func TestDarwinSessionPeers(t *testing.T) {
+	head := "Active Internet connections (including servers)\nProto Recv-Q Send-Q  Local Address          Foreign Address        (state)          rxbytes      txbytes  rhiwat  shiwat          process:pid    state  options           gencnt    flags   flags1 usecnt rtncnt fltrs\n"
+	tcp := head +
+		"tcp4       0      0  *.22                   *.*                    LISTEN                 0            0  131072  131072          launchd:1      00100 00000006 0000000001 00000001 00000800      1      0 000000\n" +
+		"tcp4       0      0  192.0.2.10.22          198.51.100.22.51234    ESTABLISHED         3476         6659  131072  131412     sshd-session:902  00102 00000008 0000000003 00000080 04000900      2      0 000001\n" +
+		"tcp6       0      0  2001:db8::10.5900      2001:db8::59.50001     ESTABLISHED         3476         6659  131072  131412     screensharingd:77 00102 00000008 0000000004 00000080 04000900      2      0 000001\n" +
+		"tcp4       0      0  192.0.2.10.3283        198.51.100.83.50002    ESTABLISHED         3476         6659  131072  131412        ARDAgent:78    00102 00000008 0000000005 00000080 04000900      2      0 000001\n" +
+		"tcp4       0      0  192.0.2.10.51000       198.51.100.7.22        ESTABLISHED         3476         6659  131072  131412          ssh:903        00102 00000008 0000000006 00000080 04000900      2      0 000001\n" +
+		"tcp4       0      0  192.0.2.10.22          198.51.100.99.51235    TIME_WAIT              0            0  131072  131412              -:0        00102 00000008 0000000007 00000080 04000900      2      0 000001\n"
+	ports := map[int]bool{22: true, 5900: true, 3283: true}
+	got, err := DarwinSessionPeers(context.Background(), fakeMac{cmds: map[string]string{key(netstatTCPArgv): tcp}}, ports)
+	want := map[string]bool{"198.51.100.22": true, "2001:db8::59": true, "198.51.100.83": true}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("named layout: %v %v", got, err)
+	}
+	tcp15 := netstat15Head +
+		"tcp4       0      0  192.0.2.10.22          198.51.100.23.51234    ESTABLISHED     3476         6659  131072  131412    902      0 00102 00000008 00000000000004ad 00000080 04000900      2      0 000001\n"
+	if got, err := DarwinSessionPeers(context.Background(), fakeMac{cmds: map[string]string{key(netstatTCPArgv): tcp15}}, ports); err != nil || !reflect.DeepEqual(got, map[string]bool{"198.51.100.23": true}) {
+		t.Errorf("macOS 15 layout: %v %v", got, err)
+	}
+	if _, err := DarwinSessionPeers(context.Background(), fakeMac{cmds: map[string]string{key(netstatTCPArgv): head}}, ports); err == nil {
+		t.Error("no sockets at all passed")
+	}
+	if _, err := DarwinSessionPeers(context.Background(), fakeMac{cmds: map[string]string{key(netstatTCPArgv): tcp + "tcp4 garbled\n"}}, ports); err == nil {
+		t.Error("a line not understood passed")
+	}
+}

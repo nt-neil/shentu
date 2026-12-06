@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/nt-neil/shentu/hostenv"
 )
@@ -117,27 +118,27 @@ func loginGate(ctx context.Context, env *Env, ip net.IP, override bool) error {
 // HostGOOS is the platform block_ip runs on; tests swap it.
 var HostGOOS = runtime.GOOS
 
-// blockUnsupported refuses block_ip where nftables is not: before any check,
-// so macOS does not read a month of its unified log to refuse.
+// blockUnsupported refuses block_ip where it has no firewall to use:
+// before any check, so a system does not read its logs to refuse.
 func blockUnsupported() error {
 	if SupportedOn("block_ip", HostGOOS) {
 		return nil
 	}
-	why := "it blocks with nftables on Linux and Windows Firewall on Windows"
-	if HostGOOS == "darwin" {
-		why = "blocking IPs is not available on macOS"
-	}
-	return coded(BlockUnsupported, fmt.Errorf("block_ip is not supported on %s: %s", HostGOOS, why))
+	return coded(BlockUnsupported, fmt.Errorf("block_ip is not supported on %s: it blocks with nftables on Linux, Windows Firewall on Windows and pf on macOS", HostGOOS))
 }
 
-// blockReady is blockUnsupported, and on Linux NFTCheck: block_ip and
-// unblock_ip refuse, saying how to install it, where nft is not.
+// blockReady is blockUnsupported, on Linux NFTCheck (refused, saying how
+// to install it, where nft is not) and on macOS PFCheck (refused, saying
+// how to turn it on, where pf is off).
 func blockReady() error {
 	if err := blockUnsupported(); err != nil {
 		return err
 	}
-	if HostGOOS == "linux" {
+	switch HostGOOS {
+	case "linux":
 		return NFTCheck()
+	case "darwin":
+		return PFCheck()
 	}
 	return nil
 }
@@ -281,6 +282,9 @@ func loginCheckRead(ctx context.Context, env *Env, ip net.IP) (verified bool, er
 	if seen && verified && HostGOOS == "windows" {
 		return true, nil // only the system (LSA) writes the Security log
 	}
+	if seen && verified && HostGOOS == "darwin" {
+		return true, nil // the unified log names the process that logged: only root's sshd is counted
+	}
 	if seen && verified {
 		// journald has the IP's logins in sshd's units; a user's shell left
 		// in that cgroup (no pam_systemd) can write sshd lines with logger,
@@ -333,7 +337,7 @@ func textLoginCheck(env *Env, ip net.IP, want string, seen bool, source string) 
 
 var blockIP = Tool{
 	Name:        "block_ip",
-	Description: "Block all inbound traffic from one IP address, for a limited time (nftables on Linux; on Windows a Windows Firewall rule in the Shentu group, with a one-time scheduled task that removes it; not available on macOS). Requires the operator to confirm. Refuses loopback, this server's own addresses, its default gateway and DNS servers, and the IPs of current SSH sessions (and RDP sessions on Windows). On Windows the SSH login evidence is the Security log (logons 4624 and 4625). An IP attack detection saw is blocked only for a verified L2 or L3 group of its own (not an overflow summary); one seen only from unverified sources needs override_unverified, from the server's terminal only. Any other IP is refused when its SSH login events are only in text logs anyone here can write to, or could not be read in full (override_unverified likewise). From a chat channel (Telegram) only an IP with verified evidence is blocked: a verified L2 or L3 group listing it, or SSH login events sshd itself logged; any other is refused, for the operator on the server. On the server, that check covers SSH login evidence only: a block based on other logs (log_search over syslog, nginx) is not checked, so say where the evidence came from; from a chat channel such a block is refused.",
+	Description: "Block all inbound traffic from one IP address, for a limited time (nftables on Linux; on Windows a Windows Firewall rule in the Shentu group, with a one-time scheduled task that removes it; on macOS pf, in the anchor com.apple/shentu, removed by the patrol up to 30 minutes after the end). Requires the operator to confirm. Refuses loopback, this server's own addresses, its default gateway and DNS servers, and the IPs of current SSH sessions (and RDP sessions on Windows). On Windows the SSH login evidence is the Security log (logons 4624 and 4625). An IP attack detection saw is blocked only for a verified L2 or L3 group of its own (not an overflow summary); one seen only from unverified sources needs override_unverified, from the server's terminal only. Any other IP is refused when its SSH login events are only in text logs anyone here can write to, or could not be read in full (override_unverified likewise). From a chat channel (Telegram) only an IP with verified evidence is blocked: a verified L2 or L3 group listing it, or SSH login events sshd itself logged; any other is refused, for the operator on the server. On the server, that check covers SSH login evidence only: a block based on other logs (log_search over syslog, nginx) is not checked, so say where the evidence came from; from a chat channel such a block is refused.",
 	Control:     true,
 	Params: schema(`{"type":"object","required":["ip","reason"],"properties":{
 		"ip":{"type":"string","description":"single IPv4 or IPv6 address"},
@@ -348,10 +352,17 @@ var blockIP = Tool{
 		if err != nil {
 			return "", err
 		}
-		s := fmt.Sprintf("nft add element inet %s %s { %s timeout %ds }   # %s", nftTable, setFor(ip), ip, int(ttl.Seconds()), a.Reason)
-		if HostGOOS == "windows" {
+		// The reason is free text: with its line breaks taken out it stays
+		// on the command's line, after the end, and adds no lines that read
+		// as another command or another end.
+		reason := oneLine(a.Reason)
+		s := fmt.Sprintf("nft add element inet %s %s { %s timeout %ds }   # %s", nftTable, setFor(ip), ip, int(ttl.Seconds()), reason)
+		switch HostGOOS {
+		case "windows":
 			id := winRuleID(ip)
-			s = fmt.Sprintf("New-NetFirewallRule -Name %s -Group %s -Direction Inbound -Action Block -RemoteAddress %s -Profile Any   # %s\n# for %s; the one-time task %s%s removes it then", id, winFwGroup, ip, a.Reason, ttl, winTaskPath, id)
+			s = fmt.Sprintf("New-NetFirewallRule -Name %s -Group %s -Direction Inbound -Action Block -RemoteAddress %s -Profile Any   # for %s: %s\n# the one-time task %s%s removes it then", id, winFwGroup, ip, ttl, reason, winTaskPath, id)
+		case "darwin":
+			s = fmt.Sprintf("pfctl -a %s -t %s -T add %s   # for %s: %s\n# %s", pfAnchor, pfTable(ip), ip, ttl, reason, pfLate)
 		}
 		if a.OverrideUnverified {
 			s += "\n# override_unverified: blocks even if this IP's SSH logins come only from text logs anyone here can write to; confirm only if you checked them"
@@ -372,8 +383,11 @@ var blockIP = Tool{
 		if err := blockGate(ctx, env, ip, a.OverrideUnverified); err != nil {
 			return nil, err
 		}
-		if HostGOOS == "windows" {
+		switch HostGOOS {
+		case "windows":
 			return winBlock(ctx, ip, ttl)
+		case "darwin":
+			return pfBlock(ctx, ip, ttl)
 		}
 		if err := ensureTable(ctx); err != nil {
 			return nil, err
@@ -408,6 +422,9 @@ var unblockIP = Tool{
 		if err := blockReady(); err != nil {
 			return "", err
 		}
+		if HostGOOS == "darwin" {
+			return fmt.Sprintf("pfctl -a %s -t %s -T delete %s", pfAnchor, pfTable(ip), ip), nil
+		}
 		return fmt.Sprintf("nft delete element inet %s %s { %s }", nftTable, setFor(ip), ip), nil
 	},
 	Run: func(ctx context.Context, env *Env, args json.RawMessage) (any, error) {
@@ -427,6 +444,12 @@ var unblockIP = Tool{
 		}
 		if err := blockReady(); err != nil {
 			return nil, err
+		}
+		if HostGOOS == "darwin" {
+			if v4 := ip.To4(); v4 != nil {
+				ip = v4
+			}
+			return pfUnblock(ctx, ip)
 		}
 		if err := nft(ctx, "delete", "element", "inet", nftTable, setFor(ip), "{ "+ip.String()+" }"); err != nil {
 			return nil, err
@@ -537,11 +560,14 @@ func checkBlock(args json.RawMessage) (ipArgs, net.IP, time.Duration, error) {
 		return a, nil, 0, coded(BlockLockout, fmt.Errorf("refusing to block %s: it is in [tools] admin_networks (%s), the networks this server is managed from", ip, p))
 	}
 	infra, err := infraAddrs(hostSource())
-	if HostGOOS == "windows" {
+	switch HostGOOS {
+	case "windows":
 		infra, err = winInfra()
-		if err != nil {
-			err = fmt.Errorf("the default gateways and DNS servers could not be read (%s)", errText(err))
-		}
+	case "darwin":
+		infra, err = pfInfra()
+	}
+	if err != nil && HostGOOS != "linux" {
+		err = fmt.Errorf("the default gateways and DNS servers could not be read (%s)", errText(err))
 	}
 	if err != nil {
 		return a, nil, 0, coded(BlockStateError, errors.New("refusing to block: "+err.Error()+"; the IP may be this server's gateway or DNS server"))
@@ -551,9 +577,18 @@ func checkBlock(args json.RawMessage) (ipArgs, net.IP, time.Duration, error) {
 	}
 	peers, err := SSHPeers()
 	session := "an active SSH session"
-	if HostGOOS == "windows" {
+	switch HostGOOS {
+	case "windows":
 		peers, err = winSessionPeers()
 		session = "an active SSH, RDP or WinRM session"
+	case "darwin":
+		peers, err = pfPeers()
+		session = "an active SSH, Screen Sharing or Remote Management session"
+		if err != nil {
+			err = fmt.Errorf("the established connections could not be read (%s), so active SSH, Screen Sharing and Remote Management sessions are not known", errText(err))
+		} else if c := os.Getenv("SSH_CLIENT"); c != "" {
+			peers[strings.Fields(c)[0]] = true
+		}
 	}
 	if err != nil {
 		return a, nil, 0, coded(BlockStateError, errors.New("refusing to block: "+err.Error()+"; the IP may be the operator's"))
@@ -686,4 +721,16 @@ func nft(ctx context.Context, args ...string) error {
 		return fmt.Errorf("nft %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// oneLine is free text on one line: every control character (\r, \n, \v,
+// \f, U+0085 and the rest of Cc) and Unicode's line and paragraph
+// separators (U+2028, U+2029) read as a space (S-384-2).
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, s)
 }

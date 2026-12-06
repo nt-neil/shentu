@@ -32,6 +32,21 @@ Chinese for the zh-TW pages; keep the two in step.
   5900, whatever program listens there) and Remote Management (ARDAgent, 3283) are on, read from the
   listeners and processes. As root, lsof reporting errors, or address lines not understood, make
   the listeners and connections `partial`. Linux and Windows facts are unchanged.
+- macOS: `block_ip` and `unblock_ip` work, with pf, in an anchor of their own (`com.apple/shentu`,
+  tables `shentu_block4` and `shentu_block6`; `/etc/pf.conf` is not changed). pf has no expiry per
+  address, so the patrol removes a block at its first round after its end: up to 30 minutes late,
+  as the bot's reply and the notice say; blocking an address again never ends its block sooner. The
+  connections already made with a blocked address are cut, both ways. Never blocked: the Mac's
+  gateways, the DNS servers of every resolver (`scutil --dns`: a VPN's and split DNS too), addresses
+  with an SSH, Screen Sharing or Remote Management connection to it, `[tools] admin_networks`; when
+  those connections cannot be read, nor anything else. With pf off, block_ip refuses and says how to
+  turn it on; setup asks whether to turn it on now and at every start (a LaunchDaemon,
+  `com.github.nt-neil.shentu.pf`; only on a typed yes, so not with `--yes`), loading `/etc/pf.conf`
+  only when pf was off. Uninstalling the patrol removes the blocks and that daemon and gives back
+  shentu's hold on pf (`pfctl -X`): pf goes off only if nothing else, a VPN or Internet Sharing, holds
+  it on. The bot answers at
+  interaction 3 and above when pf is on, and the attack role may propose a block on macOS. The SSH
+  login check before a block reads the unified log, where only root's sshd's own events count.
 - Windows: `block_ip` and `unblock_ip` work. A block is one Windows Firewall rule in the rule group
   `Shentu`, named `Shentu-Block-<address>`, inbound, on every profile, and a one-time scheduled task
   `\Shentu\Shentu-Block-<address>`, run as SYSTEM (and at the next start if the host was off), that
