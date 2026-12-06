@@ -46,24 +46,42 @@ func TestPyModuleAbort(t *testing.T) {
 	}
 }
 
-// An exit call ends the statement it is: with ";" or a comment after it in
-// PHP and JS too, the sink after the check that rejects is not reached.
+// An exit call ends the path only as the whole statement: with ";" or a
+// comment after it (PHP, JS, Python alike) it does, inside a conditional
+// expression or with "or" / "||" after it not.
 func TestExitCallWholeStatement(t *testing.T) {
 	e := engineForTest(t)
+	py := func(stop string) string {
+		return "import os, sys\nfrom flask import request, abort\n\ndef v():\n    c = request.args['c']\n    if c not in ('a', 'b'):\n        " + stop + "\n    os.system(c)\n"
+	}
+	js := func(stop string) string {
+		return "app.get('/x', (req, res) => {\n  const c = req.query.c;\n  if (!['a', 'b'].includes(c)) {\n    " + stop + "\n  }\n  exec(c);\n});\n"
+	}
+	koa := func(stop string) string {
+		return "router.get('/x', async (ctx) => {\n  const c = ctx.query.c;\n  if (!['a', 'b'].includes(c)) {\n    " + stop + "\n  }\n  exec(c);\n});\n"
+	}
 	for _, c := range []struct {
 		name, lang, rule, src string
+		want                  bool
 	}{
-		{"php wp_die ;", "php", "php-cmdi-shell-exec", "<?php\n$c = $_GET['c'];\nif (!in_array($c, ['a', 'b'], true)) {\n  wp_die('no') ; // rejected\n}\nshell_exec($c);\n"},
-		{"php die() ;", "php", "php-cmdi-shell-exec", "<?php\n$c = $_GET['c'];\nif (!in_array($c, ['a', 'b'], true)) {\n  die() ; # rejected\n}\nshell_exec($c);\n"},
-		{"js exit() ;", "js", "", "app.get('/x', (req, res) => {\n  const c = req.query.c;\n  if (!['a', 'b'].includes(c)) {\n    exit(1) ; // rejected\n  }\n  exec(c);\n});\n"},
-		{"python abort()", "python", "python-cmdi-shell", "import os\nfrom flask import request, abort\n\ndef v():\n    c = request.args['c']\n    if c not in ('a', 'b'):\n        abort(400)  # rejected\n    os.system(c)\n"},
+		{"php wp_die ;", "php", "php-cmdi-shell-exec", "<?php\n$c = $_GET['c'];\nif (!in_array($c, ['a', 'b'], true)) {\n  wp_die('no') ; // rejected\n}\nshell_exec($c);\n", false},
+		{"php die() ;", "php", "php-cmdi-shell-exec", "<?php\n$c = $_GET['c'];\nif (!in_array($c, ['a', 'b'], true)) {\n  die() ; # rejected\n}\nshell_exec($c);\n", false},
+		{"js exit() ;", "js", "", js("exit(1) ; // rejected"), false},
+		{"python abort()", "python", "python-cmdi-shell", py("abort(400)  # rejected"), false},
+		{"python sys.exit() with a comment", "python", "python-cmdi-shell", py("sys.exit(1)  # rejected"), false},
+		{"js process.exit() ;", "js", "", js("process.exit(1) ; // rejected"), false},
+		{"koa ctx.throw() ;", "js", "", koa("ctx.throw(400) ; // rejected"), false},
+		{"python sys.exit in a conditional expression", "python", "python-cmdi-shell", py("sys.exit(1) if DEBUG else None"), true},
+		{"js process.exit or another value", "js", "", js("process.exit(1) || log(c);"), true},
+		{"koa ctx.throw in a conditional expression", "js", "", koa("ctx.throw(400) ? log(c) : null;"), true},
 	} {
 		fs, err := e.Scan(c.lang, c.name, []byte(c.src))
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
-		if slices.ContainsFunc(fs, func(f Finding) bool { return c.rule == "" || f.RuleID == c.rule }) {
-			t.Errorf("%s: reported after the exit: %v", c.name, fs)
+		got := slices.ContainsFunc(fs, func(f Finding) bool { return c.rule == "" || f.RuleID == c.rule })
+		if got != c.want {
+			t.Errorf("%s: reported %v, want %v (%v)", c.name, got, c.want, fs)
 		}
 	}
 }

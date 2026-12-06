@@ -721,13 +721,13 @@ func (a *analysis) exitOf(t []Token) uint8 {
 	if len(t) > 1 && t[1].op("(") && exitCalls[t[0].Text] && closers(t)[1] == len(t)-1 {
 		return hardExit // the call is the statement: not abort(403) if x else None, die() or f()
 	}
-	if len(t) > 3 && (t[0].Text == "sys" || t[0].Text == "process") && t[1].op(".") && t[2].word("exit") {
-		return hardExit
+	if len(t) > 3 && (t[0].Text == "sys" || t[0].Text == "process") && t[1].op(".") && t[2].word("exit") && t[3].op("(") && closers(t)[3] == len(t)-1 {
+		return hardExit // the call is the statement, as for exitCalls
 	}
 	if a.py && a.moduleAbort(t) {
 		return hardExit // bottle.abort(400), werkzeug.exceptions.abort(404)
 	}
-	if a.js && len(t) > 3 && (t[0].Text == "ctx" || t[0].Text == "this") && t[1].op(".") && t[2].word("throw") && t[3].op("(") {
+	if a.js && len(t) > 3 && (t[0].Text == "ctx" || t[0].Text == "this") && t[1].op(".") && t[2].word("throw") && t[3].op("(") && closers(t)[3] == len(t)-1 {
 		return hardExit // Koa: ctx.throw(400) throws, ending the request
 	}
 	return noExit

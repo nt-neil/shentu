@@ -220,8 +220,10 @@ Chinese for the zh-TW pages; keep the two in step.
   guards what follows. The name before it must be the file's import of that module: another object's
   `abort`, a name assigned again, or a module of the project is not one. `from flask import Flask` no
   longer counts as binding the name `flask` again, for this and for a sanitizer called through its
-  module. An exit call (`abort(...)`, `die()`, `wp_die(...)`, `bottle.abort(...)`) ends the request only
-  when it is the whole statement: `abort(403) if x else None` and `abort(403) or None` no longer do.
+  module. Every exit call (`abort(...)`, `die()`, `wp_die(...)`, `bottle.abort(...)`, `sys.exit(...)`,
+  `process.exit(...)`, Koa's `ctx.throw(...)`) ends the request only when it is the whole statement
+  (a `;` or a comment after it is fine): `abort(403) if x else None`, `process.exit(1) || f()` and
+  `ctx.throw(400) ? a : b` no longer do.
 
 ### Upgrade notes
 
