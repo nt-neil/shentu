@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -366,5 +367,25 @@ func TestPfTokenRestart(t *testing.T) {
 	uninstall() // no job, no token: nothing to say
 	if warn.Len() != 0 {
 		t.Errorf("never set up: warned %q", warn.String())
+	}
+
+	// S-386-1: this start cannot be told: not given back, and the warning
+	// says why, not that pf restarted.
+	if r := firewallNote(ctx, &wiz{}, bufio.NewReader(strings.NewReader("y\n")), cfg); !strings.Contains(r, "pf is on") {
+		t.Fatalf("setup a third time: %q", r)
+	}
+	pfBootTime = func() (string, error) { return "", errors.New("kern.bootsessionuuid could not be read (EPERM)") }
+	uninstall()
+	if len(released) != 0 || !strings.Contains(warn.String(), "could not be told (kern.bootsessionuuid") || strings.Contains(warn.String(), "restart") || !strings.Contains(warn.String(), "sudo pfctl -d") {
+		t.Errorf("start unknown: released %v, warned %q", released, warn.String())
+	}
+}
+
+// S-386-2: a start is named by kern.bootsessionuuid, which a clock set
+// does not move.
+func TestPfBootTimeIsSession(t *testing.T) {
+	a, err := pfBootTime()
+	if err != nil || len(a) != 36 || strings.Count(a, "-") != 4 {
+		t.Errorf("%q %v", a, err)
 	}
 }
