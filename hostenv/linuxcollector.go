@@ -511,7 +511,12 @@ func (c LinuxCollector) ssh(src Source) Obs[SSHConfig] {
 // every setting not set before it "unknown", and is listed in Unread as
 // "path (why)". The hash covers every byte read, to notice any change.
 func (LinuxCollector) SSHD(src Source, config string) Obs[SSHConfig] {
-	cfg := SSHConfig{ConfigPath: config, Settings: SSHDDefaults()}
+	return sshdWith(src, config, SSHDDefaults())
+}
+
+// sshdWith is SSHD with the platform's built-in defaults.
+func sshdWith(src Source, config string, defaults map[string]string) Obs[SSHConfig] {
+	cfg := SSHConfig{ConfigPath: config, Settings: defaults}
 	got := map[string]bool{}
 	matchSeen, matchUnknown := false, false
 	h := sha256.New()

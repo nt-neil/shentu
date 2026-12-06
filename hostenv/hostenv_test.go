@@ -177,9 +177,9 @@ func TestPackagesCommandMissing(t *testing.T) {
 
 func TestUnsupportedPlatform(t *testing.T) {
 	h := newFake(true)
-	h.info.GOOS = "freebsd"
+	h.info.GOOS = "openbsd"
 	f := Collect(context.Background(), h)
-	if f.Processes.Status != StatusUnknown || f.Processes.Reason != ReasonUnsupported || f.Platform.Value.OS != "freebsd" {
+	if f.Processes.Status != StatusUnknown || f.Processes.Reason != ReasonUnsupported || f.Platform.Value.OS != "openbsd" {
 		t.Errorf("unsupported %+v", f.Processes)
 	}
 }
