@@ -33,7 +33,7 @@ func sudoRisks(s hostenv.SudoNoPass, sshPassword string) []Risk {
 	switch {
 	case len(cloud) > 0 && sshPassword == "yes":
 		out = append(out, Risk{"sudo:nopasswd:cloud-init", "warning", "sudo runs every command with no password asked for cloud-init's default user, by these rules: " + ruleList(cloud) +
-			"; and sshd lets every user log in with a password (PasswordAuthentication yes, no Match block): if that user has a password set (cloud-init locks it by default), whoever guesses or reuses it is root at once, no second password asked. Turn PasswordAuthentication off (keys only), or require sudo's password"})
+			"; and sshd lets every user log in with a password (PasswordAuthentication yes, or KbdInteractiveAuthentication yes with UsePAM yes; no Match block): if that user has a password set (cloud-init locks it by default), whoever guesses or reuses it is root at once, no second password asked. Turn PasswordAuthentication and KbdInteractiveAuthentication off (keys only), or require sudo's password"})
 	case len(cloud) > 0:
 		out = append(out, Risk{"sudo:nopasswd:cloud-init", "info", "sudo runs every command with no password asked for cloud-init's default user, as the cloud image sets it up, by these rules: " + ruleList(cloud) +
 			"; safe only while that user can log in with a key alone, never a password"})
@@ -155,23 +155,23 @@ func rebootRisks(r hostenv.RebootPending) []Risk {
 // "yes", "no", or "unknown". Only with no Match block in any file (all
 // read: a Match User may change it for one user) is the global setting
 // every user's; one a file sets is taken as it is, sshd's default only
-// where it is known: OpenSSH's is yes in every version, and no family read
-// here patches it (an unknown distribution: unknown).
+// where it is known: OpenSSH's (PasswordAuthentication and
+// KbdInteractiveAuthentication yes, UsePAM no), which no family read here
+// patches (an unknown distribution: unknown). Passwords are taken by
+// hostenv.SSHPasswordLogin's rule: PAM asks for one through
+// KbdInteractiveAuthentication.
 func sshPasswordLogin(c hostenv.SSHConfig, family string) string {
 	if c.Match != "none" {
 		return "unknown"
 	}
-	v := strings.ToLower(c.Settings["passwordauthentication"])
-	switch {
-	case v == "unknown" || v == "":
-		return "unknown"
-	case slices.Contains(c.Set, "passwordauthentication"):
-		if v == "yes" {
-			return "yes"
+	// A setting no file sets is sshd's default, taken only where known.
+	s := map[string]string{}
+	for _, k := range []string{"passwordauthentication", "kbdinteractiveauthentication", "usepam"} {
+		v := strings.ToLower(c.Settings[k])
+		if !slices.Contains(c.Set, k) && !slices.Contains([]string{"debian", "rhel", "suse", "alpine", "arch"}, family) {
+			v = "unknown"
 		}
-		return "no"
-	case slices.Contains([]string{"debian", "rhel", "suse", "alpine", "arch"}, family) && v == "yes":
-		return "yes"
+		s[k] = v
 	}
-	return "unknown"
+	return hostenv.SSHPasswordLogin(s)
 }

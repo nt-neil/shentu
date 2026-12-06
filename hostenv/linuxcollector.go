@@ -519,6 +519,7 @@ func sshdWith(src Source, config string, defaults map[string]string) Obs[SSHConf
 	cfg := SSHConfig{ConfigPath: config, Settings: defaults}
 	got := map[string]bool{}
 	matchSeen, matchUnknown := false, false
+	var matchBlocks [][]SSHDDirective
 	h := sha256.New()
 	reason := Reason("")
 	unknown := func(p string, err error) {
@@ -558,6 +559,9 @@ func sshdWith(src Source, config string, defaults map[string]string) Obs[SSHConf
 		h.Write(b)
 		dirs, sawMatch := ParseSSHDConfig(b)
 		matchSeen = matchSeen || sawMatch
+		if sawMatch {
+			matchBlocks = append(matchBlocks, SSHDMatchBlocks(b)...)
+		}
 		for _, d := range dirs {
 			if d.Key == "include" {
 				pat := d.Value
@@ -595,11 +599,48 @@ func sshdWith(src Source, config string, defaults map[string]string) Obs[SSHConf
 	default:
 		cfg.Match = "none"
 	}
+	if matchSeen {
+		cfg.MatchPassword = matchPassword(cfg.Settings, matchBlocks, matchUnknown)
+	}
 	sort.Strings(cfg.Set)
 	if len(cfg.Unread) > 0 {
 		return Partial(cfg, reason, "some sshd config files unreadable; their settings are \"unknown\"")
 	}
 	return OK(cfg)
+}
+
+// matchPassword judges each Match block by SSHPasswordLogin, a setting the
+// block does not set being the global one (UsePAM cannot be set in a
+// Match block). sshd applies a block's first value of a keyword.
+func matchPassword(global map[string]string, blocks [][]SSHDDirective, unknown bool) string {
+	out := "no"
+	if unknown {
+		out = "unknown"
+	}
+	for _, b := range blocks {
+		s := map[string]string{"usepam": global["usepam"]}
+		for _, k := range []string{"passwordauthentication", "kbdinteractiveauthentication"} {
+			s[k] = global[k]
+			for _, d := range b {
+				if d.Key == k {
+					s[k] = d.Value
+					break
+				}
+			}
+		}
+		for _, d := range b {
+			if d.Key == "include" { // what it sets in this block is not read here
+				s["passwordauthentication"] = "unknown"
+			}
+		}
+		switch SSHPasswordLogin(s) {
+		case "yes":
+			return "yes"
+		case "unknown":
+			out = "unknown"
+		}
+	}
+	return out
 }
 
 // maxSSHDFiles caps the sshd config files read through Include.

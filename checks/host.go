@@ -30,17 +30,23 @@ func sshSettings(f *hostenv.Facts) []Finding {
 	}
 	s := o.Value.Settings
 	var out []Finding
-	if s["passwordauthentication"] == "yes" {
+	pw := hostenv.SSHPasswordLogin(s)
+	switch {
+	case pw == "yes":
 		out = append(out, Finding{Check: "ssh.password_auth", Status: StatusFail, Severity: SevMedium,
 			Title:    "SSH accepts passwords; key-only login stops brute force",
-			Evidence: o.Value.ConfigPath + ": PasswordAuthentication yes"})
+			Evidence: o.Value.ConfigPath + ": " + hostenv.SSHPasswordWhy(s)})
+	case pw == "no" && o.Value.MatchPassword == "yes":
+		out = append(out, Finding{Check: "ssh.password_auth", Status: StatusFail, Severity: SevMedium,
+			Title:    "SSH accepts passwords for some users (a Match block); key-only login stops brute force",
+			Evidence: o.Value.ConfigPath + ": a Match block turns on PasswordAuthentication, or KbdInteractiveAuthentication with UsePAM yes"})
 	}
 	if s["permitrootlogin"] == "yes" {
 		out = append(out, Finding{Check: "ssh.root_login", Status: StatusFail, Severity: SevMedium,
 			Title:    "SSH allows root to log in with a password",
 			Evidence: o.Value.ConfigPath + ": PermitRootLogin yes"})
 	}
-	if s["passwordauthentication"] == "unknown" || s["permitrootlogin"] == "unknown" {
+	if pw == "unknown" || s["permitrootlogin"] == "unknown" {
 		// Say the reason it has: only a permission problem is solved by root.
 		reason := o.Reason
 		if reason == "" {

@@ -372,6 +372,7 @@ func ParseSSHDConfig(b []byte) (dirs []SSHDDirective, sawMatch bool) {
 		if k == "match" {
 			return dirs, true
 		}
+		k = sshdAlias(k)
 		if k == "include" {
 			for _, p := range args {
 				dirs = append(dirs, SSHDDirective{"include", p})
@@ -381,6 +382,37 @@ func ParseSSHDConfig(b []byte) (dirs []SSHDDirective, sawMatch bool) {
 		dirs = append(dirs, SSHDDirective{k, strings.ToLower(args[0])})
 	}
 	return dirs, false
+}
+
+// sshdAlias maps a keyword to the one sshd reads it as:
+// ChallengeResponseAuthentication is KbdInteractiveAuthentication's old
+// name (Ubuntu 20.04's and RHEL 8's files still write it).
+func sshdAlias(k string) string {
+	if k == "challengeresponseauthentication" {
+		return "kbdinteractiveauthentication"
+	}
+	return k
+}
+
+// SSHDMatchBlocks returns the directives of each Match block in b
+// (keywords lower-cased and aliased, first argument lower-cased; Include
+// lines keep key "include").
+func SSHDMatchBlocks(b []byte) [][]SSHDDirective {
+	var blocks [][]SSHDDirective
+	for _, l := range strings.Split(string(b), "\n") {
+		k, args := sshdLine(l)
+		if k == "" || len(args) == 0 {
+			continue
+		}
+		if k == "match" {
+			blocks = append(blocks, nil)
+			continue
+		}
+		if len(blocks) > 0 {
+			blocks[len(blocks)-1] = append(blocks[len(blocks)-1], SSHDDirective{sshdAlias(k), strings.ToLower(args[0])})
+		}
+	}
+	return blocks
 }
 
 // sshdLine is SplitSSHDLine with the keyword lower-cased.
@@ -435,7 +467,32 @@ func SplitSSHDLine(l string) (string, []string) {
 // SSHDDefaults are OpenSSH's built-in values for the keys the checks read.
 func SSHDDefaults() map[string]string {
 	return map[string]string{"port": "22", "permitrootlogin": "prohibit-password", "passwordauthentication": "yes",
-		"pubkeyauthentication": "yes", "permitemptypasswords": "no", "x11forwarding": "no"}
+		"pubkeyauthentication": "yes", "permitemptypasswords": "no", "x11forwarding": "no",
+		"kbdinteractiveauthentication": "yes", "usepam": "no"}
+}
+
+// SSHPasswordLogin says whether sshd with these settings takes a password:
+// "yes" with PasswordAuthentication yes, or with KbdInteractiveAuthentication
+// yes and UsePAM yes (PAM then asks for the password); "unknown" when a
+// setting it turns on is unknown; else "no".
+func SSHPasswordLogin(s map[string]string) string {
+	pa, kbd, pam := s["passwordauthentication"], s["kbdinteractiveauthentication"], s["usepam"]
+	switch {
+	case pa == "yes" || kbd == "yes" && pam == "yes":
+		return "yes"
+	case pa == "unknown" || pa == "" || kbd == "unknown" && pam != "no" || pam == "unknown" && kbd != "no":
+		return "unknown"
+	}
+	return "no"
+}
+
+// SSHPasswordWhy names the settings that let sshd take a password (s as
+// SSHPasswordLogin says "yes").
+func SSHPasswordWhy(s map[string]string) string {
+	if s["passwordauthentication"] == "yes" {
+		return "PasswordAuthentication yes"
+	}
+	return "KbdInteractiveAuthentication yes with UsePAM yes (PAM asks for the password)"
 }
 
 // ParseCron returns the command lines of a crontab (system crontabs carry a

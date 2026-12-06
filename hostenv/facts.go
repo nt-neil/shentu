@@ -271,6 +271,12 @@ type SSHConfig struct {
 	// (a file or folder not read, past the caps, an Include with a %-token
 	// or ~). Linux only; empty elsewhere.
 	Match string `json:"match,omitempty"`
+	// MatchPassword says whether a Match block lets some user log in with
+	// a password, by the rule of SSHPasswordLogin (a setting a block does
+	// not set is the global one): "yes", "no", or "unknown" (a block with
+	// an Include, a setting unknown, Match "unknown"). Empty without a
+	// Match block. Linux and FreeBSD only.
+	MatchPassword string `json:"match_password,omitempty"`
 }
 
 type RDPConfig struct {
