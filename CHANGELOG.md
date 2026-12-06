@@ -12,6 +12,11 @@ Chinese for the zh-TW pages; keep the two in step.
   accounts, processes, listening sockets from `sockstat`, sshd's settings and authorized keys).
   Patches, services, pf and sign-in events are said not collected yet. There is no FreeBSD release
   archive yet.
+- FreeBSD: `package_vulns` checks the installed packages with `pkg audit` against FreeBSD's
+  vulnerability database (VuXML) as the host keeps it, and marks those on CISA's KEV list. When pkg
+  is missing, the database is missing or more than 7 days old (`pkg audit -F` fetches it; FreeBSD's
+  daily security run does), or pkg's answer is not understood, it says it cannot tell, never that
+  nothing is vulnerable. The base system's patches are not checked yet.
 - macOS: a release archive (`shentu_darwin_arm64.tar.gz`, `shentu_darwin_amd64.tar.gz`, not signed or
   notarized) and `install.sh` for it: `shentu` goes in `/usr/local/shentu/bin`, root's alone, with a
   link in `/usr/local/bin`; settings in `/etc/shentu`, state in `/var/db/shentu`. The patrol every 30

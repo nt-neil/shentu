@@ -40,6 +40,17 @@ jobs:
             freebsd-version -ku
             case "$(freebsd-version -u)" in 14.5-*) ;; *) echo "FAIL: not FreeBSD 14.5"; exit 1 ;; esac
             ./hostenv.test -test.run 'FreeBSD|CollectorAllowlists' -test.count=1
+            # F2: the vulnerability database, and one package pkg audit must
+            # find: an old sudo registered by name and version only (no files),
+            # in this throwaway VM (VuXML: CVE-2021-3156, on CISA's KEV list)
+            pkg audit -F -q || true
+            ls -l /var/db/pkg/vuln.xml
+            printf '%s\n' 'name: sudo' 'version: "1.8.31"' 'origin: security/sudo' 'comment: shentu CI placeholder' \
+              'desc: shentu CI placeholder, no files' 'maintainer: nobody@example.org' 'www: https://example.org' 'prefix: /usr/local' > /tmp/sudo.ucl
+            pkg register -M /tmp/sudo.ucl
+            pkg audit sudo && { echo "FAIL: pkg audit did not find the old sudo"; exit 1; } || true
+            pkg audit --raw=json-compact > audit.json || true
+            head -c 600 audit.json; echo
             # the image's hostname is "freebsd": masked, it would also rename
             # /bin/freebsd-version in the fixture's command keys
             hostname shentu-ci
@@ -67,6 +78,8 @@ jobs:
           jq -e '.listeners.status == "ok" and (.listeners.value | any(.port == 22 and .pid > 0 and .process == "sshd" and .uid == "0"))' live.json
           jq -e '.remote_access.ssh.status == "ok" or .remote_access.ssh.status == "partial"' live.json
           jq -e '.packages.status == "ok" or .packages.reason == "not_installed"' live.json
+          # F2: pkg audit found the old sudo, CVE-2021-3156 among its entries
+          jq -e '.packages.sudo.version == "1.8.31" and (.packages.sudo.issues | tostring | test("CVE-2021-3156"))' audit.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
@@ -75,4 +88,5 @@ jobs:
             fixture/
             live.json
             replayed.json
+            audit.json
           retention-days: 3

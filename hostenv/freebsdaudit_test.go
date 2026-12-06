@@ -1,0 +1,78 @@
+package hostenv
+
+import (
+	"context"
+	"io/fs"
+	"strings"
+	"testing"
+	"time"
+)
+
+// auditHost is freebsdHost with stat, for the database's age.
+type auditHost struct {
+	*fakeHost
+	st map[string]FileStat
+}
+
+func (h auditHost) Stat(p string) (FileStat, error) {
+	if s, ok := h.st[p]; ok {
+		return s, nil
+	}
+	return FileStat{}, &fs.PathError{Op: "stat", Path: p, Err: fs.ErrNotExist}
+}
+
+const auditOneVuln = `{"pkg_count":20,"vulnerable":1,"packages":{"curl":{"version":"7.80.0","issue_count":2,"issues":[` +
+	`{"Affected":["curl<8.4.0"],"description":"curl -- SOCKS5 heap buffer overflow","cve":["CVE-2023-38545","CVE-2023-38546"],"url":"https://vuxml.FreeBSD.org/freebsd/d6c19e8c-6806-11ee-9464-b42e991fc52e.html"},` +
+	`{"Affected":["curl<8.0.0"],"description":"curl -- multiple vulnerabilities","url":"https://vuxml.FreeBSD.org/freebsd/0f8c4d3e-c3a2-11ed-9a4c-e34d5d4e8d79.html"}]}}}`
+
+func TestFreeBSDAudit(t *testing.T) {
+	fresh := FileStat{Mode: 0o644, ModTime: time.Date(2026, 11, 11, 3, 0, 0, 0, time.UTC)} // a day before recordedAt
+	for name, c := range map[string]struct {
+		db    *FileStat
+		out   string
+		exit  int
+		noPkg bool
+		want  string // error text; "" for a good answer
+		vulns int
+		cves  int
+	}{
+		"one vulnerable":    {db: &fresh, out: auditOneVuln, exit: 1, vulns: 1, cves: 2},
+		"none":              {db: &fresh, out: `{"pkg_count":20,"vulnerable":0}`, exit: 0},
+		"no database":       {out: auditOneVuln, exit: 1, want: "could not be read"},
+		"stale database":    {db: &FileStat{ModTime: fresh.ModTime.Add(-8 * 24 * time.Hour)}, out: auditOneVuln, exit: 1, want: "days old"},
+		"not json":          {db: &fresh, out: "pkg: vulnxml file /var/db/pkg/vuln.xml does not exist", exit: 1, want: "not understood"},
+		"no count":          {db: &fresh, out: `{"packages":{}}`, exit: 0, want: "not understood"},
+		"exit 1, none":      {db: &fresh, out: `{"pkg_count":20,"vulnerable":0}`, exit: 1, want: "does not add up"},
+		"exit 0, one":       {db: &fresh, out: auditOneVuln, exit: 0, want: "does not add up"},
+		"count mismatch":    {db: &fresh, out: strings.Replace(auditOneVuln, `"vulnerable":1`, `"vulnerable":2`, 1), exit: 1, want: "does not add up"},
+		"pkg fails":         {db: &fresh, out: "", exit: 70, want: "pkg audit"},
+		"entry without id":  {db: &fresh, out: strings.ReplaceAll(auditOneVuln, "vuxml.FreeBSD.org", "example.org"), exit: 1, want: "no VuXML id"},
+		"pkg not installed": {db: &fresh, noPkg: true, want: "not installed"},
+	} {
+		h := auditHost{freebsdHost(), map[string]FileStat{}}
+		if c.db != nil {
+			h.st[VuXMLPath] = *c.db
+		}
+		if !c.noPkg {
+			h.st[FreeBSDPkg] = FileStat{Mode: 0o755}
+		}
+		h.cmds[argvKey(pkgAuditArgv)] = CmdResult{Stdout: []byte(c.out), ExitCode: c.exit}
+		a, err := FreeBSDAudit(context.Background(), h)
+		if c.want != "" {
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("%s: %v, want %q", name, err, c.want)
+			}
+			continue
+		}
+		if err != nil || a.Checked != 20 || len(a.Vulns) != c.vulns {
+			t.Errorf("%s: %+v %v", name, a, err)
+			continue
+		}
+		if c.vulns > 0 {
+			v := a.Vulns[0]
+			if v.Package != "curl" || v.Version != "7.80.0" || len(v.IDs) != 2 || len(v.CVEs["d6c19e8c-6806-11ee-9464-b42e991fc52e"]) != c.cves || len(v.CVEs["0f8c4d3e-c3a2-11ed-9a4c-e34d5d4e8d79"]) != 0 {
+				t.Errorf("%s: %+v", name, v)
+			}
+		}
+	}
+}
