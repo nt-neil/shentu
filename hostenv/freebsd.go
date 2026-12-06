@@ -19,6 +19,9 @@ var (
 	freebsdSysctlArgv  = []string{"/sbin/sysctl", "-n", "kern.osrelease", "hw.physmem", "vm.loadavg"}
 	sockstatListenArgv = []string{"/usr/bin/sockstat", "-46l"}
 	pkgQueryArgv       = []string{"/usr/local/sbin/pkg", "query", "%n %v"}
+	// FreeBSD's ps takes "pid=,ppid=" as pid headed "ppid=": one -o each.
+	freebsdPsArgv     = []string{"/bin/ps", "-axww", "-o", "pid=", "-o", "ppid=", "-o", "uid=", "-o", "user=", "-o", "etime=", "-o", "comm="}
+	freebsdPsArgsArgv = []string{"/bin/ps", "-axww", "-o", "pid=", "-o", "args="}
 )
 
 // FreeBSDPkg is pkg itself; /usr/sbin/pkg is only the bootstrap, which
@@ -26,7 +29,7 @@ var (
 const FreeBSDPkg = "/usr/local/sbin/pkg"
 
 func (FreeBSDCollector) Allowlist() [][]string {
-	return [][]string{freebsdVersionArgv, freebsdSysctlArgv, sockstatListenArgv, pkgQueryArgv, macPsArgv, macPsArgsArgv}
+	return [][]string{freebsdVersionArgv, freebsdSysctlArgv, sockstatListenArgv, pkgQueryArgv, freebsdPsArgv, freebsdPsArgsArgv}
 }
 
 func (c FreeBSDCollector) Collect(ctx context.Context, src Source) *Facts {
@@ -42,7 +45,7 @@ func (c FreeBSDCollector) Collect(ctx context.Context, src Source) *Facts {
 	f.Packages = c.Packages(ctx, src)
 	names, accounts := LinuxCollector{}.Accounts(src) // /etc/passwd and /etc/group as on Linux
 	f.Accounts = accounts
-	f.Processes = DarwinCollector{}.Processes(ctx, src, info.RecordedAt) // the same BSD ps
+	f.Processes = bsdProcesses(ctx, src, info.RecordedAt, freebsdPsArgv, freebsdPsArgsArgv)
 	f.Listeners = c.Listeners(ctx, src, names)
 	if f.Processes.Known() { // full process names: sockstat cuts them short
 		byPID := map[int]string{}

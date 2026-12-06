@@ -23,8 +23,8 @@ root     my daemon   700   3  udp4   10.0.0.5:53           *:*
 ?        ?          ?     ?  tcp4   *:111                 *:*
 root     ntpd        650   8  sctp4  *:9                   *:*
 `)}
-	h.cmds[argvKey(macPsArgv)] = CmdResult{Stdout: []byte("  812     1     0 root       01:00 sshd\n  901     1    80 www        01:00 nginx\n")}
-	h.cmds[argvKey(macPsArgsArgv)] = CmdResult{Stdout: []byte("  812 /usr/sbin/sshd\n  901 nginx: master process /usr/local/sbin/nginx\n")}
+	h.cmds[argvKey(freebsdPsArgv)] = CmdResult{Stdout: []byte("  812     1     0 root       01:00 sshd\n  901     1    80 www        01:00 nginx\n")}
+	h.cmds[argvKey(freebsdPsArgsArgv)] = CmdResult{Stdout: []byte("  812 /usr/sbin/sshd\n  901 nginx: master process /usr/local/sbin/nginx\n")}
 	return h
 }
 
@@ -68,6 +68,9 @@ func TestFreeBSDCollector(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("listener %d: %+v, want %+v", i, got[i], want[i])
 		}
+	}
+	if f.Processes.Status != StatusOK || len(f.Processes.Value) != 2 {
+		t.Errorf("processes %+v", f.Processes)
 	}
 	if f.Patches.Reason != ReasonNotCollected || f.Firewall.Reason != ReasonNotCollected || f.AuthEvents.Reason != ReasonNotCollected {
 		t.Errorf("later steps: %+v %+v %+v", f.Patches, f.Firewall, f.AuthEvents)

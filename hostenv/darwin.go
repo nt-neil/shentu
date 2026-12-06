@@ -341,7 +341,13 @@ func cmdErr(err error, r CmdResult) error {
 // (args, masked) and the elapsed time, which gives the start time against
 // the Source's clock, so a replay gives the same answer anywhere.
 func (DarwinCollector) Processes(ctx context.Context, src Source, now time.Time) Obs[[]Process] {
-	r, err := RunUnmasked(ctx, src, macPsArgv)
+	return bsdProcesses(ctx, src, now, macPsArgv, macPsArgsArgv)
+}
+
+// bsdProcesses reads a BSD ps: psArgv prints pid, ppid, uid, user, etime
+// and comm, argsArgv pid and args.
+func bsdProcesses(ctx context.Context, src Source, now time.Time, psArgv, argsArgv []string) Obs[[]Process] {
+	r, err := RunUnmasked(ctx, src, psArgv)
 	if err != nil || r.ExitCode != 0 {
 		return unknownFrom[[]Process]("ps", cmdErr(err, r))
 	}
@@ -349,7 +355,7 @@ func (DarwinCollector) Processes(ctx context.Context, src Source, now time.Time)
 	args, raws := map[int]string{}, map[int]string{}
 	argsWhy := "" // why some command lines are missing
 	ambiguousOnly := false
-	a, aerr := RunUnmasked(ctx, src, macPsArgsArgv)
+	a, aerr := RunUnmasked(ctx, src, argsArgv)
 	switch {
 	case aerr == nil && a.ExitCode == 0:
 	case errors.Is(aerr, ErrTruncated) || errors.Is(aerr, ErrTimeout):
