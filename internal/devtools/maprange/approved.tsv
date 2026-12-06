@@ -20,7 +20,7 @@ New	byID	1	b96b02b90757		value level	SAFE	max over yielders: commutative while y
 New	byID	2	8a35339161b4		value level	SAFE	Memoized longest-path levels on an acyclic graph are the same whatever key is started first (same caveat: cycles forbidden by rules_test). The call not followed is the local closure level, which writes only yieldLevel.
 compileRule	maps.Values(c.args)	1				SAFE	The collected conditions are only read to set c.leading = true when one has a URL context; an OR over them, so order does not matter.
 compileRule	c.argsMore	1	9fb24ba553d6			SAFE	all is only scanned to set c.leading = true (any); no order-sensitive use.
-fileFuncs.varClasses	ff.byKey	1	ba40361159bc			SAFE	A name assigned two different classes anywhere ends in `two` and is deleted; every other name has a single class, so the final map is order-independent.
+fileFuncs.varClasses	ff.byKey	1	760b59889ec2			SAFE	A name assigned two different classes anywhere (assignedClasses) ends in `two` and is deleted; every other name has a single class, so the final map is order-independent.
 fileFuncs.varClasses	two	1	39747031b482			SAFE	Deletes from vcls; order-independent.
 fileFuncs.descendants	ff.classes()	1	0b54d6ddbdcd			SORTED	desc[a] lists are in map order, but their only user, this(), filters them with pure memoized checks (callsParent) and slices.Sort(subs) before building the union key and infos.
 fileFuncs.classes	ff.byKey	1	6a7d6e78d16d			SAFE	Builds a class set.
