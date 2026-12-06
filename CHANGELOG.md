@@ -227,7 +227,9 @@ Chinese for the zh-TW pages; keep the two in step.
   `kwargs=d`, `args=(a,) if x else ()`), on a call's result (`ThreadPoolExecutor().submit(f, a)`), in
   a deferred call's own arguments (`gevent.spawn(f, gevent.spawn(f, a))`), for `gevent.spawn_later`
   and `functools.partial`, nor for a `threading.Thread` that is neither a statement of its own nor
-  assigned in one (`threads.append(Thread(target=f, args=(a,)))`). A file's own `submit`,
+  assigned in one (`threads.append(Thread(target=f, args=(a,)))`), one assigned with a `;` after it
+  (`t = Thread(target=f, args=(a,));`), or one written after the `:` of an `if` or `with` on the same
+  line (`if x: Thread(target=f, args=(a,)).start()`). A file's own `submit`,
   `run_in_executor`, or a name it defines again over an import (`def spawn`), is the file's.
 - `block_ip` on Windows, as on Linux: the address in `SSH_CLIENT` is compared as written (not
   normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and a
