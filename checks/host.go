@@ -2,6 +2,7 @@ package checks
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/nt-neil/shentu/hostenv"
@@ -68,9 +69,21 @@ func sshSettings(f *hostenv.Facts) []Finding {
 		// them on for some users (N-390-1).
 		// A file not read has its reason; an Include in a Match block or a
 		// %-token is not followed here.
-		ev, reason := append(o.Value.MatchUnread, o.Value.Unread...), o.Reason
+		ev, reason := slices.Concat(o.Value.MatchUnread, o.Value.Unread), o.Reason
 		if reason == "" {
 			reason = hostenv.ReasonNotCollected
+		}
+		if len(ev) == 0 { // a block judged with a global setting unknown (S-390-4)
+			var unk []string
+			for _, k := range []string{"PasswordAuthentication", "KbdInteractiveAuthentication", "UsePAM"} {
+				if s[strings.ToLower(k)] == "unknown" {
+					unk = append(unk, k)
+				}
+			}
+			ev = []string{o.Value.ConfigPath + ": a Match block, with " + strings.Join(unk, ", ") + " unknown"}
+			if len(unk) == 0 {
+				ev = []string{o.Value.ConfigPath + ": a Match block"}
+			}
 		}
 		out = append(out, Finding{Check: "ssh.settings", Status: StatusCannotTell, Severity: SevInfo,
 			Title:  "Cannot tell whether a Match block lets some users log in with a password",

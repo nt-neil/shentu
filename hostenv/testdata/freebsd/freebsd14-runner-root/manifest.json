@@ -4,7 +4,7 @@
     "goos": "freebsd",
     "goarch": "amd64",
     "elevated": true,
-    "recorded_at": "2026-12-06T17:29:58.633755643Z"
+    "recorded_at": "2026-12-06T19:51:44.196752136Z"
   },
   "entries": [
     {
@@ -25,7 +25,7 @@
         "-o",
         "args="
       ],
-      "blob": "blobs/d6431e6bf9ef0bdc"
+      "blob": "blobs/a69acc3185970423"
     },
     {
       "op": "cmd",
@@ -45,7 +45,7 @@
         "-o",
         "comm="
       ],
-      "blob": "blobs/7752337d7b75c353"
+      "blob": "blobs/4b1441cfb7380313"
     },
     {
       "op": "cmd",
@@ -56,7 +56,7 @@
         "hw.physmem",
         "vm.loadavg"
       ],
-      "blob": "blobs/59244a5b66b95b33"
+      "blob": "blobs/6d700fce9deace22"
     },
     {
       "op": "cmd",
@@ -174,7 +174,17 @@
         "/usr/bin/sockstat",
         "-46l"
       ],
-      "blob": "blobs/dcf681b0dc54b16a"
+      "blob": "blobs/2a934c6be137e38c"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/local/sbin/pkg",
+        "audit",
+        "--raw=json-compact"
+      ],
+      "blob": "blobs/319315c6be41c903",
+      "exit_code": 1
     },
     {
       "op": "cmd",
@@ -183,7 +193,7 @@
         "query",
         "%n %v"
       ],
-      "blob": "blobs/2c1b5bf34f0b9e46"
+      "blob": "blobs/cdbed4e2836fbe5b"
     },
     {
       "op": "cmd",
@@ -1493,6 +1503,18 @@
       "op": "stat",
       "path": "/var/db/ntp/.ssh/authorized_keys2",
       "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/db/pkg/vuln.xml",
+      "stat": {
+        "mode": 292,
+        "size": 10683868,
+        "mtime": "2026-12-06T17:00:11Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z"
+      }
     },
     {
       "op": "stat",
