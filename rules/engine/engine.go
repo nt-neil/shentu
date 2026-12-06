@@ -45,6 +45,40 @@ type Finding struct {
 	// into the project's other files reached only with the input stopped at a
 	// sanitizer or check (AnnotateChecked): still a finding, to confirm.
 	CheckedBy *Stop `json:"checked_by,omitempty"`
+	// Via: a sink in another file reached through the calls of the scanned
+	// file: those calls, where the input enters (at most maxVia, by path and
+	// line). Absent for a sink in the file itself, so a file scanned on its
+	// own reports as before.
+	Via []Site `json:"via,omitempty"`
+}
+
+// Site is a line of a file.
+type Site struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+}
+
+// maxVia: the calls a finding lists in Via.
+const maxVia = 8
+
+// viaSites sorts the calls reaching a line, by path and line, and keeps the
+// first maxVia; nil for none.
+func viaSites(ls []loc) []Site {
+	if len(ls) == 0 {
+		return nil
+	}
+	out := make([]Site, 0, len(ls))
+	for _, l := range ls {
+		out = append(out, Site{l.path, l.line})
+	}
+	slices.SortFunc(out, func(x, y Site) int {
+		if c := strings.Compare(x.Path, y.Path); c != 0 {
+			return c
+		}
+		return x.Line - y.Line
+	})
+	out = slices.Compact(out)
+	return out[:min(len(out), maxVia)]
 }
 
 // Engine holds compiled rules. It is safe for concurrent use.
@@ -547,6 +581,13 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 		proj.keep(path, &fileCtx{lang: base, tree: tree, ff: ff, tokens: len(toks), rdefs: fileRecvDefs(base, toks), hprops: e.fileHandleProps(base, toks), rcls: fileRecvClasses(base, toks), ifacts: e.importFacts(base, toks), defs: defs})
 	}
 	var out []Finding
+	vias := map[string]map[loc][]loc{} // rule id: the calls of this file reaching each line in another file
+	viasOf := func(r *crule) map[loc][]loc {
+		if vias[r.rule.ID] == nil {
+			vias[r.rule.ID] = map[loc][]loc{}
+		}
+		return vias[r.rule.ID]
+	}
 	add := func(r *crule, lines ...[]loc) {
 		seen := map[loc]bool{}
 		for _, ls := range lines {
@@ -563,7 +604,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 					proj.seen[k] = true
 				}
 				out = append(out, Finding{RuleID: r.rule.ID, Path: l.path, Line: l.line, Severity: r.rule.Severity,
-					Title: r.rule.Title, CWE: r.rule.CWE, Fix: r.rule.Fix, Tier: r.rule.Tier})
+					Title: r.rule.Title, CWE: r.rule.CWE, Fix: r.rule.Fix, Tier: r.rule.Tier, Via: viaSites(vias[r.rule.ID][l])})
 			}
 		}
 	}
@@ -612,7 +653,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 		ruleList = append(ruleList, r)
 		if hs && !callsOnly {
 			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b, kw: keywords[base], seen: map[loc]bool{}, defs: defs, file: path, ftoks: toks, fflags: fl, routes: routeFns, hooks: hooks, mws: mws, cproj: proj, retCls: retCls, props: props,
-				sinkSpans: spansOf(r)}
+				sinkSpans: spansOf(r), via: viasOf(r)}
 			a.block(tree, state{})
 			direct[r] = a.lines
 		}
@@ -690,7 +731,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 				proj.sums[key] = sc
 			}
 			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b2, kw: keywords[base], seen: map[loc]bool{}, sc: sc,
-				defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, hooks: hooks, mws: mws, sinkSpans: spansOf(r), retCls: retCls, props: props}
+				defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, hooks: hooks, mws: mws, sinkSpans: spansOf(r), via: viasOf(r), retCls: retCls, props: props}
 			if !e.Library && !a.r.output && !viaProject && !forced[r.rule.ID] && !a.crossNeeded(tree) && !(proj != nil && proj.laravel && a.php && r.memberWild) {
 				// no call can change this rule's result: the first pass stands. Output
 				// rules read calls to the file's own functions in this pass only
@@ -708,7 +749,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 			a.block(tree, state{})
 			if e.Library && libClasses[r.rule.Class] && !testPath(path) && !b2.hit {
 				l := &analysis{r: r, php: a.php, py: a.py, js: a.js, b: b2, kw: a.kw, seen: a.seen, sc: sc, lib: true, defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, mws: mws,
-					sinkSpans: a.sinkSpans}
+					sinkSpans: a.sinkSpans, via: a.via}
 				l.block(tree, state{})
 				a.lines = append(a.lines, l.lines...)
 			}

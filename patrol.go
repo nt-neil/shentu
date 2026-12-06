@@ -460,13 +460,21 @@ func patrolCodeFindings(audit tools.CodeAudit, showChecked, zh bool) ([]finding,
 			shown = append(shown, f)
 		}
 		audit.Findings = shown
-		return codeAuditFindings(audit), ""
+		return codeAuditFindings(audit), viaNote(audit, zh)
 	}
 	note := ""
 	if audit.InjectionChecked > 0 {
 		note = fmt.Sprintf(dt(zh, "code_checked"), audit.InjectionChecked)
 	}
-	return codeAuditFindings(audit), note
+	return codeAuditFindings(audit), note + viaNote(audit, zh)
+}
+
+// viaNote says what the "; via" of a finding is, once, when one has it.
+func viaNote(audit tools.CodeAudit, zh bool) string {
+	if slices.ContainsFunc(audit.Findings, func(f tools.CodeFinding) bool { return len(f.Via) > 0 }) {
+		return dt(zh, "code_via")
+	}
+	return ""
 }
 
 // codeAuditFindings turns the code audit into patrol findings. An injection
@@ -493,6 +501,13 @@ func codeAuditFindings(audit tools.CodeAudit) []finding {
 		detail := f.Detail
 		if f.Rule != "" {
 			detail = fmt.Sprintf("%s (%s, rule %s)", f.Detail, f.CWE, f.Rule)
+		}
+		if len(f.Via) > 0 {
+			via := make([]string, len(f.Via))
+			for i, s := range f.Via {
+				via[i] = fmt.Sprintf("%s:%d", s.Path, s.Line)
+			}
+			detail += "; via " + strings.Join(via, ", ")
 		}
 		out = append(out, finding{key, f.Severity, fmt.Sprintf("%s: %s; fix: %s", where, detail, f.Fix), f, "", ""})
 	}
