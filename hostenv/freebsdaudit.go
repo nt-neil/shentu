@@ -94,6 +94,9 @@ func FreeBSDAudit(ctx context.Context, src Source) (Audit, error) {
 	if !JSONUniqueKeys(r.Stdout) { // a repeated pkg_count or package: only the last would be read (N-392-2)
 		return a, errors.New("pkg audit's answer was not understood (a name repeated in an object)")
 	}
+	if err := auditKnownKeys(r.Stdout); err != nil {
+		return a, fmt.Errorf("pkg audit's answer was not understood (%v)", err)
+	}
 	if err := json.Unmarshal(r.Stdout, &raw); err != nil || raw.PkgCount == nil {
 		return a, fmt.Errorf("pkg audit's answer was not understood (%v)", err)
 	}
@@ -134,4 +137,56 @@ func FreeBSDAudit(ctx context.Context, src Source) (Audit, error) {
 	}
 	slices.SortFunc(a.Vulns, func(x, y AuditVuln) int { return strings.Compare(x.Package, y.Package) })
 	return a, nil
+}
+
+// The names pkg audit writes, as the runner answered. encoding/json
+// matches a name in any case ("PKG_COUNT" fills pkg_count) and skips
+// unknown ones: a name outside these, in any case, is not understood
+// (S-392-5), so a changed format says it cannot tell.
+var (
+	auditTopKeys   = []string{"pkg_count", "packages"}
+	auditPkgKeys   = []string{"version", "issue_count", "issues", "reverse dependencies"}
+	auditIssueKeys = []string{"Affected versions", "description", "cve", "url"}
+)
+
+func auditKnownKeys(b []byte) error {
+	known := func(raw json.RawMessage, names []string, where string) (map[string]json.RawMessage, error) {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return nil, fmt.Errorf("%s: %v", where, err)
+		}
+		for k := range m {
+			if !slices.Contains(names, k) {
+				return nil, fmt.Errorf("%s: unknown name %q", where, k)
+			}
+		}
+		return m, nil
+	}
+	top, err := known(b, auditTopKeys, "the answer")
+	if err != nil || top["packages"] == nil {
+		return err
+	}
+	var pkgs map[string]json.RawMessage
+	if err := json.Unmarshal(top["packages"], &pkgs); err != nil {
+		return fmt.Errorf("packages: %v", err)
+	}
+	for name, raw := range pkgs {
+		p, err := known(raw, auditPkgKeys, name)
+		if err != nil {
+			return err
+		}
+		if p["issues"] == nil {
+			continue
+		}
+		var issues []json.RawMessage
+		if err := json.Unmarshal(p["issues"], &issues); err != nil {
+			return fmt.Errorf("%s: issues: %v", name, err)
+		}
+		for _, is := range issues {
+			if _, err := known(is, auditIssueKeys, name+": an issue"); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

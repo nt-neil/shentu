@@ -74,7 +74,7 @@ var (
 	dotLocalRe = regexp.MustCompile(`\b[A-Za-z0-9][A-Za-z0-9.-]*\.local\b`)
 	// vuxmlURL is a whole VuXML advisory address, as pkg audit writes it.
 	vuxmlURL = regexp.MustCompile(`^https://vuxml\.FreeBSD\.org/freebsd/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.html$`)
-	uuidRe   = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
+	uuidRe   = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 	// A path in a person's home names their projects and clients; only the
 	// parts the collectors read keep their names.
 	// The rest of a home path runs to the end of the field: a name may hold
@@ -247,7 +247,7 @@ func (m *Masker) textWith(maskSecrets func(string) string, s string, ips, users 
 		}
 		return m.same(t, "user%d@example.com")
 	})
-	s = uuidRe.ReplaceAllStringFunc(s, func(t string) string { return m.same(strings.ToUpper(t), "00000000-0000-0000-0000-%012d") })
+	s = m.uuids(s)
 	// Names that hold an id's shape go first, whole; then the ids, so a
 	// short name (f3) can no longer split one; then the other names.
 	names := func(hw bool) {
@@ -912,4 +912,29 @@ func JSONUniqueKeys(b []byte) bool {
 			valueDone()
 		}
 	}
+}
+
+// uuids masks every UUID not inside a longer run of hex digits. Letters,
+// digits and _ around it do not hide it (S-392-4): \b did, so an id
+// right after "mod_" or "x" was kept. A hyphen is no boundary either way:
+// "SnippingTool-<id>" stays masked.
+func (m *Masker) uuids(s string) string {
+	hex := func(i int) bool {
+		if i < 0 || i >= len(s) {
+			return false
+		}
+		c := s[i] | 0x20
+		return '0' <= s[i] && s[i] <= '9' || 'a' <= c && c <= 'f'
+	}
+	var b strings.Builder
+	last := 0
+	for _, r := range uuidRe.FindAllStringIndex(s, -1) {
+		if hex(r[0]-1) || hex(r[1]) {
+			continue
+		}
+		b.WriteString(s[last:r[0]])
+		b.WriteString(m.same(strings.ToUpper(s[r[0]:r[1]]), "00000000-0000-0000-0000-%012d"))
+		last = r[1]
+	}
+	return b.String() + s[last:]
 }

@@ -26,8 +26,8 @@ func (h auditHost) Stat(p string) (FileStat, error) {
 // The shape the FreeBSD 14.5 runner's pkg audit answered (the recorded
 // fixture); the entries here are written for the test.
 const auditOneVuln = `{"pkg_count":1,"packages":{"curl":{"version":"7.80.0","issue_count":2,"issues":[` +
-	`{"Affected":["curl<8.4.0"],"description":"curl -- SOCKS5 heap buffer overflow","cve":["CVE-2023-38545","CVE-2023-38546"],"url":"https://vuxml.FreeBSD.org/freebsd/d6c19e8c-6806-11ee-9464-b42e991fc52e.html"},` +
-	`{"Affected":["curl<8.0.0"],"description":"curl -- multiple vulnerabilities","url":"https://vuxml.FreeBSD.org/freebsd/0f8c4d3e-c3a2-11ed-9a4c-e34d5d4e8d79.html"}]}}}`
+	`{"Affected versions":["curl<8.4.0"],"description":"curl -- SOCKS5 heap buffer overflow","cve":["CVE-2023-38545","CVE-2023-38546"],"url":"https://vuxml.FreeBSD.org/freebsd/d6c19e8c-6806-11ee-9464-b42e991fc52e.html"},` +
+	`{"Affected versions":["curl<8.0.0"],"description":"curl -- multiple vulnerabilities","url":"https://vuxml.FreeBSD.org/freebsd/0f8c4d3e-c3a2-11ed-9a4c-e34d5d4e8d79.html"}]}}}`
 
 func TestFreeBSDAudit(t *testing.T) {
 	fresh := FileStat{Mode: 0o444, Size: 10683868, ModTime: time.Date(2026, 11, 11, 3, 0, 0, 0, time.UTC)} // a day before recordedAt; the runner's size
@@ -201,6 +201,62 @@ func TestJSONUniqueKeys(t *testing.T) {
 	} {
 		if got := JSONUniqueKeys([]byte(in)); got != want {
 			t.Errorf("%s: %v", in, got)
+		}
+	}
+}
+
+// S-392-5: a name pkg audit does not write, or one of its names in
+// another case (encoding/json would read "PKG_COUNT" as pkg_count), is
+// not understood.
+func TestFreeBSDAuditUnknownKeys(t *testing.T) {
+	fresh := FileStat{Mode: 0o444, Size: 10683868, ModTime: time.Date(2026, 11, 11, 3, 0, 0, 0, time.UTC)}
+	issue := `"url":"https://vuxml.FreeBSD.org/freebsd/d6c19e8c-6806-11ee-9464-b42e991fc52e.html"`
+	one := func(top, pkg, is string) string {
+		return `{` + top + `"pkg_count":1,"packages":{"curl":{` + pkg + `"version":"7","issue_count":1,"issues":[{` + is + issue + `}]}}}`
+	}
+	for name, out := range map[string]string{
+		"top, other case":  `{"PKG_COUNT":0}`,
+		"top, both cases":  `{"pkg_count":0,"Pkg_Count":1}`,
+		"top, unknown":     one(`"vulnerable":true,`, ``, ``),
+		"package, case":    `{"pkg_count":1,"packages":{"curl":{"Version":"7","issue_count":1,"issues":[{` + issue + `}]}}}`,
+		"package, unknown": one(``, `"fixed":"8",`, ``),
+		"issue, case":      `{"pkg_count":1,"packages":{"curl":{"version":"7","issue_count":1,"issues":[{"URL":"x",` + issue + `}]}}}`,
+		"issue, unknown":   one(``, ``, `"severity":"high",`),
+		"packages not map": `{"pkg_count":1,"packages":[1]}`,
+	} {
+		h := auditHost{freebsdHost(), map[string]FileStat{VuXMLPath: fresh, FreeBSDPkg: {Mode: 0o755}}}
+		exit := 1
+		if strings.HasPrefix(name, "top, ") && name != "top, unknown" {
+			exit = 0
+		}
+		h.cmds[argvKey(pkgAuditArgv)] = CmdResult{Stdout: []byte(out), ExitCode: exit}
+		if _, err := FreeBSDAudit(context.Background(), h); err == nil || !strings.Contains(err.Error(), "not understood") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// S-392-4: a UUID right after a letter, digit or _ is masked; one inside a
+// longer run of hex digits is no UUID and stays.
+func TestMaskUUIDBoundary(t *testing.T) {
+	id := "0f3c2b1a-" + "aaaa-4bbb-8ccc-" + "1234567890ab"
+	m := &Masker{}
+	m.init()
+	for in, masked := range map[string]bool{
+		"x" + id:                  true,
+		"mod_" + id + ".bin":      true,
+		"g" + id + "z":            true,
+		"9" + id:                  false, // a digit is hex: a longer run
+		"SnippingTool-" + id:      true,
+		"{" + id + "}":            true,
+		id:                        true,
+		"a" + id:                  false, // 9 hex digits first: not a UUID
+		id + "c":                  false,
+		"deadbeef" + id + "-0000": false,
+	} {
+		got := m.text(in, true, true)
+		if strings.Contains(got, id) == masked {
+			t.Errorf("%q → %q", in, got)
 		}
 	}
 }
