@@ -11,8 +11,9 @@ is not signed or notarized.
 What it does on macOS: the read-only survey and patrol (accounts, processes,
 listening ports, launchd jobs and other persistence, SIP, Gatekeeper,
 FileVault, XProtect, the application firewall), macOS updates from Apple's
-catalog, SSH logins from the unified log, the daily report and the Telegram
-bot. Blocking IPs and web attack detection are not available on macOS yet.
+catalog, SSH logins from the unified log, the daily report, the Telegram
+bot, and blocking IPs with pf. Web attack detection is not available on
+macOS yet.
 
 ### Install
 
@@ -59,6 +60,28 @@ folder above it (no write for group or others). Their output goes to
 (`/etc/newsyslog.d/shentu.conf`). Run as root, Shentu refuses a configuration
 folder that is a link, not root's, or writable by group or others.
 
+### Blocking IPs
+
+`block_ip` blocks with pf, macOS's packet filter, in an anchor of its own,
+`com.apple/shentu` (macOS's `/etc/pf.conf` already loads `com.apple/*`, so
+that file is not changed): the tables `shentu_block4` and `shentu_block6`,
+all inbound traffic from them dropped. It refuses this Mac's gateways and
+DNS servers, addresses with an SSH, Screen Sharing or Remote Management
+connection to it, and `[tools] admin_networks`; when those connections
+cannot be read, it refuses to block.
+
+pf is off on macOS unless something turned it on, and `block_ip` refuses
+then. Setup asks whether to turn it on now and at every start (the
+LaunchDaemon `com.github.nt-neil.shentu.pf` runs `pfctl -E -f /etc/pf.conf`
+at boot); the answer is no unless you type yes. To turn it on until the next
+restart only: `sudo pfctl -E -f /etc/pf.conf`.
+
+pf has no expiry per address: the patrol removes a block at its first round
+after the block's end, so a block is lifted up to 30 minutes late. Blocks do
+not survive a restart. See them with
+`sudo pfctl -a com.apple/shentu -t shentu_block4 -T show` (and
+`shentu_block6`).
+
 ### Uninstall
 
 ```
@@ -67,8 +90,10 @@ sudo /usr/local/shentu/bin/shentu service uninstall
 sudo rm -r /usr/local/shentu /usr/local/bin/shentu
 ```
 
-Settings (`/etc/shentu`), state (`/var/db/shentu`) and logs
-(`/var/log/shentu`) are kept. To leave nothing, remove them too (this
+Uninstalling the patrol removes the blocks `block_ip` made and the pf
+LaunchDaemon, and turns pf off again if setup turned it on. Settings
+(`/etc/shentu`), state (`/var/db/shentu`) and logs (`/var/log/shentu`) are
+kept. To leave nothing, remove them too (this
 deletes the keys in `/etc/shentu/env` and the baseline):
 
 ```
@@ -79,7 +104,7 @@ sudo rm -r /etc/shentu /var/db/shentu /var/log/shentu
 
 支援 macOS 15（Sequoia）以上，Apple 晶片（arm64）和 Intel（amd64），在 GitHub 的 macos-15 runner 上檢查。這個壓縮檔裡的程式沒有簽章，也沒有經過 Apple 公證。
 
-macOS 上能做的事：唯讀的盤點和巡邏（帳號、程序、對外開放的連接埠、launchd 工作和其他開機自動執行項目、SIP、Gatekeeper、FileVault、XProtect、應用程式防火牆）、比對 Apple 的系統更新、從 unified log 讀 SSH 登入、每日報告、Telegram bot。macOS 上還不能封鎖 IP，也還沒有網站攻擊偵測。
+macOS 上能做的事：唯讀的盤點和巡邏（帳號、程序、對外開放的連接埠、launchd 工作和其他開機自動執行項目、SIP、Gatekeeper、FileVault、XProtect、應用程式防火牆）、比對 Apple 的系統更新、從 unified log 讀 SSH 登入、每日報告、Telegram bot，以及用 pf 封鎖 IP。macOS 上還沒有網站攻擊偵測。
 
 ### 安裝
 
@@ -112,6 +137,14 @@ sudo /usr/local/shentu/bin/shentu service install|uninstall|start|stop|status --
 
 `service install` 只接受只有 root 能改的 `shentu`，它上面每一層資料夾也一樣（群組和其他人都不能寫）。輸出寫在 `/var/log/shentu/`（只有 root 能讀），由 newsyslog 輪替（`/etc/newsyslog.d/shentu.conf`）。用 root 執行時，設定資料夾如果是連結、不屬於 root，或群組、其他人可以寫，Shentu 會拒絕讀取。
 
+### 封鎖 IP
+
+`block_ip` 用 macOS 的封包過濾器 pf 封鎖，規則放在自己的 anchor `com.apple/shentu`（macOS 的 `/etc/pf.conf` 本來就會載入 `com.apple/*`，所以不會改動這個檔案）：兩張表 `shentu_block4` 和 `shentu_block6`，來自表內位址的連入流量全部丟棄。以下位址一律拒絕封鎖：這台 Mac 的閘道和 DNS 伺服器、正在用 SSH、螢幕共享或遠端管理連進來的位址，以及 `[tools] admin_networks`。讀不到這些連線時，也拒絕封鎖。
+
+macOS 預設不開 pf，pf 沒開時 `block_ip` 會拒絕。setup 會問要不要現在開啟 pf，並在每次開機時開啟（LaunchDaemon `com.github.nt-neil.shentu.pf` 在開機時執行 `pfctl -E -f /etc/pf.conf`）；除非你回答 yes，否則不會開啟。只想開到下次重新開機：`sudo pfctl -E -f /etc/pf.conf`。
+
+pf 不能替每個位址設到期時間：封鎖到期後，由巡邏在下一輪移除，所以最多晚 30 分鐘解除。重新開機後封鎖會清空。查看目前的封鎖：`sudo pfctl -a com.apple/shentu -t shentu_block4 -T show`（IPv6 是 `shentu_block6`）。
+
 ### 解除安裝
 
 ```
@@ -120,7 +153,7 @@ sudo /usr/local/shentu/bin/shentu service uninstall
 sudo rm -r /usr/local/shentu /usr/local/bin/shentu
 ```
 
-設定（`/etc/shentu`）、狀態（`/var/db/shentu`）和紀錄（`/var/log/shentu`）會保留。要什麼都不留，就一併刪除（`/etc/shentu/env` 裡的金鑰和基準資料也會刪掉）：
+解除安裝巡邏時，會移除 `block_ip` 做的封鎖和 pf 的 LaunchDaemon；如果 pf 是 setup 開的，也會關回去。設定（`/etc/shentu`）、狀態（`/var/db/shentu`）和紀錄（`/var/log/shentu`）會保留。要什麼都不留，就一併刪除（`/etc/shentu/env` 裡的金鑰和基準資料也會刪掉）：
 
 ```
 sudo rm -r /etc/shentu /var/db/shentu /var/log/shentu

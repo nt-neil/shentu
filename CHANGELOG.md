@@ -23,6 +23,17 @@ Chinese for the zh-TW pages; keep the two in step.
   the memory with sysctl, asks to start the Ollama app instead of installing Ollama, and says that
   blocking IPs is not available there; so do `block_ip`'s refusal, its description and the survey's
   `firewall:none` risk on macOS (they named nftables). See `packaging/macos/INSTALL.md`.
+- macOS: `block_ip` and `unblock_ip` work, with pf, in an anchor of their own (`com.apple/shentu`,
+  tables `shentu_block4` and `shentu_block6`; `/etc/pf.conf` is not changed). pf has no expiry per
+  address, so the patrol removes a block at its first round after its end: up to 30 minutes late,
+  as the bot's reply and the notice say. Never blocked: the Mac's gateways and DNS servers, addresses
+  with an SSH, Screen Sharing or Remote Management connection to it, `[tools] admin_networks`; when
+  those connections cannot be read, nor anything else. With pf off, block_ip refuses and says how to
+  turn it on; setup asks whether to turn it on now and at every start (a LaunchDaemon,
+  `com.github.nt-neil.shentu.pf`; only on a typed yes, so not with `--yes`). Uninstalling the patrol
+  removes the blocks and that daemon, and turns pf off if setup turned it on. The bot answers at
+  interaction 3 and above when pf is on, and the attack role may propose a block on macOS. The SSH
+  login check before a block reads the unified log, where only root's sshd's own events count.
 - Windows: `block_ip` and `unblock_ip` work. A block is one Windows Firewall rule in the rule group
   `Shentu`, named `Shentu-Block-<address>`, inbound, on every profile, and a one-time scheduled task
   `\Shentu\Shentu-Block-<address>`, run as SYSTEM (and at the next start if the host was off), that

@@ -7,7 +7,6 @@ name: macos
 # job). The binaries are not signed here.
 on:
   push:
-    branches: [plat-v06-mac-m1]
   pull_request:
     branches: [integ]
   workflow_dispatch:
@@ -107,6 +106,11 @@ jobs:
             if sudo launchctl print "system/com.github.nt-neil.shentu.$l" > /dev/null 2>&1; then echo "FAIL: $l still loaded"; exit 1; fi
           done
           echo "uninstalled"
+      - name: block_ip with pf (live; changes this runner's pf and lo0, so runners only)
+        run: |
+          go test -c -o pflive.test ./tools
+          sudo env SHENTU_LIVE_FIREWALL=1 GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted ./pflive.test -test.v -test.count=1 -test.run '^TestPfLive$'
+          sudo pfctl -s info | head -1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:

@@ -26,6 +26,7 @@ type launchJob struct {
 	args  []string // after the binary
 	log   string   // in launchLogDir
 	when  string   // the plist keys that say when it runs
+	prog  string   // the program, when not Shentu's binary
 }
 
 const labelPrefix = "com.github.nt-neil.shentu."
@@ -33,15 +34,15 @@ const labelPrefix = "com.github.nt-neil.shentu."
 var (
 	patrolJobs = []launchJob{
 		{labelPrefix + "patrol", []string{"patrol"}, "patrol.log",
-			"\t<key>StartInterval</key>\n\t<integer>1800</integer>\n\t<key>ProcessType</key>\n\t<string>Background</string>\n"},
+			"\t<key>StartInterval</key>\n\t<integer>1800</integer>\n\t<key>ProcessType</key>\n\t<string>Background</string>\n", ""},
 		{labelPrefix + "daily", []string{"patrol", "--daily"}, "daily.log",
-			"\t<key>StartCalendarInterval</key>\n\t<dict>\n\t\t<key>Hour</key>\n\t\t<integer>9</integer>\n\t\t<key>Minute</key>\n\t\t<integer>0</integer>\n\t</dict>\n\t<key>ProcessType</key>\n\t<string>Background</string>\n"},
+			"\t<key>StartCalendarInterval</key>\n\t<dict>\n\t\t<key>Hour</key>\n\t\t<integer>9</integer>\n\t\t<key>Minute</key>\n\t\t<integer>0</integer>\n\t</dict>\n\t<key>ProcessType</key>\n\t<string>Background</string>\n", ""},
 	}
 	// The bot is started at load and again 30 seconds after it fails, as
 	// shentu-bot.service is (Restart=on-failure, RestartSec=30).
 	botJobs = []launchJob{
 		{labelPrefix + "bot", []string{"bot"}, "bot.log",
-			"\t<key>RunAtLoad</key>\n\t<true/>\n\t<key>KeepAlive</key>\n\t<dict>\n\t\t<key>SuccessfulExit</key>\n\t\t<false/>\n\t</dict>\n\t<key>ThrottleInterval</key>\n\t<integer>30</integer>\n"},
+			"\t<key>RunAtLoad</key>\n\t<true/>\n\t<key>KeepAlive</key>\n\t<dict>\n\t\t<key>SuccessfulExit</key>\n\t\t<false/>\n\t</dict>\n\t<key>ThrottleInterval</key>\n\t<integer>30</integer>\n", ""},
 	}
 )
 
@@ -63,7 +64,7 @@ const newsyslogLine = "# Shentu's launchd logs (shentu service install)\n" +
 
 const serviceUsage = "usage: sudo " + darwinShentu + " service install|uninstall|start|stop|status [--bot]"
 
-func serviceCommand(ctx context.Context, _ *Config, _ *tools.Env, args []string) error {
+func serviceCommand(ctx context.Context, cfg *Config, _ *tools.Env, args []string) error {
 	jobs := patrolJobs
 	if len(args) == 2 && args[1] == "--bot" {
 		jobs, args = botJobs, args[:1]
@@ -84,6 +85,11 @@ func serviceCommand(ctx context.Context, _ *Config, _ *tools.Env, args []string)
 	case "install":
 		return installJobs(ctx, jobs)
 	case "uninstall":
+		if jobs[0].label == patrolJobs[0].label { // block_ip's blocks and pf go with the patrol
+			if err := uninstallPf(ctx, cfg); err != nil {
+				return err
+			}
+		}
 		return uninstallJobs(ctx, jobs)
 	case "start":
 		for _, j := range jobs {
@@ -124,6 +130,9 @@ func (j launchJob) plist(exe string) []byte {
 	b.WriteString("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n")
 	fmt.Fprintf(&b, "\t<key>Label</key>\n\t<string>%s</string>\n", j.label)
 	b.WriteString("\t<key>ProgramArguments</key>\n\t<array>\n")
+	if j.prog != "" {
+		exe = j.prog
+	}
 	for _, a := range append([]string{exe}, j.args...) {
 		fmt.Fprintf(&b, "\t\t<string>%s</string>\n", esc(a))
 	}

@@ -996,6 +996,7 @@ var botText = map[string][2]string{ // English, Chinese
 	"fb_thanks":            {"Noted, thank you.", "已記錄，謝謝。"},
 	"prop_refused":         {"Not blocked: %s cannot be blocked from Telegram now: %s", "沒有封鎖：%s 現在不能從 Telegram 封鎖，原因：%s"},
 	"prop_blocked":         {"Blocked %s.", "已封鎖 %s。"},
+	"prop_blocked_pf":      {"Blocked %s. When it ends, it is lifted up to 30 minutes late.", "已封鎖 %s。到期後最多晚 30 分鐘解除。"},
 	"lockdown":             {"🔒 Locked down. The bot is unpaired and stopped; re-enable it on the server.", "🔒 已緊急關閉。bot 已解除配對並停止，要重新開啟請到伺服器操作。"},
 	"closed":               {"Outside the hours set on the server (08:00–20:00).", "現在不在伺服器設定的開放時段（08:00–20:00）。"},
 	"limit":                {"Today's limit of answers is reached.", "今天的回答次數已達上限。"},

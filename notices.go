@@ -32,11 +32,12 @@ var noticeText = map[string][2]string{ // English, Chinese
 	"auto_unsaved":    {"- its record could not be saved to the dispatch archive (state_dir/dispatch): no buttons; it still counts toward today's limit", "- 這次的紀錄沒能存進派遣紀錄（state_dir/dispatch），所以沒有按鈕；仍然算進今天的次數"},
 	"auto_partial":    {"- an incomplete check is not a clean one: what it did not check is unknown", "- 沒查完不代表沒問題：沒查到的部分，現在還不知道"},
 
-	"approved_title":   {"Approved from Telegram", "已在 Telegram 確認"},
-	"approved_block":   {"Blocking %s now, as you confirmed in Telegram; it is lifted by itself after %s. The bot's reply says whether it worked.", "已依你在 Telegram 的確認，開始封鎖 %s；%s後自動解除。是否成功，以 bot 的回覆為準。"},
-	"approved_unblock": {"Unblocking %s now, as you confirmed in Telegram. The bot's reply says whether it worked.", "已依你在 Telegram 的確認，開始解除封鎖 %s。是否成功，以 bot 的回覆為準。"},
-	"approved_other":   {"Running %s now, as you confirmed in Telegram. The bot's reply says whether it worked.", "已依你在 Telegram 的確認，開始執行 %s。是否成功，以 bot 的回覆為準。"},
-	"approved_detail":  {"Technical detail:", "技術細節："},
+	"approved_title":    {"Approved from Telegram", "已在 Telegram 確認"},
+	"approved_block":    {"Blocking %s now, as you confirmed in Telegram; it is lifted by itself after %s. The bot's reply says whether it worked.", "已依你在 Telegram 的確認，開始封鎖 %s；%s後自動解除。是否成功，以 bot 的回覆為準。"},
+	"approved_block_pf": {"Blocking %s now, as you confirmed in Telegram; it is lifted by itself after %s, up to 30 minutes late. The bot's reply says whether it worked.", "已依你在 Telegram 的確認，開始封鎖 %s；%s後自動解除，最多晚 30 分鐘。是否成功，以 bot 的回覆為準。"},
+	"approved_unblock":  {"Unblocking %s now, as you confirmed in Telegram. The bot's reply says whether it worked.", "已依你在 Telegram 的確認，開始解除封鎖 %s。是否成功，以 bot 的回覆為準。"},
+	"approved_other":    {"Running %s now, as you confirmed in Telegram. The bot's reply says whether it worked.", "已依你在 Telegram 的確認，開始執行 %s。是否成功，以 bot 的回覆為準。"},
+	"approved_detail":   {"Technical detail:", "技術細節："},
 
 	"paired_title":   {"Telegram bot paired", "Telegram bot 已配對"},
 	"paired_body":    {"The bot now accepts questions from %s. If this was not you, run: sudo shentu bot unpair", "bot 現在開始接受 %s 的提問。如果不是你，請在伺服器執行：sudo shentu bot unpair"},
@@ -89,7 +90,12 @@ func approvedNotice(zh bool, tool, preview string) (title, body string) {
 	if m := reBlockPreview.FindStringSubmatch(preview); tool == "block_ip" && m != nil {
 		secs, _ := strconv.Atoi(m[2])
 		head = fmt.Sprintf(nt(zh, "approved_block"), m[1], ttlWords(zh, time.Duration(secs)*time.Second))
+	} else if m := rePfBlockPreview.FindStringSubmatch(preview); tool == "block_ip" && m != nil {
+		d, _ := time.ParseDuration(m[2])
+		head = fmt.Sprintf(nt(zh, "approved_block_pf"), m[1], ttlWords(zh, d))
 	} else if m := reUnblockPreview.FindStringSubmatch(preview); tool == "unblock_ip" && m != nil {
+		head = fmt.Sprintf(nt(zh, "approved_unblock"), m[1])
+	} else if m := rePfUnblockPreview.FindStringSubmatch(preview); tool == "unblock_ip" && m != nil {
 		head = fmt.Sprintf(nt(zh, "approved_unblock"), m[1])
 	} else {
 		head = fmt.Sprintf(nt(zh, "approved_other"), tool)
@@ -101,6 +107,9 @@ func approvedNotice(zh bool, tool, preview string) (title, body string) {
 var (
 	reBlockPreview   = regexp.MustCompile(`^nft add element inet \S+ block[46] \{ (\S+) timeout (\d+)s \}`)
 	reUnblockPreview = regexp.MustCompile(`^nft delete element inet \S+ block[46] \{ (\S+) \}`)
+	// macOS (pf, tools/pffirewall.go)
+	rePfBlockPreview   = regexp.MustCompile(`^pfctl -a \S+ -t shentu_block[46] -T add (\S+) .*\n# for (\S+);`)
+	rePfUnblockPreview = regexp.MustCompile(`^pfctl -a \S+ -t shentu_block[46] -T delete (\S+)$`)
 )
 
 // ttlWords is a block's duration as people say it: "24 hours", "7 days".

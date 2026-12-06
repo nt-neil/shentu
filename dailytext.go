@@ -21,6 +21,8 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"ssh_failed": {"\n\nNot checked: SSH logins (%q).\n", "\n\n沒檢查到：SSH 登入（%q）。\n"},
 	"winblock_sweep": {"\n\nNot done: removing the expired Windows Firewall blocks (%q); each block's own scheduled task still removes it at its time.\n",
 		"\n\n沒做到：移除已到期的 Windows 防火牆封鎖（%q）；每筆封鎖到期時，它自己的排程工作仍會移除它。\n"},
+	"pfblock_sweep": {"\n\nNot done: removing the expired pf blocks (%q); the next patrol tries again.\n",
+		"\n\n沒做到：移除已到期的封鎖（%q）；下一輪巡邏會再試一次。\n"},
 	"ssh_cut":     {"a login log was cut short or could not be read", "有登入紀錄被截斷或讀不到"},
 	"ssh_partial": {"\n\nNot checked in full: SSH logins (%q); the failed logins counted are a lower bound%s.\n", "\n\n沒有全部檢查到：SSH 登入（%q）；算到的登入失敗次數只是下限%s。\n"},
 	"ssh_root":    {" (run Shentu as root to read every log)", "（用 root 執行神荼才讀得到所有紀錄）"},

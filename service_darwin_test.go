@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"os"
 	"os/exec"
@@ -69,11 +70,12 @@ func withLaunchd(t *testing.T, exe string) *fakeLaunchd {
 	dir := t.TempDir()
 	f := &fakeLaunchd{loaded: map[string]bool{}}
 	prev := [3]string{launchDaemons, launchLogDir, newsyslogConf}
-	prevExe, prevRoot, prevCtl := serviceExe, serviceRoot, launchctl
+	prevExe, prevRoot, prevCtl, prevRm := serviceExe, serviceRoot, launchctl, pfRemoveBlocks
 	t.Cleanup(func() {
 		launchDaemons, launchLogDir, newsyslogConf = prev[0], prev[1], prev[2]
-		serviceExe, serviceRoot, launchctl = prevExe, prevRoot, prevCtl
+		serviceExe, serviceRoot, launchctl, pfRemoveBlocks = prevExe, prevRoot, prevCtl, prevRm
 	})
+	pfRemoveBlocks = func(context.Context) error { f.calls = append(f.calls, "pf remove blocks"); return nil }
 	launchDaemons, launchLogDir, newsyslogConf = filepath.Join(dir, "LaunchDaemons"), filepath.Join(dir, "log"), filepath.Join(dir, "shentu.conf")
 	os.Mkdir(launchDaemons, 0o755)
 	serviceExe = func() (string, error) { return exe, nil }
@@ -200,5 +202,62 @@ func TestDarwinSudoFullPath(t *testing.T) {
 	}
 	if got := asAdmin("shentu budget"); got != "sudo /usr/local/shentu/bin/shentu budget" {
 		t.Errorf("asAdmin: %q", got)
+	}
+}
+
+// M3: setup turns pf on, now and at every start, only on an explicit yes
+// (--yes takes the default, no); uninstall removes block_ip's blocks and
+// the pf daemon, and turns pf off only when setup turned it on.
+func TestPfSetupAndUninstall(t *testing.T) {
+	ctx := context.Background()
+	for _, wasOn := range []bool{false, true} {
+		f := withLaunchd(t, "/bin/ls")
+		cfg := &Config{StateDir: t.TempDir()}
+		prevE, prevD, prevR := pfEnabled, pfDisable, pfReady
+		t.Cleanup(func() { pfEnabled, pfDisable, pfReady = prevE, prevD, prevR })
+		disabled := 0
+		pfEnabled = func(context.Context) (bool, error) { return wasOn, nil }
+		pfDisable = func(context.Context) error { disabled++; return nil }
+		pfReady = func() error { return nil }
+		if n := firewallNote(ctx, &wiz{yes: true}, bufio.NewReader(strings.NewReader("y\n")), cfg); !strings.Contains(n, "setup again") {
+			t.Errorf("--yes: %q", n)
+		}
+		if n := firewallNote(ctx, &wiz{}, bufio.NewReader(strings.NewReader("\n")), cfg); !strings.Contains(n, "setup again") {
+			t.Errorf("default answer: %q", n)
+		}
+		if _, err := os.Lstat(plistPath(pfJob)); err == nil {
+			t.Fatal("pf daemon installed without a yes")
+		}
+		if n := firewallNote(ctx, &wiz{}, bufio.NewReader(strings.NewReader("y\n")), cfg); !strings.Contains(n, "pf is on") {
+			t.Errorf("yes: %q", n)
+		}
+		b, err := os.ReadFile(plistPath(pfJob))
+		if err != nil || !strings.Contains(string(b), "<string>/sbin/pfctl</string>\n\t\t<string>-E</string>\n\t\t<string>-f</string>\n\t\t<string>/etc/pf.conf</string>") ||
+			strings.Contains(string(b), "/bin/ls") || !strings.Contains(string(b), "RunAtLoad") || !f.loaded["system/"+pfJob.label] {
+			t.Errorf("pf daemon: %v\n%s", err, b)
+		}
+		if _, err := os.Lstat(filepath.Join(cfg.StateDir, pfWasOff)); (err == nil) == wasOn {
+			t.Errorf("was on %v: marker %v", wasOn, err)
+		}
+		if n := firewallNote(ctx, &wiz{}, bufio.NewReader(strings.NewReader("")), cfg); !strings.Contains(n, "every start") {
+			t.Errorf("installed: %q", n)
+		}
+		if err := serviceCommand(ctx, cfg, nil, []string{"install"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := serviceCommand(ctx, cfg, nil, []string{"uninstall"}); err != nil {
+			t.Fatal(err)
+		}
+		removed := false
+		for _, c := range f.calls {
+			removed = removed || c == "pf remove blocks"
+		}
+		left, _ := filepath.Glob(filepath.Join(launchDaemons, "*"))
+		if !removed || len(left) != 0 || f.loaded["system/"+pfJob.label] || disabled != map[bool]int{false: 1, true: 0}[wasOn] {
+			t.Errorf("was on %v: blocks removed %v, left %v, pf turned off %d times", wasOn, removed, left, disabled)
+		}
+		if _, err := os.Lstat(filepath.Join(cfg.StateDir, pfWasOff)); err == nil {
+			t.Error("marker left after uninstall")
+		}
 	}
 }

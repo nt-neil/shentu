@@ -311,7 +311,11 @@ func (b *bot) pressProposal(ctx context.Context, st botState, ref proposalRef) {
 		}
 		entry.OK = true
 		b.log.write(entry)
-		b.send(ctx, chat, fmt.Sprintf(b.t("prop_blocked"), ip), nil)
+		done := "prop_blocked"
+		if tools.HostGOOS == "darwin" {
+			done = "prop_blocked_pf" // the patrol ends pf's blocks (M3)
+		}
+		b.send(ctx, chat, fmt.Sprintf(b.t(done), ip), nil)
 	}()
 }
 

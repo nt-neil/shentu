@@ -237,3 +237,19 @@ func TestDryRunNoticeTitle(t *testing.T) {
 		}
 	}
 }
+
+// M3: on macOS pf's preview reads as a block too, saying it is lifted up
+// to 30 minutes late; its unblock too.
+func TestApprovedNoticePf(t *testing.T) {
+	pv := "pfctl -a com.apple/shentu -t shentu_block4 -T add 192.0.2.31   # L3 SQL injection\n# for 24h0m0s; the patrol removes it at its first round after until: up to 30 minutes late"
+	_, body := approvedNotice(true, "block_ip", pv)
+	if first, _, _ := strings.Cut(body, "\n"); first != "已依你在 Telegram 的確認，開始封鎖 192.0.2.31；24 小時後自動解除，最多晚 30 分鐘。是否成功，以 bot 的回覆為準。" {
+		t.Errorf("zh: %q", first)
+	}
+	if _, body = approvedNotice(false, "block_ip", strings.Replace(pv, "24h0m0s", "168h0m0s", 1)); !strings.HasPrefix(body, "Blocking 192.0.2.31 now") || !strings.Contains(body, "after 7 days, up to 30 minutes late") {
+		t.Errorf("en: %s", body)
+	}
+	if _, body = approvedNotice(true, "unblock_ip", "pfctl -a com.apple/shentu -t shentu_block6 -T delete 2001:db8::31"); !strings.HasPrefix(body, "已依你在 Telegram 的確認，開始解除封鎖 2001:db8::31") {
+		t.Errorf("unblock: %s", body)
+	}
+}
