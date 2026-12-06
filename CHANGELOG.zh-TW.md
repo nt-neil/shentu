@@ -41,6 +41,8 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ### 已知問題
 
+- FreeBSD 的 `package_vulns` 目前只認得 pkg 2.x 在 FreeBSD 14.5 上的輸出格式，其他格式會回報無法判斷。
+- 錄製主機資料供測試使用時，所有 UUID 形狀的字串都會遮掉，公開的檔名也可能被遮掉。
 - FreeBSD：還沒有發行檔和 `install.sh`（請自行把程式放到 `/usr/local/shentu/bin`）；`shentu setup` 目前只支援 Linux、macOS 和 Windows。
 - FreeBSD：bot 由 daemon(8) 以 root 執行，和 macOS 的 launchd 一樣；Linux 上由 systemd 以專用使用者（DynamicUser）執行，並套用 systemd 的防護設定。
 - SSH 密碼登入：每個 Match 區塊各自和區塊外的設定一起判斷。`Match all` 區塊關掉密碼、區塊外的設定是 yes 時，仍會報出接受密碼（只會多報，不會漏報）。

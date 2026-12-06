@@ -261,6 +261,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- FreeBSD `package_vulns` knows only the answer pkg 2.x gives on FreeBSD 14.5; any other format is
+  said to be one it cannot tell.
+- Recording host facts for tests masks every string of a UUID's shape, so a public file name of that
+  shape is masked too.
 - FreeBSD: there is no release archive or `install.sh` yet (put the binary in
   `/usr/local/shentu/bin` yourself), and `shentu setup` is for Linux, macOS and Windows.
 - FreeBSD: the bot runs as root under daemon(8), as under launchd on macOS; on Linux systemd runs it
