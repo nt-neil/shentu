@@ -242,6 +242,13 @@ Chinese for the zh-TW pages; keep the two in step.
   end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
   text, and a self-closing element never closed: the rest of the file was not analysed, and code
   after the element, a sink too, was not reported.
+- Rules: `[[args]]` takes `when_at = "top"`, which makes `when` look only at the top of the call's
+  arguments: an argument itself (`verify=False`) or an element or key of a literal argument
+  (`{ rejectUnauthorized: false }`), not inside what either holds (`json=dict(verify=False)`,
+  `headers=g(a, verify=False)`, `{ tls: { rejectUnauthorized: false } }`). A rule without sources
+  can name a code fragment that is not a call as a sink: an assignment (`.verify = False`,
+  `process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'`) or an option in an object literal
+  (`rejectUnauthorized: false`); the rules README now describes it.
 
 ### Upgrade notes
 
@@ -321,6 +328,20 @@ Chinese for the zh-TW pages; keep the two in step.
   called on a typed receiver in a file that has no other call of it is not followed when the file is
   scanned on its own (`$c = new C(); $c->m($_GET['x'])` too); on the product path the project pass
   follows it from other files.
+- A sink written as an option (`rejectUnauthorized: false`) also matches a conditional expression
+  that reads the same way (`a ? rejectUnauthorized : false`). `receiver_from` does not follow a
+  receiver bound by `with ... as s` or `async with ... as s`: `s.verify = False` there is not
+  reported, while after `s = requests.Session()` it is.
+- `when_at = "top"` does not count a literal spread into the call (`**{'verify': False}`) or a PHP
+  `array(...)` (`[...]` counts), and of flags joined by `|` takes the first only
+  (`LIBXML_DTDLOAD | LIBXML_NOENT`).
+- A fragment sink is matched as written: a quoted key (`'rejectUnauthorized': false`) and an index
+  (`process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0'`) are not reported.
+- `receiver_from` (method and fragment sinks alike) does not follow a receiver written with an index
+  (`a[b] = requests.Session()`), an assignment with a type (`s: requests.Session = ...`) or `:=`. In
+  a tuple assignment the last name takes the whole right side: `s, t = requests.Session(), 1` is
+  missed, and `t, s = requests.Session(), Other()` makes `s` a session. A name made by the class once
+  still counts after it is assigned something else.
 
 ## v0.5.9 — 2026-11-30
 

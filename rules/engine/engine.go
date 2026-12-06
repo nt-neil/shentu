@@ -114,6 +114,7 @@ type argCond struct {
 	minLen         int    // literal: the shortest string that counts
 	exclude        []*regexp.Regexp
 	unlessAt       string   // where unless looks: "" anywhere, "start", "top" (rules.Args.UnlessAt)
+	whenAt         string   // where when looks: "" anywhere, "top" (rules.Args.WhenAt)
 	receiver       []*pat   // a method sink counts only on a receiver these name (receiver.go)
 	handle         int      // with receiver, for a function sink: the argument (from 1) holding the handle (handle.go)
 	handleRecv     []string // with handle: receiver as written, one per pattern of receiver
@@ -291,7 +292,7 @@ func compileRule(r rules.Rule) (*crule, error) {
 		}
 	}
 	for _, a := range r.Args {
-		ac := &argCond{arg: a.Arg, name: a.Name, whole: a.Whole, leading: a.Leading, literal: a.Literal, notLiteral: a.NotLiteral, fixedExt: a.FixedExt, notArray: a.NotArray, recvNames: a.ReceiverNames, identPh: a.IdentPlaceholder, key: a.Key, keys: a.Keys, minLen: a.MinLen, unlessAt: a.UnlessAt,
+		ac := &argCond{arg: a.Arg, name: a.Name, whole: a.Whole, leading: a.Leading, literal: a.Literal, notLiteral: a.NotLiteral, fixedExt: a.FixedExt, notArray: a.NotArray, recvNames: a.ReceiverNames, identPh: a.IdentPlaceholder, key: a.Key, keys: a.Keys, minLen: a.MinLen, unlessAt: a.UnlessAt, whenAt: a.WhenAt,
 			unlessImports: a.UnlessImports, importsNot: a.UnlessImportsNot, markup: a.Markup, handle: a.Handle}
 		if a.Handle > 0 {
 			ac.handleRecv = a.Receiver
@@ -301,6 +302,10 @@ func compileRule(r rules.Rule) (*crule, error) {
 			return nil, fmt.Errorf("args: unless_at %q is not start or top", a.UnlessAt)
 		case a.UnlessAt != "" && len(a.Unless) == 0:
 			return nil, fmt.Errorf("args: unless_at needs unless")
+		case a.WhenAt != "" && a.WhenAt != "top":
+			return nil, fmt.Errorf("args: when_at %q is not top", a.WhenAt)
+		case a.WhenAt != "" && len(a.When) == 0:
+			return nil, fmt.Errorf("args: when_at needs when")
 		case len(a.UnlessImportsNot) > 0 && len(a.UnlessImports) == 0:
 			return nil, fmt.Errorf("args: unless_imports_not needs unless_imports")
 		case a.Markup && len(a.Context) == 0:
