@@ -2,6 +2,7 @@ package detect
 
 import (
 	"context"
+	"io"
 
 	"github.com/nt-neil/shentu/hostenv"
 )
@@ -51,7 +52,26 @@ func ScanAccess(src hostenv.Source, ls hostenv.LogSource, cur *Cursor, dropped s
 	if err != nil {
 		return keep(cur), ReadResult{}, sig, err
 	}
-	c, res, err := ReadLog(src, ls.Path, cur, b, ReadOpts{Want: &ls, Trust: trust}, scanLine(p, &sig, fn))
+	opts := ReadOpts{Want: &ls, Trust: trust}
+	sought := false
+	if p.w3c { // the field order the read starts in: the cursor's, else the last one above the start
+		switch {
+		case cur != nil && cur.W3CFields != "":
+			p.Directive([]byte(cur.W3CFields))
+		case cur != nil && cur.W3CSought: // searched before, none: not again
+			sought = true
+		default:
+			opts.Before = func(f io.ReadSeeker, start int64) {
+				p.Directive([]byte(w3cSeek(f, start)))
+				sought = true
+			}
+		}
+	}
+	c, res, err := ReadLog(src, ls.Path, cur, b, opts, scanLine(p, &sig, fn))
+	if p.w3c {
+		c.W3CFields = p.W3CFields()
+		c.W3CSought = c.W3CFields == "" && sought
+	}
 	return c, res, sig, err
 }
 
@@ -59,6 +79,9 @@ func ScanAccess(src hostenv.Source, ls hostenv.LogSource, cur *Cursor, dropped s
 // and gives fn the records.
 func scanLine(p *Parser, sig *Signals, fn func(AccessRecord, Line)) func(Line) {
 	return func(l Line) {
+		if !l.Cut && p.Directive(l.Text) {
+			return
+		}
 		sig.Lines++
 		var r AccessRecord
 		var ok bool

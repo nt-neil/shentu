@@ -4114,11 +4114,13 @@
       "value": {
         "config_path": "/etc/ssh/sshd_config",
         "settings": {
+          "kbdinteractiveauthentication": "yes",
           "passwordauthentication": "no",
           "permitemptypasswords": "no",
           "permitrootlogin": "prohibit-password",
           "port": "22",
           "pubkeyauthentication": "yes",
+          "usepam": "no",
           "x11forwarding": "no"
         },
         "hash": "d99a1a82b123ad7f",

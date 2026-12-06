@@ -113,17 +113,31 @@ nftables, which many cloud images leave out: `apt install nftables` or `dnf inst
 
 Windows Server 2022 and 2025 are supported from v0.3.0 (amd64; arm64 is built too), verified on GitHub-hosted windows-2022/2025 runners. Windows Server 2019 is best effort: expected to work (the
 same Windows APIs, build 17763) but not verified on GitHub-hosted runners (they offer no 2019 image). Download `shentu_windows_amd64.zip`, then in an elevated prompt copy `shentu.exe` to
-`%ProgramFiles%\Shentu` and run `shentu service install` (patrol) and, for Telegram,
-`shentu service install --bot`. Both run as LocalSystem, which reading the Security log needs;
-configuration and state live in `%ProgramData%\Shentu`, open to SYSTEM and Administrators only.
-Step by step, with the configuration: [packaging/windows/INSTALL.md](packaging/windows/INSTALL.md).
+`%ProgramFiles%\Shentu` and run `shentu setup`: it asks for the model, notifications and the bot,
+then installs and starts the `Shentu` service (and `ShentuBot` for Telegram). Both run as
+LocalSystem, which reading the Security log needs; configuration and state live in
+`%ProgramData%\Shentu`, open to SYSTEM and Administrators only.
+Step by step, or by hand: [packaging/windows/INSTALL.md](packaging/windows/INSTALL.md).
 
-Limits on Windows (v0.4.0): it is read-only (`block_ip` and `unblock_ip` are not supported),
-attack detection is Linux only, `shentu setup` does not run there yet (the configuration is written by hand), there is no MSI, and the
-binary is not code-signed: SmartScreen may warn and Microsoft Defender or another antivirus may
+Limits on Windows: `block_ip` and `unblock_ip` use Windows Firewall rules in the group `Shentu`;
+attack detection reads IIS's W3C logs and proposes blocks as on Linux; `shentu setup`
+does not install Ollama; there is no MSI, and the binary is not code-signed: SmartScreen may warn and Microsoft Defender or another antivirus may
 flag it, because it reads the event log, autostart keys and WMI subscriptions as malware
 scanners do. Check the zip against `checksums.txt` and with
 `gh attestation verify shentu_windows_amd64.zip --repo nt-neil/shentu`.
+
+### macOS
+
+macOS 15 and later (Apple silicon and Intel), checked on GitHub-hosted macos-15 runners:
+`curl -fsSL https://github.com/nt-neil/shentu/releases/latest/download/install.sh | sudo sh`, or
+`sudo ./install.sh` in the unpacked `shentu_darwin_arm64.tar.gz` (or `_amd64`). It puts `shentu` in
+`/usr/local/shentu/bin` and starts `sudo /usr/local/shentu/bin/shentu setup`, which turns on the
+patrol, the daily report and the bot as LaunchDaemons. Run it with sudo by that full path:
+`/usr/local/bin` may belong to a user (Homebrew), who could replace the link there. The read-only survey, patrol, daily report and bot work, and blocking IPs
+with pf (setup asks to turn pf on; a block is lifted up to 30 minutes late);
+web attack detection reads Homebrew's nginx and Apache logs, as unverified sources (reported, never enough
+alone to block). The binary is not signed or notarized.
+Step by step: [packaging/macos/INSTALL.md](packaging/macos/INSTALL.md).
 
 **Which model should I use?** [Choosing a model](docs/models.md) compares 14 models on the same
 planted intrusion, on speed, correctness, completion, prompt-injection resistance and cost

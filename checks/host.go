@@ -2,6 +2,7 @@ package checks
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/nt-neil/shentu/hostenv"
@@ -30,17 +31,23 @@ func sshSettings(f *hostenv.Facts) []Finding {
 	}
 	s := o.Value.Settings
 	var out []Finding
-	if s["passwordauthentication"] == "yes" {
+	pw := hostenv.SSHPasswordLogin(s)
+	switch {
+	case pw == "yes":
 		out = append(out, Finding{Check: "ssh.password_auth", Status: StatusFail, Severity: SevMedium,
 			Title:    "SSH accepts passwords; key-only login stops brute force",
-			Evidence: o.Value.ConfigPath + ": PasswordAuthentication yes"})
+			Evidence: o.Value.ConfigPath + ": " + hostenv.SSHPasswordWhy(s)})
+	case pw == "no" && o.Value.MatchPassword == "yes":
+		out = append(out, Finding{Check: "ssh.password_auth", Status: StatusFail, Severity: SevMedium,
+			Title:    "SSH accepts passwords for some users (a Match block); key-only login stops brute force",
+			Evidence: o.Value.ConfigPath + ": a Match block turns on PasswordAuthentication, or KbdInteractiveAuthentication with UsePAM yes"})
 	}
 	if s["permitrootlogin"] == "yes" {
 		out = append(out, Finding{Check: "ssh.root_login", Status: StatusFail, Severity: SevMedium,
 			Title:    "SSH allows root to log in with a password",
 			Evidence: o.Value.ConfigPath + ": PermitRootLogin yes"})
 	}
-	if s["passwordauthentication"] == "unknown" || s["permitrootlogin"] == "unknown" {
+	if pw == "unknown" || s["permitrootlogin"] == "unknown" {
 		// Say the reason it has: only a permission problem is solved by root.
 		reason := o.Reason
 		if reason == "" {
@@ -55,6 +62,32 @@ func sshSettings(f *hostenv.Facts) []Finding {
 		}
 		out = append(out, Finding{Check: "ssh.settings", Status: StatusCannotTell, Severity: SevInfo,
 			Title: title, Reason: string(reason), Evidence: strings.Join(o.Value.Unread, ", ")})
+		return out
+	}
+	if pw == "no" && (o.Value.MatchPassword == "unknown" || o.Value.Match == "unknown") {
+		// Passwords off for everyone, but a Match block not read may turn
+		// them on for some users (N-390-1).
+		// A file not read has its reason; an Include in a Match block or a
+		// %-token is not followed here.
+		ev, reason := slices.Concat(o.Value.MatchUnread, o.Value.Unread), o.Reason
+		if reason == "" {
+			reason = hostenv.ReasonNotCollected
+		}
+		if len(ev) == 0 { // a block judged with a global setting unknown (S-390-4)
+			var unk []string
+			for _, k := range []string{"PasswordAuthentication", "KbdInteractiveAuthentication", "UsePAM"} {
+				if s[strings.ToLower(k)] == "unknown" {
+					unk = append(unk, k)
+				}
+			}
+			ev = []string{o.Value.ConfigPath + ": a Match block, with " + strings.Join(unk, ", ") + " unknown"}
+			if len(unk) == 0 {
+				ev = []string{o.Value.ConfigPath + ": a Match block"}
+			}
+		}
+		out = append(out, Finding{Check: "ssh.settings", Status: StatusCannotTell, Severity: SevInfo,
+			Title:  "Cannot tell whether a Match block lets some users log in with a password",
+			Reason: string(reason), Evidence: strings.Join(ev, ", ")})
 		return out
 	}
 	// Partial with both settings known: a file read later could not be, so

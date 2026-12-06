@@ -204,9 +204,9 @@ then asks you to approve that Telegram user with `y`. Until you approve, the bot
 - Upgrading from an older version keeps your `shentu.toml`, so add the `[bot]` section yourself
   (see `packaging/shentu.toml`), or put the bot in a `telegram://` notify URL.
 
-## Your first attack alert (Linux, from v0.4.0)
+## Your first attack alert (from v0.4.0; Windows from v0.6.0)
 
-Once patrols are on, Shentu also reads your nginx or Apache access logs and alerts on requests
+Once patrols are on, Shentu also reads your nginx or Apache access logs (IIS's on Windows) and alerts on requests
 aimed at vulnerabilities this server really has. There is nothing to configure: the log paths come
 from the web server's own configuration.
 
@@ -258,22 +258,24 @@ Windows APIs, build 17763) but not verified on GitHub-hosted runners (they offer
 
 1. Download `shentu_windows_amd64.zip` and check it against `checksums.txt` or with
    `gh attestation verify shentu_windows_amd64.zip --repo nt-neil/shentu`.
-2. In an elevated prompt copy `shentu.exe` to `%ProgramFiles%\Shentu` and run
-   `shentu service install` (patrol) and, for Telegram, `shentu service install --bot`.
+2. In an elevated prompt copy `shentu.exe` to `%ProgramFiles%\Shentu` and run `shentu setup`
+   there. It asks for the model, notifications and the bot, as on Linux, and writes them to
+   `%ProgramData%\Shentu`, open to SYSTEM and Administrators only (the keys to `env` in it).
+3. It then installs and starts the `Shentu` service (patrol every 30 minutes, daily report), and
+   `ShentuBot` when the bot is to answer. Both run as LocalSystem (reading the Security log needs
+   it), each stopped and restarted on its own (`shentu service status|stop|start [--bot]`).
    `service install` accepts the binary only in `%ProgramFiles%\Shentu` and locks that folder to
    administrators.
-3. Configuration and state live in `%ProgramData%\Shentu`, open to SYSTEM and Administrators
-   only. Copy the zip's `shentu.toml` there and edit it; secrets go in `env` in the same folder
-   (`NAME=value`, referenced as `${NAME}`).
-4. Start them with `shentu service start` and `shentu service start --bot`. Both run as
-   LocalSystem (reading the Security log needs it), each stopped and restarted on its own.
+4. By hand instead: `shentu service install`, copy the zip's `shentu.toml` to
+   `%ProgramData%\Shentu` and edit it, secrets in `env` there (`NAME=value`, referenced as
+   `${NAME}`), then `shentu service start`.
 
 `block_ip` and `unblock_ip` work on Windows with Windows Firewall rules in the group `Shentu`,
 each removed at its end by a one-time scheduled task in `\Shentu\`; `shentu service uninstall`
 removes every block Shentu made (rules you put in the group stay). The only change Shentu makes on Windows is these rules and tasks.
 
 Limits: `shentu setup`
-does not run on Windows yet, so the configuration is written by hand; no MSI; the binary is not
+does not install Ollama on Windows (install Ollama for Windows first for a local model); no MSI; the binary is not
 code-signed, so SmartScreen may warn and Microsoft Defender or another antivirus may flag it
 (Shentu reads the event log, autostart keys and WMI subscriptions, as malware scanners do).
 Full steps: `packaging/windows/INSTALL.md`.
@@ -286,6 +288,8 @@ Full steps: `packaging/windows/INSTALL.md`.
 | A block fails with "nft not found" | Install nftables (step 0) |
 | `LLM unavailable` in a report | Check the key and the network; for a local model, `systemctl status ollama` |
 | Patrol says `notify failed` | Check the URL in `/etc/shentu/env`; findings are kept and sent next time |
+| `shentu setup` says `refusing /etc/shentu` | The folder must be root's, not a link, and not writable by group or others: `sudo chown root /etc/shentu && sudo chmod go-w /etc/shentu`, or replace a link with the folder itself. With `SHENTU_CONFIG=/path/shentu.toml` the same holds for `/path` |
+| `shentu setup` says `… is a link` | `env`, `llm.toml` and `setup.toml` in the configuration folder must be files of their own: remove the link (keep a copy of what it pointed to if you need it) and run setup again |
 
 ## What Shentu will and will not do
 

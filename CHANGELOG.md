@@ -8,6 +8,83 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- FreeBSD, a first step: host facts on FreeBSD 14 (platform, memory and load, pkg's packages,
+  accounts, processes, listening sockets from `sockstat`, sshd's settings and authorized keys).
+  Patches, services, pf and sign-in events are said not collected yet. There is no FreeBSD release
+  archive yet. sshd settings not in its config are FreeBSD's own defaults (no root login, no
+  `PasswordAuthentication`). Not run as root, processes and listeners are said partial (other users'
+  may be hidden). An answer from pkg, sockstat, freebsd-version or ps that is empty or not understood
+  is said unknown or partial, never read as none.
+- FreeBSD: `package_vulns` checks the installed packages with `pkg audit` against FreeBSD's
+  vulnerability database (VuXML) as the host keeps it, and marks those on CISA's KEV list. When pkg is
+  missing, the database is missing, more than 7 days old (`pkg audit -F` fetches it; FreeBSD's daily
+  security run does), not a regular file, under 1 MB or dated ahead of the clock, or pkg's answer is
+  not understood, it says it cannot tell, never that nothing is vulnerable. The base system's patches
+  are not checked yet.
+- macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
+  unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
+  memory available is not read, and its 0 means not known.
+- SSH passwords through PAM: sshd is said to take passwords when `PasswordAuthentication` is yes, or
+  when `KbdInteractiveAuthentication` (or its old name `ChallengeResponseAuthentication`) is yes with
+  `UsePAM` yes, as PAM then asks for the password. Before, only `PasswordAuthentication` was read, so
+  a host with it off and keyboard-interactive left at OpenSSH's default of yes under PAM (FreeBSD's
+  stock sshd, a file that sets only `PasswordAuthentication no`) was not reported. The same rule
+  judges each Match block: one that turns passwords on for some users is reported, and one that cannot
+  be judged (an Include in it, or an Include path with a `%` token) is said cannot-tell, naming it.
+  Settings a file does not set take OpenSSH's defaults (keyboard-interactive yes, `UsePAM` no),
+  FreeBSD's both yes; Windows' sshd has no PAM. Debian's and Ubuntu's files set keyboard-interactive
+  off. On every recorded host the findings and survey risks are unchanged; on a distribution not
+  known, a file that sets neither key now leaves the cloud-init sudo pairing unknown instead of no
+  (still info).
+- macOS: a release archive (`shentu_darwin_arm64.tar.gz`, `shentu_darwin_amd64.tar.gz`, not signed or
+  notarized) and `install.sh` for it: `shentu` goes in `/usr/local/shentu/bin`, root's alone, with a
+  link in `/usr/local/bin`; settings in `/etc/shentu`, state in `/var/db/shentu`. The patrol every 30
+  minutes, the daily report at 09:00 and the bot are LaunchDaemons run as root
+  (`com.github.nt-neil.shentu.patrol`, `.daily`, `.bot`), installed by `shentu setup` or
+  `sudo /usr/local/shentu/bin/shentu service install|uninstall|start|stop|status [--bot]` (on macOS
+  commands run with sudo are written with that full path, since `/usr/local/bin` may be a user's,
+  and install.sh leaves its mode as it is); the bot is started again 30 seconds
+  after it fails. `service install` refuses a binary that is not root's alone with every folder above
+  it (group or others could write, or a link), since launchd runs it as root. Their output goes to
+  `/var/log/shentu` (root only), rotated by newsyslog. Run as root on macOS, shentu refuses a
+  configuration folder that is a link, not root's, or writable by group or others. Setup on macOS reads
+  the memory with sysctl, asks to start the Ollama app instead of installing Ollama, and says that
+  blocking IPs is not available there; so do `block_ip`'s refusal, its description and the survey's
+  `firewall:none` risk on macOS (they named nftables). See `packaging/macos/INSTALL.md`.
+- macOS host facts: `auth_events` counts sshd's failed logins by source over 24 hours from the unified
+  log (root's sshd only, as `ssh_logins` reads it; it said not collected), asked from a time in UTC
+  with its zone, so a recording replays the same on a Mac in another time zone. Run as root (the launchd
+  daemons), the listeners lsof lists are every process's, so the fact is complete, not `partial`. Two
+  facts only macOS has for now: `connections`, the established TCP connections counted by remote
+  address (the 50 busiest named), the inbound ones by listener port and the rest as outbound, with
+  no process, command line or user; and `remote_access.screen_sharing`, whether Screen Sharing (tcp
+  5900, whatever program listens there) and Remote Management (ARDAgent, 3283) are on, read from the
+  listeners and processes. As root, lsof reporting errors, or address lines not understood, make
+  the listeners and connections `partial`. Linux and Windows facts are unchanged.
+- macOS: web attack detection reads Homebrew's nginx and Apache logs at their default paths (both
+  prefixes), as unverified sources: Homebrew's folders are a user's, so attempts are reported but a
+  block cannot be approved from Telegram on their word alone. Every role of the agent runs on macOS
+  (patrol, attack and incident too), and `attack_attempts` works there. Homebrew's logs are
+  unverified, so they never start the automatic incident check; verified sources, such as failed
+  SSH logins from the unified log, work as on Linux and Windows. Read as root, a log is read only as a regular file with one
+  link owned by its Homebrew folder's owner (checked on the file opened), so a link there to another
+  file is not read, nor is a log written as root (a server started with sudo). A log written elsewhere by the configuration is not read.
+- macOS: `block_ip` and `unblock_ip` work, with pf, in an anchor of their own (`com.apple/shentu`,
+  tables `shentu_block4` and `shentu_block6`; `/etc/pf.conf` is not changed). pf has no expiry per
+  address, so the patrol removes a block at its first round after its end: up to 30 minutes late,
+  as the bot's reply and the notice say; blocking an address again never ends its block sooner. The
+  connections already made with a blocked address are cut, both ways. Never blocked: the Mac's
+  gateways, the DNS servers of every resolver (`scutil --dns`: a VPN's and split DNS too), addresses
+  with an SSH, Screen Sharing or Remote Management connection to it, `[tools] admin_networks`; when
+  those connections cannot be read, nor anything else. With pf off, block_ip refuses and says how to
+  turn it on; setup asks whether to turn it on now and at every start (a LaunchDaemon,
+  `com.github.nt-neil.shentu.pf`; only on a typed yes, so not with `--yes`), loading `/etc/pf.conf`
+  only when pf was off. Uninstalling the patrol removes the blocks and that daemon and gives back
+  shentu's hold on pf (`pfctl -X`): pf goes off only if nothing else, a VPN or Internet Sharing, holds
+  it on. A hold taken before the last restart is never given back (its number may be another
+  program's by then); when it is not, or its record is missing, uninstall says how to turn pf off. The bot answers at
+  interaction 3 and above when pf is on, and the attack role may propose a block on macOS. The SSH
+  login check before a block reads the unified log, where only root's sshd's own events count.
 - Windows: `block_ip` and `unblock_ip` work. A block is one Windows Firewall rule in the rule group
   `Shentu`, named `Shentu-Block-<address>`, inbound, on every profile, and a one-time scheduled task
   `\Shentu\Shentu-Block-<address>`, run as SYSTEM (and at the next start if the host was off), that
@@ -32,6 +109,85 @@ Chinese for the zh-TW pages; keep the two in step.
   gateways and DNS servers and the addresses of current SSH and RDP sessions, and goes through the
   same gate: the login evidence is the Security log (4624, 4625), and from a chat channel only an
   address with verified evidence is blocked, with no override.
+- Windows `block_ip` cleanup: the patrol forgets a block that ended, whose rule and task are both gone,
+  without starting PowerShell; uninstall removes a task left in `\Shentu\` only when its name is
+  exactly of shentu's form (`Shentu-Block-` and the address, compared case-sensitively).
+- Windows: attack detection reads IIS's access logs (the W3C format, IIS's default), in the patrol and
+  in `shentu detect`. Each site's log folder comes from applicationHost.config (the site's own
+  `<logFile>`, else the site defaults', then `W3SVC<id>`), and the newest two files of each site are
+  read, so the end of one period is read after IIS moved on to the next file. The fields are read in the
+  order of the `#Fields` line above them, also when IIS writes a new one in the middle of a file. A log
+  is verified when only SYSTEM, Administrators and TrustedInstaller can change it and the folders
+  above it up to the log directory, and nobody else can replace a folder above that, up to the drive
+  root (a drive root letting Users add folders is fine); the lines of any other log are read as
+  unverified. IIS without its HTTP Logging role service writes no access log, and the round's notices
+  say so, as they do for a site whose log directory is not an absolute path once expanded, a site
+  logging to ETW only, and sites kept in another file (`configSource`).
+- Windows: `shentu setup` runs, from an elevated prompt, with the same questions as on Linux. It
+  makes `%ProgramData%\Shentu` readable and writable by SYSTEM and Administrators only (a folder
+  someone else made first is refused), writes each file anew so none keeps an older file's
+  permissions (the keys go to its `env` file), hides the key as it is typed, and at the end installs
+  and starts the `Shentu` service, and `ShentuBot` when the bot is to answer (restarted so it reads
+  the new settings). Run again while `Shentu` runs, it restarts it so the new settings take effect
+  (if that fails it says to run `shentu service stop` and `shentu service start`). It waits for a
+  service that is starting or stopping, sets one changed to Manual or Disabled back to start with
+  Windows, and refuses one that runs another binary. Notifications only stops `ShentuBot` and sets
+  it to Disabled. A local model needs Ollama for Windows installed and running first.
+- Windows: attack detection's block proposals and automatic incident checks, as on Linux, with the
+  same gates: the attack and incident sub-agents read `attack_attempts` there and may propose
+  blocks; a proposal's button blocks only an address in a verified L2 or L3 group, or one with login
+  events of its own in the Security log (failed logons, 4625, or successful remote logons, 4624 of
+  type 3, 8 or 10), as sshd's login events count on Linux. An L1, unverified or overflow group alone
+  blocks nothing, and Telegram cannot override these checks. An address you once logged on from
+  remotely has that evidence and can be blocked, so put your management addresses in
+  `[tools] admin_networks`. `[agents] auto_incident` is off by default, `[bot] interaction` must be 3 or more for
+  the buttons, and `[bot] confirm` 2 (✅ and a one-time code) is the default. The bot may act only
+  while it runs elevated (ShentuBot as LocalSystem) with the Windows Firewall and Task Scheduler
+  services running and a block rule would be in force (the profile in force on, group policy merging
+  local rules); when it may not, its log says why. `block_ip` on Windows also refuses an address with an established WinRM
+  connection (5985, 5986 and the ports of WinRM's listeners); if the listeners cannot be read it
+  refuses every block and says so. The bot's messages name commands as they are run on Windows
+  (`shentu …` in an elevated prompt, not `sudo shentu …`).
+- `[tools] admin_networks` (Linux and Windows): networks or addresses this server is managed from.
+  `block_ip` refuses an address in them, from a chat button or on the server, with the same message
+  on both. Empty by default, which changes nothing; an entry that does not parse stops loading the
+  configuration, naming the entry, as does an IPv4-mapped network shorter than /96. Write IPv4 and
+  IPv6 networks separately: `::/0` does not cover IPv4. `0.0.0.0/0` or `::/0` is loaded with a
+  warning, since no address of that family can then be blocked.
+- `admin_networks`: an IPv4-mapped network is warned about as the IPv4 network it is read as, so
+  `::ffff:0:0/96` (every IPv4 address) is warned about like `0.0.0.0/0`.
+- Linux: `block_ip` runs nft as `/usr/sbin/nft`, never one found first on `PATH`. Where it is not
+  installed (Ubuntu 20.04 ships without nftables), `block_ip` and `unblock_ip` refuse before any
+  check and name the command that installs it; setup and `install.sh` say the same.
+- `package_vulns` on RHEL itself, CentOS and Oracle Linux: says it cannot tell and that the packages
+  are not checked (no security data source for them yet; Rocky Linux and AlmaLinux are checked),
+  never that nothing was found.
+- `package_vulns` and the daily report on a release past its support (Debian 11 since 2026-08-31,
+  the end of its LTS, which published fixes until then; Ubuntu 20.04 LTS since 2025-05-31; the date
+  read in UTC): OSV is still asked and what it lists is reported, but finding nothing no longer reads
+  as no vulnerabilities. Both say the release's support ended, on which date, with the vendor's
+  announcement, since vulnerabilities found later may have no fix data; with some found, that more
+  may be missing. Amazon Linux 1, which has no feed here, now says its end date (2023-12-31) and AWS's
+  page too.
+- Debian 11, Ubuntu 20.04, Rocky Linux 8 and AlmaLinux 8 are checked in containers on every pull
+  request: the release packages install, the units pass `systemd-analyze verify`, `block_ip`'s nft
+  commands work with their nft, and each package feed is the right one. Their systemd and journald
+  are not checked yet.
+- `shentu setup` removes, when it starts, the new files an earlier run left in the configuration
+  folder when it stopped before renaming them (`env.<digits>.tmp` may hold an older key): only
+  regular files with those names that root (on Windows SYSTEM or Administrators) owns.
+- `shentu setup`, on every system: a key, webhook URL or bot token is asked for only where it can be
+  hidden as it is typed. Where the terminal's echo cannot be turned off it is not asked for: set
+  `SHENTU_API_KEY`, `SHENTU_NOTIFY_URL` or `SHENTU_BOT_TOKEN`, or with `--provider` send the key on
+  stdin from a pipe or a file. Each file setup writes is written anew, to a new file made under a
+  random name in the same folder, and renamed over the old one; its owner is root, `env` is 0600, and
+  `llm.toml` and `setup.toml` keep the old file's mode where that is stricter. A link in place of
+  `env`, `llm.toml` or `setup.toml` is refused (remove it and run setup again), on every system.
+  `/etc/shentu` is created before the questions and must be root's, not a link, and not writable by
+  group or others, or setup stops (it does not change it); `setup --provider` no longer fails where
+  the folder did not exist. The error for a setup without a terminal now names `SHENTU_API_KEY`.
+- IIS logs: a log with no `#Fields` line is searched back for one once, not on every round; a log
+  directory written with forward slashes (`D:/logs`) is read as `D:\logs`.
 - Design change: app_code_audit no longer lists in its findings a finding that the calls across
   files show checked, when the check is certain: every file's calls pass of the audit ran to its end
   with nothing cut (no limit, no capped or ambiguous call, no clock), none of them reports the line,
@@ -94,8 +250,24 @@ Chinese for the zh-TW pages; keep the two in step.
   `process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'`) or an option in an object literal
   (`rejectUnauthorized: false`); the rules README now describes it.
 
+### Upgrade notes
+
+- `shentu setup` now stops, changing nothing, where the configuration folder (`/etc/shentu`, or the
+  folder of `SHENTU_CONFIG`) is a link, is not root's, or group or others may write to it, and where
+  `env`, `llm.toml` or `setup.toml` in it is a link. Fix: `sudo chown root /etc/shentu && sudo chmod
+  go-w /etc/shentu`; replace a link with the folder or file itself. On Windows `%ProgramData%\Shentu`
+  must be SYSTEM's and Administrators' only, as the services already required. Patrols and the bot
+  read the configuration as before.
+
 ### Known issues
 
+- FreeBSD `package_vulns` knows only the answer pkg 2.x gives on FreeBSD 14.5; any other format is
+  said to be one it cannot tell.
+- Recording host facts for tests masks every string of a UUID's shape, so a public file name of that
+  shape is masked too.
+- SSH passwords: each Match block is judged alone, against the global settings. A `Match all` block
+  that turns passwords off while the global setting is yes still reports passwords accepted (said
+  too much, never too little).
 - `block_ip` on Windows, as on Linux: the address in `SSH_CLIENT` is compared as written (not
   normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and a
   session opened between the connection table's read and the rule being written is not protected.
@@ -103,6 +275,27 @@ Chinese for the zh-TW pages; keep the two in step.
 - `block_ip` on Windows checks that Windows Firewall is on and that group policy does not ignore local
   rules; a firewall policy set by MDM (Intune) is not checked, and under one a block rule may do
   nothing.
+- Attack detection on Windows reads no error log, so no attempt there is backed by one; IIS's central
+  logging (one file for every site) and its IIS, NCSA and custom formats are not read (a site using one
+  is reported as not read). IIS logs the path (`cs-uri-stem`) after resolving it: `/a/../b` and
+  encoded slashes and dots in the path are logged as the path they resolve to, so path traversal and
+  encoding tricks in the path are not seen on IIS (the query is logged as sent and read as on Linux).
+  A line cut at 16 KiB before its client address (a very long query) is counted as unparsed, not
+  read. Fewer attempts reach L3 on IIS than on Linux (no error log backs one), so fewer automatic
+  incident checks start there; the evidence they need is the same. A folder above an IIS log that is a
+  junction to another drive is judged itself, but the folders above its target are not.
+- `shentu setup` reads a key from stdin as it is when stdin is a pipe: through `ssh -T` (no
+  terminal on the server) your own terminal may show it as you type. Use `ssh -t`, or
+  `SHENTU_API_KEY`.
+- `block_ip` on Windows does not read WinRM's compatibility listeners (80 and 443, when
+  `EnableCompatibilityHttpListener` or `EnableCompatibilityHttpsListener` is set): a session through
+  one is not protected. A WinRM listener on 443 protects every HTTPS client of the server, so an
+  attacking address there cannot be blocked.
+- Two `shentu setup` runs at the same time: one may remove the other's new file before it is
+  renamed, and that run then stops with an error (nothing is written in its place).
+- On Windows, setup restarts a running `Shentu` service at once, also in the middle of a patrol:
+  that round's progress is not saved, and the next round may send its alerts again.
+- `shentu setup` on Windows does not install Ollama.
 - `block_ip` on Windows: a block's task is due at the block's end written with its UTC offset; if it
   does not run then (for example the host's clock or time zone was changed during the block), the
   patrol removes the rule after the block's end, within one patrol run.
