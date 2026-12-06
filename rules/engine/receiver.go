@@ -91,7 +91,7 @@ func recvDefs(toks []Token) map[string][][]Token {
 			}
 			continue
 		}
-		if toks[i].Kind == Ident && lineStart(toks, i) {
+		if (toks[i].Kind == Ident || toks[i].op("(") || toks[i].op("[")) && lineStart(toks, i) {
 			tupleDefs(toks, i, stmt, defs, tupled)
 		}
 		if i+2 >= len(toks) || toks[i].Kind != Ident || tupled[i] {
@@ -146,13 +146,20 @@ func splitTopEnd(line []Token, j int) bool {
 }
 
 // tupleDefs reads a tuple assignment at a line's start, a, b = X, Y (also
-// self.a, b = ...): each name takes the item at its place when both sides
-// have as many, none otherwise. The targets are marked in tupled, so the
-// last of them is not read again as b = X, Y.
+// self.a, b = ..., (a, b) = (X, Y), [a, b] = [X, Y]): each name takes the
+// item at its place when both sides have as many, none otherwise. The targets
+// are marked in tupled, so the last of them is not read again as b = X, Y.
 func tupleDefs(toks []Token, i int, stmt func(int) []Token, defs map[string][][]Token, tupled map[int]bool) {
 	var keys []string
 	var at []int
-	j := i
+	j, end := i, -1 // end: the bracket that closes (a, b)
+	if toks[i].op("(") || toks[i].op("[") {
+		end = closeOf(toks, i)
+		if end+1 >= len(toks) || !toks[end+1].op("=") {
+			return
+		}
+		j = i + 1
+	}
 	for j < len(toks) {
 		switch {
 		case (toks[j].Text == "self" || toks[j].Text == "cls") && j+2 < len(toks) && toks[j+1].op(".") && toks[j+2].Kind == Ident:
@@ -167,13 +174,18 @@ func tupleDefs(toks []Token, i int, stmt func(int) []Token, defs map[string][][]
 		if j >= len(toks) || toks[j].Line != toks[i].Line {
 			return
 		}
-		if toks[j].op("=") {
+		if end >= 0 && j == end || end < 0 && toks[j].op("=") {
 			break
 		}
 		if !toks[j].op(",") {
 			return
 		}
-		j++
+		if j++; end >= 0 && j == end {
+			break // (a, b,) =
+		}
+	}
+	if end >= 0 {
+		j = end + 1
 	}
 	if len(keys) < 2 || j+1 >= len(toks) || !toks[j].op("=") {
 		return
@@ -181,7 +193,11 @@ func tupleDefs(toks []Token, i int, stmt func(int) []Token, defs map[string][][]
 	for _, k := range at {
 		tupled[k] = true
 	}
-	items := splitTop(stripParens(stmt(j+1)), isComma)
+	rhs := stripParens(stmt(j + 1))
+	if len(rhs) >= 2 && rhs[0].op("[") && closeOf(rhs, 0) == len(rhs)-1 {
+		rhs = rhs[1 : len(rhs)-1]
+	}
+	items := splitTop(rhs, isComma)
 	if len(items) != len(keys) {
 		return
 	}
@@ -292,7 +308,18 @@ func (a *analysis) recvMadeBy(from []*pat, names []string, recv []Token) bool {
 			return false, false // app.jinja_env: an attribute, whatever its root holds
 		}
 		if memberClassCall(t) {
-			return false, true // mylib.Engine(): an object of another class, made through its module
+			// mylib.Engine(): an object of another class, made through its
+			// module; unless the module is one the rule names, under another
+			// name (import jinja2 as j2; j2.Environment()).
+			if depth < 4 && !seen[key] {
+				seen[key] = true
+				for _, d := range a.rdefs[key] {
+					if m, _ := walk(d, depth+1); m {
+						return true, false
+					}
+				}
+			}
+			return false, true
 		}
 		call := len(t) > 1 && t[1].op("(")
 		class := call && t[0].Text[0] >= 'A' && t[0].Text[0] <= 'Z'

@@ -143,8 +143,10 @@ Chinese for the zh-TW pages; keep the two in step.
   singleton test `self::$i instanceof C` and `$this->c instanceof C` count as reads.
 - Python, the receiver conditions (`receiver`, `receiver_from`): a name bound by a `with` statement
   (`with jinja2.Environment() as env`, `async with` too) holds what the statement names; a tuple
-  assignment gives each name the item at its place (`env, n = Engine(), 0`), where the last name
-  took the whole right side; and `mylib.Engine()` is an object of another class, as `Engine()` is. So
+  assignment gives each name the item at its place (`env, n = Engine(), 0`, `(env, n) = (...)`,
+  `env, n = [...]`), where the last name took the whole right side; and `mylib.Engine()` is an object
+  of another class, as `Engine()` is (`j2.Environment()` after `import jinja2 as j2` still names
+  `jinja2`). So
   `with Engine() as env: env.from_string(s)` and `fh.find(x)` after `with open(p) as fh` are no
   longer reported, and `with jinja2.Environment() as e: e.from_string(s)` now is.
 - TypeScript (.tsx): an element with type arguments (`<List<Item> value={v} />`,
