@@ -74,7 +74,7 @@ var (
 	dotLocalRe = regexp.MustCompile(`\b[A-Za-z0-9][A-Za-z0-9.-]*\.local\b`)
 	// vuxmlURL is a whole VuXML advisory address, as pkg audit writes it.
 	vuxmlURL = regexp.MustCompile(`^https://vuxml\.FreeBSD\.org/freebsd/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.html$`)
-	uuidRe   = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
+	uuidRe   = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 	// A path in a person's home names their projects and clients; only the
 	// parts the collectors read keep their names.
 	// The rest of a home path runs to the end of the field: a name may hold
@@ -247,6 +247,10 @@ func (m *Masker) textWith(maskSecrets func(string) string, s string, ips, users 
 		}
 		return m.same(t, "user%d@example.com")
 	})
+	// Every 8-4-4-4-12 hex run is masked, wherever it sits (S-392-4,
+	// N-394-1): \b kept one right after a letter, digit or _, and a check
+	// for hex around it kept "1<id>" and "<id>deadbeef". A public name of
+	// that shape (a firmware file) is masked too.
 	s = uuidRe.ReplaceAllStringFunc(s, func(t string) string { return m.same(strings.ToUpper(t), "00000000-0000-0000-0000-%012d") })
 	// Names that hold an id's shape go first, whole; then the ids, so a
 	// short name (f3) can no longer split one; then the other names.

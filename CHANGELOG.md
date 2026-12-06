@@ -254,6 +254,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- FreeBSD `package_vulns` knows only the answer pkg 2.x gives on FreeBSD 14.5; any other format is
+  said to be one it cannot tell.
+- Recording host facts for tests masks every string of a UUID's shape, so a public file name of that
+  shape is masked too.
 - SSH passwords: each Match block is judged alone, against the global settings. A `Match all` block
   that turns passwords off while the global setting is yes still reports passwords accepted (said
   too much, never too little).
