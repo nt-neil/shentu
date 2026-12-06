@@ -1,6 +1,7 @@
 package hostenv
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
@@ -93,6 +94,33 @@ func skipIP(e *entry) bool {
 	return e.Path == "/lib/apk/db/installed" || strings.HasSuffix(e.Path, "os-release")
 }
 
+// macVersionDir: below Homebrew's Cellar and Caskroom, folders are named
+// by version (Cellar/openjdk/27.0.1.1). Only the path and the names in a
+// folder keep four dotted numbers; what files hold is masked as any.
+func macVersionDir(p string) bool {
+	return strings.Contains(p, "/Cellar/") || strings.Contains(p, "/Caskroom/")
+}
+
+// macVersionPlist: a bundle's Info.plist and SystemVersion.plist, whose
+// version keys (macVersionKeys) keep four dotted numbers; their other
+// values are masked as any.
+func macVersionPlist(p string) bool {
+	return strings.HasSuffix(p, "/Contents/Info.plist") || strings.HasSuffix(p, "/SystemVersion.plist")
+}
+
+var macVersionKeys = map[string]bool{
+	"CFBundleShortVersionString": true, "CFBundleVersion": true,
+	"ProductVersion": true, "ProductBuildVersion": true, "ProductUserVisibleVersion": true,
+	"LSMinimumSystemVersion": true, "MinimumOSVersion": true, "BuildMachineOSBuild": true,
+	"DTPlatformVersion": true, "DTPlatformBuild": true, "DTSDKBuild": true, "DTXcode": true, "DTXcodeBuild": true,
+}
+
+// unmaskable is what a binary plist that could not be decoded, or written
+// back masked, is kept as: its bytes are never masked as text (names its
+// length bytes join to, "Vrunner", slip past), and a replay reads it as
+// not recorded.
+const unmaskable = "shentu: a binary plist that could not be masked\n"
+
 // skipUser lists contents where a user-name match would mangle facts
 // (a user called "rocky" on Rocky Linux).
 func skipUser(e *entry) bool { return e.Op == "file" && strings.HasSuffix(e.Path, "os-release") }
@@ -109,7 +137,7 @@ func (m *Masker) init() {
 				list = append(list, n)
 			}
 		}
-		sort.Slice(list, func(i, j int) bool { return len(list[i]) > len(list[j]) }) // longest first: FQDN before short
+		sort.SliceStable(list, func(i, j int) bool { return len(list[i]) > len(list[j]) }) // longest first: FQDN before short; ties as given
 		for i, n := range list {
 			m.repl = append(m.repl, pair{regexp.MustCompile(`\b` + regexp.QuoteMeta(n) + `\b`), fmt.Sprintf("%s%d", prefix, i+1), hwIDRe.MatchString(n)})
 		}
@@ -119,6 +147,9 @@ func (m *Masker) init() {
 }
 
 func (m *Masker) apply(entries []*entry) []*entry {
+	// Sorted first, so names found in the entries (Windows) are numbered
+	// the same way at every recording of the same data.
+	sort.Slice(entries, func(i, j int) bool { return entries[i].key() < entries[j].key() })
 	m.Users = append(m.Users, winMaskPrep(entries)...)
 	m.init()
 	if m.DropArgs {
@@ -129,12 +160,12 @@ func (m *Masker) apply(entries []*entry) []*entry {
 	sort.Slice(entries, func(i, j int) bool { return entries[i].key() < entries[j].key() })
 	for _, e := range entries {
 		isSudoers := e.Op == "file" && sudoers[e.Path]
-		e.Path = m.text(e.Path, !winSkipIP(e), true)
+		e.Path = m.text(e.Path, !winSkipIP(e) && !macVersionDir(e.Path), true)
 		for i := range e.Argv {
 			e.Argv[i] = m.text(e.Argv[i], true, true)
 		}
 		for i := range e.Names {
-			e.Names[i] = m.text(e.Names[i], true, true)
+			e.Names[i] = m.text(e.Names[i], !macVersionDir(e.Path), true)
 		}
 		e.Target = m.text(e.Target, true, true)
 		e.Stderr = m.text(e.Stderr, true, true)
@@ -143,6 +174,25 @@ func (m *Masker) apply(entries []*entry) []*entry {
 		}
 		if e.data == nil {
 			continue
+		}
+		// Masked as text, a binary plist breaks (its offsets move) and keeps
+		// names its length bytes join to ("Vrunner"): its strings are masked
+		// one by one and it is kept as an XML plist, or, when that cannot be
+		// done, not kept at all. A version plist is decoded too, XML or
+		// not, for its version keys.
+		binary, versions := bytes.HasPrefix(e.data, []byte("bplist00")), e.Op == "file" && macVersionPlist(e.Path)
+		if binary || versions {
+			if v, err := ParsePlist(e.data); err == nil {
+				if b, err := encodePlistXML(m.plistValue(v, !skipIP(e), !skipUser(e), versions)); err == nil {
+					e.data = b
+					continue
+				}
+			}
+			if binary {
+				e.data, e.Err = []byte(unmaskable), "unmaskable"
+				continue
+			}
+			// An XML version plist not understood: masked as text, versions too.
 		}
 		s := string(e.data)
 		switch {
@@ -706,4 +756,28 @@ func sudoersFiles(entries []*entry) map[string]bool {
 		}
 	}
 	return files
+}
+
+// plistValue masks every string of a decoded property list, keys too;
+// with versions, the values of macVersionKeys keep four dotted numbers.
+func (m *Masker) plistValue(v any, ips, users, versions bool) any {
+	switch t := v.(type) {
+	case string:
+		return m.text(t, ips, users)
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, x := range t {
+			out[m.text(k, ips, users)] = m.plistValue(x, ips && !(versions && macVersionKeys[k]), users, versions)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, x := range t {
+			out[i] = m.plistValue(x, ips, users, versions)
+		}
+		return out
+	case []byte:
+		return []byte(m.text(string(t), ips, users))
+	}
+	return v
 }

@@ -1,0 +1,117 @@
+name: macos
+
+# macOS M1 (plan 743e09, 3): the darwin release archive installs with
+# install.sh, `shentu service` installs, loads, runs and removes the
+# LaunchDaemons, and what runs as root refuses files a user could change.
+# GitHub's macos-15 runner (arm64; passwordless sudo, thrown away after the
+# job). The binaries are not signed here.
+on:
+  push:
+    branches: [plat-v06-mac-m1]
+  pull_request:
+    branches: [integ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.3" # go.mod's toolchain line
+      - uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      - name: release snapshot (nothing is published)
+        uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean
+      - name: install.sh from the darwin archive
+        run: |
+          ls dist/*.tar.gz
+          mkdir pkg && tar -xzf dist/shentu_darwin_arm64.tar.gz -C pkg
+          ls -l pkg
+          # N-378-1: a /usr/local/bin that is not Shentu's (Homebrew's is
+          # user:admin 0775) is left as it is.
+          sudo mkdir -p /usr/local/bin && sudo chmod 0775 /usr/local/bin
+          before=$(stat -f '%Su %Sg %Lp' /usr/local/bin)
+          (cd pkg && sudo SHENTU_NO_SETUP=1 ./install.sh)
+          after=$(stat -f '%Su %Sg %Lp' /usr/local/bin)
+          [ "$before" = "$after" ] || { echo "FAIL: /usr/local/bin was $before, now $after"; exit 1; }
+          echo "/usr/local/bin unchanged: $after"
+          file /usr/local/shentu/bin/shentu
+          shentu version
+          check() { got=$(stat -f '%Su %Sg %Lp' "$1"); [ "$got" = "$2" ] || { echo "FAIL: $1 is $got, want $2"; exit 1; }; echo "$1: $got"; }
+          check /usr/local/shentu/bin/shentu "root wheel 755"
+          check /usr/local/shentu/bin "root wheel 755"
+          check /etc/shentu/env "root wheel 600"
+          check /var/db/shentu "root wheel 700"
+          [ "$(readlink /usr/local/bin/shentu)" = /usr/local/shentu/bin/shentu ] || { echo "FAIL: /usr/local/bin/shentu link"; exit 1; }
+      - name: a binary a user could replace is refused
+        run: |
+          cp /usr/local/shentu/bin/shentu "$HOME/shentu-user"
+          if sudo "$HOME/shentu-user" service install > refused.txt 2>&1; then echo "FAIL: installed"; cat refused.txt; exit 1; fi
+          cat refused.txt
+          grep -q "/usr/local/shentu/bin" refused.txt
+          [ -z "$(ls /Library/LaunchDaemons | grep shentu || true)" ] || { echo "FAIL: a plist was written"; exit 1; }
+      - name: service install, status, one patrol run
+        run: |
+          sudo shentu service install
+          sudo shentu service status
+          for p in /Library/LaunchDaemons/com.github.nt-neil.shentu.patrol.plist /Library/LaunchDaemons/com.github.nt-neil.shentu.daily.plist; do
+            plutil -lint "$p"
+            [ "$(stat -f '%Su %Lp' "$p")" = "root 644" ] || { echo "FAIL: $p $(stat -f '%Su %Lp' "$p")"; exit 1; }
+          done
+          [ "$(stat -f '%Su %Lp' /var/log/shentu)" = "root 700" ] || { echo "FAIL: /var/log/shentu"; exit 1; }
+          sudo cat /etc/newsyslog.d/shentu.conf
+          sudo launchctl print system/com.github.nt-neil.shentu.patrol | grep -E 'state|program|run interval' || true
+          sudo launchctl kickstart system/com.github.nt-neil.shentu.patrol
+          for _ in $(seq 1 60); do
+            sudo launchctl print system/com.github.nt-neil.shentu.patrol | grep -q 'last exit code = [0-9]' && break
+            sleep 5
+          done
+          sudo launchctl print system/com.github.nt-neil.shentu.patrol | grep -E 'state|last exit code|runs'
+          echo "--- patrol.log"; sudo tail -40 /var/log/shentu/patrol.log
+          [ "$(sudo stat -f '%Su %Lp' /var/log/shentu/patrol.log)" = "root 600" ] || { echo "FAIL: patrol.log $(sudo stat -f '%Su %Lp' /var/log/shentu/patrol.log)"; exit 1; }
+          # No notifier on the runner: the patrol runs every check as root and
+          # stops at sending (exit 1), so its findings are not marked as sent.
+          sudo grep -q "no notify url configured" /var/log/shentu/patrol.log || { echo "FAIL: the patrol did not reach the notifier"; exit 1; }
+          if sudo grep -q "refusing" /var/log/shentu/patrol.log; then echo "FAIL: refused"; exit 1; fi
+      - name: a configuration a user could change is refused (as root)
+        run: |
+          sudo chmod g+w /etc/shentu/shentu.toml
+          if sudo shentu usage > cfg.txt 2>&1; then echo "FAIL: read"; cat cfg.txt; exit 1; fi
+          cat cfg.txt; grep -q "refusing the configuration" cfg.txt
+          sudo chmod g-w /etc/shentu/shentu.toml
+          sudo shentu usage > /dev/null
+      - name: the bot daemon, then uninstall
+        run: |
+          sudo shentu service install --bot
+          plutil -lint /Library/LaunchDaemons/com.github.nt-neil.shentu.bot.plist
+          sleep 5
+          sudo shentu service status --bot
+          sudo shentu service uninstall
+          [ -f /etc/newsyslog.d/shentu.conf ] || { echo "FAIL: newsyslog line removed while the bot is installed"; exit 1; }
+          sudo shentu service uninstall --bot
+          sudo shentu service status
+          sudo shentu service status --bot
+          left=$(ls /Library/LaunchDaemons | grep shentu || true)
+          [ -z "$left" ] || { echo "FAIL: left $left"; exit 1; }
+          [ ! -e /etc/newsyslog.d/shentu.conf ] || { echo "FAIL: newsyslog line left"; exit 1; }
+          for l in patrol daily bot; do
+            if sudo launchctl print "system/com.github.nt-neil.shentu.$l" > /dev/null 2>&1; then echo "FAIL: $l still loaded"; exit 1; fi
+          done
+          echo "uninstalled"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: macos-install-logs
+          path: |
+            refused.txt
+            cfg.txt
+          retention-days: 3

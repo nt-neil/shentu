@@ -8,6 +8,21 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- macOS: a release archive (`shentu_darwin_arm64.tar.gz`, `shentu_darwin_amd64.tar.gz`, not signed or
+  notarized) and `install.sh` for it: `shentu` goes in `/usr/local/shentu/bin`, root's alone, with a
+  link in `/usr/local/bin`; settings in `/etc/shentu`, state in `/var/db/shentu`. The patrol every 30
+  minutes, the daily report at 09:00 and the bot are LaunchDaemons run as root
+  (`com.github.nt-neil.shentu.patrol`, `.daily`, `.bot`), installed by `shentu setup` or
+  `sudo /usr/local/shentu/bin/shentu service install|uninstall|start|stop|status [--bot]` (on macOS
+  commands run with sudo are written with that full path, since `/usr/local/bin` may be a user's,
+  and install.sh leaves its mode as it is); the bot is started again 30 seconds
+  after it fails. `service install` refuses a binary that is not root's alone with every folder above
+  it (group or others could write, or a link), since launchd runs it as root. Their output goes to
+  `/var/log/shentu` (root only), rotated by newsyslog. Run as root on macOS, shentu refuses a
+  configuration folder that is a link, not root's, or writable by group or others. Setup on macOS reads
+  the memory with sysctl, asks to start the Ollama app instead of installing Ollama, and says that
+  blocking IPs is not available there; so do `block_ip`'s refusal, its description and the survey's
+  `firewall:none` risk on macOS (they named nftables). See `packaging/macos/INSTALL.md`.
 - macOS host facts: `auth_events` counts sshd's failed logins by source over 24 hours from the unified
   log (root's sshd only, as `ssh_logins` reads it; it said not collected). Run as root (the launchd
   daemons), the listeners lsof lists are every process's, so the fact is complete, not `partial`. Two
@@ -94,6 +109,13 @@ Chinese for the zh-TW pages; keep the two in step.
 - `package_vulns` on RHEL itself, CentOS and Oracle Linux: says it cannot tell and that the packages
   are not checked (no security data source for them yet; Rocky Linux and AlmaLinux are checked),
   never that nothing was found.
+- `package_vulns` and the daily report on a release past its support (Debian 11 since 2026-08-31,
+  the end of its LTS, which published fixes until then; Ubuntu 20.04 LTS since 2025-05-31; the date
+  read in UTC): OSV is still asked and what it lists is reported, but finding nothing no longer reads
+  as no vulnerabilities. Both say the release's support ended, on which date, with the vendor's
+  announcement, since vulnerabilities found later may have no fix data; with some found, that more
+  may be missing. Amazon Linux 1, which has no feed here, now says its end date (2023-12-31) and AWS's
+  page too.
 - Debian 11, Ubuntu 20.04, Rocky Linux 8 and AlmaLinux 8 are checked in containers on every pull
   request: the release packages install, the units pass `systemd-analyze verify`, `block_ip`'s nft
   commands work with their nft, and each package feed is the right one. Their systemd and journald

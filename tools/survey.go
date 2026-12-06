@@ -186,7 +186,11 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 	p.Risks = append(p.Risks, apacheH2Risk(ctx, apacheConfGlob)...)
 	p.Risks = append(p.Risks, nginxRisks(ctx)...)
 	if p.Firewall == "none detected" && hasPublic(p.Services) {
-		p.Risks = append(p.Risks, Risk{"firewall:none", "info", "no host firewall detected (nftables, ufw, firewalld); fine only if a cloud firewall covers this server"})
+		what := "no host firewall detected (nftables, ufw, firewalld); fine only if a cloud firewall covers this server"
+		if HostGOOS == "darwin" {
+			what = "no host firewall detected (the application firewall and pf are off); fine only if another firewall covers this Mac"
+		}
+		p.Risks = append(p.Risks, Risk{"firewall:none", "info", what})
 	}
 	p.Risks = append(p.Risks, hostRisksTail(ctx, hostSource())...)
 
