@@ -401,6 +401,9 @@ var unblockIP = Tool{
 			id := winRuleID(ip)
 			return fmt.Sprintf("Remove-NetFirewallRule -Name %s   # only if it is in the %s group; its task %s%s is removed too", id, winFwGroup, winTaskPath, id), nil
 		}
+		if err := blockReady(); err != nil {
+			return "", err
+		}
 		return fmt.Sprintf("nft delete element inet %s %s { %s }", nftTable, setFor(ip), ip), nil
 	},
 	Run: func(ctx context.Context, env *Env, args json.RawMessage) (any, error) {
@@ -418,7 +421,7 @@ var unblockIP = Tool{
 			}
 			return winUnblock(ctx, ip)
 		}
-		if err := NFTCheck(); err != nil {
+		if err := blockReady(); err != nil {
 			return nil, err
 		}
 		if err := nft(ctx, "delete", "element", "inet", nftTable, setFor(ip), "{ "+ip.String()+" }"); err != nil {
