@@ -141,6 +141,15 @@ Chinese for the zh-TW pages; keep the two in step.
   written in full (`new \KK()`, `new \K()`) takes no use clause, and in a file of several namespaces
   only such names are followed: its use clauses and namespace hold for part of the file only. A
   singleton test `self::$i instanceof C` and `$this->c instanceof C` count as reads.
+- PHP (WordPress): `$wpdb` is followed where another file of the project makes it so, in the calls
+  pass: a global every global assignment of which in the project is `$wpdb` (`$db = $wpdb;` in one
+  file, `global $db; $db->get_results($sql)` in another); a property every assignment of which in the
+  class and the classes it extends is `$wpdb` (`$this->db = $wpdb;` in a base class's constructor,
+  `$this->db->query($sql)` in a subclass in another file), also through a chain (`$this->db = $db =
+  $wpdb;`); and a global every global assignment of which is `new` of one class
+  (`$dbw = new DbWrap();`), whose method calls after `global $dbw;` reach that class's method, so a
+  method that hands its argument to `$wpdb` as is is reported at that sink, and one that prepares it
+  first is not. A file scanned on its own reports what it did before.
 - TypeScript (.tsx): an element with type arguments (`<List<Item> value={v} />`,
   `<List<Item>>{...}</List>`, `<ui.List<A<B>> />`) is read to the end of its tag: the type arguments
   end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
@@ -203,7 +212,11 @@ Chinese for the zh-TW pages; keep the two in step.
 - A callback `[$this, 'm']` or `[static::class, 'm']` reaches `m` of the class the registration is written in;
   an override of `m` in a subclass is not followed, and `[parent::class, 'm']` is not followed at all. An
   `accepted_args` written as a string (`'0'`) or as `-1` counts as not a literal: every argument is passed.
-- A receiver from `global $c` or an untyped parameter is not typed, nor a public or protected
+- `$wpdb` across files is not followed through `$GLOBALS['db']`, a property written from outside its
+  class (`$o->db = ...`), a class that uses a trait or extends a class outside the project, a
+  subclass that sets the property to something else, a string (`"{$db->prefix}"`) or `extract()`.
+- A receiver from `global $c` (unless every global assignment of `$c` in the project is `new` of one
+  class) or an untyped parameter is not typed, nor a public or protected
   property without a type, nor a function that may return anything else (`return null`) or has a
   `yield`. Where the class is not certain the call is not followed: `new static` reached through
   `self::make()`, `static::make()` or a function; a `public` or `protected` static property, or one

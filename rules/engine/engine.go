@@ -524,6 +524,9 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 	}
 	b := newBudget(e.Limits)
 	toks := lex(lang, string(src), b)
+	if proj != nil {
+		toks = proj.wpdbXfile(path, toks) // globals and properties other files make $wpdb (wpdbx.go)
+	}
 	fl := &fileFlags{} // what toks says of the file, for every rule's analysis of it
 	if b.hit {
 		return nil, b.timeHit, cutErr(ErrLimit, b.cut())

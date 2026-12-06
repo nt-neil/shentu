@@ -744,6 +744,14 @@ func isAssignOp(t Token) bool {
 }
 
 func (a *analysis) assignStmt(st state, t []Token) {
+	if a.php && a.proj != nil && len(t) > 1 && t[0].word("global") {
+		for _, x := range t[1:] {
+			if cls := a.proj.globalClass(x.Text); x.Kind == Var && cls != "" {
+				a.setType(x.Text, cls) // global $db; after $db = new Db() at load (wpdbx.go)
+			}
+		}
+		return
+	}
 	decl := false
 	for len(t) > 0 && t[0].Kind == Ident && declWords[t[0].Text] {
 		t, decl = t[1:], true

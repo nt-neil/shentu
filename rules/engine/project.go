@@ -53,6 +53,7 @@ type Project struct {
 	psr4                 []psr4Prefix
 	declared             map[string]map[string][]string // lang → function or method name (PHP: lower case) → paths
 	ctx                  map[string]*fileCtx
+	wpdb                 *wpdbProject // what the files assign $wpdb or a global object, gathered once (wpdbx.go)
 	lru                  []string
 	resident             int
 	sums                 map[ruleFile]*summaries
@@ -146,7 +147,8 @@ const DefaultProjectWork = 1_500_000_000
 // 16: RetClass (rettypes.go).
 // 17: Uses keeps the alias of use Foo\Bar as Baz (it kept Bar), every item
 // of a group use and of use A, B; and no use function / use const; MultiNS.
-const indexVersion = "17"
+// 18: Wpdb (wpdbx.go).
+const indexVersion = "18"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
@@ -176,6 +178,7 @@ type fileIndex struct {
 	MemberOn []string          `json:"mo,omitempty"` // JavaScript: "name\x00module" for each member write, the module as written when the object is require('m') or a module the file imports whole, "" for any other object (jsMemberWriteModules)
 	Hooks    []hookRef         `json:"hk,omitempty"` // PHP: add_filter / add_action registrations with a literal hook and a named callback (hooks.go)
 	RetClass map[string]string `json:"rc,omitempty"` // PHP: function or method key → the class every return of it makes, qualified (rettypes.go)
+	Wpdb     []string          `json:"wd,omitempty"` // PHP: the globals and properties the file assigns $wpdb, a new object or anything else (wpdbx.go)
 }
 
 type classIndex struct {
@@ -557,6 +560,9 @@ func indexFile(e *Engine, lang string, src []byte) *fileIndex {
 		return fi
 	}
 	names := nameSet(toks, map[string]bool{})
+	if baseLang(lang) == "php" && !names["$wpdb"] && wpdbMaybe(toks) {
+		names["$wpdb"] = true // a global or property another file may make $wpdb (wpdbx.go)
+	}
 	for _, r := range e.byLang[lang] {
 		if sinkNames(r, names, src) {
 			fi.Sinks = append(fi.Sinks, r.rule.ID)
@@ -607,6 +613,7 @@ func indexFile(e *Engine, lang string, src []byte) *fileIndex {
 		fi.Routes = e.routeRefs(lang, tree)
 		fi.Hooks = hookRefs(tree)
 		fi.RetClass = qualifyRet(retClasses(toks, funcs), fi)
+		fi.Wpdb = wpdbFacts(toks, fi)
 	case "python":
 		indexPython(toks, fi)
 		fi.Routes = e.routeRefs(lang, tree)
@@ -1085,6 +1092,7 @@ func (p *Project) context(f string) *fileCtx {
 	}
 	b := newBudget(p.e.Limits)
 	toks := lex(LangOf(f), string(src), b)
+	toks = p.wpdbXfile(f, toks) // globals and properties other files make $wpdb (wpdbx.go)
 	if b.hit {
 		if b.timeHit {
 			p.unread[f], p.unsteady = true, true
