@@ -5,11 +5,11 @@ cwe = "CWE-22"
 severity = "high"
 title = "Request value joined into a file path that is opened, sent, listed, copied or removed"
 frameworks = ["flask", "django"]
-sources = ["request.args", "request.form", "request.files", "request.GET", "request.POST", "request.view_args", "request.query_params", "request.path_params", "request.query", "request.match_info", "self.get_argument(", "self.get_arguments(", "self.get_query_argument(", "self.get_body_argument("]
+sources = ["request.args", "request.form", "request.forms", "request.files", "request.GET", "request.POST", "request.view_args", "request.query_params", "request.path_params", "request.query", "request.match_info", "self.get_argument(", "self.get_arguments(", "self.get_query_argument(", "self.get_body_argument("]
 sinks = ["send_file(", "open(", "FileResponse(", "Path(", ".save(", "web.FileResponse(", "aiofiles.open(", "anyio.open_file(", "os.remove(", "os.unlink(", "os.rmdir(", "shutil.rmtree(", "shutil.copy(", "shutil.copy2(", "shutil.copyfile(", "shutil.copytree(", "shutil.move(", "os.listdir(", "os.scandir(", "zipfile.ZipFile(", "tarfile.open("]
 sanitizers = ["send_from_directory(", "safe_join(", "secure_filename(", ".is_relative_to(", ".startswith("]
 fix = "Use flask.send_from_directory or werkzeug.utils.safe_join (django.utils._os.safe_join); otherwise resolve the path and check it stays under the base directory."
-refs = ["CVE-2022-31507", "CVE-2022-31506", "CVE-2025-54140", "CVE-2026-44716", "GHSA-62mm-xwmv-crhg", "CVE-2020-15239"]
+refs = ["CVE-2022-31507", "CVE-2022-31506", "CVE-2025-54140", "CVE-2026-44716", "GHSA-62mm-xwmv-crhg", "CVE-2020-15239", "CVE-2026-77309"]
 
 # Werkzeug's FileStorage.filename is the client's name as sent; Django's
 # request.FILES names are already reduced to a base name by its parser, and its
@@ -226,4 +226,44 @@ kind = "vulnerable"
 code = '''
 def browse(request):
     return JsonResponse({"files": os.listdir("/srv/media/" + request.GET["dir"])})
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a Bottle form value joined to a folder, opened in a function gevent runs"
+code = '''
+import os
+import bottle
+import gevent
+
+@app.route("/script/run", method="POST")
+def run_script():
+    name = bottle.request.forms.get("scriptPath")
+    path = os.path.join(SCRIPT_ROOT, name)
+    gevent.spawn(run_file, path)
+
+def run_file(path):
+    with open(path) as f:
+        return f.read()
+'''
+
+[[samples]]
+kind = "safe"
+note = "the Bottle form value resolved and kept under the folder first"
+code = '''
+import pathlib
+import gevent
+from bottle import abort, request
+
+@app.route("/script/run", method="POST")
+def run_script():
+    root = pathlib.Path(SCRIPT_ROOT).resolve()
+    path = (root / request.forms.get("scriptPath")).resolve()
+    if not path.is_relative_to(root):
+        abort(400, "Invalid script path")
+    gevent.spawn(run_file, str(path))
+
+def run_file(path):
+    with open(path) as f:
+        return f.read()
 '''

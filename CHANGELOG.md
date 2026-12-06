@@ -195,6 +195,10 @@ Chinese for the zh-TW pages; keep the two in step.
   files. The first three are known by their module, imported under any name; `submit` and
   `run_in_executor` count only when the function is a `def` of the file, a name it imports,
   `self.m`/`cls.m` or an imported module's function.
+- Python rules that read request values: Bottle's form values (`request.forms`) are a source of
+  every rule that reads form values, and `request.query` (Bottle, aiohttp) of the nine that did not
+  read it yet. CVE-2026-77309 (NASA AIT-GUI: a posted script name joined to the script folder and
+  opened in a function `gevent.spawn` runs) is now reported at the file it opens.
 
 ### Upgrade notes
 
@@ -207,6 +211,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- Python: `bottle.abort(...)` and `flask.abort(...)` written with the module are not read as ending
+  the function (bare `abort(...)` is), so a path checked before them is still reported. The fixed
+  release of CVE-2026-77309 is reported for this reason.
 - Python deferred calls: a function passed some other way (a lambda, a variable, a parameter),
   `args` or `kwargs` that are not written out (`args=a`, `kwargs=d`), and `functools.partial` are not
   followed.

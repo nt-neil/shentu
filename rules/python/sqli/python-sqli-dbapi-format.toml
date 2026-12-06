@@ -5,7 +5,7 @@ cwe = "CWE-89"
 severity = "high"
 title = "Request input formatted into a SQL string passed to a DB-API cursor"
 frameworks = ["flask", "django"]
-sources = ["request.args", "request.form", "request.values", "request.json", "request.GET", "request.POST", "request.query_params", "request.path_params", "request.form(", "request.json(", "request.body(", "request.query", "request.match_info", "request.post(", "request.text(", "request.read(", "self.get_argument(", "self.get_arguments(", "self.get_query_argument(", "self.get_body_argument(", "self.request.body", "self.request.arguments"]
+sources = ["request.args", "request.form", "request.forms", "request.values", "request.json", "request.GET", "request.POST", "request.query_params", "request.path_params", "request.form(", "request.json(", "request.body(", "request.query", "request.match_info", "request.post(", "request.text(", "request.read(", "self.get_argument(", "self.get_arguments(", "self.get_query_argument(", "self.get_body_argument(", "self.request.body", "self.request.arguments"]
 sinks = [".execute(", ".executemany(", ".executescript("]
 # text() and literal_column() are SQLAlchemy's, python-sqli-sqlalchemy-text's
 sanitizers = ["int(", "text(", "literal_column(", "sa.text(", "sa.literal_column(", "sqlalchemy.text(", "sqlalchemy.literal_column("]

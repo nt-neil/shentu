@@ -28,6 +28,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - PHP：用別名引入的類別（`use Lib\K as KK;` 之後寫 `new KK()`、`KK::m()`）現在找得到：索引原本把別名記成類別本身的名稱（`K`），所以這種呼叫不會追進去。群組 use（`use Lib\{K as KK};`）和 `use A, B as C;` 的每一項都會建索引，`use function`、`use const` 不算類別。use 寫出完整名稱、但專案裡沒有的類別（例如在 vendor/ 裡）不追進去，原本會接到專案裡同名的類別。完整寫出的名稱（`new \KK()`、`new \K()`）不套用 use；一個檔案有多個 namespace 時，只追完整寫出的名稱，因為 use 和 namespace 只在檔案的一部分有效。singleton 的 `self::$i instanceof C` 和 `$this->c instanceof C` 都算成讀取。
 - TypeScript（.tsx）：JSX tag 帶型別參數時（`<List<Item> value={v} />`、`<List<Item>>{...}</List>`、`<ui.List<A<B>> />`），型別參數在對應的 `>` 結束，tag 會讀到真正的結尾。之前型別參數的 `>` 被當成 tag 結尾，後面的屬性被當成文字；自閉合的 tag 一直沒有關上，檔案其餘部分沒有分析，之後的程式碼（包括 sink）也不會報告。
 - Python：交給 thread 或 greenlet 之後才執行的函式，會當成它實際做的那次呼叫來追：`gevent.spawn(f, a)`、`threading.Thread(target=f, args=(a,), kwargs={'k': b})`（或依位置）、`asyncio.to_thread(f, a)`、`executor.submit(f, a)`、`loop.run_in_executor(None, f, a)` 都算成 `f(a)`，同一個檔案或跨檔都算。前三種依所屬模組辨認，import 時用什麼名稱都可以；`submit` 和 `run_in_executor` 只在傳入的函式是這個檔案的 `def`、它 import 的名稱、`self.m`／`cls.m`，或 import 進來的模組的函式時才算。
+- 讀取請求值的 Python 規則：Bottle 的表單值（`request.forms`）加進所有讀表單值的規則；`request.query`（Bottle、aiohttp）加進原本還沒讀它的 9 條。CVE-2026-77309（NASA AIT-GUI：送來的腳本名稱接在腳本資料夾後面，在 `gevent.spawn` 執行的函式裡開檔）現在會在開檔的那一行報出來。
 
 ### 升級說明
 
@@ -35,6 +36,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ### 已知問題
 
+- Python：帶模組名稱寫的 `bottle.abort(...)`、`flask.abort(...)` 不會被當成結束函式（只寫 `abort(...)` 才算），所以在這兩種寫法之前檢查過的路徑仍然會報。CVE-2026-77309 的修正版因此還是會報。
 - Python 之後才執行的呼叫：用其他方式傳入的函式（lambda、變數、參數）、沒有直接寫出來的 `args` 或 `kwargs`（`args=a`、`kwargs=d`），以及 `functools.partial`，都不追。
 - Windows 上的 `block_ip` 和 Linux 一樣：`SSH_CLIENT` 裡的位址照原樣比對（沒有正規化）；SSH 連線只認 22 埠（sshd 改用其他埠時不受保護）；讀完連線表到寫入規則之間新建的連線不受保護。兩個平台之後一起修。
 - Windows 上的 `block_ip` 會檢查 Windows 防火牆有開、群組原則沒有不讀本機規則；MDM（Intune）設定的防火牆政策沒有檢查，在這種政策下封鎖規則可能沒有效果。
