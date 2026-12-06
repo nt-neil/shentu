@@ -163,7 +163,7 @@ func TestParseReportUncheckedWhy(t *testing.T) {
 	if len(r.why) != 1 || r.why[0].Reason != uncheckedFindingsCut {
 		t.Errorf("cut: %+v", r.why)
 	}
-	onPlatform(t, "darwin") // the incident role is closed there: every tool not run
+	onPlatform(t, "freebsd") // the incident role is closed there: every tool not run
 	a := &agent{cfg: &Config{}, llm: &llmClient{}, env: &tools.Env{}, log: &auditLog{}}
 	rep := a.runSub(context.Background(), "x", subTask{Role: "incident"}, 1000)
 	if len(rep.why) != len(rep.Unchecked) || len(rep.why) == 0 || rep.why[0].Reason != uncheckedNotAvailable || rep.why[0].Tool == "" {

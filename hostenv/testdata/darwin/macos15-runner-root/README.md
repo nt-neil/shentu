@@ -18,9 +18,10 @@ manager plugin), Xcode 16.0–26.3, Chrome, Chrome for Testing, Edge, Firefox,
 Safari and PowerShell. SIP, FileVault, the application firewall and pf are off
 on this image.
 
-Known recorder artefact: in Firefox's Info.plist a code-signing OID
-(`1.2.840.113635.100.6.2.6`) reads `1.2.840.113635.198.51.100.12`: its tail was
-taken for an IPv4 address. No fact reads it.
+Known recorder artefact: in Firefox's Info.plist two code-signing OIDs read
+as `1.2.840.113635.198.51.100.12` (`1.2.840.113635.100.6.2.6`, the
+intermediate) and `1.2.840.113635.198.51.100.13` (`1.2.840.113635.100.6.1.13`,
+the leaf): their tails were taken for IPv4 addresses. No fact reads them.
 
 One change after recording: `log show`'s `--start` was recorded as the
 runner's local time, `2026-12-05 05:39:40`; the runner's zone is UTC (it is

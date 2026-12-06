@@ -22,7 +22,8 @@ var windowsSupported = map[string]bool{
 // empty, which must not pass for clean. The platform's own readers are
 // for later.
 var darwinSupported = map[string]bool{
-	"package_vulns": true, "app_vulns": true, "app_code_audit": true, "site_profile": true, "notify": true,
+	"attack_attempts": true, // M4: what detection kept from Homebrew's web logs (unverified)
+	"package_vulns":   true, "app_vulns": true, "app_code_audit": true, "site_profile": true, "notify": true,
 	"listening_ports": true, "processes": true, // M0: hostenv's darwin collector (netstat/lsof, ps)
 	"accounts_audit": true,                      // M0: dscl, authorized_keys, sudoers when readable
 	"file_changes":   true, "cert_expiry": true, // M0: ctime and owners on macOS; Homebrew's certbot

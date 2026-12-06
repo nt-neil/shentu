@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -238,7 +239,7 @@ func TestPfSetupAndUninstall(t *testing.T) {
 		cfg := &Config{StateDir: t.TempDir()}
 		var loads []bool
 		var warn strings.Builder
-		boot := "B1"
+		boot := "7E323635-D8DC-4B6F-A1F8-2694546BCEE1"
 		withPf(t, &boot, &warn)
 		var released []string
 		pfEnabled = func(context.Context) (bool, error) { return wasOn || len(loads) > 0, nil }
@@ -264,7 +265,7 @@ func TestPfSetupAndUninstall(t *testing.T) {
 		if n := firewallNote(ctx, &wiz{}, bufio.NewReader(strings.NewReader("y\n")), cfg); !strings.Contains(n, "pf is on") {
 			t.Errorf("yes: %q", n)
 		}
-		if len(loads) != 1 || loads[0] != !wasOn || token() != "T1 B1" {
+		if len(loads) != 1 || loads[0] != !wasOn || token() != "T1 "+boot {
 			t.Errorf("was on %v: pfctl -E with -f %v, token %q", wasOn, loads, token())
 		}
 		b, err := os.ReadFile(plistPath(pfJob))
@@ -280,7 +281,7 @@ func TestPfSetupAndUninstall(t *testing.T) {
 		if err := serviceCommand(ctx, cfg, nil, []string{"pf-on"}); err != nil {
 			t.Fatal(err)
 		}
-		if len(loads) != 2 || loads[1] || token() != "T2 B1" || strings.Join(released, " ") != "T1" {
+		if len(loads) != 2 || loads[1] || token() != "T2 "+boot || strings.Join(released, " ") != "T1" {
 			t.Errorf("pf-on: -f %v, token %q, released %v", loads, token(), released)
 		}
 		if err := serviceCommand(ctx, cfg, nil, []string{"install"}); err != nil {
@@ -318,10 +319,11 @@ func withPf(t *testing.T, boot *string, warn *strings.Builder) {
 // no job, there is nothing to say.
 func TestPfTokenRestart(t *testing.T) {
 	ctx := context.Background()
+	const bootA, bootB, bootC = "7E323635-D8DC-4B6F-A1F8-2694546BCEE1", "7E323635-D8DC-4B6F-A1F8-2694546BCEE2", "7E323635-D8DC-4B6F-A1F8-2694546BCEE3"
 	withLaunchd(t, "/bin/ls")
 	cfg := &Config{StateDir: t.TempDir()}
 	var warn strings.Builder
-	boot := "B1"
+	boot := bootA
 	withPf(t, &boot, &warn)
 	n := 0
 	var released []string
@@ -339,17 +341,17 @@ func TestPfTokenRestart(t *testing.T) {
 		}
 	}
 
-	if r := firewallNote(ctx, &wiz{}, bufio.NewReader(strings.NewReader("y\n")), cfg); !strings.Contains(r, "pf is on") || token() != "T1 B1" {
+	if r := firewallNote(ctx, &wiz{}, bufio.NewReader(strings.NewReader("y\n")), cfg); !strings.Contains(r, "pf is on") || token() != "T1 "+bootA {
 		t.Fatalf("setup: %q, token %q", r, token())
 	}
-	boot = "B2" // restarted: the job takes a new reference
+	boot = bootB // restarted: the job takes a new reference
 	if err := serviceCommand(ctx, cfg, nil, []string{"pf-on"}); err != nil {
 		t.Fatal(err)
 	}
-	if token() != "T2 B2" || len(released) != 0 {
+	if token() != "T2 "+bootB || len(released) != 0 {
 		t.Errorf("pf-on after a restart: token %q, released %v", token(), released)
 	}
-	boot = "B3" // restarted, and the job did not run
+	boot = bootC // restarted, and the job did not run
 	uninstall()
 	if len(released) != 0 || !strings.Contains(warn.String(), "before the last restart") || !strings.Contains(warn.String(), "sudo pfctl -d") || token() != "" {
 		t.Errorf("uninstall after a restart: released %v, warned %q, token %q", released, warn.String(), token())
@@ -366,5 +368,36 @@ func TestPfTokenRestart(t *testing.T) {
 	uninstall() // no job, no token: nothing to say
 	if warn.Len() != 0 {
 		t.Errorf("never set up: warned %q", warn.String())
+	}
+
+	// S-387-1: a record kept as kern.boottime (before S-386-2) is not
+	// given back, and the warning says its format is older.
+	if r := firewallNote(ctx, &wiz{}, bufio.NewReader(strings.NewReader("y\n")), cfg); !strings.Contains(r, "pf is on") {
+		t.Fatalf("setup for the old format: %q", r)
+	}
+	os.WriteFile(tp, []byte("T9 1796341524.442779\n"), 0o600)
+	uninstall()
+	if len(released) != 0 || !strings.Contains(warn.String(), "older format") || strings.Contains(warn.String(), "restart") {
+		t.Errorf("old format: released %v, warned %q", released, warn.String())
+	}
+
+	// S-386-1: this start cannot be told: not given back, and the warning
+	// says why, not that pf restarted.
+	if r := firewallNote(ctx, &wiz{}, bufio.NewReader(strings.NewReader("y\n")), cfg); !strings.Contains(r, "pf is on") {
+		t.Fatalf("setup a third time: %q", r)
+	}
+	pfBootTime = func() (string, error) { return "", errors.New("kern.bootsessionuuid could not be read (EPERM)") }
+	uninstall()
+	if len(released) != 0 || !strings.Contains(warn.String(), "could not be told (kern.bootsessionuuid") || strings.Contains(warn.String(), "restart") || !strings.Contains(warn.String(), "sudo pfctl -d") {
+		t.Errorf("start unknown: released %v, warned %q", released, warn.String())
+	}
+}
+
+// S-386-2: a start is named by kern.bootsessionuuid, which a clock set
+// does not move.
+func TestPfBootTimeIsSession(t *testing.T) {
+	a, err := pfBootTime()
+	if err != nil || len(a) != 36 || strings.Count(a, "-") != 4 {
+		t.Errorf("%q %v", a, err)
 	}
 }

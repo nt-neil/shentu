@@ -2,7 +2,10 @@ package hostenv
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -95,5 +98,77 @@ func TestDarwinSessionPeers(t *testing.T) {
 	}
 	if _, err := DarwinSessionPeers(context.Background(), fakeMac{cmds: map[string]string{key(netstatTCPArgv): tcp + "tcp4 garbled\n"}}, ports); err == nil {
 		t.Error("a line not understood passed")
+	}
+}
+
+// M4: on macOS the web logs are Homebrew's, at their default paths under
+// both prefixes, listed only when there and never verified (Homebrew's
+// tree is a user's); a log that cannot be looked at says why. JudgeLog
+// gives a rotated file the same answer, whoever owns it.
+func TestDarwinWebLogs(t *testing.T) {
+	h := newFake(true)
+	h.info.GOOS = "darwin"
+	h.files["/opt/homebrew/var/log/nginx/access.log"] = "x\n"
+	h.files["/opt/homebrew/var/log/nginx/error.log"] = ""
+	h.files["/usr/local/var/log/httpd/access_log"] = ""
+	h.files["/usr/local/var/log/httpd/error_log"] = ""
+	got := DarwinCollector{}.WebLogs(h)
+	if got.Status != StatusOK || len(got.Value) != 4 {
+		t.Fatalf("%+v", got)
+	}
+	m := map[string]LogSource{}
+	for _, l := range got.Value {
+		m[l.Path] = l
+		if l.OwnerUID == nil || *l.OwnerUID != -1 { // this fake cannot stat the prefix: its owner not told, nothing read
+			t.Errorf("%s: owner %v", l.Path, l.OwnerUID)
+		}
+		if l.Verified || l.Config != "default (Homebrew)" {
+			t.Errorf("%s: verified %v, config %q", l.Path, l.Verified, l.Config)
+		}
+	}
+	if a := m["/opt/homebrew/var/log/nginx/access.log"]; a.Server != "nginx" || a.Kind != "access" || a.Spec != ngxCombined || a.Reason != ReasonWebUserWritable {
+		t.Errorf("nginx access: %+v", a)
+	}
+	if a := m["/usr/local/var/log/httpd/access_log"]; a.Server != "apache" || a.Kind != "access" || a.Format != "common" || a.Spec != apacheCLF {
+		t.Errorf("httpd access: %+v", a)
+	}
+	if r := JudgeLog(h, "/opt/homebrew/var/log/nginx/access.log.1", WebAccounts{}); r.Verified || r.Reason != ReasonWebUserWritable {
+		t.Errorf("rotated: %+v", r)
+	}
+	if got := (DarwinCollector{}).WebLogs(fakeMac{}); got.Status != StatusOK || len(got.Value) != 0 {
+		t.Errorf("no Homebrew: %+v", got)
+	}
+}
+
+// The owner a Homebrew log must have is its folder's, looked at from /
+// down without following a link: a link on the way, or a folder of
+// root's, gives -1 (nothing read).
+func TestDarwinLogOwner(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("owners and links are Unix's")
+	}
+	base, err := filepath.EvalSymlinks(t.TempDir()) // macOS: /var is a link to /private/var
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := filepath.Join(base, "var", "log", "nginx")
+	os.MkdirAll(logs, 0o755)
+	os.Symlink(filepath.Join(base, "var"), filepath.Join(base, "swapped"))
+	src := &Live{}
+	want := os.Getuid()
+	if want == 0 { // run as root (a distro job): the folder is root's
+		want = -1
+	}
+	if got := darwinLogOwner(src, logs); got != want {
+		t.Errorf("own folder: %d, want %d", got, want)
+	}
+	if got := darwinLogOwner(src, filepath.Join(base, "swapped", "log", "nginx")); got != -1 {
+		t.Errorf("through a link: %d", got)
+	}
+	if got := darwinLogOwner(src, "/"); got != -1 { // root's
+		t.Errorf("root's folder: %d", got)
+	}
+	if got := darwinLogOwner(src, filepath.Join(base, "absent")); got != -1 {
+		t.Errorf("absent: %d", got)
 	}
 }

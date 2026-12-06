@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/nt-neil/shentu/tools"
@@ -72,7 +73,7 @@ func firewallNote(ctx context.Context, w *wiz, in *bufio.Reader, cfg *Config) st
 }
 
 // pfOn takes a reference on pf and keeps its token with this start's
-// kern.boottime, then gives back the one kept before: taken first, so pf is
+// boot session, then gives back the one kept before: taken first, so pf is
 // never off between. A token kept in an earlier start is not given back:
 // pf's references are gone with a restart, and its number may now be
 // another program's (S-384-8). /etc/pf.conf is loaded only when pf was off.
@@ -103,19 +104,22 @@ func pfOn(ctx context.Context, cfg *Config) error {
 	return nil
 }
 
+var reUUID = regexp.MustCompile(`^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$`)
+
 // pfWarn takes uninstall's warnings about pf.
 var pfWarn io.Writer = os.Stderr
 
-// pfBootTime is kern.boottime, seconds and microseconds.
+// pfBootTime names this start: kern.bootsessionuuid, new at every start
+// and not moved by a clock set (kern.boottime is, S-386-2).
 var pfBootTime = func() (string, error) {
-	tv, err := unix.SysctlTimeval("kern.boottime")
-	if err != nil {
-		return "", fmt.Errorf("kern.boottime: %v", err)
+	u, err := unix.Sysctl("kern.bootsessionuuid")
+	if err != nil || u == "" {
+		return "", fmt.Errorf("kern.bootsessionuuid could not be read (%v)", err)
 	}
-	return fmt.Sprintf("%d.%06d", tv.Sec, tv.Usec), nil
+	return u, nil
 }
 
-// readPfToken reads pfToken: the token and the boot time it was taken in
+// readPfToken reads pfToken: the token and the start it was taken in
 // ("" for either when the file is missing or not understood).
 func readPfToken(p string) (token, boot string) {
 	b, err := os.ReadFile(p)
@@ -149,7 +153,11 @@ func uninstallPf(ctx context.Context, cfg *Config) error {
 		if hadJob { // S-384-7
 			fmt.Fprintln(pfWarn, "warning: shentu's record of its reference on pf ("+p+") is missing or not understood"+off)
 		}
-	case berr != nil || boot != now:
+	case berr != nil: // S-386-1
+		fmt.Fprintln(pfWarn, "warning: shentu's reference on pf was not given back: this start could not be told ("+berr.Error()+")"+off)
+	case !reUUID.MatchString(boot): // S-387-1: kern.boottime, before S-386-2
+		fmt.Fprintln(pfWarn, "warning: shentu's record of its reference on pf is in an older format, so it was not given back"+off)
+	case boot != now:
 		fmt.Fprintln(pfWarn, "warning: shentu's reference on pf was taken before the last restart, so it was not given back"+off)
 	default:
 		if err := pfRelease(ctx, token); err != nil {

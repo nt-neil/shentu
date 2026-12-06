@@ -130,10 +130,11 @@ func TestLogSearchHardLinkHostSource(t *testing.T) {
 	}{"two links": {&two, true}, "one link": {&one, false}, "not known": {nil, false}} {
 		withHost(t, statHost{
 			files: map[string]string{"/var/log/app.log": "Failed password for root\n"},
-			stat:  map[string]hostenv.FileStat{"/var/log/app.log": {Mode: 0o640, Size: 25, ModTime: time.Now(), NLink: c.nlink}},
+			stat: map[string]hostenv.FileStat{"/var/log/app.log": {Mode: 0o640, Size: 25, ModTime: time.Now(), NLink: c.nlink},
+				"/": {Mode: fs.ModeDir | 0o755}, "/var": {Mode: fs.ModeDir | 0o755}, "/var/log": {Mode: fs.ModeDir | 0o755}}, // root's folders
 		})
 		_, err := logSearch.Run(context.Background(), &Env{LogPaths: []string{"/var/log/*.log"}}, json.RawMessage(`{"path":"/var/log/app.log","pattern":"Failed"}`))
-		if refused := err != nil && strings.Contains(err.Error(), "hard links"); refused != c.refuse {
+		if refused := err != nil && strings.Contains(err.Error(), "hard links"); refused != c.refuse || !c.refuse && err != nil {
 			t.Errorf("%s: err %v", name, err)
 		}
 	}
