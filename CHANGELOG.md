@@ -24,7 +24,8 @@ Chinese for the zh-TW pages; keep the two in step.
   blocking IPs is not available there; so do `block_ip`'s refusal, its description and the survey's
   `firewall:none` risk on macOS (they named nftables). See `packaging/macos/INSTALL.md`.
 - macOS host facts: `auth_events` counts sshd's failed logins by source over 24 hours from the unified
-  log (root's sshd only, as `ssh_logins` reads it; it said not collected). Run as root (the launchd
+  log (root's sshd only, as `ssh_logins` reads it; it said not collected), asked from a time in UTC
+  with its zone, so a recording replays the same on a Mac in another time zone. Run as root (the launchd
   daemons), the listeners lsof lists are every process's, so the fact is complete, not `partial`. Two
   facts only macOS has for now: `connections`, the established TCP connections counted by remote
   address (the 50 busiest named), the inbound ones by listener port and the rest as outbound, with
@@ -44,7 +45,8 @@ Chinese for the zh-TW pages; keep the two in step.
   `com.github.nt-neil.shentu.pf`; only on a typed yes, so not with `--yes`), loading `/etc/pf.conf`
   only when pf was off. Uninstalling the patrol removes the blocks and that daemon and gives back
   shentu's hold on pf (`pfctl -X`): pf goes off only if nothing else, a VPN or Internet Sharing, holds
-  it on. The bot answers at
+  it on. A hold taken before the last restart is never given back (its number may be another
+  program's by then); when it is not, or its record is missing, uninstall says how to turn pf off. The bot answers at
   interaction 3 and above when pf is on, and the attack role may propose a block on macOS. The SSH
   login check before a block reads the unified log, where only root's sshd's own events count.
 - Windows: `block_ip` and `unblock_ip` work. A block is one Windows Firewall rule in the rule group
