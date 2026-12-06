@@ -19,6 +19,9 @@ func TestReadLogOwnerOnly(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("owners and links are Unix's")
 	}
+	if os.Getuid() == 0 {
+		t.Skip("as root the test's file is root's, which is never read this way")
+	}
 	dir := t.TempDir()
 	logs := filepath.Join(dir, "logs")
 	os.Mkdir(logs, 0o755)
@@ -38,6 +41,9 @@ func TestReadLogOwnerOnly(t *testing.T) {
 	}
 	if err := read("/logs/access.log", me+1); !errors.Is(err, errNotOwned) {
 		t.Errorf("another owner: %v", err)
+	}
+	if err := read("/logs/access.log", 0); !errors.Is(err, errNotOwned) {
+		t.Errorf("root as the owner: %v", err)
 	}
 	if err := read("/logs/access.log", -1); !errors.Is(err, errNotOwned) {
 		t.Errorf("owner not told: %v", err)

@@ -1,6 +1,10 @@
 package hostenv
 
-import "strings"
+import (
+	"io/fs"
+	"path"
+	"strings"
+)
 
 // darwinWebLogs are Homebrew's nginx and Apache httpd logs at the paths its
 // packages write by default, under both of its prefixes (Apple silicon,
@@ -31,20 +35,11 @@ const darwinLogWhy = "Homebrew's directories belong to a user account, so its lo
 // configuration that writes elsewhere is not read (known limit).
 func (DarwinCollector) WebLogs(src Source) Obs[[]LogSource] {
 	var out []LogSource
-	owners := map[string]int{}
 	for _, l := range darwinWebLogs() {
 		if !exists(src, l.Path) {
 			continue
 		}
-		prefix := strings.SplitN(l.Path, "/var/log/", 2)[0]
-		uid, ok := owners[prefix]
-		if !ok {
-			uid = -1 // not told: the reader reads nothing
-			if st, err := Stat(src, prefix); err == nil && st.UID >= 0 {
-				uid = st.UID
-			}
-			owners[prefix] = uid
-		}
+		uid := darwinLogOwner(src, path.Dir(l.Path))
 		l.OwnerUID = &uid
 		l.Reason, l.Detail = ReasonWebUserWritable, darwinLogWhy
 		l.Config = "default (Homebrew)"
@@ -58,3 +53,26 @@ func (DarwinCollector) AppUnits(Source) Obs[[]AppUnit] { return OK[[]AppUnit](ni
 
 // WebAccounts: none are judged on macOS; every web log is unverified.
 func (DarwinCollector) WebAccounts(Source) WebAccounts { return WebAccounts{} }
+
+// darwinLogOwner is the owner of dir, the folder holding a Homebrew log,
+// when no folder from / down to it is a link (looked at without following
+// one) and it is not root: the user who owns Homebrew's tree. Else -1, and
+// nothing is read: a root folder reached through a user's tree (Intel's
+// /usr/local is root's, its var a user's), or a link, could put another
+// owner's file there (a log nginx writes as root, started with sudo, is
+// not read either).
+func darwinLogOwner(src Source, dir string) int {
+	cur := "/"
+	var st FileStat
+	for _, part := range strings.Split(strings.Trim(dir, "/"), "/") {
+		cur = path.Join(cur, part)
+		var err error
+		if st, err = Lstat(src, cur); err != nil || st.Mode&fs.ModeSymlink != 0 || !st.Mode.IsDir() {
+			return -1
+		}
+	}
+	if st.UID <= 0 {
+		return -1
+	}
+	return st.UID
+}

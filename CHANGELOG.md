@@ -39,7 +39,7 @@ Chinese for the zh-TW pages; keep the two in step.
   (patrol, attack and incident too), `attack_attempts` works there, and the automatic incident
   check is made as on Linux and Windows. Read as root, a log is read only as a regular file with one
   link owned by its Homebrew folder's owner (checked on the file opened), so a link there to another
-  file is not read. A log written elsewhere by the configuration is not read.
+  file is not read, nor is a log written as root (a server started with sudo). A log written elsewhere by the configuration is not read.
 - macOS: `block_ip` and `unblock_ip` work, with pf, in an anchor of their own (`com.apple/shentu`,
   tables `shentu_block4` and `shentu_block6`; `/etc/pf.conf` is not changed). pf has no expiry per
   address, so the patrol removes a block at its first round after its end: up to 30 minutes late,

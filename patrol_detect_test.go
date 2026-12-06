@@ -426,11 +426,17 @@ func TestDetectOnWindows(t *testing.T) {
 // M4: on macOS a round reads Homebrew's nginx log (DarwinCollector) and
 // reports what it finds, as unverified: never a block from Telegram.
 func TestDetectRoundDarwin(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("as root the test's folders are root's, which a Homebrew log is never read from")
+	}
 	cfg, logs, out := detectSetup(t)
 	detectOS = "darwin"
 	detectSources = hostenv.DarwinCollector{}
+	brew := t.TempDir() // the whole prefix: its folders are looked at for their owner
+	logs = filepath.Join(brew, "var", "log", "nginx")
+	os.MkdirAll(logs, 0o755)
 	detectSource = func() (hostenv.Source, error) {
-		return &hostenv.Live{Remap: map[string]string{"/opt/homebrew/var/log/nginx": logs}}, nil
+		return &hostenv.Live{Remap: map[string]string{"/opt/homebrew": brew}}, nil
 	}
 	now := time.Now()
 	s := detect.Build([]detect.CodeSink{{Rule: "php-sqli", CWE: "CWE-89", Severity: "warning", Path: "app/x.php", Line: 12,

@@ -614,8 +614,9 @@ func readLines(br *bufio.Reader, l Line, off int64, b *Budget, final bool, res *
 }
 
 // errNotOwned: a log with an owner set (LogSource.OwnerUID) whose opened
-// file is not a regular file of that owner's with one link.
-var errNotOwned = errors.New("not a regular file with one link owned by its folder's owner: not read")
+// file is not a regular file of that owner's with one link, or whose
+// owner could not be told or is root (never read through a user's tree).
+var errNotOwned = errors.New("not a regular file with one link owned by its Homebrew folder's owner (not root): not read")
 
 // ownedOnly checks the file as opened (so a swap after the listing does
 // not matter) against want's OwnerUID; nothing to check without one.
@@ -623,7 +624,7 @@ func ownedOnly(st hostenv.FileStat, want *hostenv.LogSource) error {
 	if want == nil || want.OwnerUID == nil {
 		return nil
 	}
-	if *want.OwnerUID < 0 || !st.Mode.IsRegular() || st.UID != *want.OwnerUID || st.NLink == nil || *st.NLink != 1 {
+	if *want.OwnerUID <= 0 || !st.Mode.IsRegular() || st.UID != *want.OwnerUID || st.NLink == nil || *st.NLink != 1 {
 		return errNotOwned
 	}
 	return nil
