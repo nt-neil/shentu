@@ -207,9 +207,13 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
-- Python deferred calls: a function passed some other way (a lambda, a variable, a parameter),
-  `args` or `kwargs` that are not written out (`args=a`, `kwargs=d`), and `functools.partial` are not
-  followed.
+- Python deferred calls are not followed when the function is passed some other way (a lambda, a
+  variable, a parameter, `(f)`), when `args` or `kwargs` are not one bracket written out (`args=a`,
+  `kwargs=d`, `args=(a,) if x else ()`), on a call's result (`ThreadPoolExecutor().submit(f, a)`), in
+  a deferred call's own arguments (`gevent.spawn(f, gevent.spawn(f, a))`), for `gevent.spawn_later`
+  and `functools.partial`, nor for a `threading.Thread` that is neither a statement of its own nor
+  assigned in one (`threads.append(Thread(target=f, args=(a,)))`). A file's own `submit`,
+  `run_in_executor`, or a name it defines again over an import (`def spawn`), is the file's.
 - `block_ip` on Windows, as on Linux: the address in `SSH_CLIENT` is compared as written (not
   normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and a
   session opened between the connection table's read and the rule being written is not protected.
