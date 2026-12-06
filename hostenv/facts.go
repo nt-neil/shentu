@@ -88,7 +88,22 @@ type Facts struct {
 	Protections  Obs[Protections]         `json:"protections"`
 	AuthEvents   Obs[AuthEvents]          `json:"auth_events"`
 	Web          Obs[Web]                 `json:"web"`
+	// Connections is filled on macOS only (M2, plan 743e09 item 3); nil,
+	// and left out, elsewhere.
+	Connections *Obs[Connections] `json:"connections,omitempty"`
 }
+
+// Connections are the established TCP connections, counted: how many, by
+// remote address and by local port. No process, command line or user.
+type Connections struct {
+	Established int            `json:"established"`
+	ByRemote    map[string]int `json:"by_remote,omitempty"`     // the MaxConnRemotes busiest addresses
+	OtherRemote int            `json:"other_remote,omitempty"`  // connections to every other address
+	ByLocalPort map[string]int `json:"by_local_port,omitempty"` // "22", "443": inbound to a listener
+}
+
+// MaxConnRemotes is how many remote addresses Connections names.
+const MaxConnRemotes = 50
 
 type CollectorInfo struct {
 	Name    string `json:"name"`
@@ -227,6 +242,16 @@ type RemoteAccess struct {
 	RDP   Obs[RDPConfig]   `json:"rdp"`
 	WinRM Obs[WinRMConfig] `json:"winrm"`
 	SMB   Obs[SMBConfig]   `json:"smb"`
+	// ScreenSharing is filled on macOS only; nil, and left out, elsewhere.
+	ScreenSharing *Obs[ScreenSharing] `json:"screen_sharing,omitempty"`
+}
+
+// ScreenSharing is macOS's remote screen: Screen Sharing (VNC, tcp 5900,
+// a socket launchd holds) and Remote Management (Apple Remote Desktop:
+// the ARDAgent process, udp/tcp 3283).
+type ScreenSharing struct {
+	ScreenSharing    bool `json:"screen_sharing"`
+	RemoteManagement bool `json:"remote_management"`
 }
 
 type SSHConfig struct {

@@ -8,6 +8,13 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- macOS host facts: `auth_events` counts sshd's failed logins by source over 24 hours from the unified
+  log (root's sshd only, as `ssh_logins` reads it; it said not collected). Run as root (the launchd
+  daemons), the listeners lsof lists are every process's, so the fact is complete, not `partial`. Two
+  facts only macOS has for now: `connections`, the established TCP connections counted by remote
+  address (the 50 busiest named) and by local port, with no process, command line or user; and
+  `remote_access.screen_sharing`, whether Screen Sharing (tcp 5900) and Remote Management (ARDAgent,
+  3283) are on, read from the listeners and processes. Linux and Windows facts are unchanged.
 - Windows: `block_ip` and `unblock_ip` work. A block is one Windows Firewall rule in the rule group
   `Shentu`, named `Shentu-Block-<address>`, inbound, on every profile, and a one-time scheduled task
   `\Shentu\Shentu-Block-<address>`, run as SYSTEM (and at the next start if the host was off), that

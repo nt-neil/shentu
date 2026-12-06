@@ -365,6 +365,13 @@
         "smb1_enabled": false,
         "signing_required": false
       }
+    },
+    "screen_sharing": {
+      "status": "ok",
+      "value": {
+        "screen_sharing": false,
+        "remote_management": false
+      }
     }
   },
   "antimalware": {
@@ -387,10 +394,10 @@
   },
   "auth_events": {
     "status": "unknown",
-    "reason": "not_collected",
-    "detail": "the unified log (log show) is not read yet",
+    "reason": "not_recorded",
+    "detail": "the unified log (sshd-session, sshd; logged by root)",
     "value": {
-      "window_hours": 0
+      "window_hours": 24
     }
   },
   "web": {
@@ -398,5 +405,11 @@
     "reason": "not_collected",
     "detail": "web servers on macOS not collected yet",
     "value": {}
+  },
+  "connections": {
+    "status": "ok",
+    "value": {
+      "established": 0
+    }
   }
 }

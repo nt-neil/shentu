@@ -56,7 +56,7 @@ var (
 func (DarwinCollector) Allowlist() [][]string {
 	return [][]string{swVersArgv, macSysctlArgv, macPsArgv, macPsArgsArgv, netstatTCPArgv, netstatUDPArgv,
 		lsofListenArgv, alfStateArgv, alfBlockAllArgv, alfStealthArgv, pfInfoArgv, csrutilArgv, spctlArgv, fdesetupArgv,
-		dsclUIDArgv, dsclShellArgv, dsclHomeArgv, dsclAdminArgv, UnifiedSSHArgv}
+		dsclUIDArgv, dsclShellArgv, dsclHomeArgv, dsclAdminArgv, UnifiedSSHArgv, lsofEstablishedArgv}
 }
 
 func (c DarwinCollector) Collect(ctx context.Context, src Source) *Facts {
@@ -84,6 +84,10 @@ func (c DarwinCollector) Collect(ctx context.Context, src Source) *Facts {
 			}
 		}
 	}
+	conn := c.Connections(ctx, src)
+	f.Connections = &conn
+	ss := screenSharing(f.Listeners, f.Processes)
+	f.RemoteAccess.ScreenSharing = &ss
 	f.Firewall = c.Firewall(ctx, src)
 	f.Protections = c.Protections(ctx, src)
 	f.Antimalware = c.XProtect(src, info.RecordedAt)
@@ -108,7 +112,7 @@ func (c DarwinCollector) Collect(ctx context.Context, src Source) *Facts {
 	f.RemoteAccess.RDP = NotApplicable[RDPConfig]()
 	f.RemoteAccess.WinRM = NotApplicable[WinRMConfig]()
 	f.RemoteAccess.SMB = Unknown[SMBConfig](ReasonNotCollected, "macOS file sharing not collected yet")
-	f.AuthEvents = Unknown[AuthEvents](ReasonNotCollected, "the unified log (log show) is not read yet")
+	f.AuthEvents = c.AuthEvents(ctx, src, info.RecordedAt)
 	f.Web = Unknown[Web](ReasonNotCollected, "web servers on macOS not collected yet")
 	return f
 }
@@ -633,7 +637,8 @@ func macProcNames(ctx context.Context, src Source, out []Listener) string {
 
 // lsofListeners parses lsof -F output: p<pid>, c<command>, t<IPv4|IPv6>,
 // P<TCP|UDP>, n<addr:port>. lsof sees only this user's processes unless
-// run as root.
+// run as root; run as root (the launchd daemons), it sees every process's
+// sockets, so the list is all there is (M2, plan 743e09 item 3).
 func (DarwinCollector) lsofListeners(ctx context.Context, src Source, why string) Obs[[]Listener] {
 	r, err := RunUnmasked(ctx, src, lsofListenArgv)
 	if err != nil || r.ExitCode > 1 { // 1: nothing matched
@@ -686,6 +691,9 @@ func (DarwinCollector) lsofListeners(ctx context.Context, src Source, why string
 		}
 	}
 	sortListeners(out)
+	if src.Info().Elevated {
+		return Obs[[]Listener]{Status: StatusOK, Detail: why + "; from lsof, run as root", Value: out}
+	}
 	return Partial(out, ReasonPermission, why+"; lsof lists only this user's processes")
 }
 
