@@ -34,6 +34,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - PHP：用別名引入的類別（`use Lib\K as KK;` 之後寫 `new KK()`、`KK::m()`）現在找得到：索引原本把別名記成類別本身的名稱（`K`），所以這種呼叫不會追進去。群組 use（`use Lib\{K as KK};`）和 `use A, B as C;` 的每一項都會建索引，`use function`、`use const` 不算類別。use 寫出完整名稱、但專案裡沒有的類別（例如在 vendor/ 裡）不追進去，原本會接到專案裡同名的類別。完整寫出的名稱（`new \KK()`、`new \K()`）不套用 use；一個檔案有多個 namespace 時，只追完整寫出的名稱，因為 use 和 namespace 只在檔案的一部分有效。singleton 的 `self::$i instanceof C` 和 `$this->c instanceof C` 都算成讀取。
 - TypeScript（.tsx）：JSX tag 帶型別參數時（`<List<Item> value={v} />`、`<List<Item>>{...}</List>`、`<ui.List<A<B>> />`），型別參數在對應的 `>` 結束，tag 會讀到真正的結尾。之前型別參數的 `>` 被當成 tag 結尾，後面的屬性被當成文字；自閉合的 tag 一直沒有關上，檔案其餘部分沒有分析，之後的程式碼（包括 sink）也不會報告。
 - PHP、JavaScript、Python：函式或方法只透過 callable 呼叫時，如果 callable 寫成字面值、交給會呼叫它的 PHP 內建函式（`call_user_func('f', $x)`、`call_user_func(array($this, 'm'), $x)`、`[$this, 'm']`、`array('C', 'm')`、`'C::m'`，`call_user_func_array`、`array_map` 等也一樣）；或只透過檔案在函式外用自己的類別建立的物件呼叫時（`$c = new C(); $c->m($_GET['x'])`；`r = R()` 之後 `r.m(...)`；`const r = new R()` 之後在 route callback 裡 `r.m(...)`），現在單獨掃描檔案和完整掃描都會追進去。之前看起來檔案裡沒有地方呼叫它，所以不追蹤檔案的呼叫，裡面的 sink 不會報告。
+- 規則：`[[args]]` 新增 `when_at = "top"`，讓 `when` 只比對呼叫最上層的引數：引數本身（`verify=False`），或字面值引數最上層的 key（`{ rejectUnauthorized: false }`），不看裡面包的內容（`json=dict(verify=False)`、`headers=g(a, verify=False)`、`{ tls: { rejectUnauthorized: false } }`）。沒有 source 的規則，sink 可以是不是呼叫的程式片段：指派（`.verify = False`、`process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'`），或物件字面值裡的選項（`rejectUnauthorized: false`）；規則的 README 已補上說明。
 
 ### 升級說明
 
@@ -60,6 +61,10 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - callback 寫成 `[$this, 'm']` 或 `[static::class, 'm']` 時，一律接到寫註冊的那個類別的 `m`，子類別覆寫的 `m` 不追；`[parent::class, 'm']` 則完全不追。`accepted_args` 寫成字串（`'0'`）或 `-1` 時，當成不是字面值，所有參數都傳。
 - 來自 `global $c` 或沒寫型別的參數的物件，不推斷類別；沒寫型別的 public、protected 屬性，以及可能回傳其他值（`return null`）或有 `yield` 的函式也一樣。類別不確定時不追：透過 `self::make()`、`static::make()` 或函式拿到的 `new static`；`public`、`protected` 的 static 屬性，或寫入 `new static` 的 static 屬性；沒寫型別的 private 屬性有其他寫法（`return $this->c`、當參數、在 `list()`／`foreach`／`[...] =` 裡、前面有 `&`、`unset`、寫在別的物件上如 `$o->c`），或檔案裡有 `->{...}`、`->$name`，或類別有 trait、`__get`／`__set`、`foreach ($this as ...)`；singleton 用 `??` 讀取（`return self::$i ?? (self::$i = new self())`）。完整寫出命名空間的呼叫（`\App\get_c()`）不推斷類別。透過 Reflection（`ReflectionProperty::setValue`）或 `unserialize` 寫入的屬性，仍然當成檔案裡寫入的那個類別。有型別的屬性接到宣告型別的方法，子類別覆寫的方法不追。檔案裡沒有其他地方呼叫這個方法時，單獨掃這個檔案不會追進去（`C` 宣告在別的檔案時，`$c = new C(); $c->m($_GET['x'])` 也是）；完整掃描時，專案那一輪會從其他檔案追進去。如果類別宣告在同一個檔案，而呼叫寫在沒有呼叫者的方法裡（透過有型別的屬性呼叫：`$this->c->m($_GET['x'])`），完整掃描也不追。
 - 函式或方法只透過放在變數裡的 callable（`$cb = [$this, 'm']; call_user_func($cb, $x)`）、從參數傳進來的 callable（`function run($cb, $x) { call_user_func($cb, $x); }`），或在函式外被指派兩種類別物件的名稱（`$c = new A(); $c = new B(); $c->m($x)`）呼叫，而檔案裡沒有其他地方呼叫它時，仍然不追。
+- 寫成選項的 sink（`rejectUnauthorized: false`）在寫法相同的三元運算式（`a ? rejectUnauthorized : false`）也會報。`receiver_from` 不追 `with ... as s` 或 `async with ... as s` 綁定的接收者：這種寫法裡的 `s.verify = False` 不會報，`s = requests.Session()` 之後則會報。
+- `when_at = "top"` 不認用 `**` 傳進呼叫的字面值（`**{'verify': False}`），也不認 PHP 的 `array(...)`（`[...]` 會認）；用 `|` 串起來的 flag 只認第一個（`LIBXML_DTDLOAD | LIBXML_NOENT`）。
+- 片段 sink 照寫法比對：加引號的 key（`'rejectUnauthorized': false`）和中括號寫法（`process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0'`）不會報。
+- `receiver_from`（method sink 和片段 sink 都一樣）不追用中括號寫的接收者（`a[b] = requests.Session()`）、有型別註記的指派（`s: requests.Session = ...`）和 `:=`。tuple 指派時，最後一個名稱拿到等號後面的全部：`s, t = requests.Session(), 1` 會漏報，`t, s = requests.Session(), Other()` 則會把 `s` 當成 session。名稱只要指派過那個類別的物件，之後改指派成別的值仍然算。
 
 ## v0.5.9 — 2026-11-30
 
