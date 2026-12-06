@@ -1137,10 +1137,10 @@
   },
   "auth_events": {
     "status": "unknown",
-    "reason": "not_collected",
-    "detail": "sign-in events on FreeBSD not collected yet",
+    "reason": "not_installed",
+    "detail": "none (no auth log readable; FreeBSD logs sshd through syslog)",
     "value": {
-      "window_hours": 0
+      "window_hours": 24
     }
   },
   "web": {

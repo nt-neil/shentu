@@ -108,7 +108,7 @@ func TestPfLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("blocked: %v", r)
-	t.Logf("anchor rules:\n%s", run(pfctlPath, "-a", pfAnchor, "-s", "rules"))
+	t.Logf("anchor rules:\n%s", run(pfctlPath, "-a", pfAnchor(), "-s", "rules"))
 	if connects() {
 		t.Error("connected while blocked")
 	}
@@ -141,7 +141,7 @@ func TestPfLive(t *testing.T) {
 	if err := RemovePfBlocks(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if out := run(pfctlPath, "-a", pfAnchor, "-s", "rules"); strings.Contains(out, pfTable4) || !connects() {
+	if out := run(pfctlPath, "-a", pfAnchor(), "-s", "rules"); strings.Contains(out, pfTable4) || !connects() {
 		t.Errorf("after uninstall: rules %q", out)
 	}
 }

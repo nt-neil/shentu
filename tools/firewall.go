@@ -124,7 +124,7 @@ func blockUnsupported() error {
 	if SupportedOn("block_ip", HostGOOS) {
 		return nil
 	}
-	return coded(BlockUnsupported, fmt.Errorf("block_ip is not supported on %s: it blocks with nftables on Linux, Windows Firewall on Windows and pf on macOS", HostGOOS))
+	return coded(BlockUnsupported, fmt.Errorf("block_ip is not supported on %s: it blocks with nftables on Linux, Windows Firewall on Windows and pf on macOS and FreeBSD", HostGOOS))
 }
 
 // blockReady is blockUnsupported, on Linux NFTCheck (refused, saying how
@@ -137,7 +137,7 @@ func blockReady() error {
 	switch HostGOOS {
 	case "linux":
 		return NFTCheck()
-	case "darwin":
+	case "darwin", "freebsd":
 		return PFCheck()
 	}
 	return nil
@@ -361,8 +361,8 @@ var blockIP = Tool{
 		case "windows":
 			id := winRuleID(ip)
 			s = fmt.Sprintf("New-NetFirewallRule -Name %s -Group %s -Direction Inbound -Action Block -RemoteAddress %s -Profile Any   # for %s: %s\n# the one-time task %s%s removes it then", id, winFwGroup, ip, ttl, reason, winTaskPath, id)
-		case "darwin":
-			s = fmt.Sprintf("pfctl -a %s -t %s -T add %s   # for %s: %s\n# %s", pfAnchor, pfTable(ip), ip, ttl, reason, pfLate)
+		case "darwin", "freebsd":
+			s = fmt.Sprintf("pfctl -a %s -t %s -T add %s   # for %s: %s\n# %s", pfAnchor(), pfTable(ip), ip, ttl, reason, pfLate)
 		}
 		if a.OverrideUnverified {
 			s += "\n# override_unverified: blocks even if this IP's SSH logins come only from text logs anyone here can write to; confirm only if you checked them"
@@ -386,7 +386,7 @@ var blockIP = Tool{
 		switch HostGOOS {
 		case "windows":
 			return winBlock(ctx, ip, ttl)
-		case "darwin":
+		case "darwin", "freebsd":
 			return pfBlock(ctx, ip, ttl)
 		}
 		if err := ensureTable(ctx); err != nil {
@@ -422,8 +422,8 @@ var unblockIP = Tool{
 		if err := blockReady(); err != nil {
 			return "", err
 		}
-		if HostGOOS == "darwin" {
-			return fmt.Sprintf("pfctl -a %s -t %s -T delete %s", pfAnchor, pfTable(ip), ip), nil
+		if HostGOOS == "darwin" || HostGOOS == "freebsd" {
+			return fmt.Sprintf("pfctl -a %s -t %s -T delete %s", pfAnchor(), pfTable(ip), ip), nil
 		}
 		return fmt.Sprintf("nft delete element inet %s %s { %s }", nftTable, setFor(ip), ip), nil
 	},
@@ -445,7 +445,7 @@ var unblockIP = Tool{
 		if err := blockReady(); err != nil {
 			return nil, err
 		}
-		if HostGOOS == "darwin" {
+		if HostGOOS == "darwin" || HostGOOS == "freebsd" {
 			if v4 := ip.To4(); v4 != nil {
 				ip = v4
 			}
@@ -563,7 +563,7 @@ func checkBlock(args json.RawMessage) (ipArgs, net.IP, time.Duration, error) {
 	switch HostGOOS {
 	case "windows":
 		infra, err = winInfra()
-	case "darwin":
+	case "darwin", "freebsd":
 		infra, err = pfInfra()
 	}
 	if err != nil && HostGOOS != "linux" {
@@ -586,6 +586,13 @@ func checkBlock(args json.RawMessage) (ipArgs, net.IP, time.Duration, error) {
 		session = "an active SSH, Screen Sharing or Remote Management session"
 		if err != nil {
 			err = fmt.Errorf("the established connections could not be read (%s), so active SSH, Screen Sharing and Remote Management sessions are not known", errText(err))
+		} else if c := os.Getenv("SSH_CLIENT"); c != "" {
+			peers[strings.Fields(c)[0]] = true
+		}
+	case "freebsd":
+		peers, err = pfPeers()
+		if err != nil {
+			err = fmt.Errorf("the established connections could not be read (%s), so active SSH sessions are not known", errText(err))
 		} else if c := os.Getenv("SSH_CLIENT"); c != "" {
 			peers[strings.Fields(c)[0]] = true
 		}

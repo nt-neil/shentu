@@ -40,18 +40,18 @@ func (f *pfFake) run(_ context.Context, stdin string, args ...string) ([]byte, e
 		return []byte("Status: Enabled for 0 days 00:10:00"), nil
 	case a == "-s rules":
 		return []byte(`anchor "com.apple/*" all` + "\n"), nil
-	case a == "-a "+pfAnchor+" -s rules":
+	case a == "-a "+pfAnchor()+" -s rules":
 		if !f.loaded {
 			return nil, nil
 		}
 		return []byte("block drop in quick from <" + pfTable4 + "> to any\nblock drop in quick from <" + pfTable6 + "> to any\n"), nil
-	case a == "-a "+pfAnchor+" -f -":
+	case a == "-a "+pfAnchor()+" -f -":
 		if stdin != pfRules {
 			f.t.Errorf("rules loaded: %q", stdin)
 		}
 		f.loaded = true
 		return nil, nil
-	case a == "-a "+pfAnchor+" -F all":
+	case a == "-a "+pfAnchor()+" -F all":
 		f.loaded, f.tables = false, map[string]map[string]bool{}
 		return nil, nil
 	case args[0] == "-k":
@@ -159,7 +159,7 @@ func TestPfBlockUnblock(t *testing.T) {
 	}
 	loads := 0
 	for _, c := range f.calls {
-		if c == "-a "+pfAnchor+" -f -" {
+		if c == "-a "+pfAnchor()+" -f -" {
 			loads++
 		}
 	}

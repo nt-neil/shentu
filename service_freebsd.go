@@ -43,15 +43,21 @@ var (
 	}
 )
 
-const bsdServiceUsage = "usage: sudo " + freebsdShentu + " service install|uninstall|start|stop|status [--bot]"
+const bsdServiceUsage = "usage: sudo " + freebsdShentu + " service install|uninstall|start|stop|status [--bot|--pf]"
 
 func serviceCommand(ctx context.Context, _ *Config, _ *tools.Env, args []string) error {
-	bot := false
+	bot, pf := false, false
 	if len(args) == 2 && args[1] == "--bot" {
 		bot, args = true, args[:1]
+	} else if len(args) == 2 && args[1] == "--pf" && (args[0] == "install" || args[0] == "uninstall" || args[0] == "status") {
+		pf, args = true, args[:1]
 	}
 	if len(args) != 1 {
 		return errors.New(bsdServiceUsage)
+	}
+	if args[0] == "status" && pf {
+		fmt.Println(bsdPfStatus())
+		return nil
 	}
 	if args[0] == "status" {
 		fmt.Println(bsdStatus(ctx, bot))
@@ -61,6 +67,10 @@ func serviceCommand(ctx context.Context, _ *Config, _ *tools.Env, args []string)
 		return errors.New("shentu service " + args[0] + " changes cron and rc.d; run it as root")
 	}
 	switch {
+	case args[0] == "install" && pf:
+		return installBSDPf(ctx)
+	case args[0] == "uninstall" && pf:
+		return uninstallBSDPf(ctx)
 	case args[0] == "install" && bot:
 		return installBSDBot(ctx)
 	case args[0] == "install":
@@ -68,7 +78,7 @@ func serviceCommand(ctx context.Context, _ *Config, _ *tools.Env, args []string)
 	case args[0] == "uninstall" && bot:
 		return uninstallBSDBot(ctx)
 	case args[0] == "uninstall":
-		return uninstallBSDPatrol()
+		return uninstallBSDPatrol(ctx)
 	case (args[0] == "start" || args[0] == "stop") && bot:
 		if _, err := os.Lstat(bsdRcScript); err != nil {
 			return errors.New("the bot is not installed: " + freebsdShentu + " service install --bot")
@@ -250,7 +260,12 @@ func installBSDBot(ctx context.Context) error {
 	return nil
 }
 
-func uninstallBSDPatrol() error {
+func uninstallBSDPatrol(ctx context.Context) error {
+	// The patrol ends blocks past their end: without it pf's would stay,
+	// so pf goes back as it was too.
+	if err := uninstallBSDPf(ctx); err != nil {
+		return err
+	}
 	if err := removeBSDFile(bsdCronFile); err != nil {
 		return err
 	}
