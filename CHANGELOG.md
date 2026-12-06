@@ -227,9 +227,11 @@ Chinese for the zh-TW pages; keep the two in step.
 - Python: a module imported under another name is that module for a sanitizer called through it:
   after `import markupsafe as m` or `import sqlalchemy as sa`, `m.escape(...)` and `sa.text(...)` count
   as `markupsafe.escape(...)` and `sqlalchemy.text(...)` (before, an alias read as a name bound again,
-  so the call did not clean, and input passed through it was reported). Also `import markupsafe as html`
-  and an `import ... as` inside a function. Not when the alias is assigned again, a parameter, another
-  module's in another import of the file, a module of the project, or a `with ... as` name.
+  so the call did not clean, and input passed through it was reported). Also `import markupsafe as html`,
+  an `import ... as` inside a function, a later item of an import line (`import a as n, markupsafe as m`)
+  and of a bracketed list (`from os import (sep, path as p)`). Not when the alias is assigned again, a
+  parameter, another module's in another import of the file, a module of the project, a `with ... as`
+  name, or the module is bound through a string (`sys.modules['markupsafe'] = x`).
 
 ### Upgrade notes
 
