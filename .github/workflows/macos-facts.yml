@@ -36,12 +36,17 @@ jobs:
           sudo ./hostfacts -record fixture > live.json
           sudo chown -R "$(id -un)" fixture live.json
           ./hostfacts -replay fixture > replayed.json
+          # Replay is compared on these fields only: privilege, the listeners'
+          # status and count, the connections' status and count, screen
+          # sharing and auth events. The rest of the documents differs by
+          # design (masked names and addresses) and is not compared here.
           for f in live.json replayed.json; do
-            echo "--- $f"
             jq -c '{privilege: .privilege.value, listeners: [.listeners.status, .listeners.detail, (.listeners.value|length)],
               connections: [.connections.status, .connections.detail, .connections.value.established],
-              screen_sharing: .remote_access.screen_sharing, auth_events: [.auth_events.status, .auth_events.reason, .auth_events.detail, .auth_events.value]}' "$f"
+              screen_sharing: .remote_access.screen_sharing, auth_events: [.auth_events.status, .auth_events.reason, .auth_events.detail, .auth_events.value]}' "$f" > "$f.fields"
+            echo "--- $f"; cat "$f.fields"
           done
+          diff live.json.fields replayed.json.fields
           jq -e '.privilege.value.elevated == true' live.json
           jq -e '.listeners.status == "ok"' live.json
           jq -e '.connections.status == "ok" and (.connections.value.established | type == "number")' live.json
