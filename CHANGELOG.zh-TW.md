@@ -9,6 +9,9 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - Windows `block_ip` 的清理：封鎖已結束、規則和排程工作都已不在時，patrol 直接移除紀錄，不啟動 PowerShell；uninstall 只移除 `\Shentu\` 裡名稱完全符合 shentu 格式的排程工作（`Shentu-Block-` 加位址，大小寫要相同）。
 - Windows：攻擊偵測會讀 IIS 的存取紀錄（W3C 格式，IIS 的預設），patrol 和 `shentu detect` 都會讀。每個站台的紀錄資料夾從 applicationHost.config 找（站台自己的 `<logFile>`，沒有就用站台預設，再加上 `W3SVC<id>`），每個站台讀最新的兩個檔案，所以 IIS 換到下一個檔案之後，上一個檔案的結尾也會讀到。欄位照上方 `#Fields` 那一行列出的先後讀，IIS 在檔案中間寫了新的一行也一樣。只有 SYSTEM、Administrators、TrustedInstaller 能改動檔案，以及它上方到紀錄資料夾為止的每一層資料夾，而且再往上到磁碟根目錄為止，沒有其他人能把資料夾換掉時（磁碟根目錄讓 Users 建資料夾不算），這份紀錄才算驗證過；其他紀錄的內容都當成沒有驗證。IIS 沒裝 HTTP Logging 角色服務時不會寫存取紀錄，這一輪的通知會寫明；紀錄資料夾換成實際路徑後不是完整路徑、站台只寫到 ETW、站台設定放在別的檔案（`configSource`）時也一樣。
 - Windows：可以在系統管理員權限的命令列執行 `shentu setup`，問題和 Linux 相同。它會把 `%ProgramData%\Shentu` 設成只有 SYSTEM 和 Administrators 能讀寫（別人先建立的資料夾會拒絕），每個檔案都重新寫一份，不沿用舊檔案的權限（金鑰寫在其中的 `env` 檔），輸入金鑰時不顯示，最後安裝並啟動 `Shentu` 服務；設定 bot 要回答問題時，也會安裝並重新啟動 `ShentuBot`，讓它讀到新的設定。Shentu 服務正在執行時再跑一次 setup，會重新啟動它，讓新的設定生效（失敗時會提示執行 `shentu service stop` 和 `shentu service start`）。服務正在啟動或停止時會先等它完成；啟動類型被改成「手動」或「停用」時會改回隨 Windows 啟動；服務執行的是別的執行檔時會拒絕。只收通知時會停掉 `ShentuBot` 並設成停用。要用本機模型，請先安裝並啟動 Ollama for Windows。
+- Windows：攻擊偵測的封鎖建議和自動事件調查開始和 Linux 一樣運作，閘門相同：attack 和 incident 這兩種派遣在 Windows 上也讀 `attack_attempts`，可以提出封鎖建議；建議的按鈕只會封鎖出現在驗證過的 L2 或 L3 群組裡的位址，或在 Security 紀錄裡有自己登入事件的位址（登入失敗 4625，或遠端登入成功 4624，類型 3、8、10），和 Linux 上 sshd 的登入事件一樣算數。只有 L1、沒有驗證、overflow 群組時不會封鎖，從 Telegram 也無法跳過這些檢查。從某個位址遠端登入成功過，那個位址就有證據、可以被封鎖，所以管理用的位址要放進 `[tools] admin_networks`。`[agents] auto_incident` 預設關閉，`[bot] interaction` 要 3 以上才有按鈕，`[bot] confirm` 預設 2（✅ 加動態密碼）。bot 只在以提升權限執行（ShentuBot 是 LocalSystem）、Windows 防火牆和工作排程器服務都在執行，而且封鎖規則會生效（目前的設定檔有開防火牆、群組原則會讀本機規則）時才能動手；不能動手時，紀錄會寫出原因。Windows 上的 `block_ip` 也不會封鎖有 WinRM 連線的位址（5985、5986 和 WinRM listener 設定的埠）；讀不到 listener 設定時，每一次封鎖都會拒絕並說明原因。bot 訊息裡的指令改成 Windows 上的寫法（在系統管理員命令列執行 `shentu …`，不是 `sudo shentu …`）。
+- `[tools] admin_networks`（Linux 和 Windows）：管理這台伺服器所用的網段或位址。`block_ip` 不會封鎖其中的位址，不論是從聊天按鈕還是在伺服器上，兩個平台的訊息相同。預設是空的，行為不變；有一項無法解析時，設定檔載入失敗，並指出是哪一項；`::ffff:` 寫法的 IPv4 網段長度小於 /96 時也一樣。IPv4 和 IPv6 要分開寫：`::/0` 不包含 IPv4。寫了 `0.0.0.0/0` 或 `::/0` 時照樣載入，但會提出警告，因為那一類位址全部都不能封鎖。
+- `shentu setup` 開始時，會移除之前執行到一半、還沒改名就停下所留下的新檔（`env.<數字>.tmp` 可能含有舊的金鑰）：只移除名稱符合、而且是 root（Windows 上是 SYSTEM 或 Administrators）擁有的一般檔案。
 - `shentu setup`（所有系統）：金鑰、Webhook 網址和 bot token 只在輸入時能不顯示的地方詢問。命令列無法關閉回顯時不會詢問，請設定 `SHENTU_API_KEY`、`SHENTU_NOTIFY_URL` 或 `SHENTU_BOT_TOKEN`；用 `--provider` 時也可以從管線或檔案把金鑰送進 stdin。setup 寫的每個檔案都會先寫成同一資料夾裡隨機名稱的新檔，再改名換掉舊檔；擁有者是 root，`env` 是 0600，`llm.toml` 和 `setup.toml` 的舊檔權限比較嚴格時沿用。`env`、`llm.toml`、`setup.toml` 是連結時一律拒絕（請移除連結後重跑），所有系統都一樣。`/etc/shentu` 會在詢問之前建立，而且必須是 root 的、不是連結、群組和其他人不能寫入，否則 setup 會停止（不會自動修改）；這個資料夾不存在時，`setup --provider` 不再失敗；不在命令列執行時的錯誤訊息改成寫明 `SHENTU_API_KEY`。
 - IIS 紀錄：沒有 `#Fields` 的檔案只往回找一次，不會每一輪都找；用正斜線寫的紀錄資料夾（`D:/logs`）會當成 `D:\logs` 讀。
 - 設計變更：app_code_audit 不再把「跨檔追蹤確定有檢查」的發現列在 findings 裡。確定的條件是：這次稽核每個檔案的跨檔追蹤都完整跑完、中間沒有截斷（沒有碰到上限、沒有被截斷或不確定的呼叫、沒有超時）；沒有任何一個檔案的追蹤報這一行；而且追這個檔案的呼叫時，每個輸入到達這個 sink 之前都停在某個 sanitizer 或檢查（`checked_by`）。這種發現會移到 JSON 的 `checked`，帶 `"suppressed": true`、`suppressed_reason` 和它的 `checked_by`；`injection_findings_checked` 是這類發現的數量，注入類的計數不算這些發現。`shentu patrol` 會寫出數量，`shentu patrol --dry-run --show-checked` 會把這些發現和其他發現一起列出來，每一行標上 `[checked_by 檔案:行]`（不加 `--dry-run` 時，`--show-checked` 會照舊推送這些發現）。攻擊偵測的漏洞面仍然包含這些發現的 sink。三個條件缺任何一個，發現就照舊列出和推送，標上 `checked_by`。cvebench 用同樣的方式移出，在「Moved to checked」逐行列出被移出的行和對應的檢查，也會列出只有算上這些發現才抓得到的案例；`-show-checked` 會保留這些發現。
@@ -19,14 +22,20 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - TypeScript（.tsx）：JSX tag 帶型別參數時（`<List<Item> value={v} />`、`<List<Item>>{...}</List>`、`<ui.List<A<B>> />`），型別參數在對應的 `>` 結束，tag 會讀到真正的結尾。之前型別參數的 `>` 被當成 tag 結尾，後面的屬性被當成文字；自閉合的 tag 一直沒有關上，檔案其餘部分沒有分析，之後的程式碼（包括 sink）也不會報告。
 - PHP：沒有人呼叫的方法，透過屬性呼叫同一個檔案宣告的類別（`private C $c;`、建構子的 `private C $c` 參數，或建構子用 `new C()` 設定、沒寫型別的 private 屬性）時，現在會追進那個類別的方法：這種方法裡的 `$this->c->m($_GET['x'])`，單獨掃描和專案掃描都會報 `C::m` 裡的 sink。之前只有方法有人呼叫，或 `C` 宣告在別的檔案時才會報。
 
+### 升級說明
+
+- 設定資料夾（`/etc/shentu`，或 `SHENTU_CONFIG` 所在的資料夾）是連結、不是 root 的、或群組和其他人可以寫入時，`shentu setup` 現在會停止，不做任何修改；其中的 `env`、`llm.toml`、`setup.toml` 是連結時也一樣。修法：`sudo chown root /etc/shentu && sudo chmod go-w /etc/shentu`；連結改成實際的資料夾或檔案。Windows 上的 `%ProgramData%\Shentu` 必須只有 SYSTEM 和 Administrators 能存取，和服務原本的要求相同。巡邏和 bot 讀設定的方式不變。
+
 ### 已知問題
 
 - Windows 上的 `block_ip` 和 Linux 一樣：`SSH_CLIENT` 裡的位址照原樣比對（沒有正規化）；SSH 連線只認 22 埠（sshd 改用其他埠時不受保護）；讀完連線表到寫入規則之間新建的連線不受保護。兩個平台之後一起修。
 - Windows 上的 `block_ip` 會檢查 Windows 防火牆有開、群組原則沒有不讀本機規則；MDM（Intune）設定的防火牆政策沒有檢查，在這種政策下封鎖規則可能沒有效果。
-- Windows 上的攻擊偵測不讀錯誤紀錄，所以那裡的嘗試都沒有錯誤紀錄可以證明；IIS 的集中紀錄（所有站台寫在同一個檔案）和 IIS、NCSA、自訂格式都還不讀（用這些格式的站台會列為沒有讀）。IIS 記下的路徑（`cs-uri-stem`）是解析過的：`/a/../b` 和路徑裡編碼過的斜線、點，都記成解析後的路徑，所以 IIS 上看不到路徑裡的穿越和編碼手法（查詢字串照原樣記錄，讀法和 Linux 相同）。一行在 16 KiB 處被截斷、而且截在用戶端位址之前（查詢字串很長）時，整行算沒有解析，不會讀。Windows 上由偵測提出的封鎖建議之後才會加上。IIS 紀錄上方的資料夾如果是指到其他磁碟的 junction，只檢查它本身，不檢查它目標的上層資料夾。
+- Windows 上的攻擊偵測不讀錯誤紀錄，所以那裡的嘗試都沒有錯誤紀錄可以證明；IIS 的集中紀錄（所有站台寫在同一個檔案）和 IIS、NCSA、自訂格式都還不讀（用這些格式的站台會列為沒有讀）。IIS 記下的路徑（`cs-uri-stem`）是解析過的：`/a/../b` 和路徑裡編碼過的斜線、點，都記成解析後的路徑，所以 IIS 上看不到路徑裡的穿越和編碼手法（查詢字串照原樣記錄，讀法和 Linux 相同）。一行在 16 KiB 處被截斷、而且截在用戶端位址之前（查詢字串很長）時，整行算沒有解析，不會讀。IIS 上能到 L3 的嘗試比 Linux 少（沒有錯誤紀錄可以證明），所以那裡的自動事件調查也會比較少；需要的證據相同。IIS 紀錄上方的資料夾如果是指到其他磁碟的 junction，只檢查它本身，不檢查它目標的上層資料夾。
+- Windows 上的 `block_ip` 不讀 WinRM 的相容 listener（設了 `EnableCompatibilityHttpListener` 或 `EnableCompatibilityHttpsListener` 時的 80、443）：經由它的連線不受保護。WinRM listener 設在 443 時，所有連到這台伺服器 HTTPS 的用戶端都受保護，所以那裡的攻擊位址封不到。
+- 同時執行兩個 `shentu setup` 時，一個可能刪掉另一個還沒改名的新檔，那一個就會停下並回報錯誤（不會寫入其他內容）。
 - stdin 是管線時，`shentu setup` 會照常讀取金鑰：經由 `ssh -T`（伺服器上不配 pty）執行時，你這端的程式可能會在輸入時顯示金鑰。請改用 `ssh -t` 或 `SHENTU_API_KEY`。
 - Windows 上，setup 會立刻重新啟動執行中的 `Shentu` 服務，巡邏進行到一半也一樣：這一輪的進度不會存下來，下一輪可能再送一次同樣的告警。
-- Windows 上的 `shentu setup` 不會安裝 Ollama；bot 在 Windows 上還不能改防火牆，`interaction` 設成 3、4 時只會回答問題。bot 自己的訊息仍然寫 `sudo shentu …`。
+- Windows 上的 `shentu setup` 不會安裝 Ollama。
 - Windows 上的 `block_ip`：到期工作的開始時間寫明 UTC 時差；如果到期工作沒有準時執行（例如封鎖期間改了主機的時間或時區），patrol 會在封鎖到期後的下一輪移除規則。
 
 - 一個檔案的跨檔追蹤報到另一個檔案的發現，如果超過「每條規則每個檔案 20 筆」的上限而沒有列出，另一個檔案的那一行仍可能標上 `checked_by`（不會移到 `checked`）：上限沒列出的筆數只記在追蹤的那個檔案，沒有記到發現所在的檔案。

@@ -120,7 +120,7 @@ LocalSystem, which reading the Security log needs; configuration and state live 
 Step by step, or by hand: [packaging/windows/INSTALL.md](packaging/windows/INSTALL.md).
 
 Limits on Windows: `block_ip` and `unblock_ip` use Windows Firewall rules in the group `Shentu`;
-attack detection reads IIS's W3C logs, and its block proposals are Linux only for now; `shentu setup`
+attack detection reads IIS's W3C logs and proposes blocks as on Linux; `shentu setup`
 does not install Ollama; there is no MSI, and the binary is not code-signed: SmartScreen may warn and Microsoft Defender or another antivirus may
 flag it, because it reads the event log, autostart keys and WMI subscriptions as malware
 scanners do. Check the zip against `checksums.txt` and with

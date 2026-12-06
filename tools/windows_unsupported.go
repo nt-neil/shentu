@@ -14,6 +14,7 @@ var windowsSupported = map[string]bool{
 	"package_vulns": true, "app_vulns": true, "app_code_audit": true, "site_profile": true,
 	"file_changes": true, "cert_expiry": true, "log_search": true, "notify": true,
 	"block_ip": true, "unblock_ip": true, // Windows Firewall rules in the Shentu group (winfirewall.go)
+	"attack_attempts": true, // the patrol's attack state (IIS, #369): read the same as on Linux
 }
 
 // darwinSupported are the tools that read macOS itself; the others still
