@@ -60,3 +60,20 @@ func TestSSHMatchUnknownSaid(t *testing.T) {
 		}
 	}
 }
+
+// A Match block judged unknown with nothing unread still names what it can
+// (S-390-4): the config and the global setting that is unknown.
+func TestSSHMatchUnknownEvidence(t *testing.T) {
+	f := facts()
+	f.RemoteAccess.SSH = hostenv.OK(hostenv.SSHConfig{ConfigPath: "/etc/ssh/sshd_config", Match: "yes", MatchPassword: "unknown",
+		Settings: map[string]string{"permitrootlogin": "no", "passwordauthentication": "no", "kbdinteractiveauthentication": "no", "usepam": "unknown"}})
+	for _, x := range sshSettings(f) {
+		if x.Check == "ssh.settings" && x.Status == StatusCannotTell {
+			if x.Evidence != "/etc/ssh/sshd_config: a Match block, with UsePAM unknown" {
+				t.Errorf("evidence %q", x.Evidence)
+			}
+			return
+		}
+	}
+	t.Errorf("no cannot_tell")
+}

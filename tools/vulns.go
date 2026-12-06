@@ -85,6 +85,8 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	case "darwin":
 		out, err := macOSVulns(ctx, hc)
 		return out, nil, err
+	case "freebsd":
+		return freebsdVulns(ctx, hc)
 	}
 	eco, feed, set, setPartial, err := installedSet(ctx)
 	if err != nil {

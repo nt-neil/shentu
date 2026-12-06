@@ -32,6 +32,11 @@ var darwinSupported = map[string]bool{
 	"block_ip":   true, "unblock_ip": true, // M3: pf, anchor com.apple/shentu (pffirewall.go)
 }
 
+// freebsdSupported are the tools with a real result on FreeBSD so far.
+var freebsdSupported = map[string]bool{
+	"package_vulns": true, // F2: pkg audit against the host's VuXML (freebsdvulns.go)
+}
+
 // SupportedOn says whether tool name gives a real result on goos.
 func SupportedOn(name, goos string) bool {
 	switch goos {
@@ -41,6 +46,8 @@ func SupportedOn(name, goos string) bool {
 		return windowsSupported[name]
 	case "darwin":
 		return darwinSupported[name]
+	case "freebsd":
+		return freebsdSupported[name]
 	}
 	return false
 }

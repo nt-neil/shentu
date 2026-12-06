@@ -15,6 +15,12 @@ Chinese for the zh-TW pages; keep the two in step.
   `PasswordAuthentication`). Not run as root, processes and listeners are said partial (other users'
   may be hidden). An answer from pkg, sockstat, freebsd-version or ps that is empty or not understood
   is said unknown or partial, never read as none.
+- FreeBSD: `package_vulns` checks the installed packages with `pkg audit` against FreeBSD's
+  vulnerability database (VuXML) as the host keeps it, and marks those on CISA's KEV list. When pkg is
+  missing, the database is missing, more than 7 days old (`pkg audit -F` fetches it; FreeBSD's daily
+  security run does), not a regular file, under 1 MB or dated ahead of the clock, or pkg's answer is
+  not understood, it says it cannot tell, never that nothing is vulnerable. The base system's patches
+  are not checked yet.
 - FreeBSD: `shentu service install|uninstall|start|stop|status [--bot]`, run as root. Cron runs the
   patrol every 30 minutes and the daily report at 09:00 (`/usr/local/etc/cron.d/shentu`); the bot runs
   under daemon(8) from rc.d (`/usr/local/etc/rc.d/shentu_bot`), started again 30 seconds after it
