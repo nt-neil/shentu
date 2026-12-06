@@ -91,6 +91,9 @@ func FreeBSDAudit(ctx context.Context, src Source) (Audit, error) {
 			Issues     []json.RawMessage `json:"issues"`
 		} `json:"packages"`
 	}
+	if !JSONUniqueKeys(r.Stdout) { // a repeated pkg_count or package: only the last would be read (N-392-2)
+		return a, errors.New("pkg audit's answer was not understood (a name repeated in an object)")
+	}
 	if err := json.Unmarshal(r.Stdout, &raw); err != nil || raw.PkgCount == nil {
 		return a, fmt.Errorf("pkg audit's answer was not understood (%v)", err)
 	}

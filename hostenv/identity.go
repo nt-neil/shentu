@@ -798,9 +798,14 @@ func (m *Masker) plistValue(v any, ips, users, versions bool) any {
 // pkgAudit masks pkg audit's JSON answer string by string, keys too, but
 // keeps an issue's url that is a whole VuXML address: the id names a
 // published advisory, not this machine (N-392-1). The same text anywhere
-// else is masked. An answer that is not one JSON object is masked as text.
-// Nothing masked: the answer is kept as written.
+// else is masked. An answer that is not one JSON object, or names a key
+// twice in an object (the value decoding drops would go unread: N-392-2),
+// is masked as text. Kept as written only when nothing was masked and the
+// text, less the urls kept, has nothing the text masking would change.
 func (m *Masker) pkgAudit(s string, ips, users bool) string {
+	if !JSONUniqueKeys([]byte(s)) {
+		return m.text(s, ips, users)
+	}
 	dec := json.NewDecoder(strings.NewReader(s))
 	dec.UseNumber()
 	var top any
@@ -810,11 +815,13 @@ func (m *Masker) pkgAudit(s string, ips, users bool) string {
 	if _, ok := top.(map[string]any); !ok {
 		return m.text(s, ips, users)
 	}
+	var kept []string
 	var walk func(v any, path []string) any
 	walk = func(v any, path []string) any {
 		switch x := v.(type) {
 		case string:
 			if len(path) == 5 && path[0] == "packages" && path[2] == "issues" && path[4] == "url" && vuxmlURL.MatchString(x) {
+				kept = append(kept, x)
 				return x
 			}
 			return m.text(x, ips, users)
@@ -835,7 +842,13 @@ func (m *Masker) pkgAudit(s string, ips, users bool) string {
 	}
 	masked := walk(top, nil)
 	if reflect.DeepEqual(masked, top) {
-		return s
+		rest := s
+		for _, u := range kept {
+			rest = strings.ReplaceAll(rest, u, "")
+		}
+		if m.text(rest, ips, users) == rest { // a second look, at the text as written
+			return s
+		}
 	}
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
@@ -844,4 +857,59 @@ func (m *Masker) pkgAudit(s string, ips, users bool) string {
 		return m.text(s, ips, users)
 	}
 	return strings.TrimSuffix(b.String(), "\n") + s[len(strings.TrimRight(s, "\n")):]
+}
+
+// JSONUniqueKeys says whether b is JSON in which no object names a key
+// twice. Decoding keeps the last of a repeated key and drops the others
+// unseen: a reader that must see every value refuses such input.
+func JSONUniqueKeys(b []byte) bool {
+	type frame struct {
+		obj     bool
+		wantKey bool
+		keys    map[string]bool
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var st []*frame
+	valueDone := func() {
+		if n := len(st); n > 0 && st[n-1].obj {
+			st[n-1].wantKey = true
+		}
+	}
+	for {
+		t, err := dec.Token()
+		if err == io.EOF {
+			return len(st) == 0
+		}
+		if err != nil {
+			return false
+		}
+		if n := len(st); n > 0 && st[n-1].obj && st[n-1].wantKey {
+			if d, ok := t.(json.Delim); ok && d == '}' {
+				st = st[:n-1]
+				valueDone()
+				continue
+			}
+			k, ok := t.(string)
+			if !ok || st[n-1].keys[k] {
+				return false
+			}
+			st[n-1].keys[k], st[n-1].wantKey = true, false
+			continue
+		}
+		switch t {
+		case json.Delim('{'):
+			st = append(st, &frame{obj: true, wantKey: true, keys: map[string]bool{}})
+		case json.Delim('['):
+			st = append(st, &frame{})
+		case json.Delim(']'):
+			if len(st) == 0 {
+				return false
+			}
+			st = st[:len(st)-1]
+			valueDone()
+		default:
+			valueDone()
+		}
+	}
 }

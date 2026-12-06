@@ -140,7 +140,67 @@ func TestMaskPkgAuditUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := (&Masker{}).pkgAudit(string(r.Stdout), true, true); got != string(r.Stdout) {
+	m := &Masker{}
+	m.init()
+	if got := m.pkgAudit(string(r.Stdout), true, true); got != string(r.Stdout) {
 		t.Errorf("masked again:\n%s\nwas\n%s", got, r.Stdout)
+	}
+}
+
+// N-392-2: a key named twice in one object. Decoding keeps the last and
+// drops the others unseen; the masker masks such an answer as text, so
+// the dropped value cannot carry a machine id into the fixture.
+func TestMaskPkgAuditRepeatedKeys(t *testing.T) {
+	id := "e1dd9b5a-" + "6d5d-11f0-b2d4-" + "a8a1599412c6"
+	mach := "0f3c2b1a-" + "aaaa-4bbb-8ccc-" + "1234567890ab"
+	url := func(u string) string { return "https://vuxml.FreeBSD.org/freebsd/" + u + ".html" }
+	issue := `{"url":"` + url(id) + `"}`
+	for name, out := range map[string]string{
+		"description": `{"pkg_count":1,"packages":{"sudo":{"version":"1","issue_count":1,"issues":[{"url":"` + url(id) + `","description":"` + mach + `","description":"plain"}]}}}`,
+		"top note":    `{"note":"` + mach + `","note":"x","pkg_count":1,"packages":{"sudo":{"version":"1","issue_count":1,"issues":[` + issue + `]}}}`,
+		"package":     `{"pkg_count":1,"packages":{"x":{"version":"` + mach + `","issue_count":1,"issues":[` + issue + `]},"x":{"version":"1","issue_count":1,"issues":[` + issue + `]}}}`,
+		"url":         `{"pkg_count":1,"packages":{"sudo":{"version":"1","issue_count":1,"issues":[{"url":"` + url(mach) + `","url":"` + url(id) + `"}]}}}`,
+	} {
+		m := &Masker{}
+		m.init()
+		if got := m.pkgAudit(out, true, true); strings.Contains(got, mach) {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}
+
+// N-392-2: the parser refuses a repeated name too: a second pkg_count or
+// package would hide the first.
+func TestFreeBSDAuditRepeatedKeys(t *testing.T) {
+	fresh := FileStat{Mode: 0o444, Size: 10683868, ModTime: time.Date(2026, 11, 11, 3, 0, 0, 0, time.UTC)}
+	issue := `{"url":"https://vuxml.FreeBSD.org/freebsd/d6c19e8c-6806-11ee-9464-b42e991fc52e.html"}`
+	for name, out := range map[string]string{
+		"pkg_count":   `{"pkg_count":2,"pkg_count":1,"packages":{"curl":{"version":"7","issue_count":1,"issues":[` + issue + `]}}}`,
+		"package":     `{"pkg_count":1,"packages":{"curl":{"version":"7","issue_count":1,"issues":[` + issue + `]},"curl":{"version":"8","issue_count":1,"issues":[` + issue + `]}}}`,
+		"url":         `{"pkg_count":1,"packages":{"curl":{"version":"7","issue_count":1,"issues":[{"url":"x","url":"https://vuxml.FreeBSD.org/freebsd/d6c19e8c-6806-11ee-9464-b42e991fc52e.html"}]}}}`,
+		"description": `{"pkg_count":1,"packages":{"curl":{"version":"7","issue_count":1,"issues":[{"description":"a","description":"b","url":"https://vuxml.FreeBSD.org/freebsd/d6c19e8c-6806-11ee-9464-b42e991fc52e.html"}]}}}`,
+	} {
+		h := auditHost{freebsdHost(), map[string]FileStat{VuXMLPath: fresh, FreeBSDPkg: {Mode: 0o755}}}
+		h.cmds[argvKey(pkgAuditArgv)] = CmdResult{Stdout: []byte(out), ExitCode: 1}
+		if _, err := FreeBSDAudit(context.Background(), h); err == nil || !strings.Contains(err.Error(), "not understood") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestJSONUniqueKeys(t *testing.T) {
+	for in, want := range map[string]bool{
+		`{"a":1,"b":{"a":2},"c":[{"a":1},{"a":2}]}`: true,
+		`{"a":1,"a":2}`:             false,
+		`{"a":{"b":1,"b":1}}`:       false,
+		`[{"a":1,"a":1}]`:           false,
+		`{"a":[1,{"b":[]}],"c":{}}`: true,
+		`{"a":1}{"a":1}`:            true, // two documents: checked one by one
+		`{"a":`:                     false,
+		`{"ab":1,"ab":2}`:           false, // the same name, escaped
+	} {
+		if got := JSONUniqueKeys([]byte(in)); got != want {
+			t.Errorf("%s: %v", in, got)
+		}
 	}
 }
