@@ -1,6 +1,7 @@
 package hostenv
 
 import (
+	"fmt"
 	"io/fs"
 	"path"
 	"strings"
@@ -75,4 +76,31 @@ func darwinLogOwner(src Source, dir string) int {
 		return -1
 	}
 	return st.UID
+}
+
+// TreeOwner looks at the folders from / down to dir without following a
+// link: user is true when one of them is not root's (a user's tree, as
+// Homebrew's), and owner is dir's own owner. A link on the way, or a
+// folder that cannot be looked at, is an error.
+func TreeOwner(src Source, dir string) (owner int, user bool, err error) {
+	cur := "/"
+	st, err := Lstat(src, cur)
+	if err != nil {
+		return -1, false, err
+	}
+	user = st.UID != 0
+	for _, part := range strings.Split(strings.Trim(dir, "/"), "/") {
+		if part == "" {
+			continue
+		}
+		cur = path.Join(cur, part)
+		if st, err = Lstat(src, cur); err != nil {
+			return -1, false, err
+		}
+		if st.Mode&fs.ModeSymlink != 0 || !st.Mode.IsDir() {
+			return -1, false, fmt.Errorf("%s is not a folder (a link?)", cur)
+		}
+		user = user || st.UID != 0
+	}
+	return st.UID, user, nil
 }

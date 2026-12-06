@@ -36,8 +36,9 @@ Chinese for the zh-TW pages; keep the two in step.
 - macOS: web attack detection reads Homebrew's nginx and Apache logs at their default paths (both
   prefixes), as unverified sources: Homebrew's folders are a user's, so attempts are reported but a
   block cannot be approved from Telegram on their word alone. Every role of the agent runs on macOS
-  (patrol, attack and incident too), `attack_attempts` works there, and the automatic incident
-  check is made as on Linux and Windows. Read as root, a log is read only as a regular file with one
+  (patrol, attack and incident too), and `attack_attempts` works there. Homebrew's logs are
+  unverified, so they never start the automatic incident check; verified sources, such as failed
+  SSH logins from the unified log, work as on Linux and Windows. Read as root, a log is read only as a regular file with one
   link owned by its Homebrew folder's owner (checked on the file opened), so a link there to another
   file is not read, nor is a log written as root (a server started with sudo). A log written elsewhere by the configuration is not read.
 - macOS: `block_ip` and `unblock_ip` work, with pf, in an anchor of their own (`com.apple/shentu`,

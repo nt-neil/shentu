@@ -52,6 +52,13 @@ func TestReadLogOwnerOnly(t *testing.T) {
 	if err := read("/logs/access.log", me); !errors.Is(err, errNotOwned) {
 		t.Errorf("hard link: %v", err)
 	}
+	// S-387-2: a link, even to the owner's own file, is not read
+	os.Remove(filepath.Join(dir, "elsewhere"))
+	os.WriteFile(filepath.Join(dir, "own"), []byte("own\n"), 0o644)
+	os.Symlink(filepath.Join(dir, "own"), filepath.Join(logs, "linked.log"))
+	if err := read("/logs/linked.log", me); err == nil {
+		t.Errorf("a link to the owner's own file was read")
+	}
 	// no owner set (Linux's logs): not checked here
 	if _, _, err := ReadLog(src, "/logs/access.log", nil, NewBudget(DefaultBudgetBytes, time.Minute), ReadOpts{Want: &hostenv.LogSource{Path: "/logs/access.log"}}, func(Line) {}); err != nil {
 		t.Errorf("no owner set: %v", err)

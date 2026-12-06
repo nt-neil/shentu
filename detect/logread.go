@@ -155,7 +155,11 @@ func openedWin(st hostenv.FileStat, judgedID string) (bool, hostenv.Reason) {
 // On an error opening p the old cursor is returned unchanged.
 func ReadLog(src hostenv.Source, p string, cur *Cursor, b *Budget, opts ReadOpts, fn LineFunc) (Cursor, ReadResult, error) {
 	var res ReadResult
-	f, err := hostenv.OpenLog(src, p)
+	open := hostenv.OpenLog
+	if opts.Want != nil && opts.Want.OwnerUID != nil { // in a user's tree: no link, even to the user's own files (S-387-2)
+		open = hostenv.OpenLogNoFollow
+	}
+	f, err := open(src, p)
 	if err != nil {
 		return keep(cur), res, err
 	}

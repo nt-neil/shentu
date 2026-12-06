@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/nt-neil/shentu/tools"
@@ -103,6 +104,8 @@ func pfOn(ctx context.Context, cfg *Config) error {
 	return nil
 }
 
+var reUUID = regexp.MustCompile(`^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$`)
+
 // pfWarn takes uninstall's warnings about pf.
 var pfWarn io.Writer = os.Stderr
 
@@ -152,6 +155,8 @@ func uninstallPf(ctx context.Context, cfg *Config) error {
 		}
 	case berr != nil: // S-386-1
 		fmt.Fprintln(pfWarn, "warning: shentu's reference on pf was not given back: this start could not be told ("+berr.Error()+")"+off)
+	case !reUUID.MatchString(boot): // S-387-1: kern.boottime, before S-386-2
+		fmt.Fprintln(pfWarn, "warning: shentu's record of its reference on pf is in an older format, so it was not given back"+off)
 	case boot != now:
 		fmt.Fprintln(pfWarn, "warning: shentu's reference on pf was taken before the last restart, so it was not given back"+off)
 	default:
