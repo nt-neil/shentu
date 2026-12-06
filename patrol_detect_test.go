@@ -158,9 +158,9 @@ func TestDetectRoundFailures(t *testing.T) {
 	if len(*out) != 1 || !strings.Contains((*out)[0].text, "漏洞面資料尚未建立") {
 		t.Errorf("stale surface not said: %+v", *out)
 	}
-	detectOS = "freebsd"
+	detectOS = "openbsd"
 	if sum = detectRound(context.Background(), cfg, nil, now, false, false); sum.Due != 0 || sum.Err != "" || sum.Levels != nil {
-		t.Errorf("not linux, windows or macOS: %+v", sum)
+		t.Errorf("not linux, windows, macOS or FreeBSD: %+v", sum)
 	}
 }
 
@@ -410,9 +410,13 @@ func TestBuildSurfaceKeepsCheckedSinks(t *testing.T) {
 	}
 }
 
-// Windows hosts are read too: IIS's logs, through WindowsCollector.
+// Windows hosts are read too: IIS's logs, through WindowsCollector; and
+// FreeBSD's default nginx and Apache logs (F4), through FreeBSDCollector.
 func TestDetectOnWindows(t *testing.T) {
-	if !detectOn("windows") || !detectOn("linux") || !detectOn("darwin") || detectOn("freebsd") {
+	if _, ok := detectSourcesFor("freebsd").(hostenv.FreeBSDCollector); !ok {
+		t.Error("freebsd sources")
+	}
+	if !detectOn("windows") || !detectOn("linux") || !detectOn("darwin") || !detectOn("freebsd") || detectOn("openbsd") {
 		t.Error("detectOn")
 	}
 	if _, ok := detectSourcesFor("windows").(hostenv.WindowsCollector); !ok {

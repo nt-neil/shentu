@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -24,6 +25,8 @@ type pfFake struct {
 	calls    []string
 	addFail  bool
 	killFail bool
+	off      bool // pf not enabled
+	noAnchor bool // the main rules do not name shentu's anchor
 	kills    []string
 }
 
@@ -36,8 +39,14 @@ func (f *pfFake) run(_ context.Context, stdin string, args ...string) ([]byte, e
 	f.calls = append(f.calls, a)
 	fail := errors.New("exit status 1")
 	switch {
+	case a == "-s info" && f.off:
+		return []byte("Status: Disabled for 0 days 00:10:00"), nil
 	case a == "-s info":
 		return []byte("Status: Enabled for 0 days 00:10:00"), nil
+	case a == "-s rules" && f.noAnchor:
+		return []byte("pass all flags S/SA keep state\n"), nil
+	case a == "-s rules" && HostGOOS == "freebsd":
+		return []byte("pass all flags S/SA keep state\n" + `anchor "shentu" all` + "\n"), nil
 	case a == "-s rules":
 		return []byte(`anchor "com.apple/*" all` + "\n"), nil
 	case a == "-a "+pfAnchor()+" -s rules":
@@ -97,9 +106,11 @@ func (f *pfFake) run(_ context.Context, stdin string, args ...string) ([]byte, e
 
 func (f *pfFake) has(ip string) bool { return f.tables[pfTable4][ip] || f.tables[pfTable6][ip] }
 
-func onPf(t *testing.T) *pfFake {
+func onPf(t *testing.T) *pfFake { t.Helper(); return onPfOn(t, "darwin") }
+
+func onPfOn(t *testing.T, goos string) *pfFake {
 	t.Helper()
-	onBlockPlatform(t, "darwin")
+	onBlockPlatform(t, goos)
 	f := &pfFake{t: t, tables: map[string]map[string]bool{}}
 	prevR, prevI, prevP := runPfctl, pfInfra, pfPeers
 	prevD := attackStateDir
@@ -397,5 +408,81 @@ func TestPfBlockCutsStates(t *testing.T) {
 	r, err := blockIP.Run(ctx, &Env{}, ProposalBlockArgs(net.ParseIP("203.0.113.75")))
 	if err != nil || !f.has("203.0.113.75") || r.(map[string]any)["connections_cut"] != false || !strings.Contains(r.(map[string]any)["connections"].(string), "not cut") {
 		t.Errorf("states not cut: %v %v", r, err)
+	}
+}
+
+// F4: on FreeBSD block_ip uses pf's anchor "shentu", which the main rules
+// must name; pf off or the anchor not named is refused, before anything
+// is loaded; the lockout guards (gateway, DNS, an SSH session, SSH_CLIENT)
+// hold, and their reads failing refuses; the patrol's sweep ends a block.
+func TestPfFreeBSD(t *testing.T) {
+	f := onPfOn(t, "freebsd")
+	ctx := context.Background()
+	blockIP := func(_ context.Context, ip, ttl string) (any, error) {
+		countLogins(t, ip)
+		return blockIP.Run(ctx, &Env{}, json.RawMessage(`{"ip":"`+ip+`","ttl":"`+ttl+`","reason":"test"}`))
+	}
+	unblockIP := func(_ context.Context, ip string) (any, error) {
+		return unblockIP.Run(ctx, &Env{}, json.RawMessage(`{"ip":"`+ip+`"}`))
+	}
+	if pfAnchor() != "shentu" {
+		t.Fatalf("anchor %s", pfAnchor())
+	}
+	if _, err := blockIP(ctx, "203.0.113.40", "1h"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.has("203.0.113.40") || !slices.Contains(f.calls, "-a shentu -f -") {
+		t.Fatalf("not blocked in anchor shentu: %v", f.calls)
+	}
+	if _, err := unblockIP(ctx, "203.0.113.40"); err != nil || f.has("203.0.113.40") {
+		t.Fatalf("unblock: %v", err)
+	}
+	for name, ip := range map[string]string{"gateway": "192.0.2.1", "DNS": "192.0.2.53", "SSH session": "198.51.100.22"} {
+		if _, err := blockIP(ctx, ip, "1h"); err == nil || f.has(ip) {
+			t.Errorf("%s %s blocked: %v", name, ip, err)
+		}
+	}
+	t.Setenv("SSH_CLIENT", "198.51.100.77 50000 22")
+	if _, err := blockIP(ctx, "198.51.100.77", "1h"); err == nil || f.has("198.51.100.77") {
+		t.Errorf("SSH_CLIENT blocked: %v", err)
+	}
+	t.Setenv("SSH_CLIENT", "")
+	prevI, prevP := pfInfra, pfPeers
+	pfInfra = func() (map[string]bool, error) { return nil, errors.New("route: x") }
+	if _, err := blockIP(ctx, "203.0.113.41", "1h"); err == nil || !strings.Contains(err.Error(), "gateways and DNS servers could not be read") {
+		t.Errorf("infra unread: %v", err)
+	}
+	pfInfra = prevI
+	pfPeers = func() (map[string]bool, error) { return nil, errors.New("sockstat: x") }
+	if _, err := blockIP(ctx, "203.0.113.42", "1h"); err == nil || !strings.Contains(err.Error(), "active SSH sessions are not known") {
+		t.Errorf("peers unread: %v", err)
+	}
+	pfPeers = prevP
+	// PFCheck itself (the tests stub it out): as root, pf on, anchor named
+	prevE := pfEuid
+	pfEuid = func() int { return 0 }
+	if err := pfReady(ctx); err != nil {
+		t.Errorf("ready: %v", err)
+	}
+	f.off = true
+	if err := pfReady(ctx); err == nil || !strings.Contains(err.Error(), "service install --pf") {
+		t.Errorf("pf off: %v", err)
+	}
+	f.off, f.noAnchor = false, true
+	if err := pfReady(ctx); err == nil || !strings.Contains(err.Error(), `anchor "shentu"`) {
+		t.Errorf("no anchor: %v", err)
+	}
+	f.noAnchor = false
+	pfEuid = func() int { return 1001 }
+	if err := pfReady(ctx); err == nil || !strings.Contains(err.Error(), "FreeBSD runs as root") {
+		t.Errorf("not root: %v", err)
+	}
+	pfEuid = prevE
+	if _, err := blockIP(ctx, "203.0.113.45", "1h"); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := SweepPfBlocks(ctx, time.Now().Add(2*time.Hour))
+	if err != nil || !slices.Contains(removed, "203.0.113.45") || f.has("203.0.113.45") {
+		t.Errorf("sweep: %v %v", removed, err)
 	}
 }
