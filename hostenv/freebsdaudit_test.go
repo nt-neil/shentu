@@ -3,6 +3,7 @@ package hostenv
 import (
 	"context"
 	"io/fs"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -74,5 +75,29 @@ func TestFreeBSDAudit(t *testing.T) {
 				t.Errorf("%s: %+v", name, v)
 			}
 		}
+	}
+}
+
+// A VuXML id in pkg audit's answer names a published advisory: kept when
+// recorded; any other UUID there is still masked.
+func TestMaskKeepsVuXMLIDs(t *testing.T) {
+	id := "e1dd9b5a-" + "6d5d-11f0-b2d4-" + "a8a1599412c6" // assembled: no machine id in the source
+	other := "0f3c2b1a-" + "aaaa-4bbb-8ccc-" + "1234567890ab"
+	out := `{"pkg_count":1,"packages":{"sudo":{"version":"1.8.31","issue_count":1,"issues":[{"cve":["CVE-2021-3156"],"url":"https://vuxml.FreeBSD.org/freebsd/` + id + `.html","description":"` + other + `"}]}}}`
+	h := freebsdHost()
+	h.cmds[argvKey(pkgAuditArgv)] = CmdResult{Stdout: []byte(out), ExitCode: 1}
+	rec := NewRecorder(h)
+	rec.Run(context.Background(), pkgAuditArgv)
+	dir := filepath.Join(t.TempDir(), "fx")
+	if err := rec.Save(dir, &Masker{}); err != nil {
+		t.Fatal(err)
+	}
+	rp, err := LoadReplay(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := rp.Run(context.Background(), pkgAuditArgv)
+	if s := string(r.Stdout); err != nil || !strings.Contains(s, "/freebsd/"+id+".html") || strings.Contains(s, other) {
+		t.Errorf("replayed: %q %v", s, err)
 	}
 }

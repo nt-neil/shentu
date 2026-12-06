@@ -9,6 +9,7 @@ import (
 	"net"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -68,6 +69,7 @@ var (
 	// volume ids) and email addresses (Apple ID, iCloud) identify a machine
 	// or a person whatever the user and host lists say.
 	dotLocalRe = regexp.MustCompile(`\b[A-Za-z0-9][A-Za-z0-9.-]*\.local\b`)
+	vuxmlURLRe = regexp.MustCompile(`https://vuxml\.FreeBSD\.org/freebsd/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.html`)
 	uuidRe     = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
 	// A path in a person's home names their projects and clients; only the
 	// parts the collectors read keep their names.
@@ -208,6 +210,18 @@ func (m *Masker) apply(entries []*entry) []*entry {
 		switch {
 		case isSudoers:
 			s = m.textWith(MaskSudoers, s, !skipIP(e), !skipUser(e)) // sudo's tags kept in its rules
+		case e.Op == "cmd" && slices.Equal(e.Argv, pkgAuditArgv):
+			// A VuXML id (vuxml.FreeBSD.org/freebsd/<uuid>.html) names a
+			// published advisory, not this machine: kept; the rest masked.
+			var ids []string
+			s = vuxmlURLRe.ReplaceAllStringFunc(s, func(u string) string {
+				ids = append(ids, u)
+				return fmt.Sprintf("vuxml-url-%d-end", len(ids)-1)
+			})
+			s = m.text(s, !skipIP(e), !skipUser(e))
+			for i, u := range ids {
+				s = strings.Replace(s, fmt.Sprintf("vuxml-url-%d-end", i), u, 1)
+			}
 		case e.Op == "file" && e.Path == "/etc/nsswitch.conf":
 			// S-388-2: "passwd: files" names a database, not a password;
 			// hosts, users and addresses are still masked.
