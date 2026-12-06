@@ -94,15 +94,19 @@ type Facts struct {
 }
 
 // Connections are the established TCP connections, counted: how many, by
-// remote address and by local port. No process, command line or user.
+// remote address, and by the listener port they came in to. No process,
+// command line or user.
 type Connections struct {
-	Established int            `json:"established"`
-	ByRemote    map[string]int `json:"by_remote,omitempty"`     // the MaxConnRemotes busiest addresses
-	OtherRemote int            `json:"other_remote,omitempty"`  // connections to every other address
-	ByLocalPort map[string]int `json:"by_local_port,omitempty"` // "22", "443": inbound to a listener
+	Established    int            `json:"established"`
+	ByRemote       map[string]int `json:"by_remote,omitempty"`        // the MaxConnRemotes busiest addresses
+	OtherRemote    int            `json:"other_remote,omitempty"`     // connections to every other address
+	ByLocalPort    map[string]int `json:"by_local_port,omitempty"`    // "22", "443": inbound, to a TCP listener's port (the MaxConnRemotes busiest)
+	OtherLocalPort int            `json:"other_local_port,omitempty"` // inbound to every other listener port
+	Outbound       int            `json:"outbound,omitempty"`         // from a local port no TCP listener has: made from this Mac
 }
 
-// MaxConnRemotes is how many remote addresses Connections names.
+// MaxConnRemotes is how many remote addresses, and listener ports,
+// Connections names.
 const MaxConnRemotes = 50
 
 type CollectorInfo struct {

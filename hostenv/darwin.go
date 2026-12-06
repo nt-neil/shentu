@@ -84,7 +84,7 @@ func (c DarwinCollector) Collect(ctx context.Context, src Source) *Facts {
 			}
 		}
 	}
-	conn := c.Connections(ctx, src)
+	conn := c.Connections(ctx, src, f.Listeners)
 	f.Connections = &conn
 	ss := screenSharing(f.Listeners, f.Processes)
 	f.RemoteAccess.ScreenSharing = &ss
@@ -646,6 +646,7 @@ func (DarwinCollector) lsofListeners(ctx context.Context, src Source, why string
 	}
 	var out []Listener
 	seen := map[string]bool{}
+	unread := 0
 	pid, cmd, family, proto := 0, "", "", ""
 	for _, l := range strings.Split(string(r.Stdout), "\n") {
 		if l == "" {
@@ -667,9 +668,13 @@ func (DarwinCollector) lsofListeners(ctx context.Context, src Source, why string
 				continue
 			}
 			i := strings.LastIndexByte(v, ':')
+			if v == "*:*" {
+				continue // not bound to a port
+			}
 			port, err := strconv.Atoi(v[i+1:])
 			if i < 0 || err != nil {
-				continue // "*:*": not bound to a port
+				unread++
+				continue
 			}
 			addr := strings.Trim(v[:i], "[]")
 			p := proto
@@ -692,9 +697,26 @@ func (DarwinCollector) lsofListeners(ctx context.Context, src Source, why string
 	}
 	sortListeners(out)
 	if src.Info().Elevated {
+		if bad := lsofTrouble(r, unread); bad != "" {
+			return Partial(out, ReasonCommandFailed, why+"; from lsof, run as root, "+bad)
+		}
 		return Obs[[]Listener]{Status: StatusOK, Detail: why + "; from lsof, run as root", Value: out}
 	}
 	return Partial(out, ReasonPermission, why+"; lsof lists only this user's processes")
+}
+
+// lsofTrouble is why lsof run as root may have left something out: exit 1
+// is "nothing matched" only with nothing on stderr, and every "n" line must
+// be read.
+func lsofTrouble(r CmdResult, unread int) string {
+	var bad []string
+	if r.ExitCode == 1 && strings.TrimSpace(r.Stderr) != "" {
+		bad = append(bad, "which exited 1 with errors")
+	}
+	if unread > 0 {
+		bad = append(bad, fmt.Sprintf("which wrote %d address line(s) not understood", unread))
+	}
+	return strings.Join(bad, " and ")
 }
 
 func sortListeners(out []Listener) {

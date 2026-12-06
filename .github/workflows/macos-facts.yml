@@ -27,9 +27,10 @@ jobs:
         run: go build -trimpath -o hostfacts ./cmd/hostfacts
       - name: one failed SSH login, so auth_events has something to count
         run: |
-          sudo launchctl enable system/com.openssh.sshd || true
-          sudo launchctl kickstart -k system/com.openssh.sshd || sudo launchctl load -w /System/Library/LaunchDaemons/ssh.plist || true
-          sleep 2
+          sudo launchctl enable system/com.openssh.sshd
+          sudo launchctl kickstart -k system/com.openssh.sshd || sudo launchctl load -w /System/Library/LaunchDaemons/ssh.plist
+          for i in 1 2 3 4 5 6 7 8 9 10; do nc -z 127.0.0.1 22 && break; sleep 1; done
+          nc -z 127.0.0.1 22 || { echo "FAIL: sshd is not listening on 22"; exit 1; }
           ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=5 nosuchuser@127.0.0.1 true || true
       - name: facts as root, recorded
         run: |
@@ -52,8 +53,10 @@ jobs:
           jq -e '.connections.status == "ok" and (.connections.value.established | type == "number")' live.json
           jq -e '.remote_access.screen_sharing.status == "ok"' live.json
           jq -e '.auth_events.status == "ok" or .auth_events.status == "partial"' live.json
+          # the failed login made above is counted
+          jq -e '.auth_events.value.failed_by_source["127.0.0.1"] >= 1' live.json
           # the connections fact carries counts and addresses only
-          jq -e '[.connections.value | paths | map(tostring) | join(".")] | all(test("^(established|by_remote|other_remote|by_local_port)"))' live.json
+          jq -e '[.connections.value | paths | map(tostring) | join(".")] | all(test("^(established|by_remote|other_remote|by_local_port|other_local_port|outbound)"))' live.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
