@@ -182,7 +182,8 @@ Chinese for the zh-TW pages; keep the two in step.
   after the element, a sink too, was not reported.
 - Code audit: a finding at a sink in another file now lists, under `via` (JSON `"via": [{"path",
   "line"}]`), the calls in the scanned file that reach it, where the input enters and a fix often
-  goes: at most 8, by path and line. The patrol text adds `; via path:line, ...` to such a finding and
+  goes: at most 8, by path and line, the calls of every file reaching it whatever order the files are
+  read in. The patrol text adds `; via path:line, ...` to such a finding and
   says once what it is. A finding at a sink in the scanned file has no `via`, and its JSON is as
   before. cvebench adds two columns, caught and fixed FP with caller lines, which also count a finding
   whose `via` is at the fix; the main verdict and the other columns are unchanged.
@@ -198,8 +199,6 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
-- `via`: when several files reach the same sink, the finding is reported once, with the calls of
-  the first file that reports it.
 - `block_ip` on Windows, as on Linux: the address in `SSH_CLIENT` is compared as written (not
   normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and a
   session opened between the connection table's read and the rule being written is not protected.

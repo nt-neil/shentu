@@ -74,3 +74,24 @@ func TestFindingVia(t *testing.T) {
 		}
 	}
 }
+
+// MergeVia gives the same Via whichever file's comes first, each capped as a
+// scan caps it: the first maxVia of both, by path and line.
+func TestMergeViaOrder(t *testing.T) {
+	var a, z []Site
+	for i := range 10 {
+		a = append(a, Site{"a.php", 20 - i})
+		z = append(z, Site{"z.php", i + 1})
+	}
+	a, z = sortVia(a), sortVia(z) // as each file's scan gives them
+	want := []Site{{"a.php", 11}, {"a.php", 12}, {"a.php", 13}, {"a.php", 14}, {"a.php", 15}, {"a.php", 16}, {"a.php", 17}, {"a.php", 18}}
+	for _, got := range [][]Site{MergeVia(a, z), MergeVia(z, a), MergeVia(MergeVia(nil, z), a), MergeVia(MergeVia(a, a), z)} {
+		if !slices.Equal(got, want) {
+			t.Errorf("merged %v, want %v", got, want)
+		}
+	}
+	two := []Site{{"z.php", 2}}
+	if got := MergeVia(two, []Site{{"a.php", 9}}); !slices.Equal(got, []Site{{"a.php", 9}, {"z.php", 2}}) || MergeVia(nil, nil) != nil {
+		t.Errorf("merged %v", got)
+	}
+}

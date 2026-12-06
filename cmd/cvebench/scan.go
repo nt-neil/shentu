@@ -132,7 +132,7 @@ func scan(eng *engine.Engine, root string, scanPath string) scanResult {
 			scanOne, namesIncomplete = ps, ni
 		}
 	}
-	seen := map[string]bool{} // a finding once per release, whichever file's scan found it
+	seen := map[string]int{} // a finding once per release, whichever file's scan found it: its index in r.Findings
 	// a file left out (too deep, too big) has no calls pass: not whole (S-364-1)
 	across, allWhole := map[string]bool{}, !opts.Incomplete && len(opts.IncompleteLangs) == 0
 	for _, rel := range files {
@@ -171,10 +171,13 @@ func scan(eng *engine.Engine, root string, scanPath string) scanResult {
 			r.Cuts[n]++
 		}
 		for _, f := range sc.found {
-			if k := f.RuleID + "\x00" + f.Path + "\x00" + strconv.Itoa(f.Line); !seen[k] {
-				seen[k] = true
-				r.Findings = append(r.Findings, f)
+			k := f.RuleID + "\x00" + f.Path + "\x00" + strconv.Itoa(f.Line)
+			if i, ok := seen[k]; ok {
+				r.Findings[i].Via = engine.MergeVia(r.Findings[i].Via, f.Via) // every file's calls, in no file order
+				continue
 			}
+			seen[k] = len(r.Findings)
+			r.Findings = append(r.Findings, f)
 		}
 	}
 	// As app_code_audit: no CheckedBy on a line some file's calls pass reports,

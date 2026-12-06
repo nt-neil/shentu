@@ -71,6 +71,21 @@ func viaSites(ls []loc) []Site {
 	for _, l := range ls {
 		out = append(out, Site{l.path, l.line})
 	}
+	return sortVia(out)
+}
+
+// MergeVia is the Via of one finding reported through several files' calls
+// (a and b, each as a scan gives it): both, sorted by path and line, the
+// first maxVia. It does not depend on which comes first: each scan's Via
+// holds its own first maxVia, so the first maxVia of both are among them.
+func MergeVia(a, b []Site) []Site {
+	if len(a)+len(b) == 0 {
+		return nil
+	}
+	return sortVia(append(slices.Clone(a), b...))
+}
+
+func sortVia(out []Site) []Site {
 	slices.SortFunc(out, func(x, y Site) int {
 		if c := strings.Compare(x.Path, y.Path); c != 0 {
 			return c
@@ -482,7 +497,9 @@ func (e *Engine) ScanTimed(lang, path string, src []byte) ([]Finding, bool, erro
 
 // Scan applies the rules to one file of the project, following its calls into
 // the project's other files. A finding can name another file: the line in the
-// callee a tainted argument reaches. Each finding is returned once per project.
+// callee a tainted argument reaches. Each finding is returned once per project,
+// with the Via of the file returning it: a caller merging every file's Via
+// (MergeVia, as app_code_audit) scans with ScanCallsPart, which returns each.
 func (p *Project) Scan(path string, src []byte) ([]Finding, error) {
 	out, _, err := p.e.scan(LangOf(path), path, src, p, false, true)
 	return out, err
