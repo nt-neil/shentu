@@ -28,10 +28,18 @@ import (
 //     What a method does with its argument (to a $wpdb sink as is, through
 //     prepare first) is then its summary's to say, not a list of wrappers.
 //
+// A global is written to something else by any other write that names it:
+// $GLOBALS['db'] = ..., foreach (... as $db), $db = &$x, &$db, list($db) = and
+// [$db] =, unset($db), static $db, catch (E $db), a closure's use (&$db) and an
+// arrow function's fn($db) at the top of a file. A write that names no global
+// it can be read from ($$name, ${...}, $GLOBALS[$k], extract(), parse_str()
+// without a result) anywhere in the project turns the globals off for the
+// whole project: no alias, no global object.
+//
 // A file scanned on its own is not changed: only the project's pass reads
-// these. Not read: $GLOBALS['db'], a property written from outside its class
-// ($obj->db = ...), a subclass that sets the property to something else, and
-// interpolated strings ("{$db->prefix}").
+// these. Not read: a property written from outside its class ($obj->db = ...),
+// a subclass that sets the property to something else, and interpolated
+// strings ("{$db->prefix}").
 
 // wpdbFacts lists what a PHP file assigns that the project reads above, in a
 // fixed order:
@@ -41,12 +49,8 @@ import (
 //	"g\x00$x\x00x"        a global $x given anything else
 //	"p\x00class\x00prop\x00w" / "...\x00x" a property of class (lower case) given $wpdb / anything else
 //	"t\x00class"          a class that uses a trait
+//	"o"                   a write to a global it cannot name ($$x, extract(), ...)
 func wpdbFacts(toks []Token, fi *fileIndex) []string {
-	if !slices.ContainsFunc(toks, func(t Token) bool {
-		return t.Kind == Var && t.Text == "$wpdb" || t.word("new") || t.word("global")
-	}) {
-		return nil
-	}
 	cl := closers(toks)
 	scope, traits, _ := phpClassScopes(toks, cl)
 	body, globals, head := phpFuncGlobals(toks, cl)
@@ -83,16 +87,41 @@ func wpdbFacts(toks []Token, fi *fileIndex) []string {
 			continue
 		}
 		tk := toks[i]
-		if tk.Kind != Var || tk.Text == "$this" || tk.Text == "$wpdb" || i+1 >= len(toks) ||
+		if unnamedGlobalWrite(toks, cl, i) {
+			add("o")
+			continue
+		}
+		if tk.Kind == Var && tk.Text == "$GLOBALS" && (i == 0 || !memberOp(true, toks[i-1])) {
+			if name, ok := globalsKey(toks, i); ok && name != "$wpdb" && globalsWritten(toks, cl, i) {
+				if name == "" {
+					add("o") // $GLOBALS[$k] = ...: which global is not known
+				} else {
+					add("g\x00" + name + "\x00x")
+				}
+			}
+			continue
+		}
+		if tk.Kind != Var || tk.Text == "$this" || tk.Text == "$wpdb" || tk.Text == "$GLOBALS" || i+1 >= len(toks) ||
 			i > 0 && (memberOp(true, toks[i-1]) || toks[i-1].op("::") || toks[i-1].op("$")) {
 			continue
 		}
-		if b := body[i]; b >= 0 && !globals[b][tk.Text] || b < 0 && (scope[i] != "" || head[i]) {
-			continue // a function's own variable, a parameter, or a class's property declaration
+		b := body[i]
+		if b >= 0 && !globals[b][tk.Text] || b < 0 && scope[i] != "" {
+			continue // a function's own variable, or a class's property declaration
 		}
 		key := "g\x00" + tk.Text + "\x00"
+		if head[i] {
+			// A function's parameter is its own, but use (&$x) writes the $x the
+			// closure is written in.
+			if i > 0 && toks[i-1].op("&") {
+				if o := enclosingOpen(toks, i); o > 0 && toks[o].op("(") && toks[o-1].word("use") {
+					add(key + "x")
+				}
+			}
+			continue
+		}
 		switch {
-		case indirectWrite(toks, cl, i):
+		case indirectWrite(toks, cl, i), foreachTarget(toks, i), varWrittenBy(toks, i):
 			add(key + "x")
 		case toks[i+1].Kind == Op && phpAssignOps[toks[i+1].Text]:
 			switch v, cls := wpdbValue(toks, cl, i+1); v {
@@ -155,6 +184,103 @@ func wpdbValue(toks []Token, cl []int, op int) (string, string) {
 		}
 	}
 	return "x", ""
+}
+
+// unnamedGlobalWrite reports whether toks[i] starts a write whose variable is
+// not written out: $$name, ${expr}, extract(...), parse_str($s) with no
+// result argument. Any of them may set any global. ($$x reads count too: a
+// write through them is not told from a read here, and they are rare.)
+func unnamedGlobalWrite(toks []Token, cl []int, i int) bool {
+	tk := toks[i]
+	if tk.op("$") && i+1 < len(toks) && (toks[i+1].Kind == Var || toks[i+1].op("{") || toks[i+1].op("$")) {
+		return i == 0 || !memberOp(true, toks[i-1]) && !toks[i-1].op("::") // not $o->$$p or C::$$p
+	}
+	if tk.Kind != Ident || i+1 >= len(toks) || !toks[i+1].op("(") || cl[i+1] >= len(toks) ||
+		i > 0 && (memberOp(true, toks[i-1]) || toks[i-1].op("::") || toks[i-1].word("function") || toks[i-1].word("new")) {
+		return false
+	}
+	switch strings.ToLower(tk.Text) {
+	case "extract":
+		return true
+	case "parse_str":
+		depth := 0
+		for k := i + 2; k < cl[i+1]; k++ {
+			switch {
+			case isOpen(toks[k]):
+				depth++
+			case isClose(toks[k]):
+				depth--
+			case depth == 0 && toks[k].op(","):
+				return false // parse_str($s, $out): into $out
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// globalsKey reads $GLOBALS[...] at toks[i]: the global it names ("$db" for
+// $GLOBALS['db']) or "" when the key is not a plain string; ok is false
+// without an index.
+func globalsKey(toks []Token, i int) (string, bool) {
+	if i+1 >= len(toks) || !toks[i+1].op("[") {
+		return "", false
+	}
+	if i+3 < len(toks) && toks[i+2].Kind == Str && toks[i+3].op("]") {
+		s := toks[i+2].Text
+		if len(s) >= 3 && (s[0] == '\'' || s[0] == '"') && s[len(s)-1] == s[0] && len(toks[i+2].Parts) == 0 &&
+			!strings.ContainsAny(s[1:len(s)-1], `\$'"`) {
+			return "$" + s[1:len(s)-1], true
+		}
+	}
+	return "", true
+}
+
+// globalsWritten reports whether $GLOBALS[...] at toks[i] (an element of it,
+// or deeper) is written: assigned, taken by reference, a foreach target, in
+// list() or [...] =, unset.
+func globalsWritten(toks []Token, cl []int, i int) bool {
+	j := i + 1
+	for j < len(toks) && toks[j].op("[") && cl[j] < len(toks) {
+		j = cl[j] + 1
+	}
+	if j < len(toks) && (toks[j].Kind == Op && phpAssignOps[toks[j].Text] || toks[j].op("++") || toks[j].op("--")) {
+		return true
+	}
+	return indirectWrite(toks, cl, i) || foreachTarget(toks, i) || varWrittenBy(toks, i)
+}
+
+// enclosingOpen is the index of the bracket toks[i] is directly inside, or -1.
+func enclosingOpen(toks []Token, i int) int {
+	depth := 0
+	for j := i - 1; j >= 0 && i-j < 256; j-- {
+		switch {
+		case isClose(toks[j]):
+			depth++
+		case isOpen(toks[j]) && depth > 0:
+			depth--
+		case isOpen(toks[j]):
+			return j
+		}
+	}
+	return -1
+}
+
+// varWrittenBy reports whether toks[i] is written by what it stands in:
+// unset($x), static $x, catch (E $x), an arrow function's parameter fn($x).
+func varWrittenBy(toks []Token, i int) bool {
+	if i > 0 && toks[i-1].word("static") {
+		return true
+	}
+	o := enclosingOpen(toks, i)
+	if o <= 0 || !toks[o].op("(") {
+		return false
+	}
+	switch strings.ToLower(toks[o-1].Text) {
+	case "unset", "fn", "catch":
+		return toks[o-1].Kind == Ident
+	}
+	return false
 }
 
 // qualifyClass names a class as the file writes it in full (\N\C), "" where
@@ -250,6 +376,7 @@ func (p *Project) wpdbX() *wpdbProject {
 		return p.wpdb
 	}
 	w := &wpdbProject{glob: map[string]string{}, props: map[string]map[string]bool{}, trait: map[string]bool{}}
+	off := false
 	for _, f := range slices.Sorted(maps.Keys(p.files)) {
 		fi := p.files[f]
 		if fi.Lang != "php" {
@@ -258,6 +385,8 @@ func (p *Project) wpdbX() *wpdbProject {
 		for _, s := range fi.Wpdb {
 			parts := strings.Split(s, "\x00")
 			switch parts[0] {
+			case "o":
+				off = true
 			case "g":
 				v := parts[2]
 				if v == "n" {
@@ -284,6 +413,13 @@ func (p *Project) wpdbX() *wpdbProject {
 			case "t":
 				w.trait[f+"\x00"+parts[1]] = true
 			}
+		}
+	}
+	if off {
+		// Some file writes a global it does not name: no global is known to be
+		// only $wpdb, or only an object of one class.
+		for k := range w.glob {
+			w.glob[k] = "x"
 		}
 	}
 	p.wpdb = w

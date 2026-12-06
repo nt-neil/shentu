@@ -212,9 +212,14 @@ Chinese for the zh-TW pages; keep the two in step.
 - A callback `[$this, 'm']` or `[static::class, 'm']` reaches `m` of the class the registration is written in;
   an override of `m` in a subclass is not followed, and `[parent::class, 'm']` is not followed at all. An
   `accepted_args` written as a string (`'0'`) or as `-1` counts as not a literal: every argument is passed.
-- `$wpdb` across files is not followed through `$GLOBALS['db']`, a property written from outside its
-  class (`$o->db = ...`), a class that uses a trait or extends a class outside the project, a
-  subclass that sets the property to something else, a string (`"{$db->prefix}"`) or `extract()`.
+- `$wpdb` across files: a global that any file writes some other way (`$GLOBALS['db'] = ...`,
+  `foreach (... as $db)`, `&`, `list()`, `unset()`, `static`, `catch`) is not taken as `$wpdb`, and a
+  write that does not name its variable (`$$name`, `${...}`, `$GLOBALS[$k]`, `extract()`,
+  `parse_str()` with one argument) anywhere in the project turns the cross-file globals off. Not
+  followed: a property written from outside its class (`$o->db = ...`), a class that uses a trait or
+  extends a class outside the project, a subclass that sets the property to something else, a string
+  (`"{$db->prefix}"`). An assignment made in one branch only (`if (...) { $db = $wpdb; }`) still
+  counts: where the branch is not taken, `$db` is not set.
 - A receiver from `global $c` (unless every global assignment of `$c` in the project is `new` of one
   class) or an untyped parameter is not typed, nor a public or protected
   property without a type, nor a function that may return anything else (`return null`) or has a
