@@ -22,8 +22,10 @@ The patrol reads Homebrew's nginx and Apache logs at their default paths
 `/opt/homebrew/var/log/httpd/access_log` and `error_log`, and the same under
 `/usr/local` on Intel Macs). Homebrew's folders belong to the user who
 installed it, so these logs are never verified: attempts are reported, but
-a block cannot be approved from Telegram on their word alone. A log your
-configuration writes somewhere else is not read.
+a block cannot be approved from Telegram on their word alone. The patrol
+reads them as root, so a log is read only when it is a regular file with one
+link, owned by the owner of its Homebrew folder; a link to another file is
+not read. A log your configuration writes somewhere else is not read.
 
 ### Install
 
@@ -126,7 +128,7 @@ macOS 上能做的事：唯讀的盤點和巡邏（帳號、程序、對外開�
 
 ### 網站攻擊偵測
 
-巡邏會讀 Homebrew 的 nginx 和 Apache 記錄檔，位置是預設路徑：`/opt/homebrew/var/log/nginx/access.log` 和 `error.log`、`/opt/homebrew/var/log/httpd/access_log` 和 `error_log`；Intel Mac 則是 `/usr/local` 底下的同一組路徑。Homebrew 的資料夾屬於安裝它的使用者，所以這些記錄檔一律視為未驗證的來源：攻擊嘗試會回報，但不能只憑它們從 Telegram 核准封鎖。設定成寫到其他位置的記錄檔不會讀取。
+巡邏會讀 Homebrew 的 nginx 和 Apache 記錄檔，位置是預設路徑：`/opt/homebrew/var/log/nginx/access.log` 和 `error.log`、`/opt/homebrew/var/log/httpd/access_log` 和 `error_log`；Intel Mac 則是 `/usr/local` 底下的同一組路徑。Homebrew 的資料夾屬於安裝它的使用者，所以這些記錄檔一律視為未驗證的來源：攻擊嘗試會回報，但不能只憑它們從 Telegram 核准封鎖。巡邏以 root 讀取這些檔案，所以只讀一般檔案、只有一個連結，而且擁有者是 Homebrew 資料夾的擁有者；指向其他檔案的連結不會讀取。設定成寫到其他位置的記錄檔不會讀取。
 
 ### 安裝
 

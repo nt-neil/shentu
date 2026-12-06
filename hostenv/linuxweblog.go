@@ -54,6 +54,13 @@ type LogSource struct {
 	// FileUID is the judged file's owner: root, or a server account
 	// (WebAccounts.ServerUIDs) the reader must find it still is.
 	FileUID int `json:"file_uid,omitempty"`
+	// OwnerUID, when set, is the only owner the file read may have, and it
+	// must be a regular file with one link, as the opened file says: a log
+	// in a tree a user owns (Homebrew on macOS) is read as root, so a link
+	// there to a file of root's or another user's is refused, however it
+	// got there (a directory swapped for a link, a hard link). A negative
+	// value: the owner could not be told, nothing is read.
+	OwnerUID *int `json:"owner_uid,omitempty"`
 	// Journal: nginx sends the log to journald (access_log
 	// syslog:server=unix:/dev/log): it is read from the entries of this
 	// unit tagged JournalTag, and an entry is verified only when journald

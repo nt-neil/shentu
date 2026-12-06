@@ -116,6 +116,9 @@ func TestDarwinWebLogs(t *testing.T) {
 	m := map[string]LogSource{}
 	for _, l := range got.Value {
 		m[l.Path] = l
+		if l.OwnerUID == nil || *l.OwnerUID != -1 { // this fake cannot stat the prefix: its owner not told, nothing read
+			t.Errorf("%s: owner %v", l.Path, l.OwnerUID)
+		}
 		if l.Verified || l.Config != "default (Homebrew)" {
 			t.Errorf("%s: verified %v, config %q", l.Path, l.Verified, l.Config)
 		}

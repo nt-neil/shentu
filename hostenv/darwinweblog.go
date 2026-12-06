@@ -1,5 +1,7 @@
 package hostenv
 
+import "strings"
+
 // darwinWebLogs are Homebrew's nginx and Apache httpd logs at the paths its
 // packages write by default, under both of its prefixes (Apple silicon,
 // Intel), in the formats their default configurations use.
@@ -23,14 +25,27 @@ func darwinWebLogs() []LogSource {
 // Linux does with a log a web account can write.
 const darwinLogWhy = "Homebrew's directories belong to a user account, so its logs are read but never verified"
 
-// WebLogs on macOS: the Homebrew logs that are there, none verified. A
+// WebLogs on macOS: the Homebrew logs that are there, none verified, each
+// readable only as a regular file with one link owned by the owner of its
+// Homebrew prefix (OwnerUID: the patrol reads them as root). A
 // configuration that writes elsewhere is not read (known limit).
 func (DarwinCollector) WebLogs(src Source) Obs[[]LogSource] {
 	var out []LogSource
+	owners := map[string]int{}
 	for _, l := range darwinWebLogs() {
 		if !exists(src, l.Path) {
 			continue
 		}
+		prefix := strings.SplitN(l.Path, "/var/log/", 2)[0]
+		uid, ok := owners[prefix]
+		if !ok {
+			uid = -1 // not told: the reader reads nothing
+			if st, err := Stat(src, prefix); err == nil && st.UID >= 0 {
+				uid = st.UID
+			}
+			owners[prefix] = uid
+		}
+		l.OwnerUID = &uid
 		l.Reason, l.Detail = ReasonWebUserWritable, darwinLogWhy
 		l.Config = "default (Homebrew)"
 		out = append(out, l)
