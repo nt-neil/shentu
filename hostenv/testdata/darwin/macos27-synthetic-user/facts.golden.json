@@ -26,7 +26,9 @@
     }
   },
   "resources": {
-    "status": "ok",
+    "status": "partial",
+    "reason": "not_collected",
+    "detail": "available memory not read (mem_available_bytes 0 means not known)",
     "value": {
       "mem_total_bytes": 17179869184,
       "mem_available_bytes": 0,
@@ -329,14 +331,19 @@
       "value": {
         "config_path": "/etc/ssh/sshd_config",
         "settings": {
+          "kbdinteractiveauthentication": "yes",
           "passwordauthentication": "yes",
           "permitemptypasswords": "no",
           "permitrootlogin": "prohibit-password",
           "port": "22",
           "pubkeyauthentication": "yes",
+          "usepam": "yes",
           "x11forwarding": "no"
         },
         "hash": "cfbad366740b6b5b",
+        "set": [
+          "usepam"
+        ],
         "match": "none"
       }
     },

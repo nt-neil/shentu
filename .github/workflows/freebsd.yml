@@ -39,7 +39,7 @@ jobs:
             set -e
             freebsd-version -ku
             case "$(freebsd-version -u)" in 14.5-*) ;; *) echo "FAIL: not FreeBSD 14.5"; exit 1 ;; esac
-            ./hostenv.test -test.run 'FreeBSD|CollectorAllowlists' -test.count=1
+            (cd hostenv && ../hostenv.test -test.run 'FreeBSD|CollectorAllowlists' -test.count=1) # testdata is relative to the package
             # F2: the vulnerability database, and one package pkg audit must
             # find: an old sudo registered by name and version only (no files),
             # in this throwaway VM (VuXML: CVE-2021-3156, on CISA's KEV list)
@@ -54,29 +54,38 @@ jobs:
             # the image's hostname is "freebsd": masked, it would also rename
             # /bin/freebsd-version in the fixture's command keys
             hostname shentu-ci
+            # a listener with a space in its name, on an IPv4-and-IPv6
+            # socket (tcp46: v6only off), for sockstat's rarer lines
+            sysctl net.inet6.ip6.v6only=0
+            cp /usr/bin/nc "/tmp/my daemon"
+            "/tmp/my daemon" -6 -l 4446 > /dev/null 2>&1 &
+            nc_pid=$!
+            sleep 1
+            sockstat -46l
             ./hostfacts -record fixture > live.json
             ./hostfacts -replay fixture > replayed.json
+            kill "$nc_pid"
             chmod -R a+rX fixture live.json replayed.json
       - name: check the facts
         run: |
-          # Replay is compared on these fields only; the rest differs by
-          # design (masked names and addresses).
+          # Live and replay compared whole: only the time, the VM's own
+          # address (masked as 10.0.0.1) and the key fingerprint (the
+          # action's key, masked to a placeholder) differ by design.
           for f in live.json replayed.json; do
-            jq -c '{privilege: .privilege.value, platform: [.platform.status, .platform.value.os, .platform.value.version],
-              packages: [.packages.status, .packages.reason, (.packages.value.items|length)],
-              accounts: [.accounts.status, (.accounts.value|length)], processes: [.processes.status, (.processes.value|length)],
-              listeners: [.listeners.status, .listeners.detail, (.listeners.value|length)], ssh: .remote_access.ssh.status}' "$f" > "$f.fields"
-            echo "--- $f"; cat "$f.fields"
+            jq -S 'del(.collected_at) | (.ssh_keys.value[]?.keys[]?.fingerprint) |= "FP"
+              | (.listeners.value[]?.addr) |= (if test("^(0\\.0\\.0\\.0|127\\.0\\.0\\.1|::|::1|fe80::1%lo0)$") then . else "VM" end)' "$f" > "$f.whole"
           done
-          diff live.json.fields replayed.json.fields
+          diff live.json.whole replayed.json.whole
           jq -e '.collector.name == "freebsd" and .privilege.value.elevated == true' live.json
           jq -e '.platform.status == "ok" and (.platform.value.version | startswith("14."))' live.json
-          jq -e '.resources.status == "ok" and .resources.value.mem_total_bytes > 0' live.json
+          jq -e '.resources.status == "partial" and .resources.value.mem_total_bytes > 0' live.json # available memory not read
           jq -e '.accounts.status == "ok" and (.accounts.value | any(.uid == "0"))' live.json
           jq -e '.processes.status == "ok" and (.processes.value | length) > 5' live.json
           # sshd listens on 22 (the action reaches the VM through it), owner known
           jq -e '.listeners.status == "ok" and (.listeners.value | any(.port == 22 and .pid > 0 and .process == "sshd" and .uid == "0"))' live.json
           jq -e '.remote_access.ssh.status == "ok" or .remote_access.ssh.status == "partial"' live.json
+          # the rarer sockstat line: a name with a space, on a tcp46 socket
+          jq -e '.listeners.value | any(.port == 4446 and .proto == "tcp6" and .process == "my daemon" and .pid > 0)' live.json
           jq -e '.packages.status == "ok" or .packages.reason == "not_installed"' live.json
           # F2: pkg audit found the old sudo, CVE-2021-3156 among its entries
           jq -e '.packages.sudo.version == "1.8.31" and (.packages.sudo.issues | tostring | test("CVE-2021-3156"))' audit.json

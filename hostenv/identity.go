@@ -205,9 +205,14 @@ func (m *Masker) apply(entries []*entry) []*entry {
 		case e.Op == "cmd" && baseName(e.Argv[0]) == "lsof" && strings.Contains(strings.Join(e.Argv, " "), "-F"):
 			s = m.lsofFields(s) // "n192.0.2.1:22": the field letter hides the address from \b
 		}
-		if isSudoers {
+		switch {
+		case isSudoers:
 			s = m.textWith(MaskSudoers, s, !skipIP(e), !skipUser(e)) // sudo's tags kept in its rules
-		} else {
+		case e.Op == "file" && e.Path == "/etc/nsswitch.conf":
+			// S-388-2: "passwd: files" names a database, not a password;
+			// hosts, users and addresses are still masked.
+			s = m.textWith(func(t string) string { return t }, s, !skipIP(e), !skipUser(e))
+		default:
 			s = m.text(s, !skipIP(e), !skipUser(e))
 		}
 		e.data = []byte(s)

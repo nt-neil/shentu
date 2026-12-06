@@ -14,6 +14,9 @@ func freebsdHost() *fakeHost {
 	h.cmds[argvKey(freebsdSysctlArgv)] = CmdResult{Stdout: []byte("14.3-RELEASE-p2\n4252819456\n{ 0.12 0.08 0.05 }\n")}
 	h.cmds[argvKey(freebsdVersionArgv)] = CmdResult{Stdout: []byte("14.3-RELEASE-p2\n14.3-RELEASE-p3\n")}
 	h.cmds[argvKey(pkgQueryArgv)] = CmdResult{Stdout: []byte("pkg 2.1.2\nnginx 1.28.0_1,3\n")}
+	// Made up from sockstat(1): the "?" line (a socket no process owns)
+	// was not seen on the CI runner; the spaced name and tcp46 were
+	// recorded there too (freebsd workflow, port 4446).
 	h.cmds[argvKey(sockstatListenArgv)] = CmdResult{Stdout: []byte(`USER     COMMAND    PID   FD  PROTO  LOCAL ADDRESS         FOREIGN ADDRESS
 root     sshd        812   4  tcp6   *:22                  *:*
 root     sshd        812   5  tcp4   *:22                  *:*

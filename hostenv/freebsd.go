@@ -2,6 +2,7 @@ package hostenv
 
 import (
 	"context"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -23,6 +24,19 @@ var (
 	freebsdPsArgv     = []string{"/bin/ps", "-axww", "-o", "pid=", "-o", "ppid=", "-o", "uid=", "-o", "user=", "-o", "etime=", "-o", "comm="}
 	freebsdPsArgsArgv = []string{"/bin/ps", "-axww", "-o", "pid=", "-o", "args="}
 )
+
+var reFreeBSDVersion = regexp.MustCompile(`^\d+\.\d+-[A-Z]`)
+
+// FreeBSDSSHDDefaults are FreeBSD's sshd defaults, built in and named in
+// its sshd_config's comments: no root login, and no PasswordAuthentication
+// (N-388-3). Passwords still work through PAM: KbdInteractiveAuthentication
+// and UsePAM are both yes (SSHPasswordLogin).
+func FreeBSDSSHDDefaults() map[string]string {
+	d := SSHDDefaults()
+	d["permitrootlogin"], d["passwordauthentication"] = "no", "no"
+	d["kbdinteractiveauthentication"], d["usepam"] = "yes", "yes"
+	return d
+}
 
 // FreeBSDPkg is pkg itself; /usr/sbin/pkg is only the bootstrap, which
 // offers to fetch pkg and is never run.
@@ -47,6 +61,15 @@ func (c FreeBSDCollector) Collect(ctx context.Context, src Source) *Facts {
 	f.Accounts = accounts
 	f.Processes = bsdProcesses(ctx, src, info.RecordedAt, freebsdPsArgv, freebsdPsArgsArgv)
 	f.Listeners = c.Listeners(ctx, src, names)
+	if !info.Elevated { // N-388-2: with security.bsd.see_other_uids=0 ps and sockstat show this user's own only
+		const own = "not run as root: other users' processes and sockets may be hidden (security.bsd.see_other_uids)"
+		if f.Processes.Status == StatusOK {
+			f.Processes = Partial(f.Processes.Value, ReasonPermission, own)
+		}
+		if f.Listeners.Status == StatusOK {
+			f.Listeners = Partial(f.Listeners.Value, ReasonPermission, own)
+		}
+	}
 	if f.Processes.Known() { // full process names: sockstat cuts them short
 		byPID := map[int]string{}
 		for _, p := range f.Processes.Value {
@@ -58,7 +81,7 @@ func (c FreeBSDCollector) Collect(ctx context.Context, src Source) *Facts {
 			}
 		}
 	}
-	f.RemoteAccess.SSH = LinuxCollector{}.SSHD(src, SSHDConfigPath)
+	f.RemoteAccess.SSH = sshdWith(src, SSHDConfigPath, FreeBSDSSHDDefaults())
 	f.SSHKeys = Unknown[[]AuthorizedKeyFile](f.Accounts.Reason, "accounts unknown")
 	if f.Accounts.Known() {
 		var login []Account
@@ -96,8 +119,8 @@ func (FreeBSDCollector) Platform(ctx context.Context, src Source, sysctl []strin
 		return Obs[Platform]{Status: StatusPartial, Reason: Classify(cmdErr(err, r)), Detail: "FreeBSD version unknown", Value: p}
 	}
 	lines := strings.Fields(string(r.Stdout))
-	if len(lines) == 0 {
-		return Obs[Platform]{Status: StatusPartial, Reason: ReasonParse, Detail: "freebsd-version printed nothing", Value: p}
+	if len(lines) == 0 || !reFreeBSDVersion.MatchString(lines[len(lines)-1]) { // N-388-1
+		return Obs[Platform]{Status: StatusUnknown, Reason: ReasonParse, Detail: "freebsd-version's answer not understood", Value: p}
 	}
 	p.Build = MaskSecrets(lines[len(lines)-1]) // userland, e.g. 14.3-RELEASE-p2
 	p.Version, _, _ = strings.Cut(p.Build, "-")
@@ -116,11 +139,25 @@ func (FreeBSDCollector) Packages(ctx context.Context, src Source) Obs[PackageSet
 	if err != nil || r.ExitCode != 0 {
 		return unknownFrom[PackageSet]("pkg query", cmdErr(err, r))
 	}
+	bad := 0
 	for _, l := range strings.Split(string(r.Stdout), "\n") {
-		n, v, ok := strings.Cut(strings.TrimSpace(l), " ")
-		if ok && n != "" && v != "" {
-			set.Items = append(set.Items, Package{Name: n, Version: v, Source: "pkg"})
+		if l = strings.TrimSpace(l); l == "" {
+			continue
 		}
+		n, v, ok := strings.Cut(l, " ")
+		if !ok || n == "" || v == "" || strings.ContainsAny(v, " :") {
+			bad++
+			continue
+		}
+		set.Items = append(set.Items, Package{Name: n, Version: v, Source: "pkg"})
+	}
+	// N-388-1: pkg itself is always registered, so a list without it
+	// is a read that went wrong, not a host without packages.
+	if len(set.Items) == 0 {
+		return Unknown[PackageSet](ReasonParse, "pkg query listed no package")
+	}
+	if bad > 0 {
+		return Partial(set, ReasonParse, strconv.Itoa(bad)+" pkg query lines not understood")
 	}
 	return OK(set)
 }
@@ -142,10 +179,14 @@ func (FreeBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 		uids[n] = uid
 	}
 	out := []Listener{}
-	bad := 0
+	bad, header := 0, false
 	for _, l := range strings.Split(string(r.Stdout), "\n") {
 		f := strings.Fields(l)
-		if len(f) == 0 || f[0] == "USER" {
+		if len(f) == 0 {
+			continue
+		}
+		if f[0] == "USER" {
+			header = true
 			continue
 		}
 		if len(f) < 7 {
@@ -178,6 +219,9 @@ func (FreeBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 			li.PID, li.Process = pid, strings.Join(f[1:n-5], " ")
 		}
 		out = append(out, li)
+	}
+	if !header { // N-388-1: sockstat always prints its header
+		return Unknown[[]Listener](ReasonParse, "sockstat's answer not understood (no header)")
 	}
 	if bad > 0 {
 		return Partial(out, ReasonParse, strconv.Itoa(bad)+" sockstat lines not understood")
