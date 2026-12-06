@@ -31,12 +31,13 @@ func TestReceiverFromReturnOrProperty(t *testing.T) {
 		{"namespaced class through use", map[string]string{"a.php": strings.Replace(withC("  public static function instance() { return new static(); }\n"), "<?php\n", "<?php\nnamespace App;\n", 1), "b.php": "<?php\nuse App\\C;\n$c = C::instance();\n" + call}, "b.php", false, true},
 		{"private $c = new C() in the constructor", map[string]string{"a.php": meth, "b.php": "<?php\nclass D {\n  private $c;\n  public function __construct() { $this->c = new C(); }\n  public function go() { $this->c->get_date($_GET['order']); }\n}\n"}, "b.php", false, true},
 		{"typed property private C $c", map[string]string{"a.php": meth, "b.php": "<?php\nclass D {\n  private C $c;\n  public function __construct(C $c) { $this->c = $c; }\n  public function go() { $this->c->get_date($_GET['order']); }\n}\n"}, "b.php", false, true},
+		{"global $c, every global assignment new C (wpdbx.go)", map[string]string{"a.php": meth + "$c = new C();\n", "b.php": "<?php\nfunction h() {\n  global $c;\n  " + call + "}\n"}, "b.php", false, true},
 		// not typed: known issues, or the class is not certain
 		{"get_c returns new C or null", map[string]string{"a.php": meth + "function get_c($x) { if ($x) { return new C(); } return null; }\n", "b.php": "<?php\n$c = get_c(1);\n" + call}, "b.php", false, false},
 		{"self::$instance also set to something else", map[string]string{"a.php": withC("  private static $instance;\n  public static function instance() {\n    if (null === self::$instance) { self::$instance = new self(); }\n    return self::$instance;\n  }\n  public static function swap($x) { self::$instance = $x; }\n"), "b.php": "<?php\n$c = C::instance();\n" + call}, "b.php", false, false},
 		{"public untyped property", map[string]string{"a.php": meth, "b.php": "<?php\nclass D {\n  public $c;\n  public function __construct() { $this->c = new C(); }\n  public function go() { $this->c->get_date($_GET['order']); }\n}\n"}, "b.php", false, false},
 		{"private property also set to a parameter", map[string]string{"a.php": meth, "b.php": "<?php\nclass D {\n  private $c;\n  public function __construct($x) { $this->c = new C(); if ($x) { $this->c = $x; } }\n  public function go() { $this->c->get_date($_GET['order']); }\n}\n"}, "b.php", false, false},
-		{"global $c", map[string]string{"a.php": meth + "$c = new C();\n", "b.php": "<?php\nfunction h() {\n  global $c;\n  " + call + "}\n"}, "b.php", false, false},
+		{"global $c, also set to something else", map[string]string{"a.php": meth + "$c = new C();\nfunction reset_c($x) {\n  global $c;\n  $c = $x;\n}\n", "b.php": "<?php\nfunction h() {\n  global $c;\n  " + call + "}\n"}, "b.php", false, false},
 		{"untyped parameter", map[string]string{"a.php": meth, "b.php": "<?php\nfunction h($c) {\n  " + call + "}\nh(new C());\n"}, "b.php", false, false},
 	}
 	for _, c := range rows {
