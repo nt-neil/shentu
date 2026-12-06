@@ -123,7 +123,11 @@ func blockUnsupported() error {
 	if SupportedOn("block_ip", HostGOOS) {
 		return nil
 	}
-	return coded(BlockUnsupported, fmt.Errorf("block_ip is not supported on %s: it blocks with nftables on Linux and Windows Firewall on Windows", HostGOOS))
+	why := "it blocks with nftables on Linux and Windows Firewall on Windows"
+	if HostGOOS == "darwin" {
+		why = "blocking IPs is not available on macOS"
+	}
+	return coded(BlockUnsupported, fmt.Errorf("block_ip is not supported on %s: %s", HostGOOS, why))
 }
 
 // blockReady is blockUnsupported, and on Linux NFTCheck: block_ip and
@@ -329,7 +333,7 @@ func textLoginCheck(env *Env, ip net.IP, want string, seen bool, source string) 
 
 var blockIP = Tool{
 	Name:        "block_ip",
-	Description: "Block all inbound traffic from one IP address, for a limited time (nftables on Linux; on Windows a Windows Firewall rule in the Shentu group, with a one-time scheduled task that removes it). Requires the operator to confirm. Refuses loopback, this server's own addresses, its default gateway and DNS servers, and the IPs of current SSH sessions (and RDP sessions on Windows). On Windows the SSH login evidence is the Security log (logons 4624 and 4625). An IP attack detection saw is blocked only for a verified L2 or L3 group of its own (not an overflow summary); one seen only from unverified sources needs override_unverified, from the server's terminal only. Any other IP is refused when its SSH login events are only in text logs anyone here can write to, or could not be read in full (override_unverified likewise). From a chat channel (Telegram) only an IP with verified evidence is blocked: a verified L2 or L3 group listing it, or SSH login events sshd itself logged; any other is refused, for the operator on the server. On the server, that check covers SSH login evidence only: a block based on other logs (log_search over syslog, nginx) is not checked, so say where the evidence came from; from a chat channel such a block is refused.",
+	Description: "Block all inbound traffic from one IP address, for a limited time (nftables on Linux; on Windows a Windows Firewall rule in the Shentu group, with a one-time scheduled task that removes it; not available on macOS). Requires the operator to confirm. Refuses loopback, this server's own addresses, its default gateway and DNS servers, and the IPs of current SSH sessions (and RDP sessions on Windows). On Windows the SSH login evidence is the Security log (logons 4624 and 4625). An IP attack detection saw is blocked only for a verified L2 or L3 group of its own (not an overflow summary); one seen only from unverified sources needs override_unverified, from the server's terminal only. Any other IP is refused when its SSH login events are only in text logs anyone here can write to, or could not be read in full (override_unverified likewise). From a chat channel (Telegram) only an IP with verified evidence is blocked: a verified L2 or L3 group listing it, or SSH login events sshd itself logged; any other is refused, for the operator on the server. On the server, that check covers SSH login evidence only: a block based on other logs (log_search over syslog, nginx) is not checked, so say where the evidence came from; from a chat channel such a block is refused.",
 	Control:     true,
 	Params: schema(`{"type":"object","required":["ip","reason"],"properties":{
 		"ip":{"type":"string","description":"single IPv4 or IPv6 address"},

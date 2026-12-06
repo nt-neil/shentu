@@ -284,6 +284,9 @@ jobs:
             ext=${n##*.}
             tok=$(echo "$n" | grep -oE 'amd64|arm64|x86_64|aarch64' | head -1)
             new=$(find dist -maxdepth 1 -name "*${tok}*.${ext}" | head -1)
+            # Archives keep their names (shentu_<os>_<arch>.tar.gz): matched by
+            # name, so the darwin ones are never taken for Linux's.
+            [ "$ext" = gz ] && new=$(find dist -maxdepth 1 -name "$n" | head -1)
             [ -n "$new" ] || { echo "MISSING: $n"; fail=1; continue; }
             if diff <(list "$f") <(list "$new") > /dev/null; then
               echo "same: $n"
@@ -295,5 +298,9 @@ jobs:
             got=$(list "dist/shentu_windows_$a.zip" | tr '\n' ' ')
             echo "shentu_windows_$a.zip: $got"
             [ "$got" = "INSTALL.md LICENSE README.md shentu.exe shentu.toml " ] || fail=1
+            # macOS (new in this version, not in the base release)
+            got=$(list "dist/shentu_darwin_$a.tar.gz" | grep -v '/$' | tr '\n' ' ')
+            echo "shentu_darwin_$a.tar.gz: $got"
+            [ "$got" = "INSTALL.md LICENSE README.md install.sh packaging/shentu.toml shentu " ] || fail=1
           done
           exit $fail

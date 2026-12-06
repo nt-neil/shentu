@@ -126,6 +126,17 @@ flag it, because it reads the event log, autostart keys and WMI subscriptions as
 scanners do. Check the zip against `checksums.txt` and with
 `gh attestation verify shentu_windows_amd64.zip --repo nt-neil/shentu`.
 
+### macOS
+
+macOS 15 and later (Apple silicon and Intel), checked on GitHub-hosted macos-15 runners:
+`curl -fsSL https://github.com/nt-neil/shentu/releases/latest/download/install.sh | sudo sh`, or
+`sudo ./install.sh` in the unpacked `shentu_darwin_arm64.tar.gz` (or `_amd64`). It puts `shentu` in
+`/usr/local/shentu/bin` and starts `sudo /usr/local/shentu/bin/shentu setup`, which turns on the
+patrol, the daily report and the bot as LaunchDaemons. Run it with sudo by that full path:
+`/usr/local/bin` may belong to a user (Homebrew), who could replace the link there. The read-only survey, patrol, daily report and bot work; blocking IPs
+and web attack detection are not available on macOS yet. The binary is not signed or notarized.
+Step by step: [packaging/macos/INSTALL.md](packaging/macos/INSTALL.md).
+
 **Which model should I use?** [Choosing a model](docs/models.md) compares 14 models on the same
 planted intrusion, on speed, correctness, completion, prompt-injection resistance and cost
 (round 2, 2026-11-08: glm-5.3-flash is the best value). Raw data is in
