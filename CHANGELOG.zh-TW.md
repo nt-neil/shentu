@@ -19,6 +19,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - PHP（WordPress）：`apply_filters('hook', ...)` 和 `do_action('hook', ...)` 現在會呼叫 `add_filter('hook', ...)`、`add_action('hook', ...)` 用同一個字面值 hook 名稱註冊的 callback，同一個檔案或專案裡其他檔案都算：函式名稱（`'cb'`）、`'C::m'`、`[C::class, 'm']`、`['C', 'm']`，以及類別 `C` 裡的 `[$this, 'm']`、`[self::class, 'm']`、`[static::class, 'm']`、`array(__CLASS__, 'm')`。每個 callback 收到 hook 名稱後面的參數，數量照註冊時的 `accepted_args`（沒寫就是 1 個，寫 0 就一個都不傳），所以傳進 hook 的輸入會在 callback 的 sink 照報。`apply_filters_ref_array` 和 `do_action_ref_array` 用同樣的方式傳入字面值清單（`array($a, $b)`、`[$a, &$b]`）裡的每一項。
 - PHP：變數沒有寫型別，但程式碼看得出物件屬於哪個類別時，呼叫它的方法現在會接到那個類別的方法，同一個檔案或專案裡其他檔案都算：`get_c` 的每個 `return` 都是 `new C(...)` 時的 `$c = get_c()` 和 `get_c()->m()`；方法的每個 `return` 都是 `new self`、`new C(...)` 或 `self::$instance`，而且 `$instance` 是 `private static` 屬性、類別裡每次寫入它都是 `new self` 或 `new C(...)` 時的 `$c = C::instance()` 和 `C::instance()->m()`；`make`（宣告在 `K` 或 `K` 繼承的類別）的每個 `return` 都是 `new static` 時的 `K::make()->m()`，類別是 `K`；以及在宣告屬性 `c` 的類別方法裡寫 `$this->c->m()`，條件是 `c` 宣告了類別型別（`private C $c`，或寫在 `__construct(private C $c)` 的參數裡），或是沒寫型別的 private，而且檔案裡每一處 `->c` 都是 `$this->c = new C(...)`（同一個類別）或 `$this->c->...`。
 - PHP：用別名引入的類別（`use Lib\K as KK;` 之後寫 `new KK()`、`KK::m()`）現在找得到：索引原本把別名記成類別本身的名稱（`K`），所以這種呼叫不會追進去。群組 use（`use Lib\{K as KK};`）和 `use A, B as C;` 的每一項都會建索引，`use function`、`use const` 不算類別。use 寫出完整名稱、但專案裡沒有的類別（例如在 vendor/ 裡）不追進去，原本會接到專案裡同名的類別。完整寫出的名稱（`new \KK()`、`new \K()`）不套用 use；一個檔案有多個 namespace 時，只追完整寫出的名稱，因為 use 和 namespace 只在檔案的一部分有效。singleton 的 `self::$i instanceof C` 和 `$this->c instanceof C` 都算成讀取。
+- Python 的 receiver 條件（`receiver`、`receiver_from`）：`with` 敘述綁定的名稱（`with jinja2.Environment() as env`，`async with` 也一樣）會記成敘述寫的那個值；tuple 指定時每個名稱拿到同位置的那一項（`env, n = Engine(), 0`），之前最後一個名稱會拿到等號後面整串；`mylib.Engine()` 和 `Engine()` 一樣算是其他類別的物件。所以 `with Engine() as env: env.from_string(s)`，以及 `with open(p) as fh` 之後的 `fh.find(x)` 不再回報；`with jinja2.Environment() as e: e.from_string(s)` 現在會回報。
 - TypeScript（.tsx）：JSX tag 帶型別參數時（`<List<Item> value={v} />`、`<List<Item>>{...}</List>`、`<ui.List<A<B>> />`），型別參數在對應的 `>` 結束，tag 會讀到真正的結尾。之前型別參數的 `>` 被當成 tag 結尾，後面的屬性被當成文字；自閉合的 tag 一直沒有關上，檔案其餘部分沒有分析，之後的程式碼（包括 sink）也不會報告。
 
 ### 升級說明
@@ -27,6 +28,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ### 已知問題
 
+- Python 的 receiver 條件：檔案裡同一個名稱的每一次指定都算，不分函式、不分先後。一個函式裡的 `env = jinja2.Environment()` 會讓另一個函式的 `env` 也算成 Jinja 的 `Environment`，之後再寫 `env = Engine()` 也不算數。
 - Windows 上的 `block_ip` 和 Linux 一樣：`SSH_CLIENT` 裡的位址照原樣比對（沒有正規化）；SSH 連線只認 22 埠（sshd 改用其他埠時不受保護）；讀完連線表到寫入規則之間新建的連線不受保護。兩個平台之後一起修。
 - Windows 上的 `block_ip` 會檢查 Windows 防火牆有開、群組原則沒有不讀本機規則；MDM（Intune）設定的防火牆政策沒有檢查，在這種政策下封鎖規則可能沒有效果。
 - Windows 上的攻擊偵測不讀錯誤紀錄，所以那裡的嘗試都沒有錯誤紀錄可以證明；IIS 的集中紀錄（所有站台寫在同一個檔案）和 IIS、NCSA、自訂格式都還不讀（用這些格式的站台會列為沒有讀）。IIS 記下的路徑（`cs-uri-stem`）是解析過的：`/a/../b` 和路徑裡編碼過的斜線、點，都記成解析後的路徑，所以 IIS 上看不到路徑裡的穿越和編碼手法（查詢字串照原樣記錄，讀法和 Linux 相同）。一行在 16 KiB 處被截斷、而且截在用戶端位址之前（查詢字串很長）時，整行算沒有解析，不會讀。IIS 上能到 L3 的嘗試比 Linux 少（沒有錯誤紀錄可以證明），所以那裡的自動事件調查也會比較少；需要的證據相同。IIS 紀錄上方的資料夾如果是指到其他磁碟的 junction，只檢查它本身，不檢查它目標的上層資料夾。

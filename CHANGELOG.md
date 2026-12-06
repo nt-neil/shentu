@@ -141,6 +141,12 @@ Chinese for the zh-TW pages; keep the two in step.
   written in full (`new \KK()`, `new \K()`) takes no use clause, and in a file of several namespaces
   only such names are followed: its use clauses and namespace hold for part of the file only. A
   singleton test `self::$i instanceof C` and `$this->c instanceof C` count as reads.
+- Python, the receiver conditions (`receiver`, `receiver_from`): a name bound by a `with` statement
+  (`with jinja2.Environment() as env`, `async with` too) holds what the statement names; a tuple
+  assignment gives each name the item at its place (`env, n = Engine(), 0`), where the last name
+  took the whole right side; and `mylib.Engine()` is an object of another class, as `Engine()` is. So
+  `with Engine() as env: env.from_string(s)` and `fh.find(x)` after `with open(p) as fh` are no
+  longer reported, and `with jinja2.Environment() as e: e.from_string(s)` now is.
 - TypeScript (.tsx): an element with type arguments (`<List<Item> value={v} />`,
   `<List<Item>>{...}</List>`, `<ui.List<A<B>> />`) is read to the end of its tag: the type arguments
   end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
@@ -158,6 +164,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- Python, the receiver conditions: every assignment of a name in the file counts, in any function and
+  in any order: `env = jinja2.Environment()` in one function makes `env` a Jinja environment in
+  another, and a later `env = Engine()` does not undo it.
 - `block_ip` on Windows, as on Linux: the address in `SSH_CLIENT` is compared as written (not
   normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and a
   session opened between the connection table's read and the rule being written is not protected.
