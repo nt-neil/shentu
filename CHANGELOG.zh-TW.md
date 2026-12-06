@@ -27,7 +27,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - PHP：變數沒有寫型別，但程式碼看得出物件屬於哪個類別時，呼叫它的方法現在會接到那個類別的方法，同一個檔案或專案裡其他檔案都算：`get_c` 的每個 `return` 都是 `new C(...)` 時的 `$c = get_c()` 和 `get_c()->m()`；方法的每個 `return` 都是 `new self`、`new C(...)` 或 `self::$instance`，而且 `$instance` 是 `private static` 屬性、類別裡每次寫入它都是 `new self` 或 `new C(...)` 時的 `$c = C::instance()` 和 `C::instance()->m()`；`make`（宣告在 `K` 或 `K` 繼承的類別）的每個 `return` 都是 `new static` 時的 `K::make()->m()`，類別是 `K`；以及在宣告屬性 `c` 的類別方法裡寫 `$this->c->m()`，條件是 `c` 宣告了類別型別（`private C $c`，或寫在 `__construct(private C $c)` 的參數裡），或是沒寫型別的 private，而且檔案裡每一處 `->c` 都是 `$this->c = new C(...)`（同一個類別）或 `$this->c->...`。
 - PHP：用別名引入的類別（`use Lib\K as KK;` 之後寫 `new KK()`、`KK::m()`）現在找得到：索引原本把別名記成類別本身的名稱（`K`），所以這種呼叫不會追進去。群組 use（`use Lib\{K as KK};`）和 `use A, B as C;` 的每一項都會建索引，`use function`、`use const` 不算類別。use 寫出完整名稱、但專案裡沒有的類別（例如在 vendor/ 裡）不追進去，原本會接到專案裡同名的類別。完整寫出的名稱（`new \KK()`、`new \K()`）不套用 use；一個檔案有多個 namespace 時，只追完整寫出的名稱，因為 use 和 namespace 只在檔案的一部分有效。singleton 的 `self::$i instanceof C` 和 `$this->c instanceof C` 都算成讀取。
 - TypeScript（.tsx）：JSX tag 帶型別參數時（`<List<Item> value={v} />`、`<List<Item>>{...}</List>`、`<ui.List<A<B>> />`），型別參數在對應的 `>` 結束，tag 會讀到真正的結尾。之前型別參數的 `>` 被當成 tag 結尾，後面的屬性被當成文字；自閉合的 tag 一直沒有關上，檔案其餘部分沒有分析，之後的程式碼（包括 sink）也不會報告。
-- Python：延後執行的函式會當成它實際做的那次呼叫來追：`gevent.spawn(f, a)`、`threading.Thread(target=f, args=(a,), kwargs={'k': b})`（或依位置）、`asyncio.to_thread(f, a)`、`executor.submit(f, a)`、`loop.run_in_executor(None, f, a)` 都算成 `f(a)`，同一個檔案或跨檔都算。前三種依它們的模組辨認，用任何名稱匯入都可以；`submit` 和 `run_in_executor` 只在傳入的函式是這個檔案的 `def`、它匯入的名稱、`self.m`／`cls.m`，或匯入模組的函式時才算。
+- Python：交給 thread 或 greenlet 之後才執行的函式，會當成它實際做的那次呼叫來追：`gevent.spawn(f, a)`、`threading.Thread(target=f, args=(a,), kwargs={'k': b})`（或依位置）、`asyncio.to_thread(f, a)`、`executor.submit(f, a)`、`loop.run_in_executor(None, f, a)` 都算成 `f(a)`，同一個檔案或跨檔都算。前三種依所屬模組辨認，import 時用什麼名稱都可以；`submit` 和 `run_in_executor` 只在傳入的函式是這個檔案的 `def`、它 import 的名稱、`self.m`／`cls.m`，或 import 進來的模組的函式時才算。
 
 ### 升級說明
 
@@ -35,7 +35,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ### 已知問題
 
-- Python 延後執行的呼叫：用其他方式傳入的函式（lambda、變數、參數）、沒有直接寫出來的 `args` 或 `kwargs`（`args=a`、`kwargs=d`），以及 `functools.partial`，都不追。
+- Python 之後才執行的呼叫：用其他方式傳入的函式（lambda、變數、參數）、沒有直接寫出來的 `args` 或 `kwargs`（`args=a`、`kwargs=d`），以及 `functools.partial`，都不追。
 - Windows 上的 `block_ip` 和 Linux 一樣：`SSH_CLIENT` 裡的位址照原樣比對（沒有正規化）；SSH 連線只認 22 埠（sshd 改用其他埠時不受保護）；讀完連線表到寫入規則之間新建的連線不受保護。兩個平台之後一起修。
 - Windows 上的 `block_ip` 會檢查 Windows 防火牆有開、群組原則沒有不讀本機規則；MDM（Intune）設定的防火牆政策沒有檢查，在這種政策下封鎖規則可能沒有效果。
 - Windows 上的攻擊偵測不讀錯誤紀錄，所以那裡的嘗試都沒有錯誤紀錄可以證明；IIS 的集中紀錄（所有站台寫在同一個檔案）和 IIS、NCSA、自訂格式都還不讀（用這些格式的站台會列為沒有讀）。IIS 記下的路徑（`cs-uri-stem`）是解析過的：`/a/../b` 和路徑裡編碼過的斜線、點，都記成解析後的路徑，所以 IIS 上看不到路徑裡的穿越和編碼手法（查詢字串照原樣記錄，讀法和 Linux 相同）。一行在 16 KiB 處被截斷、而且截在用戶端位址之前（查詢字串很長）時，整行算沒有解析，不會讀。IIS 上能到 L3 的嘗試比 Linux 少（沒有錯誤紀錄可以證明），所以那裡的自動事件調查也會比較少；需要的證據相同。IIS 紀錄上方的資料夾如果是指到其他磁碟的 junction，只檢查它本身，不檢查它目標的上層資料夾。
