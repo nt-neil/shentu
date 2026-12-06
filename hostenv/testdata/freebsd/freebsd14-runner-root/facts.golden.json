@@ -1067,11 +1067,13 @@
       "value": {
         "config_path": "/etc/ssh/sshd_config",
         "settings": {
+          "kbdinteractiveauthentication": "yes",
           "passwordauthentication": "yes",
           "permitemptypasswords": "yes",
           "permitrootlogin": "yes",
           "port": "22",
           "pubkeyauthentication": "yes",
+          "usepam": "yes",
           "x11forwarding": "no"
         },
         "hash": "142680d560bec370",
