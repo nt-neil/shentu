@@ -68,7 +68,7 @@ func TestFreeBSDServiceInstallUninstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	rc, _ := os.ReadFile(bsdRcScript)
-	if !strings.Contains(string(rc), `command_args="-f -r -R 30 -P ${pidfile} -m 3 -o '`+bsdLogDir+`/bot.log' '/bin/ls' bot"`) || !strings.Contains(string(rc), "umask 077\n") {
+	if !strings.Contains(string(rc), `command_args="-f -H -r -R 30 -P ${pidfile} -m 3 -o '`+bsdLogDir+`/bot.log' '/bin/ls' bot"`) || !strings.Contains(string(rc), "umask 077\n") {
 		t.Errorf("rc.d script:\n%s", rc)
 	}
 	if m := mode(t, bsdRcScript); m != 0o555 {
@@ -97,7 +97,7 @@ func TestFreeBSDServiceInstallUninstall(t *testing.T) {
 		}
 		return nil
 	})
-	if strings.Join(left, " ") != "etc log log/shentu" { // logs stay, as on macOS; etc is the test's /usr/local/etc
+	if strings.Join(left, " ") != "log log/shentu" { // logs stay, as on macOS; etc and its folders were made by install
 		t.Errorf("left after uninstall: %v", left)
 	}
 }
@@ -127,5 +127,32 @@ func TestFreeBSDServiceNeedsRoot(t *testing.T) {
 	}
 	if _, err := os.Lstat(bsdCronFile); err == nil {
 		t.Errorf("installed anyway")
+	}
+}
+
+// S-393-2: a folder that was there before install, empty, stays after
+// uninstall; only those install made go.
+func TestFreeBSDServiceKeepsFoldersThatWere(t *testing.T) {
+	dir, _ := bsdFiles(t)
+	ctx := context.Background()
+	for _, d := range []string{"etc/cron.d", "etc/rc.d"} { // newsyslog.conf.d missing
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{{"install"}, {"install", "--bot"}, {"uninstall", "--bot"}, {"uninstall"}} {
+		if err := serviceCommand(ctx, nil, nil, args); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+	var left []string
+	filepath.Walk(dir, func(p string, fi os.FileInfo, err error) error {
+		if err == nil && p != dir {
+			left = append(left, strings.TrimPrefix(p, dir+"/"))
+		}
+		return nil
+	})
+	if got := strings.Join(left, " "); got != "etc etc/cron.d etc/rc.d log log/shentu" {
+		t.Errorf("left after uninstall: %s", got)
 	}
 }

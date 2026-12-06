@@ -143,6 +143,21 @@ jobs:
             "$S" service status --bot
             service shentu_bot status
             ps -ax -o pid,ppid,user,command | grep '[s]hentu'
+            # S-393-1: cron really runs a job in /usr/local/etc/cron.d (a
+            # test one, every minute, beside Shentu's; removed after)
+            printf '*\t*\t*\t*\t*\troot\tumask 077; exec %s version >> /var/log/shentu/cron-ci.log 2>&1\n' "$S" > /usr/local/etc/cron.d/shentu-ci
+            n=0; until [ -s /var/log/shentu/cron-ci.log ]; do n=$((n+1)); [ $n -le 26 ] || { echo "FAIL: cron did not run the job"; exit 1; }; sleep 5; done
+            cat /var/log/shentu/cron-ci.log
+            rm /usr/local/etc/cron.d/shentu-ci /var/log/shentu/cron-ci.log
+            # N-393-1: rotated by newsyslog, bot.log is written again: daemon
+            # -H reopens it on SIGHUP (the bot, with no token here, exits and
+            # daemon starts it again every 30 seconds, writing a line each time)
+            n=0; until [ -s /var/log/shentu/bot.log ]; do n=$((n+1)); [ $n -le 14 ] || { echo "FAIL: bot.log empty"; exit 1; }; sleep 5; done
+            newsyslog -F -f /usr/local/etc/newsyslog.conf.d/shentu.conf
+            ls -la /var/log/shentu
+            [ -e /var/log/shentu/bot.log.0.bz2 ] || { echo "FAIL: not rotated"; exit 1; }
+            n=0; until [ -s /var/log/shentu/bot.log ]; do n=$((n+1)); [ $n -le 14 ] || { echo "FAIL: bot.log not written after rotation"; exit 1; }; sleep 5; done
+            ls -la /var/log/shentu
             "$S" service stop --bot
             if service shentu_bot status; then echo "FAIL: still running after stop"; exit 1; fi
             "$S" service start --bot

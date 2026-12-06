@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,7 +18,9 @@ import (
 // On FreeBSD cron runs the patrol every 30 minutes and the daily report at
 // 09:00, and rc.d runs the bot under daemon(8), restarted 30 seconds after
 // it ends; -f points daemon's own output at /dev/null, so it holds no
-// caller's pipe open. Everything goes in /usr/local/etc, the place for software not
+// caller's pipe open, and -H reopens bot.log on the SIGHUP newsyslog sends
+// after rotating it (without -H daemon ignores SIGHUP and goes on writing
+// the old file, renamed and then removed). Everything goes in /usr/local/etc, the place for software not
 // in the base system; of the system's settings only /etc/rc.conf changes
 // (shentu_bot_enable, written and removed with sysrc).
 
@@ -130,7 +133,7 @@ load_rc_config $name
 pidfile=/var/run/shentu_bot.pid
 procname=/usr/sbin/daemon
 command=/usr/sbin/daemon
-command_args="-f -r -R 30 -P ${pidfile} -m 3 -o ` + shQuote(filepath.Join(bsdLogDir, "bot.log")) + ` ` + shQuote(exe) + ` bot"
+command_args="-f -H -r -R 30 -P ${pidfile} -m 3 -o ` + shQuote(filepath.Join(bsdLogDir, "bot.log")) + ` ` + shQuote(exe) + ` bot"
 umask 077
 
 run_rc_command "$1"
@@ -138,7 +141,7 @@ run_rc_command "$1"
 }
 
 // bsdNewsyslogText rotates the logs at 1 MB, five kept, compressed; the
-// bot's daemon(8) reopens its log on SIGHUP.
+// bot's daemon(8), started with -H, reopens its log on SIGHUP.
 const bsdNewsyslogText = "# Shentu's logs (shentu service install)\n" +
 	"/var/log/shentu/patrol.log\troot:wheel\t600\t5\t1024\t*\tNJ\n" +
 	"/var/log/shentu/daily.log\troot:wheel\t600\t5\t1024\t*\tNJ\n" +
@@ -158,10 +161,49 @@ func bsdPrepare() error {
 	return writeBSDFile(bsdNewsyslog, []byte(bsdNewsyslogText), 0o644)
 }
 
-// writeBSDFile writes p (root's, mode), making its folder if missing.
+// bsdMadeDirs lists, one per line, the folders install made because they
+// were missing; uninstall removes only those, and only when empty. It is
+// kept with the logs, which stay.
+func bsdMadeDirs() string { return filepath.Join(bsdLogDir, ".made-folders") }
+
+func readMadeDirs() []string {
+	b, _ := os.ReadFile(bsdMadeDirs())
+	return strings.Fields(string(b))
+}
+
+func writeMadeDirs(dirs []string) error {
+	if len(dirs) == 0 {
+		if err := os.Remove(bsdMadeDirs()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	return writeRootFile(bsdMadeDirs(), []byte(strings.Join(dirs, "\n")+"\n"))
+}
+
+// writeBSDFile writes p (root's, mode), making its folder if missing and
+// noting each folder made.
 func writeBSDFile(p string, b []byte, mode os.FileMode) error {
+	var missing []string
+	for d := filepath.Dir(p); ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(d); err == nil || d == filepath.Dir(d) {
+			break
+		}
+		missing = append(missing, d)
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
+	}
+	if len(missing) > 0 {
+		made := readMadeDirs()
+		for _, d := range missing {
+			if !slices.Contains(made, d) {
+				made = append(made, d)
+			}
+		}
+		if err := writeMadeDirs(made); err != nil {
+			return err
+		}
 	}
 	if err := writeRootFile(p, b); err != nil {
 		return err
@@ -221,14 +263,21 @@ func uninstallBSDBot(ctx context.Context) error {
 	return bsdCleanup()
 }
 
-// removeBSDFile removes p, and its folder when that is left empty (made
-// by install when it was missing). Logs, state and settings stay.
+// removeBSDFile removes p, and its folders install made, when left empty;
+// a folder that was there before install stays (S-393-2). Logs, state and
+// settings stay.
 func removeBSDFile(p string) error {
 	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	os.Remove(filepath.Dir(p)) // only an empty folder goes
-	return nil
+	made := readMadeDirs()
+	for d := filepath.Dir(p); slices.Contains(made, d); d = filepath.Dir(d) {
+		if os.Remove(d) != nil { // only an empty folder goes
+			break
+		}
+		made = slices.DeleteFunc(made, func(x string) bool { return x == d })
+	}
+	return writeMadeDirs(made)
 }
 
 // bsdCleanup removes the newsyslog file with the last of Shentu's jobs.

@@ -42,6 +42,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 ### 已知問題
 
 - FreeBSD：還沒有發行檔和 `install.sh`（請自行把程式放到 `/usr/local/shentu/bin`）；`shentu setup` 目前只支援 Linux、macOS 和 Windows。
+- FreeBSD：bot 由 daemon(8) 以 root 執行，和 macOS 的 launchd 一樣；Linux 上由 systemd 以專用使用者（DynamicUser）執行，並套用 systemd 的防護設定。
 - SSH 密碼登入：每個 Match 區塊各自和區塊外的設定一起判斷。`Match all` 區塊關掉密碼、區塊外的設定是 yes 時，仍會報出接受密碼（只會多報，不會漏報）。
 - Windows 上的 `block_ip` 和 Linux 一樣：`SSH_CLIENT` 裡的位址照原樣比對（沒有正規化）；SSH 連線只認 22 埠（sshd 改用其他埠時不受保護）；讀完連線表到寫入規則之間新建的連線不受保護。兩個平台之後一起修。
 - Windows 上的 `block_ip` 會檢查 Windows 防火牆有開、群組原則沒有不讀本機規則；MDM（Intune）設定的防火牆政策沒有檢查，在這種政策下封鎖規則可能沒有效果。

@@ -263,6 +263,8 @@ Chinese for the zh-TW pages; keep the two in step.
 
 - FreeBSD: there is no release archive or `install.sh` yet (put the binary in
   `/usr/local/shentu/bin` yourself), and `shentu setup` is for Linux, macOS and Windows.
+- FreeBSD: the bot runs as root under daemon(8), as under launchd on macOS; on Linux systemd runs it
+  as a user of its own (DynamicUser), with its hardening.
 - SSH passwords: each Match block is judged alone, against the global settings. A `Match all` block
   that turns passwords off while the global setting is yes still reports passwords accepted (said
   too much, never too little).
