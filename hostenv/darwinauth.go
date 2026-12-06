@@ -119,6 +119,21 @@ func UnifiedToAuthLine(l string) (line, drop string) {
 	return fmt.Sprintf("%sT%s localhost %s[%d]: %s", m[1], m[2], name, e.ProcessID, msg), ""
 }
 
+// AuthEvents counts the last 24 hours of sshd's failed logins by source
+// from the unified log (root's sshd only, as ScanAuthLogs reads it), as
+// LinuxCollector.AuthEvents does from auth.log and the journal (M2, plan
+// 743e09 item 3).
+func (c DarwinCollector) AuthEvents(ctx context.Context, src Source, at time.Time) Obs[AuthEvents] {
+	since := at.Add(-24 * time.Hour)
+	var aggs []*SSHLogins
+	source, verified, err := c.ScanAuthLogs(ctx, src, since, func() func(string) {
+		a := NewSSHLogins(since, at, "")
+		aggs = append(aggs, a)
+		return a.Add
+	})
+	return authEventsFrom(aggs, source, verified, err)
+}
+
 // ScanAuthLogs streams sshd's login events since since from the unified
 // log to a consumer from sink, as auth.log lines. A user outside the
 // admin group is refused (fs.ErrPermission): root or an admin reads them.

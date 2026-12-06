@@ -2,7 +2,9 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -202,6 +204,23 @@ func TestDarwinSudoFullPath(t *testing.T) {
 	}
 	if got := asAdmin("shentu budget"); got != "sudo /usr/local/shentu/bin/shentu budget" {
 		t.Errorf("asAdmin: %q", got)
+	}
+}
+
+// shentu detect's state-folder errors and the usage's sudo lines give the
+// binary's full path on macOS, not "sudo shentu".
+func TestDarwinSudoDetectAndUsage(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "none")
+	err := detectStateDir(missing, false)
+	if err == nil || strings.Contains(err.Error(), "sudo shentu") || !strings.Contains(err.Error(), "sudo /usr/local/shentu/bin/shentu detect") {
+		t.Errorf("missing folder: %v", err)
+	}
+	var out bytes.Buffer
+	printUsage("help", &out, io.Discard)
+	u := out.String()
+	if strings.Contains(u, "sudo shentu") || !strings.Contains(u, "  sudo /usr/local/shentu/bin/shentu dispatch repair\n") ||
+		!strings.Contains(u, "  sudo /usr/local/shentu/bin/shentu dispatch stats [--days 7] [--json]\n") {
+		t.Errorf("usage:\n%s", u)
 	}
 }
 

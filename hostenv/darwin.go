@@ -56,7 +56,7 @@ var (
 func (DarwinCollector) Allowlist() [][]string {
 	return [][]string{swVersArgv, macSysctlArgv, macPsArgv, macPsArgsArgv, netstatTCPArgv, netstatUDPArgv,
 		lsofListenArgv, alfStateArgv, alfBlockAllArgv, alfStealthArgv, pfInfoArgv, csrutilArgv, spctlArgv, fdesetupArgv,
-		dsclUIDArgv, dsclShellArgv, dsclHomeArgv, dsclAdminArgv, UnifiedSSHArgv, routeDefault4Argv, routeDefault6Argv}
+		dsclUIDArgv, dsclShellArgv, dsclHomeArgv, dsclAdminArgv, UnifiedSSHArgv, routeDefault4Argv, routeDefault6Argv, lsofEstablishedArgv}
 }
 
 func (c DarwinCollector) Collect(ctx context.Context, src Source) *Facts {
@@ -84,6 +84,10 @@ func (c DarwinCollector) Collect(ctx context.Context, src Source) *Facts {
 			}
 		}
 	}
+	conn := c.Connections(ctx, src, f.Listeners)
+	f.Connections = &conn
+	ss := screenSharing(f.Listeners, f.Processes)
+	f.RemoteAccess.ScreenSharing = &ss
 	f.Firewall = c.Firewall(ctx, src)
 	f.Protections = c.Protections(ctx, src)
 	f.Antimalware = c.XProtect(src, info.RecordedAt)
@@ -108,7 +112,7 @@ func (c DarwinCollector) Collect(ctx context.Context, src Source) *Facts {
 	f.RemoteAccess.RDP = NotApplicable[RDPConfig]()
 	f.RemoteAccess.WinRM = NotApplicable[WinRMConfig]()
 	f.RemoteAccess.SMB = Unknown[SMBConfig](ReasonNotCollected, "macOS file sharing not collected yet")
-	f.AuthEvents = Unknown[AuthEvents](ReasonNotCollected, "the unified log (log show) is not read yet")
+	f.AuthEvents = c.AuthEvents(ctx, src, info.RecordedAt)
 	f.Web = Unknown[Web](ReasonNotCollected, "web servers on macOS not collected yet")
 	return f
 }
@@ -633,7 +637,8 @@ func macProcNames(ctx context.Context, src Source, out []Listener) string {
 
 // lsofListeners parses lsof -F output: p<pid>, c<command>, t<IPv4|IPv6>,
 // P<TCP|UDP>, n<addr:port>. lsof sees only this user's processes unless
-// run as root.
+// run as root; run as root (the launchd daemons), it sees every process's
+// sockets, so the list is all there is (M2, plan 743e09 item 3).
 func (DarwinCollector) lsofListeners(ctx context.Context, src Source, why string) Obs[[]Listener] {
 	r, err := RunUnmasked(ctx, src, lsofListenArgv)
 	if err != nil || r.ExitCode > 1 { // 1: nothing matched
@@ -641,6 +646,7 @@ func (DarwinCollector) lsofListeners(ctx context.Context, src Source, why string
 	}
 	var out []Listener
 	seen := map[string]bool{}
+	unread := 0
 	pid, cmd, family, proto := 0, "", "", ""
 	for _, l := range strings.Split(string(r.Stdout), "\n") {
 		if l == "" {
@@ -662,9 +668,13 @@ func (DarwinCollector) lsofListeners(ctx context.Context, src Source, why string
 				continue
 			}
 			i := strings.LastIndexByte(v, ':')
+			if v == "*:*" {
+				continue // not bound to a port
+			}
 			port, err := strconv.Atoi(v[i+1:])
 			if i < 0 || err != nil {
-				continue // "*:*": not bound to a port
+				unread++
+				continue
 			}
 			addr := strings.Trim(v[:i], "[]")
 			p := proto
@@ -686,7 +696,27 @@ func (DarwinCollector) lsofListeners(ctx context.Context, src Source, why string
 		}
 	}
 	sortListeners(out)
+	if src.Info().Elevated {
+		if bad := lsofTrouble(r, unread); bad != "" {
+			return Partial(out, ReasonCommandFailed, why+"; from lsof, run as root, "+bad)
+		}
+		return Obs[[]Listener]{Status: StatusOK, Detail: why + "; from lsof, run as root", Value: out}
+	}
 	return Partial(out, ReasonPermission, why+"; lsof lists only this user's processes")
+}
+
+// lsofTrouble is why lsof run as root may have left something out: exit 1
+// is "nothing matched" only with nothing on stderr, and every "n" line must
+// be read.
+func lsofTrouble(r CmdResult, unread int) string {
+	var bad []string
+	if r.ExitCode == 1 && strings.TrimSpace(r.Stderr) != "" {
+		bad = append(bad, "which exited 1 with errors")
+	}
+	if unread > 0 {
+		bad = append(bad, fmt.Sprintf("which wrote %d address line(s) not understood", unread))
+	}
+	return strings.Join(bad, " and ")
 }
 
 func sortListeners(out []Listener) {
