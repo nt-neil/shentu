@@ -127,8 +127,10 @@ CVE bench, three groups, and E7, base a48ff35c against this change 4fa5f5b2, on 
   pilot wrapper is a known gap.
 - No other case changed its verdict. Findings changed in two cases only, by this rule:
   CVE-2025-15598 (SQLBot, 22 / 23 → 24 / 24) and CVE-2026-46745 (airflow FAB, 2 / 0 → 3 / 1).
-- E7: the same 131 findings on both sides, both runs. Its corpus is PHP, so it holds no file
-  this rule reads.
+- E7: the same 131 findings on both sides, both runs. (The first version of this record said the
+  corpus is PHP; it is not: E7 also scans django, flask and express. None of their Python files holds
+  `verify=False`, `CERT_NONE` or `_create_unverified_context`, grep 0 lines, so the rule has nothing
+  to report there.)
 - Every report of this rule outside the cases it was designed from, read by hand (7 reports,
   4 places, none in a test file):
 
