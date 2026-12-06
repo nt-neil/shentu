@@ -861,7 +861,7 @@ func lex(lang, src string, b *budget) []Token {
 	case "php":
 		return lexPHP(src, b, false)
 	case "python":
-		return lexPython(src, b)
+		return pyDeferred(lexPython(src, b))
 	case "js":
 		return lexJS(src, b)
 	case "jsx":

@@ -189,6 +189,12 @@ Chinese for the zh-TW pages; keep the two in step.
   end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
   text, and a self-closing element never closed: the rest of the file was not analysed, and code
   after the element, a sink too, was not reported.
+- Python: a function run later is followed as the call it makes: `gevent.spawn(f, a)`,
+  `threading.Thread(target=f, args=(a,), kwargs={'k': b})` (or by place), `asyncio.to_thread(f, a)`,
+  `executor.submit(f, a)` and `loop.run_in_executor(None, f, a)` count as `f(a)`, in the file or across
+  files. The first three are known by their module, imported under any name; `submit` and
+  `run_in_executor` count only when the function is a `def` of the file, a name it imports,
+  `self.m`/`cls.m` or an imported module's function.
 
 ### Upgrade notes
 
@@ -201,6 +207,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- Python deferred calls: a function passed some other way (a lambda, a variable, a parameter),
+  `args` or `kwargs` that are not written out (`args=a`, `kwargs=d`), and `functools.partial` are not
+  followed.
 - `block_ip` on Windows, as on Linux: the address in `SSH_CLIENT` is compared as written (not
   normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and a
   session opened between the connection table's read and the rule being written is not protected.
