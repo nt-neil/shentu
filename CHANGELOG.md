@@ -8,6 +8,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- FreeBSD, a first step: host facts on FreeBSD 14 (platform, memory and load, pkg's packages,
+  accounts, processes, listening sockets from `sockstat`, sshd's settings and authorized keys).
+  Patches, services, pf and sign-in events are said not collected yet. There is no FreeBSD release
+  archive yet.
 - macOS: a release archive (`shentu_darwin_arm64.tar.gz`, `shentu_darwin_amd64.tar.gz`, not signed or
   notarized) and `install.sh` for it: `shentu` goes in `/usr/local/shentu/bin`, root's alone, with a
   link in `/usr/local/bin`; settings in `/etc/shentu`, state in `/var/db/shentu`. The patrol every 30

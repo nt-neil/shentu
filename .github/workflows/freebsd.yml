@@ -1,0 +1,75 @@
+name: freebsd
+
+# BSD F1 (plan 743e09): host facts read as root in a throwaway FreeBSD
+# 14.5 VM (QEMU on an Ubuntu runner; 14.x is the supported line, an EOL
+# release is handled as old Linux ones are, separately). Fixtures are
+# recorded only here, uploaded for review and never committed
+# automatically. vmactions/freebsd-vm is third-party: pinned to a full
+# commit, no secrets reach it.
+on:
+  push:
+    branches: [integ]
+  pull_request:
+    branches: [integ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  facts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.3" # go.mod's toolchain line
+      - name: build for FreeBSD
+        run: |
+          GOOS=freebsd GOARCH=amd64 go build -trimpath -o hostfacts ./cmd/hostfacts
+          GOOS=freebsd GOARCH=amd64 go test -c -o hostenv.test ./hostenv
+      - name: facts as root in FreeBSD 14.5, recorded
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        with:
+          release: "14.5"
+          usesh: true
+          sync: rsync
+          run: |
+            set -e
+            freebsd-version -ku
+            case "$(freebsd-version -u)" in 14.5-*) ;; *) echo "FAIL: not FreeBSD 14.5"; exit 1 ;; esac
+            ./hostenv.test -test.run 'FreeBSD|CollectorAllowlists' -test.count=1
+            ./hostfacts -record fixture > live.json
+            ./hostfacts -replay fixture > replayed.json
+            chmod -R a+rX fixture live.json replayed.json
+      - name: check the facts
+        run: |
+          # Replay is compared on these fields only; the rest differs by
+          # design (masked names and addresses).
+          for f in live.json replayed.json; do
+            jq -c '{privilege: .privilege.value, platform: [.platform.status, .platform.value.os, .platform.value.version],
+              packages: [.packages.status, .packages.reason, (.packages.value.items|length)],
+              accounts: [.accounts.status, (.accounts.value|length)], processes: [.processes.status, (.processes.value|length)],
+              listeners: [.listeners.status, .listeners.detail, (.listeners.value|length)], ssh: .remote_access.ssh.status}' "$f" > "$f.fields"
+            echo "--- $f"; cat "$f.fields"
+          done
+          diff live.json.fields replayed.json.fields
+          jq -e '.collector.name == "freebsd" and .privilege.value.elevated == true' live.json
+          jq -e '.platform.status == "ok" and (.platform.value.version | startswith("14."))' live.json
+          jq -e '.resources.status == "ok" and .resources.value.mem_total_bytes > 0' live.json
+          jq -e '.accounts.status == "ok" and (.accounts.value | any(.uid == "0"))' live.json
+          jq -e '.processes.status == "ok" and (.processes.value | length) > 5' live.json
+          # sshd listens on 22 (the action reaches the VM through it), owner known
+          jq -e '.listeners.status == "ok" and (.listeners.value | any(.port == 22 and .pid > 0 and .process == "sshd" and .uid == "0"))' live.json
+          jq -e '.remote_access.ssh.status == "ok" or .remote_access.ssh.status == "partial"' live.json
+          jq -e '.packages.status == "ok" or .packages.reason == "not_installed"' live.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: freebsd14-runner-root-fixture
+          path: |
+            fixture/
+            live.json
+            replayed.json
+          retention-days: 3
