@@ -97,7 +97,9 @@ sudo rm -r /usr/local/shentu /usr/local/bin/shentu
 
 Uninstalling the patrol removes the blocks `block_ip` made and the pf
 LaunchDaemon, and gives back the hold Shentu took on pf: pf goes off only if
-nothing else, such as a VPN or Internet Sharing, still holds it on. Settings
+nothing else, such as a VPN or Internet Sharing, still holds it on. A hold
+taken before the last restart is not given back; uninstall then says so, and
+you can turn pf off with `sudo pfctl -d` if nothing else needs it. Settings
 (`/etc/shentu`), state (`/var/db/shentu`) and logs (`/var/log/shentu`) are
 kept. To leave nothing, remove them too (this
 deletes the keys in `/etc/shentu/env` and the baseline):
@@ -161,7 +163,7 @@ sudo /usr/local/shentu/bin/shentu service uninstall
 sudo rm -r /usr/local/shentu /usr/local/bin/shentu
 ```
 
-解除安裝巡邏時，會移除 `block_ip` 做的封鎖和 pf 的 LaunchDaemon，並放掉 Shentu 對 pf 的參照：只有沒有其他程式（例如 VPN 或 Internet Sharing）還要用 pf 時，pf 才會關閉。設定（`/etc/shentu`）、狀態（`/var/db/shentu`）和紀錄（`/var/log/shentu`）會保留。要什麼都不留，就一併刪除（`/etc/shentu/env` 裡的金鑰和基準資料也會刪掉）：
+解除安裝巡邏時，會移除 `block_ip` 做的封鎖和 pf 的 LaunchDaemon，並放掉 Shentu 對 pf 的參照：只有沒有其他程式（例如 VPN 或 Internet Sharing）還要用 pf 時，pf 才會關閉。上次重新開機以前取得的參照不會放掉，解除安裝會說明；沒有其他程式要用 pf 時，可以用 `sudo pfctl -d` 關閉。設定（`/etc/shentu`）、狀態（`/var/db/shentu`）和紀錄（`/var/log/shentu`）會保留。要什麼都不留，就一併刪除（`/etc/shentu/env` 裡的金鑰和基準資料也會刪掉）：
 
 ```
 sudo rm -r /etc/shentu /var/db/shentu /var/log/shentu
