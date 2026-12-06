@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net"
 	"net/netip"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -123,6 +124,27 @@ func blockUnsupported() error {
 		return nil
 	}
 	return coded(BlockUnsupported, fmt.Errorf("block_ip is not supported on %s: it blocks with nftables on Linux and Windows Firewall on Windows", HostGOOS))
+}
+
+// blockReady is blockUnsupported, and on Linux NFTCheck: block_ip and
+// unblock_ip refuse, saying how to install it, where nft is not.
+func blockReady() error {
+	if err := blockUnsupported(); err != nil {
+		return err
+	}
+	if HostGOOS == "linux" {
+		return NFTCheck()
+	}
+	return nil
+}
+
+// NFTCheck refuses when nftPath is not there (Ubuntu 20.04 ships without
+// nftables). Tests that block through a stub replace it.
+var NFTCheck = func() error {
+	if _, err := os.Stat(nftPath); err != nil {
+		return coded(BlockUnsupported, fmt.Errorf("nftables is not installed (%s: %s), so no address can be blocked or unblocked here; install it: sudo apt install nftables (Debian, Ubuntu) or sudo dnf install nftables (Rocky, Alma, RHEL)", nftPath, errText(err)))
+	}
+	return nil
 }
 
 // loginMemoTTL is how long a read-only check (RemoteBlockCheck: the dispatch
@@ -315,7 +337,7 @@ var blockIP = Tool{
 		"reason":{"type":"string","description":"why, shown to the operator"},
 		"override_unverified":{"type":"boolean","description":"block even though the IP's SSH login events come only from text logs (verified=false); only after the operator has checked those logs"}}}`),
 	Preview: func(args json.RawMessage) (string, error) {
-		if err := blockUnsupported(); err != nil {
+		if err := blockReady(); err != nil {
 			return "", err
 		}
 		a, ip, ttl, err := checkBlock(args)
@@ -336,7 +358,7 @@ var blockIP = Tool{
 		if err := RemoteRefused(env, "block_ip", args); err != nil {
 			return nil, err
 		}
-		if err := blockUnsupported(); err != nil {
+		if err := blockReady(); err != nil {
 			return nil, err
 		}
 		a, ip, ttl, err := checkBlock(args)
@@ -396,6 +418,9 @@ var unblockIP = Tool{
 			}
 			return winUnblock(ctx, ip)
 		}
+		if err := NFTCheck(); err != nil {
+			return nil, err
+		}
 		if err := nft(ctx, "delete", "element", "inet", nftTable, setFor(ip), "{ "+ip.String()+" }"); err != nil {
 			return nil, err
 		}
@@ -441,12 +466,19 @@ func SetAdminNetworks(list []string) error {
 
 // AdminNetworkWarnings: entries SetAdminNetworks takes that cover a whole
 // address family (0.0.0.0/0, ::/0), so no address of it can be blocked.
-// Loading warns, it does not refuse. ::/0 does not cover IPv4.
+// Loading warns, it does not refuse. ::/0 does not cover IPv4; an
+// IPv4-mapped network is judged as the IPv4 network it is read as.
 func AdminNetworkWarnings(list []string) []string {
 	var w []string
 	for _, s := range list {
 		p, err := netip.ParsePrefix(strings.TrimSpace(s))
-		if err != nil || p.Bits() != 0 {
+		if err != nil {
+			continue
+		}
+		if p.Addr().Is4In6() && p.Bits() >= 96 { // as SetAdminNetworks reads it: ::ffff:0:0/96 is 0.0.0.0/0
+			p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
+		}
+		if p.Bits() != 0 {
 			continue
 		}
 		fam, other := "IPv4", "IPv6"
@@ -626,11 +658,15 @@ func hexToIPv6(h string) string {
 	return strings.Join(parts, ":")
 }
 
+// nftPath is the nft binary block_ip runs: by its absolute path, never one
+// found first on PATH (Debian, Ubuntu, Rocky, Alma and RHEL put it here).
+var nftPath = "/usr/sbin/nft"
+
 func ensureTable(ctx context.Context) error {
-	if exec.CommandContext(ctx, "nft", "list", "table", "inet", nftTable).Run() == nil {
+	if exec.CommandContext(ctx, nftPath, "list", "table", "inet", nftTable).Run() == nil {
 		return nil
 	}
-	cmd := exec.CommandContext(ctx, "nft", "-f", "-")
+	cmd := exec.CommandContext(ctx, nftPath, "-f", "-")
 	cmd.Stdin = strings.NewReader(nftSetup)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("creating nftables table: %v: %s", err, out)
@@ -639,7 +675,7 @@ func ensureTable(ctx context.Context) error {
 }
 
 func nft(ctx context.Context, args ...string) error {
-	if out, err := exec.CommandContext(ctx, "nft", args...).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, nftPath, args...).CombinedOutput(); err != nil {
 		return fmt.Errorf("nft %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
 	return nil
