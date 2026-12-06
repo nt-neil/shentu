@@ -411,11 +411,20 @@ func propClasses(toks []Token) map[string]map[string]string {
 }
 
 // anonThisProps maps a class of the file (lower case) to the properties
-// ($p) that an anonymous class written inside it names as $this->p.
+// ($p) that an anonymous class written inside it names as $this->p (not a
+// method call $this->p()). Its modifier is skipped (new readonly class); the
+// lexer drops an attribute (new #[A] class) already.
 func anonThisProps(toks []Token, cs []phpClass) map[string]map[string]bool {
 	var out map[string]map[string]bool
 	for i := 0; i+1 < len(toks); i++ {
-		if !wordFold(toks[i], "new") || !wordFold(toks[i+1], "class") {
+		if !wordFold(toks[i], "new") {
+			continue
+		}
+		j := i + 1
+		for j < len(toks) && wordFold(toks[j], "readonly") {
+			j++
+		}
+		if j >= len(toks) || !wordFold(toks[j], "class") {
 			continue
 		}
 		owner := classAt(cs, i)
@@ -423,7 +432,7 @@ func anonThisProps(toks []Token, cs []phpClass) map[string]map[string]bool {
 			continue
 		}
 		open, depth := -1, 0
-		for k := i + 2; k < len(toks) && open < 0; k++ {
+		for k := j + 1; k < len(toks) && open < 0; k++ {
 			switch {
 			case toks[k].op("(") || toks[k].op("["):
 				depth++
@@ -440,7 +449,7 @@ func anonThisProps(toks []Token, cs []phpClass) map[string]map[string]bool {
 		}
 		end := closeOf(toks, open)
 		for k := open + 1; k+2 < end; k++ {
-			if toks[k].Kind == Var && toks[k].Text == "$this" && memberOp(true, toks[k+1]) && toks[k+2].Kind == Ident {
+			if toks[k].Kind == Var && toks[k].Text == "$this" && memberOp(true, toks[k+1]) && toks[k+2].Kind == Ident && !(k+3 < len(toks) && toks[k+3].op("(")) {
 				if out == nil {
 					out = map[string]map[string]bool{}
 				}
@@ -456,8 +465,9 @@ func anonThisProps(toks []Token, cs []phpClass) map[string]map[string]bool {
 }
 
 // phpNamespaceFacts reports whether a PHP file declares more than one
-// namespace, and how many times it declares each class name (lower case,
-// short), as the project index counts them (fileIndex.MultiNS).
+// namespace, and how many times it declares each class-like name (class,
+// interface, trait, enum; lower case, short), as the project index counts
+// them (fileIndex.MultiNS).
 func phpNamespaceFacts(toks []Token) (bool, map[string]int) {
 	ns := 0
 	decls := map[string]int{}
@@ -468,7 +478,7 @@ func phpNamespaceFacts(toks []Token) (bool, map[string]int) {
 		switch {
 		case wordFold(t, "namespace") && !(i+1 < len(toks) && toks[i+1].op(`\`)):
 			ns++
-		case wordFold(t, "class") && i+1 < len(toks) && toks[i+1].Kind == Ident && !(i > 0 && wordFold(toks[i-1], "new")):
+		case (wordFold(t, "class") || wordFold(t, "interface") || wordFold(t, "trait") || wordFold(t, "enum")) && i+1 < len(toks) && toks[i+1].Kind == Ident && !(i > 0 && wordFold(toks[i-1], "new")):
 			decls[strings.ToLower(toks[i+1].Text)]++
 		}
 	}
