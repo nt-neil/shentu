@@ -15,6 +15,13 @@ Chinese for the zh-TW pages; keep the two in step.
   `PasswordAuthentication`). Not run as root, processes and listeners are said partial (other users'
   may be hidden). An answer from pkg, sockstat, freebsd-version or ps that is empty or not understood
   is said unknown or partial, never read as none.
+- FreeBSD: `shentu service install|uninstall|start|stop|status [--bot]`, run as root. Cron runs the
+  patrol every 30 minutes and the daily report at 09:00 (`/usr/local/etc/cron.d/shentu`); the bot runs
+  under daemon(8) from rc.d (`/usr/local/etc/rc.d/shentu_bot`), started again 30 seconds after it
+  ends. Logs go to `/var/log/shentu` (root's alone), rotated by newsyslog. The only system setting
+  changed is `shentu_bot_enable` in `/etc/rc.conf`, written and removed with sysrc; uninstall removes
+  the rest and keeps the logs. The binary must be root's alone, with every folder above it
+  (`/usr/local/shentu/bin/shentu`), or install refuses it.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.
@@ -248,6 +255,8 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- FreeBSD: there is no release archive or `install.sh` yet (put the binary in
+  `/usr/local/shentu/bin` yourself), and `shentu setup` is for Linux, macOS and Windows.
 - SSH passwords: each Match block is judged alone, against the global settings. A `Match all` block
   that turns passwords off while the global setting is yes still reports passwords accepted (said
   too much, never too little).

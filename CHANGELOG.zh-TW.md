@@ -6,6 +6,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 ## v0.6.0 (unreleased)
 
 - FreeBSD 第一步：讀取 FreeBSD 14 的主機資料，包括平台、記憶體和負載、pkg 安裝的套件、帳號、程序、`sockstat` 列出的 listener、sshd 設定和 authorized keys。修補、服務、pf 和登入事件標成還沒收集。目前還沒有 FreeBSD 的發行檔。sshd 設定檔沒寫的項目，套用 FreeBSD 自己的預設值（不能用 root 登入，`PasswordAuthentication` 關閉）。不是用 root 執行時，程序和 listener 會標成 partial（可能看不到其他使用者的）。pkg、sockstat、freebsd-version 或 ps 的回答是空的或看不懂時，會標成 unknown 或 partial，不會當成沒有。
+- FreeBSD：新增 `shentu service install|uninstall|start|stop|status [--bot]`，用 root 執行。巡邏每 30 分鐘、日報每天 09:00 由 cron 執行（`/usr/local/etc/cron.d/shentu`）；bot 由 rc.d 用 daemon(8) 執行（`/usr/local/etc/rc.d/shentu_bot`），結束後 30 秒重新啟動。紀錄寫在只有 root 能讀的 `/var/log/shentu`，由 newsyslog 輪替。唯一改動的系統設定是 `/etc/rc.conf` 的 `shentu_bot_enable`，用 sysrc 寫入和刪除；uninstall 會移除其他檔案，保留紀錄。程式本身和它上面每一層資料夾都必須只有 root 能改（`/usr/local/shentu/bin/shentu`），否則 install 會拒絕。
 - macOS 主機資料：`ps` 一個程序都沒列出，或看不懂 `sysctl` 的記憶體大小和負載時，改標成 unknown（原本當成沒有程序或 0 bytes）。macOS 和 FreeBSD 的 `resources` 標成 partial：沒有讀取可用記憶體，那裡的 0 表示不知道。
 - 透過 PAM 的 SSH 密碼登入：`PasswordAuthentication` 是 yes，或 `KbdInteractiveAuthentication`（舊名 `ChallengeResponseAuthentication`）是 yes 且 `UsePAM` 是 yes 時，都算 sshd 接受密碼，因為 PAM 會詢問密碼。原本只看 `PasswordAuthentication`，所以關掉它、但 keyboard-interactive 用 OpenSSH 預設的 yes、而且開著 PAM 的主機（FreeBSD 原本的 sshd，或只設第一項的設定檔）不會被報出。每個 Match 區塊也用同一條規則判斷，讓部分使用者能用密碼登入的區塊會被報出；無法判斷的區塊（區塊裡有 Include，或 Include 路徑帶 `%` 符號）會標成無法判斷，並寫明是哪一個。設定檔沒寫的項目套用 OpenSSH 的預設值（keyboard-interactive 是 yes，`UsePAM` 是 no），FreeBSD 兩項都是 yes；Windows 的 sshd 沒有 PAM。Debian 和 Ubuntu 的設定檔會關掉 keyboard-interactive。所有錄製過的主機，檢查結果和盤點風險都沒有改變；發行版不明、設定檔兩項都沒寫時，cloud-init 的 sudo 判斷從 no 改成 unknown（仍是 info）。
 - macOS：新增發行檔（`shentu_darwin_arm64.tar.gz`、`shentu_darwin_amd64.tar.gz`，沒有簽章，也沒有經過 Apple 公證），`install.sh` 也能在 macOS 上安裝：`shentu` 放在只有 root 能改的 `/usr/local/shentu/bin`，並在 `/usr/local/bin` 建一個連結；設定放在 `/etc/shentu`，狀態放在 `/var/db/shentu`。每 30 分鐘的巡邏、每天 09:00 的日報和 bot 都是用 root 執行的 LaunchDaemon（`com.github.nt-neil.shentu.patrol`、`.daily`、`.bot`），由 `shentu setup` 或 `sudo /usr/local/shentu/bin/shentu service install|uninstall|start|stop|status [--bot]` 安裝（macOS 上用 sudo 執行的指令都寫完整路徑，因為 `/usr/local/bin` 可能屬於一般使用者；install.sh 也不會改動它的權限）；bot 失敗後 30 秒會重新啟動。launchd 用 root 執行這個程式，所以程式本身或它上面任何一層資料夾，只要不是只有 root 能改（群組或其他人能寫，或是連結），`service install` 就會拒絕。輸出寫在 `/var/log/shentu`（只有 root 能讀），由 newsyslog 輪替。在 macOS 上用 root 執行時，設定資料夾如果是連結、不屬於 root，或群組、其他人能寫，shentu 會拒絕讀取。macOS 上的 setup 用 sysctl 讀記憶體大小，不會自動安裝 Ollama，而是請使用者開啟 Ollama App；最後一行改成說明 macOS 上還不能封鎖 IP；`block_ip` 的拒絕訊息、工具說明和盤點的 `firewall:none` 風險在 macOS 上也改了說法（原本寫 nftables）。說明見 `packaging/macos/INSTALL.md`。
@@ -39,6 +40,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ### 已知問題
 
+- FreeBSD：還沒有發行檔和 `install.sh`（請自行把程式放到 `/usr/local/shentu/bin`）；`shentu setup` 目前只支援 Linux、macOS 和 Windows。
 - SSH 密碼登入：每個 Match 區塊各自和區塊外的設定一起判斷。`Match all` 區塊關掉密碼、區塊外的設定是 yes 時，仍會報出接受密碼（只會多報，不會漏報）。
 - Windows 上的 `block_ip` 和 Linux 一樣：`SSH_CLIENT` 裡的位址照原樣比對（沒有正規化）；SSH 連線只認 22 埠（sshd 改用其他埠時不受保護）；讀完連線表到寫入規則之間新建的連線不受保護。兩個平台之後一起修。
 - Windows 上的 `block_ip` 會檢查 Windows 防火牆有開、群組原則沒有不讀本機規則；MDM（Intune）設定的防火牆政策沒有檢查，在這種政策下封鎖規則可能沒有效果。
