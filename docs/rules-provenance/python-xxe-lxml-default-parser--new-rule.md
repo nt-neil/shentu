@@ -37,6 +37,8 @@ Kind: cve
   which does not fetch external entities; defusedxml's lxml wrapper (`from defusedxml import lxml`,
   `import defusedxml.lxml as etree`); a parser assigned first with `resolve_entities=False` and passed
   by position (`etree.parse(src, p)`).
+- Known issue (CHANGELOG): `resolve_entities=` given a name is never reported, also when the name
+  is `True` at run time; a sample locks it.
 - `fix` says what changed in lxml 5.0 and asks for `resolve_entities=False` (or defusedxml) whatever
   the version.
 
@@ -54,6 +56,7 @@ The rule's samples, on base 494a32c1 and on this change:
 | `from xml.etree import ElementTree as etree`, `etree.parse(src)` | not reported | not reported | not reported |
 | `p = etree.XMLParser(resolve_entities=False)`, `etree.parse(src, p)` | not reported | not reported | not reported |
 | `etree.XMLParser(recover=True, resolve_entities=resolve_entities)` | not reported | not reported | not reported |
+| `XMLParser(resolve_entities=resolve)`, `resolve=True` by default | not reported | not reported | reported (known issue) |
 
 ## Process
 - Rule lane: the miss triage row, the two fixes read, the rule, the single-case runs, lxml 5.0's

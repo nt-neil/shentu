@@ -28,6 +28,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ### 已知問題
 
+- `python-xxe-lxml-default-parser` 對 `XMLParser(resolve_entities=x)` 一律不報，不論 `x` 是什麼：名稱或參數在執行時是 `True`（`def load(p, resolve=True)`）也不報，而 `python-xxe-parser-entities` 只報呼叫裡寫死的 `True`。
 - Windows 上的 `block_ip` 和 Linux 一樣：`SSH_CLIENT` 裡的位址照原樣比對（沒有正規化）；SSH 連線只認 22 埠（sshd 改用其他埠時不受保護）；讀完連線表到寫入規則之間新建的連線不受保護。兩個平台之後一起修。
 - Windows 上的 `block_ip` 會檢查 Windows 防火牆有開、群組原則沒有不讀本機規則；MDM（Intune）設定的防火牆政策沒有檢查，在這種政策下封鎖規則可能沒有效果。
 - Windows 上的攻擊偵測不讀錯誤紀錄，所以那裡的嘗試都沒有錯誤紀錄可以證明；IIS 的集中紀錄（所有站台寫在同一個檔案）和 IIS、NCSA、自訂格式都還不讀（用這些格式的站台會列為沒有讀）。IIS 記下的路徑（`cs-uri-stem`）是解析過的：`/a/../b` 和路徑裡編碼過的斜線、點，都記成解析後的路徑，所以 IIS 上看不到路徑裡的穿越和編碼手法（查詢字串照原樣記錄，讀法和 Linux 相同）。一行在 16 KiB 處被截斷、而且截在用戶端位址之前（查詢字串很長）時，整行算沒有解析，不會讀。IIS 上能到 L3 的嘗試比 Linux 少（沒有錯誤紀錄可以證明），所以那裡的自動事件調查也會比較少；需要的證據相同。IIS 紀錄上方的資料夾如果是指到其他磁碟的 junction，只檢查它本身，不檢查它目標的上層資料夾。

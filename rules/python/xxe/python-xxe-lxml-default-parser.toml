@@ -120,3 +120,14 @@ def load(path, resolve_entities=False):
     parser = etree.XMLParser(recover=True, resolve_entities=resolve_entities)
     return etree.parse(path, parser=parser)
 '''
+
+[[samples]]
+kind = "safe"
+note = "a known issue: resolve_entities given a name is not reported, also when it is True at run time"
+code = '''
+from lxml import etree
+
+def load(path, resolve=True):
+    parser = etree.XMLParser(resolve_entities=resolve)
+    return etree.parse(path, parser=parser)
+'''
