@@ -159,6 +159,11 @@ Chinese for the zh-TW pages; keep the two in step.
   - Three new bench cases: apache-airflow-providers-databricks (CVE-2026-32794) and lemur
     (CVE-2026-44305), both caught, and DIRAC (CVE-2026-61668), a known gap: the call is in code kept
     as a string template. The cves set may hold up to 140 cases.
+- Rules: `python-verify-off-tls` also reads a check turned off by an assignment: `.verify = False`
+  on a session requests made or one named as a session, `.verify_mode = ssl.CERT_NONE` on any
+  context, and `ssl._create_default_https_context = ssl._create_unverified_context`. `verify=False`
+  counts only as the call's own keyword: `requests.post(u, json=dict(verify=False))` is no longer
+  reported.
 
 ### Upgrade notes
 
@@ -209,17 +214,18 @@ Chinese for the zh-TW pages; keep the two in step.
 - `block_ip` on Windows: a block's task is due at the block's end written with its UTC offset; if it
   does not run then (for example the host's clock or time zone was changed during the block), the
   patrol removes the rule after the block's end, within one patrol run.
-- `python-verify-off-tls` does not read a check turned off by an assignment
-  (`session.verify = False`, `ctx.verify_mode = ssl.CERT_NONE`,
-  `ssl._create_default_https_context = ssl._create_unverified_context`), a call through a
-  from-import or an import alias (`from requests import get`, `import ssl as s`), or options kept in
-  a variable (`requests.get(u, **opts)`). It reports `verify=False` also when it is nested in another
-  argument (`requests.post(u, json=dict(verify=False))`), not only as the call's own keyword. It
-  misses `ssl=False` on an aiohttp session bound by `with` or `async with`
-  (`async with aiohttp.ClientSession() as s`), or one passed in or returned by a function under
-  another name (`s`, `get_session()`); httpx given a context whose check is off
-  (`httpx.Client(verify=ctx)` after `ctx.verify_mode = ssl.CERT_NONE`); and urllib3's
-  `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`.
+- `python-verify-off-tls` does not read a call through a from-import or an import alias
+  (`from requests import get`, `import ssl as s`), or options kept in a variable
+  (`requests.get(u, **opts)`). `ssl=False` on an aiohttp session is still read anywhere among the
+  call's arguments (`session.post(u, json=dict(ssl=False))` is reported). It misses `ssl=False` on an
+  aiohttp session bound by `with` or `async with` (`async with aiohttp.ClientSession() as s`), or one
+  passed in or returned by a function under another name (`s`, `get_session()`); and urllib3's
+  `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`. Where a receiver was made (aiohttp's
+  `ssl=False`, a requests session's `.verify = False`) is read from the file's assignments, so some
+  forms are missed or wrongly counted: a subscript receiver (`sessions[k].verify = False`), a tuple
+  assignment (`s, r = requests.Session(), redis.Redis()`), a name assigned more than once (any of
+  its assignments counts, not the last), an annotated assignment
+  (`s: Session = requests.Session()`) and an assignment expression (`(s := requests.Session())`).
 
 - A line one file's calls pass reports in another file, past the cap of 20 findings of one rule in
   one file, may still be marked `checked_by` there (it is never moved to `checked`): what a pass's

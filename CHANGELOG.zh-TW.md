@@ -23,6 +23,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - 規則：`verify-off` 類別也收 CWE-295，也就是程式碼把 TLS 憑證檢查關掉（原本只收 CWE-347，token 的簽章沒有檢查）；類別名稱改為「跳過簽章或憑證驗證」。新增一條規則，tier 是 `info`：
   - `python-verify-off-tls`：`ssl._create_unverified_context()`；requests 或 httpx 的呼叫或 client 帶 `verify=False`；aiohttp 的 session 呼叫或 `TCPConnector` 帶 `ssl=False` 或 `verify_ssl=False`；urllib3 的 `PoolManager(cert_reqs='CERT_NONE')`；python-ldap 的 `set_option(..., OPT_X_TLS_NEVER)` 或 `OPT_X_TLS_ALLOW`。只報寫在呼叫裡的開關：從設定讀出的值、CA 憑證檔、預設的 context 都不回報。`verify=False` 不論接收者都算；`ssl=False` 只算 aiohttp 建立的物件，或名稱是 session 這類的接收者，因為在其他 client（redis、key-value store）上它可能只是不用 TLS。
   - 新增三個 bench 案例：apache-airflow-providers-databricks（CVE-2026-32794）和 lemur（CVE-2026-44305）都抓到；DIRAC（CVE-2026-61668）還抓不到，因為呼叫寫在字串樣板裡。cves 最多可以放 140 個案例。
+- 規則：`python-verify-off-tls` 也讀用指派關掉的檢查：requests 建立的 session，或名稱是 session 這類的接收者設 `.verify = False`；任何 context 設 `.verify_mode = ssl.CERT_NONE`；以及 `ssl._create_default_https_context = ssl._create_unverified_context`。`verify=False` 只算呼叫本身的關鍵字引數，`requests.post(u, json=dict(verify=False))` 不再回報。
 
 ### 升級說明
 
@@ -40,7 +41,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - Windows 上，setup 會立刻重新啟動執行中的 `Shentu` 服務，巡邏進行到一半也一樣：這一輪的進度不會存下來，下一輪可能再送一次同樣的告警。
 - Windows 上的 `shentu setup` 不會安裝 Ollama。
 - Windows 上的 `block_ip`：到期工作的開始時間寫明 UTC 時差；如果到期工作沒有準時執行（例如封鎖期間改了主機的時間或時區），patrol 會在封鎖到期後的下一輪移除規則。
-- `python-verify-off-tls` 讀不到把屬性設成固定值來關掉的檢查（`session.verify = False`、`ctx.verify_mode = ssl.CERT_NONE`、`ssl._create_default_https_context = ssl._create_unverified_context`）、經過 from-import 或 import 別名的呼叫（`from requests import get`、`import ssl as s`），也讀不到放在變數裡的選項（`requests.get(u, **opts)`）。`verify=False` 包在其他引數裡時（`requests.post(u, json=dict(verify=False))`）也會報，不限於呼叫本身的關鍵字引數。另外也讀不到：用 `with` 或 `async with` 綁定的 aiohttp session（`async with aiohttp.ClientSession() as s`），或從參數、函式回傳拿到、名稱不同（`s`、`get_session()`）的 session 帶 `ssl=False`；httpx 傳入已關掉檢查的 context（先 `ctx.verify_mode = ssl.CERT_NONE` 再 `httpx.Client(verify=ctx)`）；urllib3 的 `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`。
+- `python-verify-off-tls` 讀不到經過 from-import 或 import 別名的呼叫（`from requests import get`、`import ssl as s`），也讀不到放在變數裡的選項（`requests.get(u, **opts)`）。aiohttp session 的 `ssl=False` 仍然在所有引數裡找（`session.post(u, json=dict(ssl=False))` 會報）。另外也讀不到：用 `with` 或 `async with` 綁定的 aiohttp session（`async with aiohttp.ClientSession() as s`），或從參數、函式回傳拿到、名稱不同（`s`、`get_session()`）的 session 帶 `ssl=False`；urllib3 的 `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`。接收者是誰建立的（aiohttp 的 `ssl=False`、requests session 的 `.verify = False`）是從檔案裡的指派判斷，所以有些寫法會漏報或誤報：用索引取得的接收者（`sessions[k].verify = False`）、tuple 指派（`s, r = requests.Session(), redis.Redis()`）、指派過不只一次的名稱（任何一次指派都算，不是看最後一次）、有型別註記的指派（`s: Session = requests.Session()`），以及指派運算式（`(s := requests.Session())`）。
 
 - 一個檔案的跨檔追蹤報到另一個檔案的發現，如果超過「每條規則每個檔案 20 筆」的上限而沒有列出，另一個檔案的那一行仍可能標上 `checked_by`（不會移到 `checked`）：上限沒列出的筆數只記在追蹤的那個檔案，沒有記到發現所在的檔案。
 - PHP 有多個 namespace 的檔案：檔案裡的 use 別名一律不推斷；同一個檔案裡宣告兩次的類別名稱不追；沒有 namespace 的類別寫在這種檔案的 `namespace { }` 區塊裡時（`namespace A {} namespace { class K {} }`），用 `\K` 找不到。

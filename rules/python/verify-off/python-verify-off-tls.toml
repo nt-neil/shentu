@@ -12,22 +12,27 @@ sinks = [
   ".Client(", ".AsyncClient(", "TCPConnector(", ".TCPConnector(", ".ws_connect(",
   ".PoolManager(", "PoolManager(",
   ".set_option(",
+  ".verify = False", ".verify_mode = ssl.CERT_NONE",
+  "ssl._create_default_https_context = ssl._create_unverified_context",
 ]
 sanitizers = []
 fix = "Keep certificate verification on; for a private CA, give its bundle (verify='/path/ca.pem', ssl.create_default_context(cafile=...), OPT_X_TLS_DEMAND with OPT_X_TLS_CACERTFILE) instead of turning the check off."
 refs = ["CVE-2026-61668", "CVE-2026-32794", "CVE-2026-44305"]
 
 # requests and httpx take the switch as a keyword written in the call: verify=False on any
-# receiver (the keyword is specific enough, and the tier is info).
+# receiver (the keyword is specific enough, and the tier is info). when_at = "top": the call's own
+# keyword only, not one inside another argument (json=dict(verify=False)).
 [[args]]
 sinks = [".get(", ".post(", ".put(", ".patch(", ".delete(", ".head(", ".options(", ".request(", ".stream(", ".ws_connect("]
 when = ["verify=False"]
+when_at = "top"
 
 # aiohttp spells it ssl=False (verify_ssl=False before 3.0). Only on a receiver aiohttp made, or one
 # named as a session: ssl=False on another client (redis, a key-value store) may mean no
 # TLS at all. A second block of the same sinks must name its argument (rules_test checks that `arg`
 # is set; `name` alone does not count), so `arg = 10` and `name = "ssl"` are here only for that:
-# with no sources the rule reads `when` over all the call's arguments, as in the block above.
+# with no sources the rule reads `when` over all the call's arguments. No `when_at` here: it would
+# look at argument 10 only.
 [[args]]
 sinks = [".get(", ".post(", ".put(", ".patch(", ".delete(", ".head(", ".options(", ".request(", ".ws_connect("]
 arg = 10
@@ -40,11 +45,13 @@ receiver_names = ["session", "_session", "http_session", "client_session", "aioh
 [[args]]
 sinks = [".Client(", ".AsyncClient("]
 when = ["verify=False"]
+when_at = "top"
 
 # aiohttp's connector, on its own or inside ClientSession(connector=...).
 [[args]]
 sinks = ["TCPConnector(", ".TCPConnector("]
 when = ["ssl=False", "verify_ssl=False"]
+when_at = "top"
 
 # urllib3: a pool that requires no certificate.
 [[args]]
@@ -56,6 +63,13 @@ when = ["cert_reqs='CERT_NONE'", "cert_reqs=\"CERT_NONE\"", "cert_reqs=ssl.CERT_
 sinks = [".set_option("]
 when = ["OPT_X_TLS_NEVER", "OPT_X_TLS_ALLOW"]
 
+
+# The same switch set on a requests session after it is made: only on a session requests made, or
+# one named as a session (another object's .verify, a form field or a setting, is not reported).
+[[args]]
+sinks = [".verify = False"]
+receiver_from = ["requests"]
+receiver_names = ["session", "_session", "http_session", "sess"]
 [[samples]]
 kind = "vulnerable"
 note = "a file downloaded over a context that checks no certificate"
@@ -233,4 +247,62 @@ import urllib3
 def fetch(url, cafile):
     http = urllib3.PoolManager(cert_reqs="CERT_REQUIRED", ca_certs=cafile)
     return http.request("GET", url).data
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a requests session whose check is turned off after it is made"
+code = '''
+import requests
+
+def client():
+    s = requests.Session()
+    s.verify = False
+    return s
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a context made by default, then told to check no certificate"
+code = '''
+import ssl
+
+def context():
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "the default context of the whole process replaced by one that checks nothing"
+code = '''
+import ssl
+
+ssl._create_default_https_context = ssl._create_unverified_context
+'''
+
+[[samples]]
+kind = "safe"
+note = "verify=False inside the JSON body, not an option of the call"
+code = '''
+import requests
+
+def report(url, result):
+    return requests.post(url, json=dict(verify=False, result=result), timeout=10)
+'''
+
+[[samples]]
+kind = "safe"
+note = "a setting named verify on an object that is not a session"
+code = '''
+class Options:
+    def __init__(self):
+        self.verify = False
+
+def context(ssl):
+    ctx = ssl.create_default_context()
+    ctx.verify_mode = ssl.CERT_REQUIRED
+    return ctx
 '''
