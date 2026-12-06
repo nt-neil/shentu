@@ -1,0 +1,5585 @@
+{
+  "format": "hostenv-fixture/1",
+  "info": {
+    "goos": "freebsd",
+    "goarch": "amd64",
+    "elevated": true,
+    "recorded_at": "2026-12-06T11:22:18.066812434Z"
+  },
+  "entries": [
+    {
+      "op": "cmd",
+      "argv": [
+        "/bin/freebsd-version",
+        "-ku"
+      ],
+      "blob": "blobs/44ec66a4ca974c8d"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/bin/ps",
+        "-axww",
+        "-o",
+        "pid=",
+        "-o",
+        "args="
+      ],
+      "blob": "blobs/fd231322339b3015"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/bin/ps",
+        "-axww",
+        "-o",
+        "pid=",
+        "-o",
+        "ppid=",
+        "-o",
+        "uid=",
+        "-o",
+        "user=",
+        "-o",
+        "etime=",
+        "-o",
+        "comm="
+      ],
+      "blob": "blobs/013da768d00bcb25"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/sbin/sysctl",
+        "-n",
+        "kern.osrelease",
+        "hw.physmem",
+        "vm.loadavg"
+      ],
+      "blob": "blobs/734c0465c5b4b3dd"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${Version}",
+        "apache2"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-core"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-extras"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-full"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-light"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "openresty"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-q",
+        "--qf",
+        "%{EPOCHNUM}:%{VERSION}-%{RELEASE}",
+        "httpd"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-q",
+        "--qf",
+        "%{EPOCHNUM}:%{VERSION}-%{RELEASE}",
+        "nginx"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-q",
+        "--qf",
+        "%{EPOCHNUM}:%{VERSION}-%{RELEASE}",
+        "openresty"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/sockstat",
+        "-46l"
+      ],
+      "blob": "blobs/3990bf37963d42e3"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/local/sbin/pkg",
+        "query",
+        "%n %v"
+      ],
+      "blob": "blobs/2c1b5bf34f0b9e46"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/sbin/nft",
+        "list",
+        "ruleset"
+      ],
+      "err": "not_allowed",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/cron.d",
+      "names": [
+        "at"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/etc/sudoers.d",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib",
+      "names": [
+        "geom",
+        "lib80211.so.1",
+        "libalias.so.7",
+        "libalias_dummy.so",
+        "libalias_ftp.so",
+        "libalias_irc.so",
+        "libalias_nbt.so",
+        "libalias_pptp.so",
+        "libalias_skinny.so",
+        "libalias_smedia.so",
+        "libavl.so.2",
+        "libbe.so.1",
+        "libbegemot.so.4",
+        "libbsdxml.so.4",
+        "libc++.so.1",
+        "libc.so.7",
+        "libcam.so.7",
+        "libcap_dns.so.2",
+        "libcap_fileargs.so.1",
+        "libcap_grp.so.1",
+        "libcap_net.so.1",
+        "libcap_netdb.so.1",
+        "libcap_pwd.so.1",
+        "libcap_sysctl.so.2",
+        "libcap_syslog.so.1",
+        "libcasper.so.1",
+        "libcrypt.so.5",
+        "libcrypto.so.30",
+        "libctf.so.2",
+        "libcxxrt.so.1",
+        "libdevstat.so.7",
+        "libdtrace.so.2",
+        "libedit.so.8",
+        "libelf.so.2",
+        "libgcc_s.so.1",
+        "libgeom.so.5",
+        "libibverbs.so.1",
+        "libicp.so.3",
+        "libicp_rescue.so.3",
+        "libipsec.so.4",
+        "libipt.so.0",
+        "libirdma.so.1",
+        "libjail.so.1",
+        "libkiconv.so.4",
+        "libkvm.so.7",
+        "libm.so.5",
+        "libmd.so.6",
+        "libmlx5.so.1",
+        "libmt.so.5",
+        "libncursesw.so.9",
+        "libnv.so.1",
+        "libnvpair.so.2",
+        "libpcap.so.8",
+        "libpjdlog.so.0",
+        "librss.so.1",
+        "librt.so.1",
+        "libsbuf.so.6",
+        "libspl.so.2",
+        "libssp.so.0",
+        "libstats.so.0",
+        "libthr.so.3",
+        "libtinfow.so.9",
+        "libtpool.so.2",
+        "libufs.so.7",
+        "libulog.so.0",
+        "libumem.so.2",
+        "libutil.so.9",
+        "libuutil.so.2",
+        "libxo.so.0",
+        "libz.so.6",
+        "libzfs.so.4",
+        "libzfs_core.so.2",
+        "libzfsbootenv.so.1",
+        "libzpool.so.2",
+        "libzutil.so.2",
+        "nvmecontrol"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/lib/geom/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/lib80211.so.1/security",
+      "err": "other:open /lib/lib80211.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libalias.so.7/security",
+      "err": "other:open /lib/libalias.so.7/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libalias_dummy.so/security",
+      "err": "other:open /lib/libalias_dummy.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libalias_ftp.so/security",
+      "err": "other:open /lib/libalias_ftp.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libalias_irc.so/security",
+      "err": "other:open /lib/libalias_irc.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libalias_nbt.so/security",
+      "err": "other:open /lib/libalias_nbt.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libalias_pptp.so/security",
+      "err": "other:open /lib/libalias_pptp.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libalias_skinny.so/security",
+      "err": "other:open /lib/libalias_skinny.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libalias_smedia.so/security",
+      "err": "other:open /lib/libalias_smedia.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libavl.so.2/security",
+      "err": "other:open /lib/libavl.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libbe.so.1/security",
+      "err": "other:open /lib/libbe.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libbegemot.so.4/security",
+      "err": "other:open /lib/libbegemot.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libbsdxml.so.4/security",
+      "err": "other:open /lib/libbsdxml.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libc++.so.1/security",
+      "err": "other:open /lib/libc++.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libc.so.7/security",
+      "err": "other:open /lib/libc.so.7/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libcam.so.7/security",
+      "err": "other:open /lib/libcam.so.7/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libcap_dns.so.2/security",
+      "err": "other:open /lib/libcap_dns.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libcap_fileargs.so.1/security",
+      "err": "other:open /lib/libcap_fileargs.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libcap_grp.so.1/security",
+      "err": "other:open /lib/libcap_grp.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libcap_net.so.1/security",
+      "err": "other:open /lib/libcap_net.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libcap_netdb.so.1/security",
+      "err": "other:open /lib/libcap_netdb.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libcap_pwd.so.1/security",
+      "err": "other:open /lib/libcap_pwd.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libcap_sysctl.so.2/security",
+      "err": "other:open /lib/libcap_sysctl.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libcap_syslog.so.1/security",
+      "err": "other:open /lib/libcap_syslog.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libcasper.so.1/security",
+      "err": "other:open /lib/libcasper.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libcrypt.so.5/security",
+      "err": "other:open /lib/libcrypt.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libcrypto.so.30/security",
+      "err": "other:open /lib/libcrypto.so.30/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libctf.so.2/security",
+      "err": "other:open /lib/libctf.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libcxxrt.so.1/security",
+      "err": "other:open /lib/libcxxrt.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libdevstat.so.7/security",
+      "err": "other:open /lib/libdevstat.so.7/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libdtrace.so.2/security",
+      "err": "other:open /lib/libdtrace.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libedit.so.8/security",
+      "err": "other:open /lib/libedit.so.8/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libelf.so.2/security",
+      "err": "other:open /lib/libelf.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libgcc_s.so.1/security",
+      "err": "other:open /lib/libgcc_s.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libgeom.so.5/security",
+      "err": "other:open /lib/libgeom.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libibverbs.so.1/security",
+      "err": "other:open /lib/libibverbs.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libicp.so.3/security",
+      "err": "other:open /lib/libicp.so.3/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libicp_rescue.so.3/security",
+      "err": "other:open /lib/libicp_rescue.so.3/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libipsec.so.4/security",
+      "err": "other:open /lib/libipsec.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libipt.so.0/security",
+      "err": "other:open /lib/libipt.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libirdma.so.1/security",
+      "err": "other:open /lib/libirdma.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libjail.so.1/security",
+      "err": "other:open /lib/libjail.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libkiconv.so.4/security",
+      "err": "other:open /lib/libkiconv.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libkvm.so.7/security",
+      "err": "other:open /lib/libkvm.so.7/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libm.so.5/security",
+      "err": "other:open /lib/libm.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libmd.so.6/security",
+      "err": "other:open /lib/libmd.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libmlx5.so.1/security",
+      "err": "other:open /lib/libmlx5.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libmt.so.5/security",
+      "err": "other:open /lib/libmt.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libncursesw.so.9/security",
+      "err": "other:open /lib/libncursesw.so.9/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libnv.so.1/security",
+      "err": "other:open /lib/libnv.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libnvpair.so.2/security",
+      "err": "other:open /lib/libnvpair.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libpcap.so.8/security",
+      "err": "other:open /lib/libpcap.so.8/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libpjdlog.so.0/security",
+      "err": "other:open /lib/libpjdlog.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/librss.so.1/security",
+      "err": "other:open /lib/librss.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/librt.so.1/security",
+      "err": "other:open /lib/librt.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libsbuf.so.6/security",
+      "err": "other:open /lib/libsbuf.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libspl.so.2/security",
+      "err": "other:open /lib/libspl.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libssp.so.0/security",
+      "err": "other:open /lib/libssp.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libstats.so.0/security",
+      "err": "other:open /lib/libstats.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libthr.so.3/security",
+      "err": "other:open /lib/libthr.so.3/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libtinfow.so.9/security",
+      "err": "other:open /lib/libtinfow.so.9/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libtpool.so.2/security",
+      "err": "other:open /lib/libtpool.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libufs.so.7/security",
+      "err": "other:open /lib/libufs.so.7/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libulog.so.0/security",
+      "err": "other:open /lib/libulog.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libumem.so.2/security",
+      "err": "other:open /lib/libumem.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libutil.so.9/security",
+      "err": "other:open /lib/libutil.so.9/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libuutil.so.2/security",
+      "err": "other:open /lib/libuutil.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libxo.so.0/security",
+      "err": "other:open /lib/libxo.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libz.so.6/security",
+      "err": "other:open /lib/libz.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libzfs.so.4/security",
+      "err": "other:open /lib/libzfs.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libzfs_core.so.2/security",
+      "err": "other:open /lib/libzfs_core.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libzfsbootenv.so.1/security",
+      "err": "other:open /lib/libzfsbootenv.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libzpool.so.2/security",
+      "err": "other:open /lib/libzpool.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/libzutil.so.2/security",
+      "err": "other:open /lib/libzutil.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/nvmecontrol/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib64/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/opt/alt",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/opt/cpanel",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/opt/remi",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/proc"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/bin",
+      "names": [
+        "CC",
+        "Mail",
+        "addr2line",
+        "alias",
+        "apply",
+        "apropos",
+        "ar",
+        "asa",
+        "asn1_compile",
+        "at",
+        "atq",
+        "atrm",
+        "awk",
+        "b64decode",
+        "b64encode",
+        "backlight",
+        "banner",
+        "base64",
+        "basename",
+        "batch",
+        "bc",
+        "beep",
+        "bg",
+        "biff",
+        "bintrans",
+        "bmake",
+        "brandelf",
+        "bsdcat",
+        "bsdcpio",
+        "bsddialog",
+        "bsdiff",
+        "bsdtar",
+        "bsdunzip",
+        "bsnmpget",
+        "bsnmpset",
+        "bsnmpwalk",
+        "bspatch",
+        "bthost",
+        "btsockstat",
+        "bunzip2",
+        "byacc",
+        "bzcat",
+        "bzegrep",
+        "bzfgrep",
+        "bzgrep",
+        "bzip2",
+        "bzip2recover",
+        "bzless",
+        "c++",
+        "c++filt",
+        "c89",
+        "c99",
+        "caesar",
+        "cal",
+        "calendar",
+        "cap_mkdb",
+        "captoinfo",
+        "cc",
+        "cd",
+        "chat",
+        "chfn",
+        "chgrp",
+        "chkey",
+        "chpass",
+        "chsh",
+        "cksum",
+        "clang",
+        "clang++",
+        "clang-cpp",
+        "clang-scan-deps",
+        "clear",
+        "cmp",
+        "col",
+        "colrm",
+        "column",
+        "comm",
+        "command",
+        "compile_et",
+        "compress",
+        "cpio",
+        "cpp",
+        "cpuset",
+        "crontab",
+        "crunchgen",
+        "crunchide",
+        "crypt",
+        "csplit",
+        "ctags",
+        "ctfconvert",
+        "ctfdump",
+        "ctfmerge",
+        "ctlstat",
+        "cu",
+        "cut",
+        "dc",
+        "dialog",
+        "diff",
+        "diff3",
+        "dirname",
+        "dpv",
+        "drill",
+        "dtc",
+        "du",
+        "edit",
+        "ee",
+        "egrep",
+        "elfctl",
+        "elfdump",
+        "enigma",
+        "env",
+        "etdump",
+        "ex",
+        "expand",
+        "factor",
+        "false",
+        "fc",
+        "fetch",
+        "fg",
+        "fgrep",
+        "file",
+        "file2c",
+        "find",
+        "finger",
+        "flex",
+        "flex++",
+        "fmt",
+        "fold",
+        "fortune",
+        "from",
+        "fstat",
+        "fsync",
+        "ftp",
+        "fuser",
+        "gate-ftp",
+        "gcore",
+        "gcov",
+        "gencat",
+        "genl",
+        "getaddrinfo",
+        "getconf",
+        "getent",
+        "getopt",
+        "getopts",
+        "gprof",
+        "grdc",
+        "grep",
+        "groups",
+        "gunzip",
+        "gzcat",
+        "gzexe",
+        "gzip",
+        "hash",
+        "hd",
+        "head",
+        "hexdump",
+        "host",
+        "hxtool",
+        "ibstat",
+        "ibv_asyncwatch",
+        "ibv_devices",
+        "ibv_devinfo",
+        "ibv_rc_pingpong",
+        "ibv_srq_pingpong",
+        "ibv_uc_pingpong",
+        "ibv_ud_pingpong",
+        "iconv",
+        "id",
+        "ident",
+        "indent",
+        "infocmp",
+        "infotocap",
+        "install",
+        "ipcrm",
+        "ipcs",
+        "iscsictl",
+        "jobs",
+        "join",
+        "jot",
+        "kadmin",
+        "kcc",
+        "kdestroy",
+        "kdump",
+        "keylogin",
+        "keylogout",
+        "kf",
+        "kgetcred",
+        "killall",
+        "kinit",
+        "klist",
+        "kpasswd",
+        "krb5-config",
+        "ksu",
+        "kswitch",
+        "ktrace",
+        "ktrdump",
+        "kyua",
+        "lam",
+        "last",
+        "lastcomm",
+        "ld",
+        "ld.lld",
+        "ldd",
+        "ldd32",
+        "leave",
+        "less",
+        "less-osc8-open",
+        "lessecho",
+        "lesskey",
+        "lesspipe.sh",
+        "lex",
+        "lex++",
+        "limits",
+        "lldb",
+        "lldb-server",
+        "llvm-addr2line",
+        "llvm-ar",
+        "llvm-cov",
+        "llvm-cxxfilt",
+        "llvm-nm",
+        "llvm-objcopy",
+        "llvm-objdump",
+        "llvm-profdata",
+        "llvm-ranlib",
+        "llvm-readelf",
+        "llvm-readobj",
+        "llvm-size",
+        "llvm-strings",
+        "llvm-strip",
+        "llvm-symbolizer",
+        "locale",
+        "localedef",
+        "locate",
+        "lock",
+        "lockf",
+        "logger",
+        "login",
+        "logins",
+        "logname",
+        "look",
+        "lorder",
+        "lp",
+        "lpq",
+        "lpr",
+        "lprm",
+        "lsvfs",
+        "lzcat",
+        "lzdec",
+        "lzegrep",
+        "lzfgrep",
+        "lzgrep",
+        "lzless",
+        "lzma",
+        "lzmainfo",
+        "m4",
+        "mail",
+        "mailq",
+        "mailx",
+        "make",
+        "make-roken",
+        "makewhatis",
+        "man",
+        "mandoc",
+        "manpath",
+        "mckey",
+        "mdo",
+        "mesg",
+        "mididump",
+        "ministat",
+        "mkcsmapper",
+        "mkdep",
+        "mkesdb",
+        "mkfifo",
+        "mkimg",
+        "mkstr",
+        "mktemp",
+        "mkuzip",
+        "more",
+        "morse",
+        "msgs",
+        "mt",
+        "nawk",
+        "nc",
+        "ncal",
+        "netstat",
+        "newaliases",
+        "newgrp",
+        "newkey",
+        "nex",
+        "nfsstat",
+        "nice",
+        "nl",
+        "nm",
+        "nohup",
+        "ntpq",
+        "number",
+        "nvi",
+        "nview",
+        "objcopy",
+        "objdump",
+        "od",
+        "openssl",
+        "pagesize",
+        "pargs",
+        "passwd",
+        "paste",
+        "patch",
+        "pathchk",
+        "penv",
+        "perror",
+        "pftp",
+        "pgrep",
+        "pkill",
+        "pmcstudy",
+        "pom",
+        "posixmqcontrol",
+        "posixshmcontrol",
+        "pr",
+        "primes",
+        "printenv",
+        "printf",
+        "proccontrol",
+        "procstat",
+        "protect",
+        "pwdx",
+        "quota",
+        "random",
+        "ranlib",
+        "rctl",
+        "read",
+        "readelf",
+        "readlink",
+        "ree",
+        "renice",
+        "reset",
+        "resizewin",
+        "rev",
+        "revoke",
+        "rfcomm_sppd",
+        "rgrep",
+        "rot13",
+        "rpcgen",
+        "rpcinfo",
+        "rping",
+        "rs",
+        "rup",
+        "ruptime",
+        "rusers",
+        "rwall",
+        "rwho",
+        "scp",
+        "script",
+        "sdiff",
+        "sed",
+        "seq",
+        "sftp",
+        "shar",
+        "showmount",
+        "size",
+        "slc",
+        "slogin",
+        "smbutil",
+        "sockstat",
+        "soelim",
+        "sort",
+        "split",
+        "ssh",
+        "ssh-add",
+        "ssh-agent",
+        "ssh-copy-id",
+        "ssh-keygen",
+        "ssh-keyscan",
+        "stat",
+        "stdbuf",
+        "strfile",
+        "string2key",
+        "strings",
+        "strip",
+        "su",
+        "sum",
+        "systat",
+        "tabs",
+        "tail",
+        "talk",
+        "tar",
+        "tcopy",
+        "tee",
+        "telnet",
+        "tftp",
+        "tic",
+        "time",
+        "timeout",
+        "tip",
+        "toe",
+        "top",
+        "touch",
+        "tput",
+        "tr",
+        "true",
+        "truncate",
+        "truss",
+        "tset",
+        "tsort",
+        "tty",
+        "type",
+        "ucmatose",
+        "udaddy",
+        "ul",
+        "ulimit",
+        "umask",
+        "unalias",
+        "uname",
+        "uncompress",
+        "unexpand",
+        "unifdef",
+        "unifdefall",
+        "uniq",
+        "units",
+        "unlzma",
+        "unstr",
+        "unvis",
+        "unxz",
+        "unzip",
+        "unzstd",
+        "uptime",
+        "usbhidaction",
+        "usbhidctl",
+        "users",
+        "uudecode",
+        "uuencode",
+        "vacation",
+        "verify_krb5_conf",
+        "vi",
+        "view",
+        "vis",
+        "vmstat",
+        "vtfontcvt",
+        "w",
+        "wait",
+        "wall",
+        "wc",
+        "wg",
+        "what",
+        "whatis",
+        "whereis",
+        "which",
+        "who",
+        "whoami",
+        "whois",
+        "write",
+        "xargs",
+        "xo",
+        "xstr",
+        "xz",
+        "xzcat",
+        "xzdec",
+        "xzdiff",
+        "xzegrep",
+        "xzfgrep",
+        "xzgrep",
+        "xzless",
+        "yacc",
+        "yes",
+        "ypcat",
+        "ypchfn",
+        "ypchpass",
+        "ypchsh",
+        "ypmatch",
+        "yppasswd",
+        "ypwhich",
+        "zcat",
+        "zcmp",
+        "zdiff",
+        "zegrep",
+        "zfgrep",
+        "zforce",
+        "zgrep",
+        "zinject",
+        "zless",
+        "zmore",
+        "znew",
+        "zstd",
+        "zstdcat",
+        "zstdegrep",
+        "zstdfgrep",
+        "zstdgrep",
+        "zstdless",
+        "zstdmt",
+        "zstream",
+        "zstreamdump",
+        "ztest"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib",
+      "names": [
+        "Scrt1.o",
+        "clang",
+        "compat",
+        "crt1.o",
+        "crtbegin.o",
+        "crtbeginS.o",
+        "crtbeginT.o",
+        "crtend.o",
+        "crtendS.o",
+        "crti.o",
+        "crtn.o",
+        "debug",
+        "dtrace",
+        "engines-3",
+        "flua",
+        "gcrt1.o",
+        "i18n",
+        "include",
+        "lib80211.a",
+        "lib80211.so",
+        "lib9p.a",
+        "lib9p.so",
+        "lib9p.so.1",
+        "libBlocksRuntime.a",
+        "libBlocksRuntime.so",
+        "libBlocksRuntime.so.0",
+        "libalias.a",
+        "libalias.so",
+        "libalias_dummy.a",
+        "libalias_ftp.a",
+        "libalias_irc.a",
+        "libalias_nbt.a",
+        "libalias_pptp.a",
+        "libalias_skinny.a",
+        "libalias_smedia.a",
+        "libarchive.a",
+        "libarchive.so",
+        "libarchive.so.7",
+        "libasn1.a",
+        "libasn1.so",
+        "libasn1.so.11",
+        "libavl.a",
+        "libavl.so",
+        "libbe.a",
+        "libbe.so",
+        "libbegemot.a",
+        "libbegemot.so",
+        "libblacklist.a",
+        "libblacklist.so",
+        "libblacklist.so.0",
+        "libbluetooth.a",
+        "libbluetooth.so",
+        "libbluetooth.so.4",
+        "libbsdxml.a",
+        "libbsdxml.so",
+        "libbsm.a",
+        "libbsm.so",
+        "libbsm.so.3",
+        "libbsnmp.a",
+        "libbsnmp.so",
+        "libbsnmp.so.6",
+        "libbz2.a",
+        "libbz2.so",
+        "libbz2.so.4",
+        "libc++.a",
+        "libc++.so",
+        "libc++experimental.a",
+        "libc.a",
+        "libc.so",
+        "libc_nonshared.a",
+        "libc_pic.a",
+        "libcalendar.a",
+        "libcalendar.so",
+        "libcalendar.so.5",
+        "libcam.a",
+        "libcam.so",
+        "libcap_dns.so",
+        "libcap_fileargs.so",
+        "libcap_grp.so",
+        "libcap_net.so",
+        "libcap_netdb.so",
+        "libcap_pwd.so",
+        "libcap_sysctl.so",
+        "libcap_syslog.so",
+        "libcasper.so",
+        "libcom_err.a",
+        "libcom_err.so",
+        "libcom_err.so.5",
+        "libcompat.a",
+        "libcompiler_rt.a",
+        "libcrypt.a",
+        "libcrypt.so",
+        "libcrypto.a",
+        "libcrypto.so",
+        "libctf.a",
+        "libctf.so",
+        "libcurses.a",
+        "libcurses.so",
+        "libcursesw.a",
+        "libcursesw.so",
+        "libcuse.a",
+        "libcuse.so",
+        "libcuse.so.1",
+        "libcxgb4.a",
+        "libcxgb4.so",
+        "libcxgb4.so.1",
+        "libcxxrt.a",
+        "libcxxrt.so",
+        "libdevctl.a",
+        "libdevctl.so",
+        "libdevctl.so.5",
+        "libdevinfo.a",
+        "libdevinfo.so",
+        "libdevinfo.so.6",
+        "libdevstat.a",
+        "libdevstat.so",
+        "libdialog.a",
+        "libdialog.so",
+        "libdialog.so.10",
+        "libdl.a",
+        "libdl.so",
+        "libdl.so.1",
+        "libdpv.a",
+        "libdpv.so",
+        "libdpv.so.3",
+        "libdtrace.a",
+        "libdtrace.so",
+        "libdwarf.a",
+        "libdwarf.so",
+        "libdwarf.so.4",
+        "libedit.a",
+        "libedit.so",
+        "libefivar.a",
+        "libefivar.so",
+        "libefivar.so.1",
+        "libelf.a",
+        "libelf.so",
+        "libexecinfo.a",
+        "libexecinfo.so",
+        "libexecinfo.so.1",
+        "libfetch.a",
+        "libfetch.so",
+        "libfetch.so.6",
+        "libfigpar.a",
+        "libfigpar.so",
+        "libfigpar.so.0",
+        "libfl.a",
+        "libform.a",
+        "libform.so",
+        "libformw.a",
+        "libformw.so",
+        "libformw.so.6",
+        "libgcc.a",
+        "libgcc_eh.a",
+        "libgcc_s.so",
+        "libgeom.a",
+        "libgeom.so",
+        "libgomp.so",
+        "libgpio.a",
+        "libgpio.so",
+        "libgpio.so.0",
+        "libgssapi.a",
+        "libgssapi.so",
+        "libgssapi.so.10",
+        "libgssapi_krb5.a",
+        "libgssapi_krb5.so",
+        "libgssapi_krb5.so.10",
+        "libgssapi_ntlm.a",
+        "libgssapi_ntlm.so",
+        "libgssapi_ntlm.so.10",
+        "libgssapi_spnego.a",
+        "libgssapi_spnego.so",
+        "libgssapi_spnego.so.10",
+        "libhdb.a",
+        "libhdb.so",
+        "libhdb.so.11",
+        "libheimbase.a",
+        "libheimbase.so",
+        "libheimbase.so.11",
+        "libheimntlm.a",
+        "libheimntlm.so",
+        "libheimntlm.so.11",
+        "libhx509.a",
+        "libhx509.so",
+        "libhx509.so.11",
+        "libibcm.a",
+        "libibcm.so",
+        "libibcm.so.1",
+        "libibmad.a",
+        "libibmad.so",
+        "libibmad.so.5",
+        "libibnetdisc.a",
+        "libibnetdisc.so",
+        "libibnetdisc.so.5",
+        "libibumad.a",
+        "libibumad.so",
+        "libibumad.so.1",
+        "libibverbs.a",
+        "libibverbs.so",
+        "libicp.a",
+        "libicp.so",
+        "libicp_rescue.a",
+        "libicp_rescue.so",
+        "libipsec.a",
+        "libipsec.so",
+        "libipt.a",
+        "libipt.so",
+        "libirdma.a",
+        "libirdma.so",
+        "libjail.a",
+        "libjail.so",
+        "libkadm5clnt.a",
+        "libkadm5clnt.so",
+        "libkadm5clnt.so.11",
+        "libkadm5srv.a",
+        "libkadm5srv.so",
+        "libkadm5srv.so.11",
+        "libkafs5.a",
+        "libkafs5.so",
+        "libkafs5.so.11",
+        "libkdc.a",
+        "libkdc.so",
+        "libkdc.so.11",
+        "libkiconv.a",
+        "libkiconv.so",
+        "libkrb5.a",
+        "libkrb5.so",
+        "libkrb5.so.11",
+        "libkvm.a",
+        "libkvm.so",
+        "libl.a",
+        "libln.a",
+        "liblzma.a",
+        "liblzma.so",
+        "liblzma.so.5",
+        "libm.a",
+        "libm.so",
+        "libmagic.a",
+        "libmagic.so",
+        "libmagic.so.4",
+        "libmd.a",
+        "libmd.so",
+        "libmemstat.a",
+        "libmemstat.so",
+        "libmemstat.so.3",
+        "libmenu.a",
+        "libmenu.so",
+        "libmenuw.a",
+        "libmenuw.so",
+        "libmenuw.so.6",
+        "libmilter.a",
+        "libmilter.so",
+        "libmilter.so.6",
+        "libmixer.a",
+        "libmixer.so",
+        "libmixer.so.5",
+        "libmlx4.a",
+        "libmlx4.so",
+        "libmlx4.so.1",
+        "libmlx5.a",
+        "libmlx5.so",
+        "libmp.a",
+        "libmp.so",
+        "libmp.so.7",
+        "libmt.a",
+        "libmt.so",
+        "libncurses.a",
+        "libncurses.so",
+        "libncursesw.a",
+        "libncursesw.so",
+        "libncursesw_real.a",
+        "libnetgraph.a",
+        "libnetgraph.so",
+        "libnetgraph.so.4",
+        "libnetmap.a",
+        "libnetmap.so",
+        "libnetmap.so.5",
+        "libnv.a",
+        "libnv.so",
+        "libnvpair.a",
+        "libnvpair.so",
+        "libomp.so",
+        "libopensm.a",
+        "libopensm.so",
+        "libopensm.so.5",
+        "libosmcomp.a",
+        "libosmcomp.so",
+        "libosmcomp.so.3",
+        "libosmvendor.a",
+        "libosmvendor.so",
+        "libosmvendor.so.4",
+        "libpam.a",
+        "libpam.so",
+        "libpam.so.6",
+        "libpanel.a",
+        "libpanel.so",
+        "libpanelw.a",
+        "libpanelw.so",
+        "libpanelw.so.6",
+        "libpathconv.a",
+        "libpathconv.so",
+        "libpathconv.so.1",
+        "libpcap.a",
+        "libpcap.so",
+        "libpjdlog.a",
+        "libpjdlog.so",
+        "libpmc.a",
+        "libpmc.so",
+        "libpmc.so.5",
+        "libprivateatf-c++.a",
+        "libprivateatf-c++.so",
+        "libprivateatf-c++.so.2",
+        "libprivateatf-c.a",
+        "libprivateatf-c.so",
+        "libprivateatf-c.so.1",
+        "libprivateauditd.a",
+        "libprivateauditd.so",
+        "libprivateauditd.so.5",
+        "libprivatebsddialog.a",
+        "libprivatebsddialog.so",
+        "libprivatebsddialog.so.0",
+        "libprivatebsdstat.a",
+        "libprivatebsdstat.so",
+        "libprivatebsdstat.so.1",
+        "libprivatecbor.a",
+        "libprivatecbor.so",
+        "libprivatecbor.so.5",
+        "libprivateclang.so",
+        "libprivateclang.so.21",
+        "libprivatedevdctl.a",
+        "libprivatedevdctl.so",
+        "libprivatedevdctl.so.0",
+        "libprivateevent1.a",
+        "libprivateevent1.so",
+        "libprivateevent1.so.1",
+        "libprivatefido2.a",
+        "libprivatefido2.so",
+        "libprivatefido2.so.5",
+        "libprivategmock.a",
+        "libprivategmock.so",
+        "libprivategmock.so.0",
+        "libprivategmock_main.a",
+        "libprivategmock_main.so",
+        "libprivategmock_main.so.0",
+        "libprivategtest.a",
+        "libprivategtest.so",
+        "libprivategtest.so.0",
+        "libprivategtest_main.a",
+        "libprivategtest_main.so",
+        "libprivategtest_main.so.0",
+        "libprivateheimipcc.a",
+        "libprivateheimipcc.so",
+        "libprivateheimipcc.so.11",
+        "libprivateheimipcs.a",
+        "libprivateheimipcs.so",
+        "libprivateheimipcs.so.11",
+        "libprivateldns.a",
+        "libprivateldns.so",
+        "libprivateldns.so.5",
+        "libprivatelldb.so",
+        "libprivatelldb.so.21",
+        "libprivatellvm.so",
+        "libprivatellvm.so.21",
+        "libprivatesqlite3.a",
+        "libprivatesqlite3.so",
+        "libprivatesqlite3.so.0",
+        "libprivatessh.a",
+        "libprivatessh.so",
+        "libprivatessh.so.5",
+        "libprivateucl.a",
+        "libprivateucl.so",
+        "libprivateucl.so.1",
+        "libprivateunbound.a",
+        "libprivateunbound.so",
+        "libprivateunbound.so.5",
+        "libprivateyaml.a",
+        "libprivateyaml.so",
+        "libprivateyaml.so.1",
+        "libprivatezstd.a",
+        "libprivatezstd.so",
+        "libprivatezstd.so.5",
+        "libproc.a",
+        "libproc.so",
+        "libproc.so.5",
+        "libprocstat.a",
+        "libprocstat.so",
+        "libprocstat.so.1",
+        "libpthread.a",
+        "libpthread.so",
+        "libradius.a",
+        "libradius.so",
+        "libradius.so.4",
+        "librdmacm.a",
+        "librdmacm.so",
+        "librdmacm.so.1",
+        "libregex.a",
+        "libregex.so",
+        "libregex.so.1",
+        "libroken.a",
+        "libroken.so",
+        "libroken.so.11",
+        "librpcsec_gss.a",
+        "librpcsec_gss.so",
+        "librpcsec_gss.so.1",
+        "librpcsvc.a",
+        "librpcsvc.so",
+        "librpcsvc.so.5",
+        "librss.a",
+        "librss.so",
+        "librt.a",
+        "librt.so",
+        "librtld_db.a",
+        "librtld_db.so",
+        "librtld_db.so.2",
+        "libsbuf.a",
+        "libsbuf.so",
+        "libsdp.a",
+        "libsdp.so",
+        "libsdp.so.4",
+        "libsmb.a",
+        "libsmb.so",
+        "libsmb.so.4",
+        "libspl.a",
+        "libspl.so",
+        "libssl.a",
+        "libssl.so",
+        "libssl.so.30",
+        "libssp.so",
+        "libssp_nonshared.a",
+        "libstats.a",
+        "libstats.so",
+        "libstdbuf.a",
+        "libstdbuf.so",
+        "libstdbuf.so.1",
+        "libstdthreads.a",
+        "libstdthreads.so",
+        "libstdthreads.so.0",
+        "libsysdecode.a",
+        "libsysdecode.so",
+        "libsysdecode.so.5",
+        "libtacplus.a",
+        "libtacplus.so",
+        "libtacplus.so.5",
+        "libtermcap.a",
+        "libtermcap.so",
+        "libtermcapw.a",
+        "libtermcapw.so",
+        "libtermlib.a",
+        "libtermlib.so",
+        "libtermlibw.a",
+        "libtermlibw.so",
+        "libthr.a",
+        "libthr.so",
+        "libthread_db.a",
+        "libthread_db.so",
+        "libthread_db.so.3",
+        "libtinfo.a",
+        "libtinfo.so",
+        "libtinfow.a",
+        "libtinfow.so",
+        "libtpool.a",
+        "libtpool.so",
+        "libufs.a",
+        "libufs.so",
+        "libugidfw.a",
+        "libugidfw.so",
+        "libugidfw.so.5",
+        "libulog.a",
+        "libulog.so",
+        "libumem.a",
+        "libumem.so",
+        "libusb.a",
+        "libusb.so",
+        "libusb.so.3",
+        "libusbhid.a",
+        "libusbhid.so",
+        "libusbhid.so.4",
+        "libutempter.a",
+        "libutempter.so",
+        "libutil.a",
+        "libutil.so",
+        "libuutil.a",
+        "libuutil.so",
+        "libvgl.a",
+        "libvgl.so",
+        "libvgl.so.6",
+        "libvmmapi.a",
+        "libvmmapi.so",
+        "libvmmapi.so.6",
+        "libwind.a",
+        "libwind.so",
+        "libwind.so.11",
+        "libwrap.a",
+        "libwrap.so",
+        "libwrap.so.6",
+        "libxnet.so",
+        "libxo",
+        "libxo.a",
+        "libxo.so",
+        "liby.a",
+        "libypclnt.a",
+        "libypclnt.so",
+        "libypclnt.so.4",
+        "libz.a",
+        "libz.so",
+        "libzfs.a",
+        "libzfs.so",
+        "libzfs_core.a",
+        "libzfs_core.so",
+        "libzfsbootenv.a",
+        "libzfsbootenv.so",
+        "libzpool.a",
+        "libzpool.so",
+        "libzutil.a",
+        "libzutil.so",
+        "nss_tacplus.so",
+        "nss_tacplus.so.1",
+        "ossl-modules",
+        "pam_chroot.so",
+        "pam_chroot.so.6",
+        "pam_deny.so",
+        "pam_deny.so.6",
+        "pam_echo.so",
+        "pam_echo.so.6",
+        "pam_exec.so",
+        "pam_exec.so.6",
+        "pam_ftpusers.so",
+        "pam_ftpusers.so.6",
+        "pam_group.so",
+        "pam_group.so.6",
+        "pam_guest.so",
+        "pam_guest.so.6",
+        "pam_krb5.so",
+        "pam_krb5.so.6",
+        "pam_ksu.so",
+        "pam_ksu.so.6",
+        "pam_lastlog.so",
+        "pam_lastlog.so.6",
+        "pam_login_access.so",
+        "pam_login_access.so.6",
+        "pam_nologin.so",
+        "pam_nologin.so.6",
+        "pam_passwdqc.so",
+        "pam_passwdqc.so.6",
+        "pam_permit.so",
+        "pam_permit.so.6",
+        "pam_radius.so",
+        "pam_radius.so.6",
+        "pam_rhosts.so",
+        "pam_rhosts.so.6",
+        "pam_rootok.so",
+        "pam_rootok.so.6",
+        "pam_securetty.so",
+        "pam_securetty.so.6",
+        "pam_self.so",
+        "pam_self.so.6",
+        "pam_ssh.so",
+        "pam_ssh.so.6",
+        "pam_tacplus.so",
+        "pam_tacplus.so.6",
+        "pam_unix.so",
+        "pam_unix.so.6",
+        "pam_xdg.so",
+        "pam_xdg.so.6",
+        "pam_zfs_key.so",
+        "pam_zfs_key.so.6",
+        "snmp_bridge.so",
+        "snmp_bridge.so.6",
+        "snmp_hast.so",
+        "snmp_hast.so.6",
+        "snmp_hostres.so",
+        "snmp_hostres.so.6",
+        "snmp_lm75.so",
+        "snmp_lm75.so.6",
+        "snmp_mibII.so",
+        "snmp_mibII.so.6",
+        "snmp_netgraph.so",
+        "snmp_netgraph.so.6",
+        "snmp_pf.so",
+        "snmp_pf.so.6",
+        "snmp_target.so",
+        "snmp_target.so.6",
+        "snmp_usm.so",
+        "snmp_usm.so.6",
+        "snmp_vacm.so",
+        "snmp_vacm.so.6",
+        "snmp_wlan.so",
+        "snmp_wlan.so.6"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/Scrt1.o/security",
+      "err": "other:open /usr/lib/Scrt1.o/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/cgi-bin",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/clang/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/compat/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/crt1.o/security",
+      "err": "other:open /usr/lib/crt1.o/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/crtbegin.o/security",
+      "err": "other:open /usr/lib/crtbegin.o/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/crtbeginS.o/security",
+      "err": "other:open /usr/lib/crtbeginS.o/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/crtbeginT.o/security",
+      "err": "other:open /usr/lib/crtbeginT.o/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/crtend.o/security",
+      "err": "other:open /usr/lib/crtend.o/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/crtendS.o/security",
+      "err": "other:open /usr/lib/crtendS.o/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/crti.o/security",
+      "err": "other:open /usr/lib/crti.o/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/crtn.o/security",
+      "err": "other:open /usr/lib/crtn.o/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/debug/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/dtrace/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/engines-3/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/flua/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/gcrt1.o/security",
+      "err": "other:open /usr/lib/gcrt1.o/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/i18n/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/include/security",
+      "names": [
+        "audit",
+        "mac_biba",
+        "mac_bsdextended",
+        "mac_lomac",
+        "mac_mls",
+        "mac_partition",
+        "mac_veriexec",
+        "openpam.h",
+        "openpam_attr.h",
+        "openpam_version.h",
+        "pam_appl.h",
+        "pam_constants.h",
+        "pam_mod_misc.h",
+        "pam_modules.h",
+        "pam_types.h"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/lib80211.a/security",
+      "err": "other:open /usr/lib/lib80211.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/lib80211.so/security",
+      "err": "other:open /usr/lib/lib80211.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/lib9p.a/security",
+      "err": "other:open /usr/lib/lib9p.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/lib9p.so.1/security",
+      "err": "other:open /usr/lib/lib9p.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/lib9p.so/security",
+      "err": "other:open /usr/lib/lib9p.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libBlocksRuntime.a/security",
+      "err": "other:open /usr/lib/libBlocksRuntime.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libBlocksRuntime.so.0/security",
+      "err": "other:open /usr/lib/libBlocksRuntime.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libBlocksRuntime.so/security",
+      "err": "other:open /usr/lib/libBlocksRuntime.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libalias.a/security",
+      "err": "other:open /usr/lib/libalias.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libalias.so/security",
+      "err": "other:open /usr/lib/libalias.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libalias_dummy.a/security",
+      "err": "other:open /usr/lib/libalias_dummy.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libalias_ftp.a/security",
+      "err": "other:open /usr/lib/libalias_ftp.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libalias_irc.a/security",
+      "err": "other:open /usr/lib/libalias_irc.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libalias_nbt.a/security",
+      "err": "other:open /usr/lib/libalias_nbt.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libalias_pptp.a/security",
+      "err": "other:open /usr/lib/libalias_pptp.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libalias_skinny.a/security",
+      "err": "other:open /usr/lib/libalias_skinny.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libalias_smedia.a/security",
+      "err": "other:open /usr/lib/libalias_smedia.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libarchive.a/security",
+      "err": "other:open /usr/lib/libarchive.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libarchive.so.7/security",
+      "err": "other:open /usr/lib/libarchive.so.7/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libarchive.so/security",
+      "err": "other:open /usr/lib/libarchive.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libasn1.a/security",
+      "err": "other:open /usr/lib/libasn1.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libasn1.so.11/security",
+      "err": "other:open /usr/lib/libasn1.so.11/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libasn1.so/security",
+      "err": "other:open /usr/lib/libasn1.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libavl.a/security",
+      "err": "other:open /usr/lib/libavl.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libavl.so/security",
+      "err": "other:open /usr/lib/libavl.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbe.a/security",
+      "err": "other:open /usr/lib/libbe.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbe.so/security",
+      "err": "other:open /usr/lib/libbe.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbegemot.a/security",
+      "err": "other:open /usr/lib/libbegemot.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbegemot.so/security",
+      "err": "other:open /usr/lib/libbegemot.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libblacklist.a/security",
+      "err": "other:open /usr/lib/libblacklist.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libblacklist.so.0/security",
+      "err": "other:open /usr/lib/libblacklist.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libblacklist.so/security",
+      "err": "other:open /usr/lib/libblacklist.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbluetooth.a/security",
+      "err": "other:open /usr/lib/libbluetooth.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbluetooth.so.4/security",
+      "err": "other:open /usr/lib/libbluetooth.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbluetooth.so/security",
+      "err": "other:open /usr/lib/libbluetooth.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbsdxml.a/security",
+      "err": "other:open /usr/lib/libbsdxml.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbsdxml.so/security",
+      "err": "other:open /usr/lib/libbsdxml.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbsm.a/security",
+      "err": "other:open /usr/lib/libbsm.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbsm.so.3/security",
+      "err": "other:open /usr/lib/libbsm.so.3/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbsm.so/security",
+      "err": "other:open /usr/lib/libbsm.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbsnmp.a/security",
+      "err": "other:open /usr/lib/libbsnmp.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbsnmp.so.6/security",
+      "err": "other:open /usr/lib/libbsnmp.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbsnmp.so/security",
+      "err": "other:open /usr/lib/libbsnmp.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbz2.a/security",
+      "err": "other:open /usr/lib/libbz2.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbz2.so.4/security",
+      "err": "other:open /usr/lib/libbz2.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libbz2.so/security",
+      "err": "other:open /usr/lib/libbz2.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libc++.a/security",
+      "err": "other:open /usr/lib/libc++.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libc++.so/security",
+      "err": "other:open /usr/lib/libc++.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libc++experimental.a/security",
+      "err": "other:open /usr/lib/libc++experimental.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libc.a/security",
+      "err": "other:open /usr/lib/libc.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libc.so/security",
+      "err": "other:open /usr/lib/libc.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libc_nonshared.a/security",
+      "err": "other:open /usr/lib/libc_nonshared.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libc_pic.a/security",
+      "err": "other:open /usr/lib/libc_pic.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcalendar.a/security",
+      "err": "other:open /usr/lib/libcalendar.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcalendar.so.5/security",
+      "err": "other:open /usr/lib/libcalendar.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcalendar.so/security",
+      "err": "other:open /usr/lib/libcalendar.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcam.a/security",
+      "err": "other:open /usr/lib/libcam.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcam.so/security",
+      "err": "other:open /usr/lib/libcam.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcap_dns.so/security",
+      "err": "other:open /usr/lib/libcap_dns.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcap_fileargs.so/security",
+      "err": "other:open /usr/lib/libcap_fileargs.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcap_grp.so/security",
+      "err": "other:open /usr/lib/libcap_grp.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcap_net.so/security",
+      "err": "other:open /usr/lib/libcap_net.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcap_netdb.so/security",
+      "err": "other:open /usr/lib/libcap_netdb.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcap_pwd.so/security",
+      "err": "other:open /usr/lib/libcap_pwd.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcap_sysctl.so/security",
+      "err": "other:open /usr/lib/libcap_sysctl.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcap_syslog.so/security",
+      "err": "other:open /usr/lib/libcap_syslog.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcasper.so/security",
+      "err": "other:open /usr/lib/libcasper.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcom_err.a/security",
+      "err": "other:open /usr/lib/libcom_err.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcom_err.so.5/security",
+      "err": "other:open /usr/lib/libcom_err.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcom_err.so/security",
+      "err": "other:open /usr/lib/libcom_err.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcompat.a/security",
+      "err": "other:open /usr/lib/libcompat.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcompiler_rt.a/security",
+      "err": "other:open /usr/lib/libcompiler_rt.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcrypt.a/security",
+      "err": "other:open /usr/lib/libcrypt.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcrypt.so/security",
+      "err": "other:open /usr/lib/libcrypt.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcrypto.a/security",
+      "err": "other:open /usr/lib/libcrypto.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcrypto.so/security",
+      "err": "other:open /usr/lib/libcrypto.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libctf.a/security",
+      "err": "other:open /usr/lib/libctf.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libctf.so/security",
+      "err": "other:open /usr/lib/libctf.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcurses.a/security",
+      "err": "other:open /usr/lib/libcurses.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcurses.so/security",
+      "err": "other:open /usr/lib/libcurses.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcursesw.a/security",
+      "err": "other:open /usr/lib/libcursesw.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcursesw.so/security",
+      "err": "other:open /usr/lib/libcursesw.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcuse.a/security",
+      "err": "other:open /usr/lib/libcuse.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcuse.so.1/security",
+      "err": "other:open /usr/lib/libcuse.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcuse.so/security",
+      "err": "other:open /usr/lib/libcuse.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcxgb4.a/security",
+      "err": "other:open /usr/lib/libcxgb4.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcxgb4.so.1/security",
+      "err": "other:open /usr/lib/libcxgb4.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcxgb4.so/security",
+      "err": "other:open /usr/lib/libcxgb4.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcxxrt.a/security",
+      "err": "other:open /usr/lib/libcxxrt.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libcxxrt.so/security",
+      "err": "other:open /usr/lib/libcxxrt.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdevctl.a/security",
+      "err": "other:open /usr/lib/libdevctl.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdevctl.so.5/security",
+      "err": "other:open /usr/lib/libdevctl.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdevctl.so/security",
+      "err": "other:open /usr/lib/libdevctl.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdevinfo.a/security",
+      "err": "other:open /usr/lib/libdevinfo.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdevinfo.so.6/security",
+      "err": "other:open /usr/lib/libdevinfo.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdevinfo.so/security",
+      "err": "other:open /usr/lib/libdevinfo.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdevstat.a/security",
+      "err": "other:open /usr/lib/libdevstat.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdevstat.so/security",
+      "err": "other:open /usr/lib/libdevstat.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdialog.a/security",
+      "err": "other:open /usr/lib/libdialog.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdialog.so.10/security",
+      "err": "other:open /usr/lib/libdialog.so.10/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdialog.so/security",
+      "err": "other:open /usr/lib/libdialog.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdl.a/security",
+      "err": "other:open /usr/lib/libdl.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdl.so.1/security",
+      "err": "other:open /usr/lib/libdl.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdl.so/security",
+      "err": "other:open /usr/lib/libdl.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdpv.a/security",
+      "err": "other:open /usr/lib/libdpv.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdpv.so.3/security",
+      "err": "other:open /usr/lib/libdpv.so.3/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdpv.so/security",
+      "err": "other:open /usr/lib/libdpv.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdtrace.a/security",
+      "err": "other:open /usr/lib/libdtrace.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdtrace.so/security",
+      "err": "other:open /usr/lib/libdtrace.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdwarf.a/security",
+      "err": "other:open /usr/lib/libdwarf.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdwarf.so.4/security",
+      "err": "other:open /usr/lib/libdwarf.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libdwarf.so/security",
+      "err": "other:open /usr/lib/libdwarf.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libedit.a/security",
+      "err": "other:open /usr/lib/libedit.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libedit.so/security",
+      "err": "other:open /usr/lib/libedit.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libefivar.a/security",
+      "err": "other:open /usr/lib/libefivar.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libefivar.so.1/security",
+      "err": "other:open /usr/lib/libefivar.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libefivar.so/security",
+      "err": "other:open /usr/lib/libefivar.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libelf.a/security",
+      "err": "other:open /usr/lib/libelf.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libelf.so/security",
+      "err": "other:open /usr/lib/libelf.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libexecinfo.a/security",
+      "err": "other:open /usr/lib/libexecinfo.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libexecinfo.so.1/security",
+      "err": "other:open /usr/lib/libexecinfo.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libexecinfo.so/security",
+      "err": "other:open /usr/lib/libexecinfo.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libfetch.a/security",
+      "err": "other:open /usr/lib/libfetch.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libfetch.so.6/security",
+      "err": "other:open /usr/lib/libfetch.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libfetch.so/security",
+      "err": "other:open /usr/lib/libfetch.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libfigpar.a/security",
+      "err": "other:open /usr/lib/libfigpar.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libfigpar.so.0/security",
+      "err": "other:open /usr/lib/libfigpar.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libfigpar.so/security",
+      "err": "other:open /usr/lib/libfigpar.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libfl.a/security",
+      "err": "other:open /usr/lib/libfl.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libform.a/security",
+      "err": "other:open /usr/lib/libform.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libform.so/security",
+      "err": "other:open /usr/lib/libform.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libformw.a/security",
+      "err": "other:open /usr/lib/libformw.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libformw.so.6/security",
+      "err": "other:open /usr/lib/libformw.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libformw.so/security",
+      "err": "other:open /usr/lib/libformw.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgcc.a/security",
+      "err": "other:open /usr/lib/libgcc.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgcc_eh.a/security",
+      "err": "other:open /usr/lib/libgcc_eh.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgcc_s.so/security",
+      "err": "other:open /usr/lib/libgcc_s.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgeom.a/security",
+      "err": "other:open /usr/lib/libgeom.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgeom.so/security",
+      "err": "other:open /usr/lib/libgeom.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgomp.so/security",
+      "err": "other:open /usr/lib/libgomp.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgpio.a/security",
+      "err": "other:open /usr/lib/libgpio.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgpio.so.0/security",
+      "err": "other:open /usr/lib/libgpio.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgpio.so/security",
+      "err": "other:open /usr/lib/libgpio.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgssapi.a/security",
+      "err": "other:open /usr/lib/libgssapi.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgssapi.so.10/security",
+      "err": "other:open /usr/lib/libgssapi.so.10/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgssapi.so/security",
+      "err": "other:open /usr/lib/libgssapi.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgssapi_krb5.a/security",
+      "err": "other:open /usr/lib/libgssapi_krb5.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgssapi_krb5.so.10/security",
+      "err": "other:open /usr/lib/libgssapi_krb5.so.10/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgssapi_krb5.so/security",
+      "err": "other:open /usr/lib/libgssapi_krb5.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgssapi_ntlm.a/security",
+      "err": "other:open /usr/lib/libgssapi_ntlm.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgssapi_ntlm.so.10/security",
+      "err": "other:open /usr/lib/libgssapi_ntlm.so.10/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgssapi_ntlm.so/security",
+      "err": "other:open /usr/lib/libgssapi_ntlm.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgssapi_spnego.a/security",
+      "err": "other:open /usr/lib/libgssapi_spnego.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgssapi_spnego.so.10/security",
+      "err": "other:open /usr/lib/libgssapi_spnego.so.10/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libgssapi_spnego.so/security",
+      "err": "other:open /usr/lib/libgssapi_spnego.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libhdb.a/security",
+      "err": "other:open /usr/lib/libhdb.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libhdb.so.11/security",
+      "err": "other:open /usr/lib/libhdb.so.11/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libhdb.so/security",
+      "err": "other:open /usr/lib/libhdb.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libheimbase.a/security",
+      "err": "other:open /usr/lib/libheimbase.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libheimbase.so.11/security",
+      "err": "other:open /usr/lib/libheimbase.so.11/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libheimbase.so/security",
+      "err": "other:open /usr/lib/libheimbase.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libheimntlm.a/security",
+      "err": "other:open /usr/lib/libheimntlm.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libheimntlm.so.11/security",
+      "err": "other:open /usr/lib/libheimntlm.so.11/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libheimntlm.so/security",
+      "err": "other:open /usr/lib/libheimntlm.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libhx509.a/security",
+      "err": "other:open /usr/lib/libhx509.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libhx509.so.11/security",
+      "err": "other:open /usr/lib/libhx509.so.11/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libhx509.so/security",
+      "err": "other:open /usr/lib/libhx509.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libibcm.a/security",
+      "err": "other:open /usr/lib/libibcm.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libibcm.so.1/security",
+      "err": "other:open /usr/lib/libibcm.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libibcm.so/security",
+      "err": "other:open /usr/lib/libibcm.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libibmad.a/security",
+      "err": "other:open /usr/lib/libibmad.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libibmad.so.5/security",
+      "err": "other:open /usr/lib/libibmad.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libibmad.so/security",
+      "err": "other:open /usr/lib/libibmad.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libibnetdisc.a/security",
+      "err": "other:open /usr/lib/libibnetdisc.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libibnetdisc.so.5/security",
+      "err": "other:open /usr/lib/libibnetdisc.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libibnetdisc.so/security",
+      "err": "other:open /usr/lib/libibnetdisc.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libibumad.a/security",
+      "err": "other:open /usr/lib/libibumad.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libibumad.so.1/security",
+      "err": "other:open /usr/lib/libibumad.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libibumad.so/security",
+      "err": "other:open /usr/lib/libibumad.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libibverbs.a/security",
+      "err": "other:open /usr/lib/libibverbs.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libibverbs.so/security",
+      "err": "other:open /usr/lib/libibverbs.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libicp.a/security",
+      "err": "other:open /usr/lib/libicp.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libicp.so/security",
+      "err": "other:open /usr/lib/libicp.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libicp_rescue.a/security",
+      "err": "other:open /usr/lib/libicp_rescue.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libicp_rescue.so/security",
+      "err": "other:open /usr/lib/libicp_rescue.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libipsec.a/security",
+      "err": "other:open /usr/lib/libipsec.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libipsec.so/security",
+      "err": "other:open /usr/lib/libipsec.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libipt.a/security",
+      "err": "other:open /usr/lib/libipt.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libipt.so/security",
+      "err": "other:open /usr/lib/libipt.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libirdma.a/security",
+      "err": "other:open /usr/lib/libirdma.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libirdma.so/security",
+      "err": "other:open /usr/lib/libirdma.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libjail.a/security",
+      "err": "other:open /usr/lib/libjail.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libjail.so/security",
+      "err": "other:open /usr/lib/libjail.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkadm5clnt.a/security",
+      "err": "other:open /usr/lib/libkadm5clnt.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkadm5clnt.so.11/security",
+      "err": "other:open /usr/lib/libkadm5clnt.so.11/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkadm5clnt.so/security",
+      "err": "other:open /usr/lib/libkadm5clnt.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkadm5srv.a/security",
+      "err": "other:open /usr/lib/libkadm5srv.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkadm5srv.so.11/security",
+      "err": "other:open /usr/lib/libkadm5srv.so.11/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkadm5srv.so/security",
+      "err": "other:open /usr/lib/libkadm5srv.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkafs5.a/security",
+      "err": "other:open /usr/lib/libkafs5.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkafs5.so.11/security",
+      "err": "other:open /usr/lib/libkafs5.so.11/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkafs5.so/security",
+      "err": "other:open /usr/lib/libkafs5.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkdc.a/security",
+      "err": "other:open /usr/lib/libkdc.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkdc.so.11/security",
+      "err": "other:open /usr/lib/libkdc.so.11/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkdc.so/security",
+      "err": "other:open /usr/lib/libkdc.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkiconv.a/security",
+      "err": "other:open /usr/lib/libkiconv.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkiconv.so/security",
+      "err": "other:open /usr/lib/libkiconv.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkrb5.a/security",
+      "err": "other:open /usr/lib/libkrb5.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkrb5.so.11/security",
+      "err": "other:open /usr/lib/libkrb5.so.11/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkrb5.so/security",
+      "err": "other:open /usr/lib/libkrb5.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkvm.a/security",
+      "err": "other:open /usr/lib/libkvm.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libkvm.so/security",
+      "err": "other:open /usr/lib/libkvm.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libl.a/security",
+      "err": "other:open /usr/lib/libl.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libln.a/security",
+      "err": "other:open /usr/lib/libln.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/liblzma.a/security",
+      "err": "other:open /usr/lib/liblzma.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/liblzma.so.5/security",
+      "err": "other:open /usr/lib/liblzma.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/liblzma.so/security",
+      "err": "other:open /usr/lib/liblzma.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libm.a/security",
+      "err": "other:open /usr/lib/libm.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libm.so/security",
+      "err": "other:open /usr/lib/libm.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmagic.a/security",
+      "err": "other:open /usr/lib/libmagic.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmagic.so.4/security",
+      "err": "other:open /usr/lib/libmagic.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmagic.so/security",
+      "err": "other:open /usr/lib/libmagic.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmd.a/security",
+      "err": "other:open /usr/lib/libmd.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmd.so/security",
+      "err": "other:open /usr/lib/libmd.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmemstat.a/security",
+      "err": "other:open /usr/lib/libmemstat.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmemstat.so.3/security",
+      "err": "other:open /usr/lib/libmemstat.so.3/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmemstat.so/security",
+      "err": "other:open /usr/lib/libmemstat.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmenu.a/security",
+      "err": "other:open /usr/lib/libmenu.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmenu.so/security",
+      "err": "other:open /usr/lib/libmenu.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmenuw.a/security",
+      "err": "other:open /usr/lib/libmenuw.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmenuw.so.6/security",
+      "err": "other:open /usr/lib/libmenuw.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmenuw.so/security",
+      "err": "other:open /usr/lib/libmenuw.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmilter.a/security",
+      "err": "other:open /usr/lib/libmilter.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmilter.so.6/security",
+      "err": "other:open /usr/lib/libmilter.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmilter.so/security",
+      "err": "other:open /usr/lib/libmilter.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmixer.a/security",
+      "err": "other:open /usr/lib/libmixer.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmixer.so.5/security",
+      "err": "other:open /usr/lib/libmixer.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmixer.so/security",
+      "err": "other:open /usr/lib/libmixer.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmlx4.a/security",
+      "err": "other:open /usr/lib/libmlx4.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmlx4.so.1/security",
+      "err": "other:open /usr/lib/libmlx4.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmlx4.so/security",
+      "err": "other:open /usr/lib/libmlx4.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmlx5.a/security",
+      "err": "other:open /usr/lib/libmlx5.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmlx5.so/security",
+      "err": "other:open /usr/lib/libmlx5.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmp.a/security",
+      "err": "other:open /usr/lib/libmp.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmp.so.7/security",
+      "err": "other:open /usr/lib/libmp.so.7/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmp.so/security",
+      "err": "other:open /usr/lib/libmp.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmt.a/security",
+      "err": "other:open /usr/lib/libmt.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libmt.so/security",
+      "err": "other:open /usr/lib/libmt.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libncurses.a/security",
+      "err": "other:open /usr/lib/libncurses.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libncurses.so/security",
+      "err": "other:open /usr/lib/libncurses.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libncursesw.a/security",
+      "err": "other:open /usr/lib/libncursesw.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libncursesw.so/security",
+      "err": "other:open /usr/lib/libncursesw.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libncursesw_real.a/security",
+      "err": "other:open /usr/lib/libncursesw_real.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libnetgraph.a/security",
+      "err": "other:open /usr/lib/libnetgraph.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libnetgraph.so.4/security",
+      "err": "other:open /usr/lib/libnetgraph.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libnetgraph.so/security",
+      "err": "other:open /usr/lib/libnetgraph.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libnetmap.a/security",
+      "err": "other:open /usr/lib/libnetmap.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libnetmap.so.5/security",
+      "err": "other:open /usr/lib/libnetmap.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libnetmap.so/security",
+      "err": "other:open /usr/lib/libnetmap.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libnv.a/security",
+      "err": "other:open /usr/lib/libnv.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libnv.so/security",
+      "err": "other:open /usr/lib/libnv.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libnvpair.a/security",
+      "err": "other:open /usr/lib/libnvpair.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libnvpair.so/security",
+      "err": "other:open /usr/lib/libnvpair.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libomp.so/security",
+      "err": "other:open /usr/lib/libomp.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libopensm.a/security",
+      "err": "other:open /usr/lib/libopensm.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libopensm.so.5/security",
+      "err": "other:open /usr/lib/libopensm.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libopensm.so/security",
+      "err": "other:open /usr/lib/libopensm.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libosmcomp.a/security",
+      "err": "other:open /usr/lib/libosmcomp.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libosmcomp.so.3/security",
+      "err": "other:open /usr/lib/libosmcomp.so.3/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libosmcomp.so/security",
+      "err": "other:open /usr/lib/libosmcomp.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libosmvendor.a/security",
+      "err": "other:open /usr/lib/libosmvendor.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libosmvendor.so.4/security",
+      "err": "other:open /usr/lib/libosmvendor.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libosmvendor.so/security",
+      "err": "other:open /usr/lib/libosmvendor.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpam.a/security",
+      "err": "other:open /usr/lib/libpam.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpam.so.6/security",
+      "err": "other:open /usr/lib/libpam.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpam.so/security",
+      "err": "other:open /usr/lib/libpam.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpanel.a/security",
+      "err": "other:open /usr/lib/libpanel.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpanel.so/security",
+      "err": "other:open /usr/lib/libpanel.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpanelw.a/security",
+      "err": "other:open /usr/lib/libpanelw.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpanelw.so.6/security",
+      "err": "other:open /usr/lib/libpanelw.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpanelw.so/security",
+      "err": "other:open /usr/lib/libpanelw.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpathconv.a/security",
+      "err": "other:open /usr/lib/libpathconv.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpathconv.so.1/security",
+      "err": "other:open /usr/lib/libpathconv.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpathconv.so/security",
+      "err": "other:open /usr/lib/libpathconv.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpcap.a/security",
+      "err": "other:open /usr/lib/libpcap.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpcap.so/security",
+      "err": "other:open /usr/lib/libpcap.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpjdlog.a/security",
+      "err": "other:open /usr/lib/libpjdlog.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpjdlog.so/security",
+      "err": "other:open /usr/lib/libpjdlog.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpmc.a/security",
+      "err": "other:open /usr/lib/libpmc.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpmc.so.5/security",
+      "err": "other:open /usr/lib/libpmc.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpmc.so/security",
+      "err": "other:open /usr/lib/libpmc.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateatf-c++.a/security",
+      "err": "other:open /usr/lib/libprivateatf-c++.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateatf-c++.so.2/security",
+      "err": "other:open /usr/lib/libprivateatf-c++.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateatf-c++.so/security",
+      "err": "other:open /usr/lib/libprivateatf-c++.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateatf-c.a/security",
+      "err": "other:open /usr/lib/libprivateatf-c.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateatf-c.so.1/security",
+      "err": "other:open /usr/lib/libprivateatf-c.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateatf-c.so/security",
+      "err": "other:open /usr/lib/libprivateatf-c.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateauditd.a/security",
+      "err": "other:open /usr/lib/libprivateauditd.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateauditd.so.5/security",
+      "err": "other:open /usr/lib/libprivateauditd.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateauditd.so/security",
+      "err": "other:open /usr/lib/libprivateauditd.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatebsddialog.a/security",
+      "err": "other:open /usr/lib/libprivatebsddialog.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatebsddialog.so.0/security",
+      "err": "other:open /usr/lib/libprivatebsddialog.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatebsddialog.so/security",
+      "err": "other:open /usr/lib/libprivatebsddialog.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatebsdstat.a/security",
+      "err": "other:open /usr/lib/libprivatebsdstat.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatebsdstat.so.1/security",
+      "err": "other:open /usr/lib/libprivatebsdstat.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatebsdstat.so/security",
+      "err": "other:open /usr/lib/libprivatebsdstat.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatecbor.a/security",
+      "err": "other:open /usr/lib/libprivatecbor.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatecbor.so.5/security",
+      "err": "other:open /usr/lib/libprivatecbor.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatecbor.so/security",
+      "err": "other:open /usr/lib/libprivatecbor.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateclang.so.21/security",
+      "err": "other:open /usr/lib/libprivateclang.so.21/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateclang.so/security",
+      "err": "other:open /usr/lib/libprivateclang.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatedevdctl.a/security",
+      "err": "other:open /usr/lib/libprivatedevdctl.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatedevdctl.so.0/security",
+      "err": "other:open /usr/lib/libprivatedevdctl.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatedevdctl.so/security",
+      "err": "other:open /usr/lib/libprivatedevdctl.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateevent1.a/security",
+      "err": "other:open /usr/lib/libprivateevent1.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateevent1.so.1/security",
+      "err": "other:open /usr/lib/libprivateevent1.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateevent1.so/security",
+      "err": "other:open /usr/lib/libprivateevent1.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatefido2.a/security",
+      "err": "other:open /usr/lib/libprivatefido2.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatefido2.so.5/security",
+      "err": "other:open /usr/lib/libprivatefido2.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatefido2.so/security",
+      "err": "other:open /usr/lib/libprivatefido2.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivategmock.a/security",
+      "err": "other:open /usr/lib/libprivategmock.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivategmock.so.0/security",
+      "err": "other:open /usr/lib/libprivategmock.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivategmock.so/security",
+      "err": "other:open /usr/lib/libprivategmock.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivategmock_main.a/security",
+      "err": "other:open /usr/lib/libprivategmock_main.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivategmock_main.so.0/security",
+      "err": "other:open /usr/lib/libprivategmock_main.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivategmock_main.so/security",
+      "err": "other:open /usr/lib/libprivategmock_main.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivategtest.a/security",
+      "err": "other:open /usr/lib/libprivategtest.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivategtest.so.0/security",
+      "err": "other:open /usr/lib/libprivategtest.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivategtest.so/security",
+      "err": "other:open /usr/lib/libprivategtest.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivategtest_main.a/security",
+      "err": "other:open /usr/lib/libprivategtest_main.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivategtest_main.so.0/security",
+      "err": "other:open /usr/lib/libprivategtest_main.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivategtest_main.so/security",
+      "err": "other:open /usr/lib/libprivategtest_main.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateheimipcc.a/security",
+      "err": "other:open /usr/lib/libprivateheimipcc.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateheimipcc.so.11/security",
+      "err": "other:open /usr/lib/libprivateheimipcc.so.11/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateheimipcc.so/security",
+      "err": "other:open /usr/lib/libprivateheimipcc.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateheimipcs.a/security",
+      "err": "other:open /usr/lib/libprivateheimipcs.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateheimipcs.so.11/security",
+      "err": "other:open /usr/lib/libprivateheimipcs.so.11/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateheimipcs.so/security",
+      "err": "other:open /usr/lib/libprivateheimipcs.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateldns.a/security",
+      "err": "other:open /usr/lib/libprivateldns.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateldns.so.5/security",
+      "err": "other:open /usr/lib/libprivateldns.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateldns.so/security",
+      "err": "other:open /usr/lib/libprivateldns.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatelldb.so.21/security",
+      "err": "other:open /usr/lib/libprivatelldb.so.21/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatelldb.so/security",
+      "err": "other:open /usr/lib/libprivatelldb.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatellvm.so.21/security",
+      "err": "other:open /usr/lib/libprivatellvm.so.21/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatellvm.so/security",
+      "err": "other:open /usr/lib/libprivatellvm.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatesqlite3.a/security",
+      "err": "other:open /usr/lib/libprivatesqlite3.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatesqlite3.so.0/security",
+      "err": "other:open /usr/lib/libprivatesqlite3.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatesqlite3.so/security",
+      "err": "other:open /usr/lib/libprivatesqlite3.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatessh.a/security",
+      "err": "other:open /usr/lib/libprivatessh.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatessh.so.5/security",
+      "err": "other:open /usr/lib/libprivatessh.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatessh.so/security",
+      "err": "other:open /usr/lib/libprivatessh.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateucl.a/security",
+      "err": "other:open /usr/lib/libprivateucl.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateucl.so.1/security",
+      "err": "other:open /usr/lib/libprivateucl.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateucl.so/security",
+      "err": "other:open /usr/lib/libprivateucl.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateunbound.a/security",
+      "err": "other:open /usr/lib/libprivateunbound.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateunbound.so.5/security",
+      "err": "other:open /usr/lib/libprivateunbound.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateunbound.so/security",
+      "err": "other:open /usr/lib/libprivateunbound.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateyaml.a/security",
+      "err": "other:open /usr/lib/libprivateyaml.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateyaml.so.1/security",
+      "err": "other:open /usr/lib/libprivateyaml.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivateyaml.so/security",
+      "err": "other:open /usr/lib/libprivateyaml.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatezstd.a/security",
+      "err": "other:open /usr/lib/libprivatezstd.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatezstd.so.5/security",
+      "err": "other:open /usr/lib/libprivatezstd.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprivatezstd.so/security",
+      "err": "other:open /usr/lib/libprivatezstd.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libproc.a/security",
+      "err": "other:open /usr/lib/libproc.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libproc.so.5/security",
+      "err": "other:open /usr/lib/libproc.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libproc.so/security",
+      "err": "other:open /usr/lib/libproc.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprocstat.a/security",
+      "err": "other:open /usr/lib/libprocstat.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprocstat.so.1/security",
+      "err": "other:open /usr/lib/libprocstat.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libprocstat.so/security",
+      "err": "other:open /usr/lib/libprocstat.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpthread.a/security",
+      "err": "other:open /usr/lib/libpthread.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libpthread.so/security",
+      "err": "other:open /usr/lib/libpthread.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libradius.a/security",
+      "err": "other:open /usr/lib/libradius.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libradius.so.4/security",
+      "err": "other:open /usr/lib/libradius.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libradius.so/security",
+      "err": "other:open /usr/lib/libradius.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librdmacm.a/security",
+      "err": "other:open /usr/lib/librdmacm.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librdmacm.so.1/security",
+      "err": "other:open /usr/lib/librdmacm.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librdmacm.so/security",
+      "err": "other:open /usr/lib/librdmacm.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libregex.a/security",
+      "err": "other:open /usr/lib/libregex.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libregex.so.1/security",
+      "err": "other:open /usr/lib/libregex.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libregex.so/security",
+      "err": "other:open /usr/lib/libregex.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libroken.a/security",
+      "err": "other:open /usr/lib/libroken.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libroken.so.11/security",
+      "err": "other:open /usr/lib/libroken.so.11/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libroken.so/security",
+      "err": "other:open /usr/lib/libroken.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librpcsec_gss.a/security",
+      "err": "other:open /usr/lib/librpcsec_gss.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librpcsec_gss.so.1/security",
+      "err": "other:open /usr/lib/librpcsec_gss.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librpcsec_gss.so/security",
+      "err": "other:open /usr/lib/librpcsec_gss.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librpcsvc.a/security",
+      "err": "other:open /usr/lib/librpcsvc.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librpcsvc.so.5/security",
+      "err": "other:open /usr/lib/librpcsvc.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librpcsvc.so/security",
+      "err": "other:open /usr/lib/librpcsvc.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librss.a/security",
+      "err": "other:open /usr/lib/librss.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librss.so/security",
+      "err": "other:open /usr/lib/librss.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librt.a/security",
+      "err": "other:open /usr/lib/librt.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librt.so/security",
+      "err": "other:open /usr/lib/librt.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librtld_db.a/security",
+      "err": "other:open /usr/lib/librtld_db.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librtld_db.so.2/security",
+      "err": "other:open /usr/lib/librtld_db.so.2/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/librtld_db.so/security",
+      "err": "other:open /usr/lib/librtld_db.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libsbuf.a/security",
+      "err": "other:open /usr/lib/libsbuf.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libsbuf.so/security",
+      "err": "other:open /usr/lib/libsbuf.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libsdp.a/security",
+      "err": "other:open /usr/lib/libsdp.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libsdp.so.4/security",
+      "err": "other:open /usr/lib/libsdp.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libsdp.so/security",
+      "err": "other:open /usr/lib/libsdp.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libsmb.a/security",
+      "err": "other:open /usr/lib/libsmb.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libsmb.so.4/security",
+      "err": "other:open /usr/lib/libsmb.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libsmb.so/security",
+      "err": "other:open /usr/lib/libsmb.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libspl.a/security",
+      "err": "other:open /usr/lib/libspl.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libspl.so/security",
+      "err": "other:open /usr/lib/libspl.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libssl.a/security",
+      "err": "other:open /usr/lib/libssl.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libssl.so.30/security",
+      "err": "other:open /usr/lib/libssl.so.30/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libssl.so/security",
+      "err": "other:open /usr/lib/libssl.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libssp.so/security",
+      "err": "other:open /usr/lib/libssp.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libssp_nonshared.a/security",
+      "err": "other:open /usr/lib/libssp_nonshared.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libstats.a/security",
+      "err": "other:open /usr/lib/libstats.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libstats.so/security",
+      "err": "other:open /usr/lib/libstats.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libstdbuf.a/security",
+      "err": "other:open /usr/lib/libstdbuf.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libstdbuf.so.1/security",
+      "err": "other:open /usr/lib/libstdbuf.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libstdbuf.so/security",
+      "err": "other:open /usr/lib/libstdbuf.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libstdthreads.a/security",
+      "err": "other:open /usr/lib/libstdthreads.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libstdthreads.so.0/security",
+      "err": "other:open /usr/lib/libstdthreads.so.0/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libstdthreads.so/security",
+      "err": "other:open /usr/lib/libstdthreads.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libsysdecode.a/security",
+      "err": "other:open /usr/lib/libsysdecode.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libsysdecode.so.5/security",
+      "err": "other:open /usr/lib/libsysdecode.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libsysdecode.so/security",
+      "err": "other:open /usr/lib/libsysdecode.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtacplus.a/security",
+      "err": "other:open /usr/lib/libtacplus.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtacplus.so.5/security",
+      "err": "other:open /usr/lib/libtacplus.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtacplus.so/security",
+      "err": "other:open /usr/lib/libtacplus.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtermcap.a/security",
+      "err": "other:open /usr/lib/libtermcap.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtermcap.so/security",
+      "err": "other:open /usr/lib/libtermcap.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtermcapw.a/security",
+      "err": "other:open /usr/lib/libtermcapw.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtermcapw.so/security",
+      "err": "other:open /usr/lib/libtermcapw.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtermlib.a/security",
+      "err": "other:open /usr/lib/libtermlib.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtermlib.so/security",
+      "err": "other:open /usr/lib/libtermlib.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtermlibw.a/security",
+      "err": "other:open /usr/lib/libtermlibw.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtermlibw.so/security",
+      "err": "other:open /usr/lib/libtermlibw.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libthr.a/security",
+      "err": "other:open /usr/lib/libthr.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libthr.so/security",
+      "err": "other:open /usr/lib/libthr.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libthread_db.a/security",
+      "err": "other:open /usr/lib/libthread_db.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libthread_db.so.3/security",
+      "err": "other:open /usr/lib/libthread_db.so.3/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libthread_db.so/security",
+      "err": "other:open /usr/lib/libthread_db.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtinfo.a/security",
+      "err": "other:open /usr/lib/libtinfo.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtinfo.so/security",
+      "err": "other:open /usr/lib/libtinfo.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtinfow.a/security",
+      "err": "other:open /usr/lib/libtinfow.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtinfow.so/security",
+      "err": "other:open /usr/lib/libtinfow.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtpool.a/security",
+      "err": "other:open /usr/lib/libtpool.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libtpool.so/security",
+      "err": "other:open /usr/lib/libtpool.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libufs.a/security",
+      "err": "other:open /usr/lib/libufs.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libufs.so/security",
+      "err": "other:open /usr/lib/libufs.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libugidfw.a/security",
+      "err": "other:open /usr/lib/libugidfw.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libugidfw.so.5/security",
+      "err": "other:open /usr/lib/libugidfw.so.5/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libugidfw.so/security",
+      "err": "other:open /usr/lib/libugidfw.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libulog.a/security",
+      "err": "other:open /usr/lib/libulog.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libulog.so/security",
+      "err": "other:open /usr/lib/libulog.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libumem.a/security",
+      "err": "other:open /usr/lib/libumem.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libumem.so/security",
+      "err": "other:open /usr/lib/libumem.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libusb.a/security",
+      "err": "other:open /usr/lib/libusb.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libusb.so.3/security",
+      "err": "other:open /usr/lib/libusb.so.3/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libusb.so/security",
+      "err": "other:open /usr/lib/libusb.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libusbhid.a/security",
+      "err": "other:open /usr/lib/libusbhid.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libusbhid.so.4/security",
+      "err": "other:open /usr/lib/libusbhid.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libusbhid.so/security",
+      "err": "other:open /usr/lib/libusbhid.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libutempter.a/security",
+      "err": "other:open /usr/lib/libutempter.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libutempter.so/security",
+      "err": "other:open /usr/lib/libutempter.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libutil.a/security",
+      "err": "other:open /usr/lib/libutil.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libutil.so/security",
+      "err": "other:open /usr/lib/libutil.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libuutil.a/security",
+      "err": "other:open /usr/lib/libuutil.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libuutil.so/security",
+      "err": "other:open /usr/lib/libuutil.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libvgl.a/security",
+      "err": "other:open /usr/lib/libvgl.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libvgl.so.6/security",
+      "err": "other:open /usr/lib/libvgl.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libvgl.so/security",
+      "err": "other:open /usr/lib/libvgl.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libvmmapi.a/security",
+      "err": "other:open /usr/lib/libvmmapi.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libvmmapi.so.6/security",
+      "err": "other:open /usr/lib/libvmmapi.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libvmmapi.so/security",
+      "err": "other:open /usr/lib/libvmmapi.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libwind.a/security",
+      "err": "other:open /usr/lib/libwind.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libwind.so.11/security",
+      "err": "other:open /usr/lib/libwind.so.11/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libwind.so/security",
+      "err": "other:open /usr/lib/libwind.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libwrap.a/security",
+      "err": "other:open /usr/lib/libwrap.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libwrap.so.6/security",
+      "err": "other:open /usr/lib/libwrap.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libwrap.so/security",
+      "err": "other:open /usr/lib/libwrap.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libxnet.so/security",
+      "err": "other:open /usr/lib/libxnet.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libxo.a/security",
+      "err": "other:open /usr/lib/libxo.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libxo.so/security",
+      "err": "other:open /usr/lib/libxo.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libxo/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/liby.a/security",
+      "err": "other:open /usr/lib/liby.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libypclnt.a/security",
+      "err": "other:open /usr/lib/libypclnt.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libypclnt.so.4/security",
+      "err": "other:open /usr/lib/libypclnt.so.4/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libypclnt.so/security",
+      "err": "other:open /usr/lib/libypclnt.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libz.a/security",
+      "err": "other:open /usr/lib/libz.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libz.so/security",
+      "err": "other:open /usr/lib/libz.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libzfs.a/security",
+      "err": "other:open /usr/lib/libzfs.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libzfs.so/security",
+      "err": "other:open /usr/lib/libzfs.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libzfs_core.a/security",
+      "err": "other:open /usr/lib/libzfs_core.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libzfs_core.so/security",
+      "err": "other:open /usr/lib/libzfs_core.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libzfsbootenv.a/security",
+      "err": "other:open /usr/lib/libzfsbootenv.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libzfsbootenv.so/security",
+      "err": "other:open /usr/lib/libzfsbootenv.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libzpool.a/security",
+      "err": "other:open /usr/lib/libzpool.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libzpool.so/security",
+      "err": "other:open /usr/lib/libzpool.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libzutil.a/security",
+      "err": "other:open /usr/lib/libzutil.a/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/libzutil.so/security",
+      "err": "other:open /usr/lib/libzutil.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/nss_tacplus.so.1/security",
+      "err": "other:open /usr/lib/nss_tacplus.so.1/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/nss_tacplus.so/security",
+      "err": "other:open /usr/lib/nss_tacplus.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/ossl-modules/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_chroot.so.6/security",
+      "err": "other:open /usr/lib/pam_chroot.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_chroot.so/security",
+      "err": "other:open /usr/lib/pam_chroot.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_deny.so.6/security",
+      "err": "other:open /usr/lib/pam_deny.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_deny.so/security",
+      "err": "other:open /usr/lib/pam_deny.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_echo.so.6/security",
+      "err": "other:open /usr/lib/pam_echo.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_echo.so/security",
+      "err": "other:open /usr/lib/pam_echo.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_exec.so.6/security",
+      "err": "other:open /usr/lib/pam_exec.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_exec.so/security",
+      "err": "other:open /usr/lib/pam_exec.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_ftpusers.so.6/security",
+      "err": "other:open /usr/lib/pam_ftpusers.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_ftpusers.so/security",
+      "err": "other:open /usr/lib/pam_ftpusers.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_group.so.6/security",
+      "err": "other:open /usr/lib/pam_group.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_group.so/security",
+      "err": "other:open /usr/lib/pam_group.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_guest.so.6/security",
+      "err": "other:open /usr/lib/pam_guest.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_guest.so/security",
+      "err": "other:open /usr/lib/pam_guest.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_krb5.so.6/security",
+      "err": "other:open /usr/lib/pam_krb5.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_krb5.so/security",
+      "err": "other:open /usr/lib/pam_krb5.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_ksu.so.6/security",
+      "err": "other:open /usr/lib/pam_ksu.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_ksu.so/security",
+      "err": "other:open /usr/lib/pam_ksu.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_lastlog.so.6/security",
+      "err": "other:open /usr/lib/pam_lastlog.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_lastlog.so/security",
+      "err": "other:open /usr/lib/pam_lastlog.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_login_access.so.6/security",
+      "err": "other:open /usr/lib/pam_login_access.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_login_access.so/security",
+      "err": "other:open /usr/lib/pam_login_access.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_nologin.so.6/security",
+      "err": "other:open /usr/lib/pam_nologin.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_nologin.so/security",
+      "err": "other:open /usr/lib/pam_nologin.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_passwdqc.so.6/security",
+      "err": "other:open /usr/lib/pam_passwdqc.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_passwdqc.so/security",
+      "err": "other:open /usr/lib/pam_passwdqc.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_permit.so.6/security",
+      "err": "other:open /usr/lib/pam_permit.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_permit.so/security",
+      "err": "other:open /usr/lib/pam_permit.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_radius.so.6/security",
+      "err": "other:open /usr/lib/pam_radius.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_radius.so/security",
+      "err": "other:open /usr/lib/pam_radius.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_rhosts.so.6/security",
+      "err": "other:open /usr/lib/pam_rhosts.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_rhosts.so/security",
+      "err": "other:open /usr/lib/pam_rhosts.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_rootok.so.6/security",
+      "err": "other:open /usr/lib/pam_rootok.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_rootok.so/security",
+      "err": "other:open /usr/lib/pam_rootok.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_securetty.so.6/security",
+      "err": "other:open /usr/lib/pam_securetty.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_securetty.so/security",
+      "err": "other:open /usr/lib/pam_securetty.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_self.so.6/security",
+      "err": "other:open /usr/lib/pam_self.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_self.so/security",
+      "err": "other:open /usr/lib/pam_self.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_ssh.so.6/security",
+      "err": "other:open /usr/lib/pam_ssh.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_ssh.so/security",
+      "err": "other:open /usr/lib/pam_ssh.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_tacplus.so.6/security",
+      "err": "other:open /usr/lib/pam_tacplus.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_tacplus.so/security",
+      "err": "other:open /usr/lib/pam_tacplus.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_unix.so.6/security",
+      "err": "other:open /usr/lib/pam_unix.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_unix.so/security",
+      "err": "other:open /usr/lib/pam_unix.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_xdg.so.6/security",
+      "err": "other:open /usr/lib/pam_xdg.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_xdg.so/security",
+      "err": "other:open /usr/lib/pam_xdg.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_zfs_key.so.6/security",
+      "err": "other:open /usr/lib/pam_zfs_key.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/pam_zfs_key.so/security",
+      "err": "other:open /usr/lib/pam_zfs_key.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_bridge.so.6/security",
+      "err": "other:open /usr/lib/snmp_bridge.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_bridge.so/security",
+      "err": "other:open /usr/lib/snmp_bridge.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_hast.so.6/security",
+      "err": "other:open /usr/lib/snmp_hast.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_hast.so/security",
+      "err": "other:open /usr/lib/snmp_hast.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_hostres.so.6/security",
+      "err": "other:open /usr/lib/snmp_hostres.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_hostres.so/security",
+      "err": "other:open /usr/lib/snmp_hostres.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_lm75.so.6/security",
+      "err": "other:open /usr/lib/snmp_lm75.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_lm75.so/security",
+      "err": "other:open /usr/lib/snmp_lm75.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_mibII.so.6/security",
+      "err": "other:open /usr/lib/snmp_mibII.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_mibII.so/security",
+      "err": "other:open /usr/lib/snmp_mibII.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_netgraph.so.6/security",
+      "err": "other:open /usr/lib/snmp_netgraph.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_netgraph.so/security",
+      "err": "other:open /usr/lib/snmp_netgraph.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_pf.so.6/security",
+      "err": "other:open /usr/lib/snmp_pf.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_pf.so/security",
+      "err": "other:open /usr/lib/snmp_pf.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_target.so.6/security",
+      "err": "other:open /usr/lib/snmp_target.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_target.so/security",
+      "err": "other:open /usr/lib/snmp_target.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_usm.so.6/security",
+      "err": "other:open /usr/lib/snmp_usm.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_usm.so/security",
+      "err": "other:open /usr/lib/snmp_usm.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_vacm.so.6/security",
+      "err": "other:open /usr/lib/snmp_vacm.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_vacm.so/security",
+      "err": "other:open /usr/lib/snmp_vacm.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_wlan.so.6/security",
+      "err": "other:open /usr/lib/snmp_wlan.so.6/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/snmp_wlan.so/security",
+      "err": "other:open /usr/lib/snmp_wlan.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib64/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/local/bin",
+      "names": [
+        "2to3-3.12",
+        "envsubst",
+        "gapplication",
+        "gdbus",
+        "gdbus-codegen",
+        "gettext",
+        "gettext.sh",
+        "gi-compile-repository",
+        "gi-decompile-typelib",
+        "gi-inspect-typelib",
+        "gio",
+        "gio-querymodules",
+        "glib-compile-resources",
+        "glib-compile-schemas",
+        "glib-genmarshal",
+        "glib-gettextize",
+        "glib-mkenums",
+        "gobject-query",
+        "gresource",
+        "gsettings",
+        "gtester",
+        "gtester-report",
+        "iconv",
+        "idle3.12",
+        "indexinfo",
+        "lz4",
+        "lz4c",
+        "lz4cat",
+        "ngettext",
+        "pcre2-config",
+        "pcre2grep",
+        "printf_gettext",
+        "printf_ngettext",
+        "pydoc3.12",
+        "python3.12",
+        "python3.12-config",
+        "rsync",
+        "rsync-ssl",
+        "sshfs",
+        "tree",
+        "unlz4",
+        "unzstd",
+        "xmlwf",
+        "xxh128sum",
+        "xxh32sum",
+        "xxh3sum",
+        "xxh64sum",
+        "xxhsum",
+        "zstd",
+        "zstdcat",
+        "zstdgrep",
+        "zstdless",
+        "zstdmt"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/local/sbin",
+      "names": [
+        "pkg",
+        "pkg-static",
+        "rrsync"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/sbin",
+      "names": [
+        "ac",
+        "accton",
+        "acpiconf",
+        "acpidb",
+        "acpidump",
+        "adduser",
+        "apm",
+        "arp",
+        "ath3kfw",
+        "audit",
+        "auditd",
+        "auditdistd",
+        "auditreduce",
+        "authpf",
+        "authpf-noip",
+        "automount",
+        "automountd",
+        "autounmountd",
+        "bcmfw",
+        "bhyve",
+        "bhyvectl",
+        "bhyveload",
+        "binmiscctl",
+        "blacklistctl",
+        "blacklistd",
+        "bluetooth-config",
+        "boot0cfg",
+        "bootparamd",
+        "bootpef",
+        "bootptest",
+        "boottrace",
+        "bsdconfig",
+        "bsdinstall",
+        "bsnmpd",
+        "bthidcontrol",
+        "bthidd",
+        "btpand",
+        "btxld",
+        "callbootd",
+        "camdd",
+        "cdcontrol",
+        "certctl",
+        "chkgrp",
+        "chkprintcap",
+        "chown",
+        "chroot",
+        "ckdist",
+        "clear_locks",
+        "config",
+        "cpucontrol",
+        "crashinfo",
+        "cron",
+        "ctladm",
+        "ctld",
+        "cxgbetool",
+        "daemon",
+        "dconschat",
+        "devctl",
+        "devinfo",
+        "diskinfo",
+        "dtrace",
+        "dumpcis",
+        "dwatch",
+        "editmap",
+        "edquota",
+        "efibootmgr",
+        "efidp",
+        "efitable",
+        "efivar",
+        "efiwake",
+        "etcupdate",
+        "extattrctl",
+        "fdcontrol",
+        "fdformat",
+        "fdread",
+        "fdwrite",
+        "fifolog_create",
+        "fifolog_reader",
+        "fifolog_writer",
+        "flowctl",
+        "freebsd-update",
+        "fstyp",
+        "ftp-proxy",
+        "fwcontrol",
+        "fwget",
+        "gensnmptree",
+        "getextattr",
+        "getfmac",
+        "getpmac",
+        "gpioctl",
+        "gssd",
+        "gstat",
+        "hccontrol",
+        "hcsecd",
+        "hostapd",
+        "hostapd_cli",
+        "hoststat",
+        "hv_kvp_daemon",
+        "hv_vss_daemon",
+        "i2c",
+        "iasl",
+        "idprio",
+        "ifmcstat",
+        "inetd",
+        "iostat",
+        "iovctl",
+        "ip6addrctl",
+        "ipfwpcap",
+        "iprop-log",
+        "iscsid",
+        "iwmbtfw",
+        "jail",
+        "jexec",
+        "jls",
+        "kbdcontrol",
+        "kbdmap",
+        "keyserv",
+        "kldxref",
+        "kstash",
+        "ktutil",
+        "l2control",
+        "l2ping",
+        "lastlogin",
+        "local-unbound",
+        "local-unbound-anchor",
+        "local-unbound-checkconf",
+        "local-unbound-control",
+        "local-unbound-setup",
+        "lockstat",
+        "lpc",
+        "lpd",
+        "lptcontrol",
+        "lptest",
+        "lsextattr",
+        "mailstats",
+        "mailwrapper",
+        "makefs",
+        "makemap",
+        "manctl",
+        "memcontrol",
+        "mergemaster",
+        "mfiutil",
+        "mixer",
+        "mld6query",
+        "mlx5tool",
+        "mlxcontrol",
+        "mount_smbfs",
+        "mountd",
+        "moused",
+        "mprutil",
+        "mpsutil",
+        "mptable",
+        "mptutil",
+        "mrsasutil",
+        "mtest",
+        "mtree",
+        "ndp",
+        "newsyslog",
+        "nfscbd",
+        "nfsd",
+        "nfsdumpstate",
+        "nfsrevoke",
+        "nfsuserd",
+        "ngctl",
+        "nghook",
+        "nmtree",
+        "nologin",
+        "nscd",
+        "ntp-keygen",
+        "ntpd",
+        "ntpdate",
+        "ntpdc",
+        "ntptime",
+        "pac",
+        "pciconf",
+        "periodic",
+        "pkg",
+        "plockstat",
+        "pmc",
+        "pmcannotate",
+        "pmccontrol",
+        "pmcstat",
+        "pnfsdscopymr",
+        "pnfsdsfile",
+        "pnfsdskill",
+        "powerd",
+        "ppp",
+        "pppctl",
+        "praliases",
+        "praudit",
+        "prometheus_sysctl_exporter",
+        "pstat",
+        "purgestat",
+        "pw",
+        "pwd_mkdb",
+        "pwm",
+        "quot",
+        "quotaoff",
+        "quotaon",
+        "rarpd",
+        "repquota",
+        "rfcomm_pppd",
+        "rip6query",
+        "rmextattr",
+        "rmt",
+        "rmuser",
+        "route6d",
+        "rpc.lockd",
+        "rpc.statd",
+        "rpc.tlsclntd",
+        "rpc.tlsservd",
+        "rpc.umntall",
+        "rpc.yppasswdd",
+        "rpc.ypupdated",
+        "rpc.ypxfrd",
+        "rpcbind",
+        "rrenumd",
+        "rtadvctl",
+        "rtadvd",
+        "rtlbtfw",
+        "rtprio",
+        "rtsold",
+        "rwhod",
+        "sa",
+        "sade",
+        "sdpcontrol",
+        "sdpd",
+        "sendmail",
+        "service",
+        "services_mkdb",
+        "sesutil",
+        "setextattr",
+        "setfib",
+        "setfmac",
+        "setfsmac",
+        "setpmac",
+        "smbmsg",
+        "snapinfo",
+        "sndctl",
+        "sntp",
+        "spi",
+        "spkrtest",
+        "spray",
+        "sshd",
+        "swapinfo",
+        "syslogd",
+        "sysrc",
+        "tcpdchk",
+        "tcpdmatch",
+        "tcpdrop",
+        "tcpdump",
+        "tcpsso",
+        "traceroute",
+        "traceroute6",
+        "trim",
+        "tzsetup",
+        "uathload",
+        "uefisign",
+        "ugidfw",
+        "uhsoctl",
+        "usbconfig",
+        "usbdump",
+        "utx",
+        "valectl",
+        "vidcontrol",
+        "vidfont",
+        "vigr",
+        "vipw",
+        "wake",
+        "watch",
+        "watchdog",
+        "watchdogd",
+        "wlandebug",
+        "wpa_cli",
+        "wpa_passphrase",
+        "wpa_supplicant",
+        "yp_mkdb",
+        "ypbind",
+        "ypinit",
+        "ypldap",
+        "yppoll",
+        "yppush",
+        "ypserv",
+        "ypset",
+        "zdb",
+        "zdump",
+        "zfsd",
+        "zhack",
+        "zic",
+        "zonectl",
+        "zzz"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/var/spool/cron",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/var/spool/cron/crontabs",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/.dockerenv",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/group",
+      "blob": "blobs/a76791033e18dcb5"
+    },
+    {
+      "op": "file",
+      "path": "/etc/ld.so.preload",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/nsswitch.conf",
+      "blob": "blobs/a2ee1b606da30292"
+    },
+    {
+      "op": "file",
+      "path": "/etc/os-release",
+      "blob": "blobs/a145d9cf20e50b15"
+    },
+    {
+      "op": "file",
+      "path": "/etc/passwd",
+      "blob": "blobs/b327ca800e4a28e1"
+    },
+    {
+      "op": "file",
+      "path": "/etc/ssh/sshd_config",
+      "blob": "blobs/142680d560bec370"
+    },
+    {
+      "op": "file",
+      "path": "/etc/sudoers",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/ufw/ufw.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/proc/1/cgroup",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/tcp",
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/tcp6",
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/udp",
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/udp6",
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "file",
+      "path": "/proc/sys/kernel/osrelease",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/root/.ssh/authorized_keys",
+      "blob": "blobs/3b8152e3b92cf064"
+    },
+    {
+      "op": "file",
+      "path": "/run/.containerenv",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/usr/bin/nginx",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/usr/local/nginx/sbin/nginx",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/usr/local/openresty/nginx/sbin/nginx",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/usr/local/sbin/nginx",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/usr/sbin/nginx",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/nonexistent/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/nonexistent/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/nonexistent/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/root/.ssh",
+      "err": "other:readlink /root/.ssh: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/root/.ssh/authorized_keys",
+      "err": "other:readlink /root/.ssh/authorized_keys: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/root/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/usr/share/man/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/usr/share/man/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/usr/share/man/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/db/ntp/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/db/ntp/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/db/ntp/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/empty/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/empty/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/empty/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/clientmqueue/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/clientmqueue/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/clientmqueue/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/mqueue/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/mqueue/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/mqueue/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/uucppublic/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/uucppublic/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/uucppublic/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/unbound/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/unbound/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/unbound/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/cron.d/at",
+      "stat": {
+        "mode": 420,
+        "size": 128,
+        "mtime": "2026-09-04T13:49:06Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z"
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/etc/crontab",
+      "stat": {
+        "mode": 420,
+        "size": 646,
+        "mtime": "2026-09-04T13:49:04Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z"
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/etc/nginx/nginx.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/nginx/nginx.conf.rpmsave",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/systemd/system/multi-user.target.wants/nftables.service",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/systemd/system/sysinit.target.wants/nftables.service",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/nonexistent/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/nonexistent/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/root/.ssh/authorized_keys",
+      "stat": {
+        "mode": 384,
+        "size": 204,
+        "mtime": "2026-11-09T09:20:18.817804Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z"
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/root/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/run/docker.sock",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/run/podman",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/usr/local/openresty/nginx/conf/nginx.conf.rpmsave",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/usr/local/sbin/pkg",
+      "stat": {
+        "mode": 493,
+        "size": 3544112,
+        "mtime": "2026-11-05T01:09:20Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z"
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/usr/share/man/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/usr/share/man/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/db/ntp/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/db/ntp/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/empty/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/empty/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/run/docker.sock",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/clientmqueue/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/clientmqueue/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/mqueue/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/mqueue/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/uucppublic/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/uucppublic/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/unbound/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/unbound/.ssh/authorized_keys2",
+      "err": "not_exist"
+    }
+  ]
+}
