@@ -68,7 +68,7 @@ func TestFreeBSDServiceInstallUninstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	rc, _ := os.ReadFile(bsdRcScript)
-	if !strings.Contains(string(rc), `command_args="-r -R 30 -P ${pidfile} -m 3 -o '`+bsdLogDir+`/bot.log' '/bin/ls' bot"`) || !strings.Contains(string(rc), "umask 077\n") {
+	if !strings.Contains(string(rc), `command_args="-f -r -R 30 -P ${pidfile} -m 3 -o '`+bsdLogDir+`/bot.log' '/bin/ls' bot"`) || !strings.Contains(string(rc), "umask 077\n") {
 		t.Errorf("rc.d script:\n%s", rc)
 	}
 	if m := mode(t, bsdRcScript); m != 0o555 {

@@ -9,13 +9,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/nt-neil/shentu/tools"
 )
 
 // On FreeBSD cron runs the patrol every 30 minutes and the daily report at
 // 09:00, and rc.d runs the bot under daemon(8), restarted 30 seconds after
-// it ends. Everything goes in /usr/local/etc, the place for software not
+// it ends; -f points daemon's own output at /dev/null, so it holds no
+// caller's pipe open. Everything goes in /usr/local/etc, the place for software not
 // in the base system; of the system's settings only /etc/rc.conf changes
 // (shentu_bot_enable, written and removed with sysrc).
 
@@ -30,7 +32,11 @@ var (
 	bsdServiceExe  = os.Executable
 	bsdServiceRoot = privileged
 	bsdRun         = func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		return exec.CommandContext(ctx, name, args...).CombinedOutput()
+		cmd := exec.CommandContext(ctx, name, args...)
+		// A child that keeps the output open (daemon(8) without -f) must
+		// not hang install: the pipe is closed 10 seconds after it exits.
+		cmd.WaitDelay = 10 * time.Second
+		return cmd.CombinedOutput()
 	}
 )
 
@@ -124,7 +130,7 @@ load_rc_config $name
 pidfile=/var/run/shentu_bot.pid
 procname=/usr/sbin/daemon
 command=/usr/sbin/daemon
-command_args="-r -R 30 -P ${pidfile} -m 3 -o ` + shQuote(filepath.Join(bsdLogDir, "bot.log")) + ` ` + shQuote(exe) + ` bot"
+command_args="-f -r -R 30 -P ${pidfile} -m 3 -o ` + shQuote(filepath.Join(bsdLogDir, "bot.log")) + ` ` + shQuote(exe) + ` bot"
 umask 077
 
 run_rc_command "$1"
