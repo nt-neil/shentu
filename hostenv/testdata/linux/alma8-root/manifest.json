@@ -1,0 +1,2709 @@
+{
+  "format": "hostenv-fixture/1",
+  "info": {
+    "goos": "linux",
+    "goarch": "amd64",
+    "elevated": true,
+    "recorded_at": "2026-12-05T23:50:42.597735146Z"
+  },
+  "entries": [
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${Version}",
+        "apache2"
+      ],
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx"
+      ],
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-core"
+      ],
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-extras"
+      ],
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-full"
+      ],
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-light"
+      ],
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "openresty"
+      ],
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/journalctl",
+        "-u",
+        "ssh",
+        "-u",
+        "sshd",
+        "--since",
+        "2026-12-04 23:50:42 UTC",
+        "-o",
+        "short-iso",
+        "--no-pager"
+      ],
+      "blob": "blobs/19c4e28b2f54ea8f",
+      "stderr": "No journal files were found.\n"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/journalctl",
+        "-u",
+        "ssh@*",
+        "-u",
+        "sshd@*",
+        "--since",
+        "2026-12-04 23:50:42 UTC",
+        "-o",
+        "short-iso",
+        "--no-pager"
+      ],
+      "exit_code": 1,
+      "stderr": "No journal files were found.\nFailed to add filter for units: No data available\n"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-q",
+        "--changelog",
+        "nginx"
+      ],
+      "blob": "blobs/d30c9c6a75bfa5f1"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-q",
+        "--qf",
+        "%{EPOCHNUM}:%{VERSION}-%{RELEASE}",
+        "httpd"
+      ],
+      "blob": "blobs/41f28c46784539c3",
+      "exit_code": 1
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-q",
+        "--qf",
+        "%{EPOCHNUM}:%{VERSION}-%{RELEASE}",
+        "nginx"
+      ],
+      "blob": "blobs/6312ae337dc47d71"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-qa",
+        "--qf",
+        "%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{ARCH}\n"
+      ],
+      "blob": "blobs/50ab6ae47e23eac6"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-qa",
+        "--qf",
+        "%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{VENDOR}\n"
+      ],
+      "blob": "blobs/d924dadaebe438d4"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-qal"
+      ],
+      "blob": "blobs/3bb23e85d1de0207"
+    },
+    {
+      "op": "dir",
+      "path": "/boot",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/apache2/sites-enabled",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/cron.d",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/crontabs",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/httpd/conf.d",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/nginx/conf.d"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/nginx/conf.d/*.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/nginx/default.d"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/nginx/default.d/*.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/nginx/mime.types",
+      "err": "other:readdirent /etc/nginx/mime.types: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/nginx/sites-enabled",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/periodic/15min",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/periodic/daily",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/periodic/hourly",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/periodic/monthly",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/periodic/weekly",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/runlevels",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/sudoers.d",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/systemd/system",
+      "names": [
+        "console-getty.service",
+        "ctrl-alt-del.target",
+        "dbus-org.fedoraproject.FirewallD1.service",
+        "default.target",
+        "dev-hugepages.mount",
+        "getty.target",
+        "getty.target.wants",
+        "multi-user.target.wants",
+        "nginx.service.d",
+        "shentu-bot.service",
+        "shentu-daily.service",
+        "shentu-daily.timer",
+        "shentu-patrol.service",
+        "shentu-patrol.timer",
+        "sys-fs-fuse-connections.mount",
+        "sysinit.target.wants",
+        "systemd-logind.service",
+        "systemd-remount-fs.service",
+        "timers.target.wants"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/lib",
+      "names": [
+        ".build-id",
+        "binfmt.d",
+        "debug",
+        "environment.d",
+        "firewalld",
+        "fontconfig",
+        "games",
+        "locale",
+        "modules",
+        "motd.d",
+        "os-release",
+        "python3.6",
+        "rpm",
+        "sse2",
+        "sysctl.d",
+        "sysimage",
+        "systemd",
+        "sysusers.d",
+        "tmpfiles.d",
+        "udev"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/lib/.build-id/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/binfmt.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/debug/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/environment.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/firewalld/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/fontconfig/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/games/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/locale/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/modules/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/motd.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/os-release/security",
+      "err": "other:open /lib/os-release/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/python3.6/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/rpm/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/sse2/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/sysctl.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/sysimage/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/systemd/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/sysusers.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/tmpfiles.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/udev/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib64/security",
+      "names": [
+        "pam_access.so",
+        "pam_cap.so",
+        "pam_chroot.so",
+        "pam_console.so",
+        "pam_cracklib.so",
+        "pam_debug.so",
+        "pam_deny.so",
+        "pam_echo.so",
+        "pam_env.so",
+        "pam_exec.so",
+        "pam_faildelay.so",
+        "pam_faillock.so",
+        "pam_filter",
+        "pam_filter.so",
+        "pam_ftp.so",
+        "pam_group.so",
+        "pam_issue.so",
+        "pam_keyinit.so",
+        "pam_lastlog.so",
+        "pam_limits.so",
+        "pam_listfile.so",
+        "pam_localuser.so",
+        "pam_loginuid.so",
+        "pam_mail.so",
+        "pam_mkhomedir.so",
+        "pam_motd.so",
+        "pam_namespace.so",
+        "pam_nologin.so",
+        "pam_permit.so",
+        "pam_postgresok.so",
+        "pam_pwhistory.so",
+        "pam_pwquality.so",
+        "pam_rhosts.so",
+        "pam_rootok.so",
+        "pam_securetty.so",
+        "pam_selinux.so",
+        "pam_selinux_permit.so",
+        "pam_sepermit.so",
+        "pam_shells.so",
+        "pam_stress.so",
+        "pam_succeed_if.so",
+        "pam_systemd.so",
+        "pam_time.so",
+        "pam_timestamp.so",
+        "pam_tty_audit.so",
+        "pam_umask.so",
+        "pam_unix.so",
+        "pam_unix_acct.so",
+        "pam_unix_auth.so",
+        "pam_unix_passwd.so",
+        "pam_unix_session.so",
+        "pam_userdb.so",
+        "pam_usertype.so",
+        "pam_warn.so",
+        "pam_wheel.so",
+        "pam_xauth.so"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/opt/alt",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/opt/cpanel",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/opt/remi",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/proc",
+      "names": [
+        "1",
+        "405",
+        "406",
+        "465",
+        "472",
+        "acpi",
+        "bootconfig",
+        "buddyinfo",
+        "bus",
+        "cgroups",
+        "cmdline",
+        "consoles",
+        "cpuinfo",
+        "crypto",
+        "devices",
+        "diskstats",
+        "dma",
+        "driver",
+        "dynamic_debug",
+        "execdomains",
+        "fb",
+        "filesystems",
+        "fs",
+        "interrupts",
+        "iomem",
+        "ioports",
+        "irq",
+        "kallsyms",
+        "kcore",
+        "key-users",
+        "keys",
+        "kmsg",
+        "kpagecgroup",
+        "kpagecount",
+        "kpageflags",
+        "latency_stats",
+        "loadavg",
+        "locks",
+        "mdstat",
+        "meminfo",
+        "misc",
+        "modules",
+        "mounts",
+        "mtrr",
+        "net",
+        "pagetypeinfo",
+        "partitions",
+        "pressure",
+        "schedstat",
+        "scsi",
+        "self",
+        "slabinfo",
+        "softirqs",
+        "stat",
+        "swaps",
+        "sys",
+        "sysrq-trigger",
+        "sysvipc",
+        "thread-self",
+        "timer_list",
+        "tty",
+        "uptime",
+        "version",
+        "version_signature",
+        "vmallocinfo",
+        "vmstat",
+        "zoneinfo"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/proc/1/fd",
+      "names": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/proc/405/fd",
+      "names": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/proc/406/fd",
+      "names": [
+        "0",
+        "1",
+        "10",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/proc/465/fd",
+      "names": [
+        "0",
+        "1",
+        "2",
+        "255"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/proc/472/fd",
+      "names": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/run/systemd/system",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/bin",
+      "names": [
+        "[",
+        "addr2line",
+        "alias",
+        "ar",
+        "arch",
+        "as",
+        "awk",
+        "b2sum",
+        "base32",
+        "base64",
+        "basename",
+        "bash",
+        "bashbug",
+        "bashbug-64",
+        "bg",
+        "busctl",
+        "c++filt",
+        "ca-legacy",
+        "cal",
+        "captoinfo",
+        "cat",
+        "catchsegv",
+        "cd",
+        "chacl",
+        "chage",
+        "chcon",
+        "chgrp",
+        "chmem",
+        "chmod",
+        "chown",
+        "chrt",
+        "cksum",
+        "clear",
+        "cmp",
+        "col",
+        "colcrt",
+        "colrm",
+        "column",
+        "comm",
+        "command",
+        "coredumpctl",
+        "coreutils",
+        "cp",
+        "csplit",
+        "curl",
+        "cut",
+        "date",
+        "db_archive",
+        "db_checkpoint",
+        "db_deadlock",
+        "db_dump",
+        "db_dump185",
+        "db_hotbackup",
+        "db_load",
+        "db_log_verify",
+        "db_printlog",
+        "db_recover",
+        "db_replicate",
+        "db_stat",
+        "db_tuner",
+        "db_upgrade",
+        "db_verify",
+        "dbus-binding-tool",
+        "dbus-cleanup-sockets",
+        "dbus-daemon",
+        "dbus-monitor",
+        "dbus-run-session",
+        "dbus-send",
+        "dbus-test-tool",
+        "dbus-update-activation-environment",
+        "dbus-uuidgen",
+        "dd",
+        "df",
+        "diff",
+        "diff3",
+        "dir",
+        "dircolors",
+        "dirmngr",
+        "dirmngr-client",
+        "dirname",
+        "dmesg",
+        "dnf",
+        "dnf-3",
+        "dnsdomainname",
+        "domainname",
+        "du",
+        "dwp",
+        "echo",
+        "egrep",
+        "eject",
+        "elfedit",
+        "encguess",
+        "env",
+        "eqn",
+        "evmctl",
+        "ex",
+        "expand",
+        "expr",
+        "factor",
+        "fallocate",
+        "false",
+        "fc",
+        "fc-cache",
+        "fc-cache-64",
+        "fc-cat",
+        "fc-conflist",
+        "fc-list",
+        "fc-match",
+        "fc-pattern",
+        "fc-query",
+        "fc-scan",
+        "fc-validate",
+        "fg",
+        "fgrep",
+        "fincore",
+        "find",
+        "findmnt",
+        "firewall-cmd",
+        "firewall-offline-cmd",
+        "flock",
+        "fmt",
+        "fold",
+        "free",
+        "g13",
+        "gapplication",
+        "gawk",
+        "gdbm_dump",
+        "gdbm_load",
+        "gdbmtool",
+        "gdbus",
+        "gencat",
+        "geqn",
+        "getconf",
+        "getent",
+        "getfacl",
+        "getopt",
+        "getopts",
+        "gio",
+        "gio-querymodules-64",
+        "glib-compile-schemas",
+        "gneqn",
+        "gnroff",
+        "gpasswd",
+        "gpg",
+        "gpg-agent",
+        "gpg-connect-agent",
+        "gpg-error",
+        "gpg-wks-server",
+        "gpg-zip",
+        "gpg2",
+        "gpgconf",
+        "gpgme-json",
+        "gpgparsemail",
+        "gpgsplit",
+        "gpgv",
+        "gpgv2",
+        "gpic",
+        "gprof",
+        "grep",
+        "groff",
+        "grops",
+        "grotty",
+        "groups",
+        "gsettings",
+        "gsoelim",
+        "gtar",
+        "gtbl",
+        "gtroff",
+        "gunzip",
+        "gzexe",
+        "gzip",
+        "hash",
+        "head",
+        "hexdump",
+        "hostid",
+        "hostname",
+        "hostnamectl",
+        "i386",
+        "iconv",
+        "id",
+        "info",
+        "infocmp",
+        "infotocap",
+        "install",
+        "ionice",
+        "ipcmk",
+        "ipcrm",
+        "ipcs",
+        "isosize",
+        "jobs",
+        "join",
+        "journalctl",
+        "kill",
+        "killall",
+        "last",
+        "lastb",
+        "lastlog",
+        "ld",
+        "ld.bfd",
+        "ld.gold",
+        "ld.so",
+        "ldd",
+        "less",
+        "lessecho",
+        "lesskey",
+        "lesspipe.sh",
+        "link",
+        "linux32",
+        "linux64",
+        "ln",
+        "locale",
+        "localectl",
+        "localedef",
+        "logger",
+        "login",
+        "loginctl",
+        "logname",
+        "look",
+        "ls",
+        "lsblk",
+        "lscpu",
+        "lsipc",
+        "lslocks",
+        "lslogins",
+        "lsmem",
+        "lsns",
+        "make-dummy-cert",
+        "makedb",
+        "mcookie",
+        "md5sum",
+        "mesg",
+        "mkdir",
+        "mkfifo",
+        "mknod",
+        "mktemp",
+        "modulemd-validator",
+        "more",
+        "mount",
+        "mountpoint",
+        "mv",
+        "namei",
+        "neqn",
+        "newgidmap",
+        "newgrp",
+        "newuidmap",
+        "nginx-upgrade",
+        "nice",
+        "nisdomainname",
+        "nl",
+        "nm",
+        "nohup",
+        "nproc",
+        "nroff",
+        "nsenter",
+        "numfmt",
+        "objcopy",
+        "objdump",
+        "od",
+        "openssl",
+        "p11-kit",
+        "paste",
+        "pathchk",
+        "peekfd",
+        "perl",
+        "perl5.26.3",
+        "perldoc",
+        "pgrep",
+        "pic",
+        "piconv",
+        "pidof",
+        "ping",
+        "pinky",
+        "pkill",
+        "pldd",
+        "pmap",
+        "pod2man",
+        "pod2text",
+        "pod2usage",
+        "post-grohtml",
+        "pr",
+        "pre-grohtml",
+        "preconv",
+        "printenv",
+        "printf",
+        "prlimit",
+        "prtstat",
+        "ps",
+        "pslog",
+        "pstree",
+        "pstree.x11",
+        "ptx",
+        "pwd",
+        "pwdx",
+        "pwmake",
+        "pwscore",
+        "pydoc3.6",
+        "pyvenv-3.6",
+        "ranlib",
+        "raw",
+        "read",
+        "readelf",
+        "readlink",
+        "realpath",
+        "rename",
+        "renew-dummy-cert",
+        "renice",
+        "reset",
+        "resolvectl",
+        "rev",
+        "rm",
+        "rmdir",
+        "rpm",
+        "rpm2archive",
+        "rpm2cpio",
+        "rpmdb",
+        "rpmkeys",
+        "rpmquery",
+        "rpmverify",
+        "runcon",
+        "rvi",
+        "rview",
+        "script",
+        "scriptreplay",
+        "sdiff",
+        "sed",
+        "seq",
+        "setarch",
+        "setfacl",
+        "setpriv",
+        "setsid",
+        "setterm",
+        "sg",
+        "sh",
+        "sha1sum",
+        "sha224sum",
+        "sha256sum",
+        "sha384sum",
+        "sha512sum",
+        "shentu",
+        "shred",
+        "shuf",
+        "size",
+        "skill",
+        "slabtop",
+        "sleep",
+        "snice",
+        "soelim",
+        "sort",
+        "sotruss",
+        "split",
+        "sprof",
+        "ssh-keygen",
+        "stat",
+        "stdbuf",
+        "strings",
+        "strip",
+        "stty",
+        "su",
+        "sum",
+        "sync",
+        "systemctl",
+        "systemd-analyze",
+        "systemd-ask-password",
+        "systemd-cat",
+        "systemd-cgls",
+        "systemd-cgtop",
+        "systemd-delta",
+        "systemd-detect-virt",
+        "systemd-escape",
+        "systemd-firstboot",
+        "systemd-inhibit",
+        "systemd-machine-id-setup",
+        "systemd-mount",
+        "systemd-notify",
+        "systemd-path",
+        "systemd-resolve",
+        "systemd-run",
+        "systemd-socket-activate",
+        "systemd-stdio-bridge",
+        "systemd-sysusers",
+        "systemd-tmpfiles",
+        "systemd-tty-ask-password-agent",
+        "systemd-umount",
+        "tabs",
+        "tac",
+        "tail",
+        "tar",
+        "taskset",
+        "tbl",
+        "tee",
+        "test",
+        "tic",
+        "timedatectl",
+        "timeout",
+        "tload",
+        "toe",
+        "top",
+        "touch",
+        "tput",
+        "tr",
+        "tracepath",
+        "troff",
+        "true",
+        "truncate",
+        "trust",
+        "tset",
+        "tsort",
+        "tty",
+        "type",
+        "tzselect",
+        "ul",
+        "ulimit",
+        "umask",
+        "umount",
+        "unalias",
+        "uname",
+        "uname26",
+        "unexpand",
+        "uniq",
+        "unlink",
+        "unshare",
+        "unversioned-python",
+        "unxz",
+        "update-ca-trust",
+        "uptime",
+        "users",
+        "utmpdump",
+        "uuidgen",
+        "uuidparse",
+        "vdir",
+        "vi",
+        "view",
+        "vmstat",
+        "w",
+        "wait",
+        "wall",
+        "watch",
+        "watchgnupg",
+        "wc",
+        "wdctl",
+        "whereis",
+        "who",
+        "whoami",
+        "write",
+        "x86_64",
+        "xargs",
+        "xmlcatalog",
+        "xmllint",
+        "xmlwf",
+        "xsltproc",
+        "xz",
+        "xzcat",
+        "xzcmp",
+        "xzdec",
+        "xzdiff",
+        "xzegrep",
+        "xzfgrep",
+        "xzgrep",
+        "xzless",
+        "xzmore",
+        "yes",
+        "ypdomainname",
+        "yum",
+        "zcat",
+        "zcmp",
+        "zdiff",
+        "zegrep",
+        "zfgrep",
+        "zforce",
+        "zgrep",
+        "zless",
+        "zmore",
+        "znew",
+        "zsoelim"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib",
+      "names": [
+        ".build-id",
+        "binfmt.d",
+        "debug",
+        "environment.d",
+        "firewalld",
+        "fontconfig",
+        "games",
+        "locale",
+        "modules",
+        "motd.d",
+        "os-release",
+        "python3.6",
+        "rpm",
+        "sse2",
+        "sysctl.d",
+        "sysimage",
+        "systemd",
+        "sysusers.d",
+        "tmpfiles.d",
+        "udev"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/.build-id/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/binfmt.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/cgi-bin",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/debug/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/environment.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/firewalld/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/fontconfig/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/games/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/locale/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/modules/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/motd.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/os-release/security",
+      "err": "other:open /usr/lib/os-release/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/python3.6/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/rpm/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/sse2/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/sysctl.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/sysimage/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/systemd/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/sysusers.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/tmpfiles.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/udev/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib64/security",
+      "names": [
+        "pam_access.so",
+        "pam_cap.so",
+        "pam_chroot.so",
+        "pam_console.so",
+        "pam_cracklib.so",
+        "pam_debug.so",
+        "pam_deny.so",
+        "pam_echo.so",
+        "pam_env.so",
+        "pam_exec.so",
+        "pam_faildelay.so",
+        "pam_faillock.so",
+        "pam_filter",
+        "pam_filter.so",
+        "pam_ftp.so",
+        "pam_group.so",
+        "pam_issue.so",
+        "pam_keyinit.so",
+        "pam_lastlog.so",
+        "pam_limits.so",
+        "pam_listfile.so",
+        "pam_localuser.so",
+        "pam_loginuid.so",
+        "pam_mail.so",
+        "pam_mkhomedir.so",
+        "pam_motd.so",
+        "pam_namespace.so",
+        "pam_nologin.so",
+        "pam_permit.so",
+        "pam_postgresok.so",
+        "pam_pwhistory.so",
+        "pam_pwquality.so",
+        "pam_rhosts.so",
+        "pam_rootok.so",
+        "pam_securetty.so",
+        "pam_selinux.so",
+        "pam_selinux_permit.so",
+        "pam_sepermit.so",
+        "pam_shells.so",
+        "pam_stress.so",
+        "pam_succeed_if.so",
+        "pam_systemd.so",
+        "pam_time.so",
+        "pam_timestamp.so",
+        "pam_tty_audit.so",
+        "pam_umask.so",
+        "pam_unix.so",
+        "pam_unix_acct.so",
+        "pam_unix_auth.so",
+        "pam_unix_passwd.so",
+        "pam_unix_session.so",
+        "pam_userdb.so",
+        "pam_usertype.so",
+        "pam_warn.so",
+        "pam_wheel.so",
+        "pam_xauth.so"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/local/bin",
+      "names": [
+        "shentu"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/local/sbin"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/sbin",
+      "names": [
+        "addgnupghome",
+        "addpart",
+        "adduser",
+        "agetty",
+        "alternatives",
+        "applygnupgdefaults",
+        "arpd",
+        "arping",
+        "blkdeactivate",
+        "blkdiscard",
+        "blkid",
+        "blkzone",
+        "blockdev",
+        "bridge",
+        "capsh",
+        "cfdisk",
+        "chcpu",
+        "chgpasswd",
+        "chkconfig",
+        "chpasswd",
+        "chroot",
+        "clock",
+        "clockdiff",
+        "cracklib-check",
+        "cracklib-format",
+        "cracklib-packer",
+        "cracklib-unpacker",
+        "create-cracklib-dict",
+        "ctrlaltdel",
+        "ctstat",
+        "dcb",
+        "delpart",
+        "devlink",
+        "dmfilemapd",
+        "dmsetup",
+        "dmstats",
+        "ebtables",
+        "ebtables-restore",
+        "ebtables-save",
+        "faillock",
+        "fdformat",
+        "fdisk",
+        "findfs",
+        "firewalld",
+        "fix-info-dir",
+        "fsck",
+        "fsck.cramfs",
+        "fsck.minix",
+        "fsfreeze",
+        "fstrim",
+        "fuser",
+        "g13-syshelp",
+        "genl",
+        "getcap",
+        "getpcaps",
+        "groupadd",
+        "groupdel",
+        "groupmems",
+        "groupmod",
+        "grpck",
+        "grpconv",
+        "grpunconv",
+        "halt",
+        "hwclock",
+        "iconvconfig",
+        "ifenslave",
+        "ifstat",
+        "init",
+        "install-info",
+        "ip",
+        "ip6tables",
+        "ip6tables-apply",
+        "ip6tables-restore",
+        "ip6tables-restore-translate",
+        "ip6tables-save",
+        "ip6tables-translate",
+        "ipset",
+        "iptables",
+        "iptables-apply",
+        "iptables-restore",
+        "iptables-restore-translate",
+        "iptables-save",
+        "iptables-translate",
+        "ldattach",
+        "ldconfig",
+        "lnstat",
+        "losetup",
+        "mkdict",
+        "mkfs",
+        "mkfs.cramfs",
+        "mkfs.minix",
+        "mkhomedir_helper",
+        "mkswap",
+        "newusers",
+        "nft",
+        "nginx",
+        "nologin",
+        "nstat",
+        "packer",
+        "pam_console_apply",
+        "pam_timestamp_check",
+        "partx",
+        "pidof",
+        "ping",
+        "ping6",
+        "pivot_root",
+        "poweroff",
+        "pwck",
+        "pwconv",
+        "pwhistory_helper",
+        "pwunconv",
+        "rdisc",
+        "rdma",
+        "readprofile",
+        "reboot",
+        "resizepart",
+        "resolvconf",
+        "rfkill",
+        "rtacct",
+        "rtcwake",
+        "rtmon",
+        "rtstat",
+        "runlevel",
+        "runuser",
+        "sasldblistusers2",
+        "saslpasswd2",
+        "setcap",
+        "sfdisk",
+        "shutdown",
+        "ss",
+        "sshd",
+        "sulogin",
+        "swaplabel",
+        "swapoff",
+        "swapon",
+        "switch_root",
+        "sysctl",
+        "telinit",
+        "tipc",
+        "tracepath",
+        "tracepath6",
+        "unix_chkpwd",
+        "unix_update",
+        "update-alternatives",
+        "useradd",
+        "userdel",
+        "usermod",
+        "vdpa",
+        "vigr",
+        "vipw",
+        "wipefs",
+        "xtables-monitor",
+        "xtables-nft-multi",
+        "zdump",
+        "zic",
+        "zramctl"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/share/nginx/modules",
+      "names": [
+        "mod-http-image-filter.conf",
+        "mod-http-perl.conf",
+        "mod-http-xslt-filter.conf",
+        "mod-mail.conf",
+        "mod-stream.conf"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/share/nginx/modules/*.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/var/lib/dpkg/info",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/var/spool/cron",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/var/spool/cron/crontabs",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/.dockerenv",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "file",
+      "path": "/etc/crontab",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/group",
+      "blob": "blobs/93504a8d054cae86"
+    },
+    {
+      "op": "file",
+      "path": "/etc/ld.so.preload",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/nginx/mime.types",
+      "blob": "blobs/d61b7bdd17d561ea"
+    },
+    {
+      "op": "file",
+      "path": "/etc/nginx/nginx.conf",
+      "blob": "blobs/1ada00e3d90b85ff"
+    },
+    {
+      "op": "file",
+      "path": "/etc/nsswitch.conf",
+      "blob": "blobs/8517fadc2adcd433"
+    },
+    {
+      "op": "file",
+      "path": "/etc/os-release",
+      "blob": "blobs/2385a0d6307122b8"
+    },
+    {
+      "op": "file",
+      "path": "/etc/passwd",
+      "blob": "blobs/07a3f841f6c4e004"
+    },
+    {
+      "op": "file",
+      "path": "/etc/rc.local",
+      "blob": "blobs/beda7ff45cad675e"
+    },
+    {
+      "op": "file",
+      "path": "/etc/ssh/sshd_config",
+      "blob": "blobs/47fff796003856fa"
+    },
+    {
+      "op": "file",
+      "path": "/etc/sudoers",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/systemd/system/console-getty.service",
+      "err": "not_regular"
+    },
+    {
+      "op": "file",
+      "path": "/etc/systemd/system/dbus-org.fedoraproject.FirewallD1.service",
+      "blob": "blobs/60f9f917ff88bd76"
+    },
+    {
+      "op": "file",
+      "path": "/etc/systemd/system/shentu-bot.service",
+      "blob": "blobs/4d19da6653eedc5d"
+    },
+    {
+      "op": "file",
+      "path": "/etc/systemd/system/shentu-daily.service",
+      "blob": "blobs/382d83ac8989ef7e"
+    },
+    {
+      "op": "file",
+      "path": "/etc/systemd/system/shentu-daily.timer",
+      "blob": "blobs/f732ab7299d22924"
+    },
+    {
+      "op": "file",
+      "path": "/etc/systemd/system/shentu-patrol.service",
+      "blob": "blobs/daf5d9fe565e69fe"
+    },
+    {
+      "op": "file",
+      "path": "/etc/systemd/system/shentu-patrol.timer",
+      "blob": "blobs/0c23c1430976357c"
+    },
+    {
+      "op": "file",
+      "path": "/etc/systemd/system/systemd-logind.service",
+      "err": "not_regular"
+    },
+    {
+      "op": "file",
+      "path": "/etc/systemd/system/systemd-remount-fs.service",
+      "err": "not_regular"
+    },
+    {
+      "op": "file",
+      "path": "/etc/ufw/ufw.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/proc/1/cmdline",
+      "blob": "blobs/01fbb197c1a33070"
+    },
+    {
+      "op": "file",
+      "path": "/proc/1/comm",
+      "blob": "blobs/bc2d901b7d0a8558"
+    },
+    {
+      "op": "file",
+      "path": "/proc/1/stat",
+      "blob": "blobs/f5cbab459ecb60d3"
+    },
+    {
+      "op": "file",
+      "path": "/proc/1/status",
+      "blob": "blobs/42fa492d8ab2e8e9"
+    },
+    {
+      "op": "file",
+      "path": "/proc/405/cmdline",
+      "blob": "blobs/904337f7f92d154d"
+    },
+    {
+      "op": "file",
+      "path": "/proc/405/comm",
+      "blob": "blobs/9c9b21a2f2112de5"
+    },
+    {
+      "op": "file",
+      "path": "/proc/405/stat",
+      "blob": "blobs/ff89fcce24fface5"
+    },
+    {
+      "op": "file",
+      "path": "/proc/405/status",
+      "blob": "blobs/dd0b6c0b13324be1"
+    },
+    {
+      "op": "file",
+      "path": "/proc/406/cmdline",
+      "blob": "blobs/255c01ba6fac46f5"
+    },
+    {
+      "op": "file",
+      "path": "/proc/406/comm",
+      "blob": "blobs/670911993ee54164"
+    },
+    {
+      "op": "file",
+      "path": "/proc/406/stat",
+      "blob": "blobs/f74bf47d97559078"
+    },
+    {
+      "op": "file",
+      "path": "/proc/406/status",
+      "blob": "blobs/79e262f6a8780910"
+    },
+    {
+      "op": "file",
+      "path": "/proc/465/cmdline",
+      "blob": "blobs/427b067e2fe87b67"
+    },
+    {
+      "op": "file",
+      "path": "/proc/465/comm",
+      "blob": "blobs/7f2899874b54240c"
+    },
+    {
+      "op": "file",
+      "path": "/proc/465/stat",
+      "blob": "blobs/794161c65c02586c"
+    },
+    {
+      "op": "file",
+      "path": "/proc/465/status",
+      "blob": "blobs/f753d5b9c4b7bb5f"
+    },
+    {
+      "op": "file",
+      "path": "/proc/472/cmdline",
+      "blob": "blobs/b58ae6d84985c10c"
+    },
+    {
+      "op": "file",
+      "path": "/proc/472/comm",
+      "blob": "blobs/a155a0c8fcb92d6a"
+    },
+    {
+      "op": "file",
+      "path": "/proc/472/stat",
+      "blob": "blobs/13e55786fa9e17c8"
+    },
+    {
+      "op": "file",
+      "path": "/proc/472/status",
+      "blob": "blobs/b28634e497fc0e0f"
+    },
+    {
+      "op": "file",
+      "path": "/proc/loadavg",
+      "blob": "blobs/8165a32d5e0e2eaf"
+    },
+    {
+      "op": "file",
+      "path": "/proc/meminfo",
+      "blob": "blobs/748827cd5144441f"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/tcp",
+      "blob": "blobs/c35bccf46fe74c83"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/tcp6",
+      "blob": "blobs/66f915c0e78f7e3b"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/udp",
+      "blob": "blobs/f82a792ed66df432"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/udp6",
+      "blob": "blobs/144b058060374047"
+    },
+    {
+      "op": "file",
+      "path": "/proc/self/cgroup",
+      "blob": "blobs/e57fd7b21104f091"
+    },
+    {
+      "op": "file",
+      "path": "/proc/sys/kernel/osrelease",
+      "blob": "blobs/46279f7589beaaf4"
+    },
+    {
+      "op": "file",
+      "path": "/sys/fs/cgroup/cpu.cfs_period_us",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/sys/fs/cgroup/cpu.cfs_quota_us",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/sys/fs/cgroup/cpu.max",
+      "blob": "blobs/04afe0d058a8924a"
+    },
+    {
+      "op": "file",
+      "path": "/sys/fs/cgroup/memory.limit_in_bytes",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/sys/fs/cgroup/memory.max",
+      "blob": "blobs/dbe7218fd3953d71"
+    },
+    {
+      "op": "file",
+      "path": "/usr/share/nginx/modules/mod-http-image-filter.conf",
+      "blob": "blobs/3e7e118525b20deb"
+    },
+    {
+      "op": "file",
+      "path": "/usr/share/nginx/modules/mod-http-perl.conf",
+      "blob": "blobs/3686d3022c0dff33"
+    },
+    {
+      "op": "file",
+      "path": "/usr/share/nginx/modules/mod-http-xslt-filter.conf",
+      "blob": "blobs/da3a006d6e0f1c67"
+    },
+    {
+      "op": "file",
+      "path": "/usr/share/nginx/modules/mod-mail.conf",
+      "blob": "blobs/94d7b4f796c43c44"
+    },
+    {
+      "op": "file",
+      "path": "/usr/share/nginx/modules/mod-stream.conf",
+      "blob": "blobs/a6f519c819d84fba"
+    },
+    {
+      "op": "link",
+      "path": "/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/bin/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/bin/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/bin/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/etc",
+      "err": "other:readlink /etc: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/etc/httpd/conf/httpd.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/etc/nginx",
+      "err": "other:readlink /etc/nginx: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/etc/nginx/mime.types",
+      "err": "other:readlink /etc/nginx/mime.types: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/etc/nginx/nginx.conf",
+      "err": "other:readlink /etc/nginx/nginx.conf: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/lib64",
+      "target": "usr/lib64"
+    },
+    {
+      "op": "link",
+      "path": "/proc/1/exe",
+      "target": "/usr/bin/coreutils"
+    },
+    {
+      "op": "link",
+      "path": "/proc/1/fd/0",
+      "target": "/dev/null"
+    },
+    {
+      "op": "link",
+      "path": "/proc/1/fd/1",
+      "target": "pipe:[16883]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/1/fd/2",
+      "target": "pipe:[16884]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/1/fd/3",
+      "target": "/dev/null"
+    },
+    {
+      "op": "link",
+      "path": "/proc/405/exe",
+      "err": "permission"
+    },
+    {
+      "op": "link",
+      "path": "/proc/405/fd/0",
+      "err": "permission"
+    },
+    {
+      "op": "link",
+      "path": "/proc/405/fd/1",
+      "err": "permission"
+    },
+    {
+      "op": "link",
+      "path": "/proc/405/fd/2",
+      "err": "permission"
+    },
+    {
+      "op": "link",
+      "path": "/proc/405/fd/3",
+      "err": "permission"
+    },
+    {
+      "op": "link",
+      "path": "/proc/405/fd/4",
+      "err": "permission"
+    },
+    {
+      "op": "link",
+      "path": "/proc/405/fd/5",
+      "err": "permission"
+    },
+    {
+      "op": "link",
+      "path": "/proc/405/fd/6",
+      "err": "permission"
+    },
+    {
+      "op": "link",
+      "path": "/proc/405/fd/7",
+      "err": "permission"
+    },
+    {
+      "op": "link",
+      "path": "/proc/405/fd/8",
+      "err": "permission"
+    },
+    {
+      "op": "link",
+      "path": "/proc/405/fd/9",
+      "err": "permission"
+    },
+    {
+      "op": "link",
+      "path": "/proc/406/exe",
+      "target": "/usr/libexec/platform-python3.6"
+    },
+    {
+      "op": "link",
+      "path": "/proc/406/fd/0",
+      "target": "/dev/null"
+    },
+    {
+      "op": "link",
+      "path": "/proc/406/fd/1",
+      "target": "/__w/shentu/shentu/firewalld.log"
+    },
+    {
+      "op": "link",
+      "path": "/proc/406/fd/10",
+      "target": "socket:[25110]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/406/fd/2",
+      "target": "/__w/shentu/shentu/firewalld.log"
+    },
+    {
+      "op": "link",
+      "path": "/proc/406/fd/3",
+      "target": "/var/log/firewalld"
+    },
+    {
+      "op": "link",
+      "path": "/proc/406/fd/4",
+      "target": "socket:[26368]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/406/fd/5",
+      "target": "anon_inode:[eventfd]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/406/fd/6",
+      "target": "socket:[26393]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/406/fd/7",
+      "target": "anon_inode:inotify"
+    },
+    {
+      "op": "link",
+      "path": "/proc/406/fd/8",
+      "target": "anon_inode:[eventfd]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/406/fd/9",
+      "target": "socket:[25109]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/465/exe",
+      "target": "/usr/bin/bash"
+    },
+    {
+      "op": "link",
+      "path": "/proc/465/fd/0",
+      "target": "pipe:[27354]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/465/fd/1",
+      "target": "pipe:[27355]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/465/fd/2",
+      "target": "pipe:[27356]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/465/fd/255",
+      "target": "/__w/_temp/00000000-0000-0000-0000-000000000001.sh"
+    },
+    {
+      "op": "link",
+      "path": "/proc/472/exe",
+      "target": "/__w/shentu/shentu/bin/hostfacts"
+    },
+    {
+      "op": "link",
+      "path": "/proc/472/fd/0",
+      "target": "pipe:[27354]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/472/fd/1",
+      "target": "/dev/null"
+    },
+    {
+      "op": "link",
+      "path": "/proc/472/fd/2",
+      "target": "pipe:[27356]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/472/fd/3",
+      "target": "/sys/fs/cgroup/cpu.max"
+    },
+    {
+      "op": "link",
+      "path": "/proc/472/fd/4",
+      "target": "anon_inode:[eventpoll]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/472/fd/5",
+      "target": "anon_inode:[eventfd]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/472/fd/6",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/root/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/root/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/root/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/sbin/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/sbin/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/sbin/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/usr",
+      "err": "other:readlink /usr: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/usr/games/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/usr/games/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/usr/games/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/usr/lib64",
+      "err": "other:readlink /usr/lib64: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/usr/lib64/security",
+      "err": "other:readlink /usr/lib64/security: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/usr/share",
+      "err": "other:readlink /usr/share: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/usr/share/nginx",
+      "err": "other:readlink /usr/share/nginx: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/usr/share/nginx/modules",
+      "err": "other:readlink /usr/share/nginx/modules: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/usr/share/nginx/modules/mod-http-image-filter.conf",
+      "err": "other:readlink /usr/share/nginx/modules/mod-http-image-filter.conf: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/usr/share/nginx/modules/mod-http-perl.conf",
+      "err": "other:readlink /usr/share/nginx/modules/mod-http-perl.conf: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/usr/share/nginx/modules/mod-http-xslt-filter.conf",
+      "err": "other:readlink /usr/share/nginx/modules/mod-http-xslt-filter.conf: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/usr/share/nginx/modules/mod-mail.conf",
+      "err": "other:readlink /usr/share/nginx/modules/mod-mail.conf: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/usr/share/nginx/modules/mod-stream.conf",
+      "err": "other:readlink /usr/share/nginx/modules/mod-stream.conf: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/var/adm/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/adm/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/adm/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/empty/sshd/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/empty/sshd/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/empty/sshd/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/ftp/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/ftp/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/ftp/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/lib/nginx/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/lib/nginx/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/lib/nginx/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/log/auth.log",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/log/auth.log.1",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/log/secure",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/log/secure.1",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/lpd/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/lpd/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/lpd/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/mail/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/mail/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/mail/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/",
+      "stat": {
+        "mode": 2147484141,
+        "size": 4096,
+        "mtime": "2026-12-05T23:48:30.963769146Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "2026-12-05T23:48:30.850537106Z",
+        "ctime": "2026-12-05T23:49:00.008381829Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/bin/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/bin/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/crontab",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/httpd/conf/httpd.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/nginx/mime.types",
+      "stat": {
+        "mode": 420,
+        "size": 5170,
+        "mtime": "2026-05-13T20:40:50Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "2026-12-05T23:49:04.487358492Z",
+        "ctime": "2026-12-05T23:49:04.528902888Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/etc/nginx/nginx.conf",
+      "stat": {
+        "mode": 420,
+        "size": 2469,
+        "mtime": "2026-05-13T20:40:40Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "2026-12-05T23:49:04.487358492Z",
+        "ctime": "2026-12-05T23:49:04.528902888Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/proc/1",
+      "stat": {
+        "mode": 2147484013,
+        "size": 0,
+        "mtime": "2026-12-05T23:48:30.968536487Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-12-05T23:48:30.968536487Z",
+        "nlink": 9
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/proc/405",
+      "stat": {
+        "mode": 2147484013,
+        "size": 0,
+        "mtime": "2026-12-05T23:50:40.343153797Z",
+        "uid": 81,
+        "gid": 81,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-12-05T23:50:40.343153797Z",
+        "nlink": 9
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/proc/406",
+      "stat": {
+        "mode": 2147484013,
+        "size": 0,
+        "mtime": "2026-12-05T23:50:40.581842441Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-12-05T23:50:40.581842441Z",
+        "nlink": 9
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/proc/465",
+      "stat": {
+        "mode": 2147484013,
+        "size": 0,
+        "mtime": "2026-12-05T23:50:42.559831862Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-12-05T23:50:42.559831862Z",
+        "nlink": 9
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/proc/472",
+      "stat": {
+        "mode": 2147484013,
+        "size": 0,
+        "mtime": "2026-12-05T23:50:42.588831707Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-12-05T23:50:42.588831707Z",
+        "nlink": 9
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/root/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/root/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/run/docker.sock",
+      "stat": {
+        "mode": 16777648,
+        "size": 0,
+        "mtime": "2026-12-05T23:46:15.487568341Z",
+        "uid": 0,
+        "gid": 112,
+        "born": "2026-12-05T23:46:15.487304848Z",
+        "ctime": "2026-12-05T23:46:15.496304848Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/run/podman",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/sbin/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/sbin/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/usr",
+      "stat": {
+        "mode": 2147484141,
+        "size": 4096,
+        "mtime": "2026-11-14T18:02:27Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "2026-12-05T23:49:00.008381829Z",
+        "ctime": "2026-12-05T23:49:09.679641895Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/usr/games/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/usr/games/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/usr/share",
+      "stat": {
+        "mode": 2147484141,
+        "size": 4096,
+        "mtime": "2026-12-05T23:49:04.525358312Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "2026-12-05T23:49:00.009648944Z",
+        "ctime": "2026-12-05T23:49:04.525358312Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/usr/share/nginx",
+      "stat": {
+        "mode": 2147484141,
+        "size": 4096,
+        "mtime": "2026-12-05T23:49:04.399390078Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "2026-12-05T23:49:01.731757131Z",
+        "ctime": "2026-12-05T23:49:04.399390078Z",
+        "nlink": 4
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/usr/share/nginx/modules",
+      "stat": {
+        "mode": 2147484141,
+        "size": 4096,
+        "mtime": "2026-12-05T23:49:04.554831192Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "2026-12-05T23:49:04.399390078Z",
+        "ctime": "2026-12-05T23:49:04.554831192Z",
+        "nlink": 2
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/usr/share/nginx/modules/mod-http-image-filter.conf",
+      "stat": {
+        "mode": 420,
+        "size": 72,
+        "mtime": "2026-05-13T20:40:50Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "2026-12-05T23:49:04.553358181Z",
+        "ctime": "2026-12-05T23:49:04.554831192Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/usr/share/nginx/modules/mod-http-perl.conf",
+      "stat": {
+        "mode": 420,
+        "size": 64,
+        "mtime": "2026-05-13T20:40:50Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "2026-12-05T23:49:04.399390078Z",
+        "ctime": "2026-12-05T23:49:04.400937528Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/usr/share/nginx/modules/mod-http-xslt-filter.conf",
+      "stat": {
+        "mode": 420,
+        "size": 71,
+        "mtime": "2026-05-13T20:40:50Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "2026-12-05T23:49:04.423358793Z",
+        "ctime": "2026-12-05T23:49:04.424612387Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/usr/share/nginx/modules/mod-mail.conf",
+      "stat": {
+        "mode": 420,
+        "size": 59,
+        "mtime": "2026-05-13T20:40:50Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "2026-12-05T23:49:04.444358694Z",
+        "ctime": "2026-12-05T23:49:04.445639756Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/usr/share/nginx/modules/mod-stream.conf",
+      "stat": {
+        "mode": 420,
+        "size": 61,
+        "mtime": "2026-05-13T20:40:50Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "2026-12-05T23:49:04.46635859Z",
+        "ctime": "2026-12-05T23:49:04.467358586Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/var/adm/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/adm/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/empty/sshd/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/empty/sshd/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/ftp/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/ftp/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/lib/nginx/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/lib/nginx/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/auth.log",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/auth.log.1",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/secure",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/secure.1",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/lpd/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/lpd/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/mail/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/mail/.ssh/authorized_keys2",
+      "err": "not_exist"
+    }
+  ]
+}

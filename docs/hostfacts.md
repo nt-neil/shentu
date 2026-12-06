@@ -122,7 +122,9 @@ agent, the folder, and whether it runs at load or is kept alive), `cron` (also p
 `version_fmt` `vr` means OSV spells rpm versions without a `0:` epoch. `alas` is matched against
 the release's public `updateinfo.xml` (cdn.amazonlinux.com), streamed. An unknown distribution has
 no `feed`; neither has Amazon Linux 1 (2018.03), past its end of life, so `package_vulns` answers
-cannot tell.
+cannot tell. RHEL itself, CentOS and Oracle Linux (`rhel`, `centos`, `ol`) have no feed yet either:
+`package_vulns` answers "cannot tell: … has no security data source here, so its packages are not
+checked (Rocky Linux and AlmaLinux are)", never that nothing was found.
 
 On Windows, `firewall.profiles` maps `Domain`, `Private` and `Public` to whether that profile is
 on, and `extra.active_profiles` lists the profiles in force now, comma-separated.

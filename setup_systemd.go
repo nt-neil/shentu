@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/nt-neil/shentu/hostenv"
+	"github.com/nt-neil/shentu/tools"
 )
 
 // The services of shentu setup on Linux: systemd's units in packaging/.
@@ -112,9 +113,9 @@ const netAdminFix = "run `sudo shentu setup` (it adds the systemd drop-in)"
 
 // firewallNote is said after the survey when block_ip cannot work here.
 func firewallNote(w *wiz) string {
-	if _, err := exec.LookPath("nft"); err != nil {
-		return w.t("  Note: nftables is not installed, so blocking IPs will not work (apt/dnf install nftables).",
-			"  提醒：沒有安裝 nftables，封鎖 IP 功能無法使用（apt/dnf install nftables）。")
+	if tools.NFTCheck() != nil {
+		return w.t("  Note: nftables is not installed, so blocking IPs will not work. Install it: sudo apt install nftables (Debian, Ubuntu) or sudo dnf install nftables (Rocky, Alma, RHEL).",
+			"  提醒：沒有安裝 nftables，封鎖 IP 功能無法使用。安裝：sudo apt install nftables（Debian、Ubuntu）或 sudo dnf install nftables（Rocky、Alma、RHEL）。")
 	}
 	return ""
 }

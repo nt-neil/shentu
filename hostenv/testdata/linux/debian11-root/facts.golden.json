@@ -1,0 +1,1520 @@
+{
+  "schema": "hostfacts/1",
+  "collected_at": "2026-12-05T23:48:42.778694459Z",
+  "collector": {
+    "name": "linux",
+    "version": "0.1.0"
+  },
+  "platform": {
+    "status": "ok",
+    "value": {
+      "os": "linux",
+      "family": "debian",
+      "distro": "debian",
+      "version": "11",
+      "pretty_name": "Debian GNU/Linux 11 (bullseye)",
+      "kernel": "7.0.0-1020-azure",
+      "arch": "amd64",
+      "in_container": true
+    }
+  },
+  "privilege": {
+    "status": "ok",
+    "value": {
+      "elevated": true
+    }
+  },
+  "resources": {
+    "status": "ok",
+    "value": {
+      "mem_total_bytes": 16759431168,
+      "mem_available_bytes": 15632424960,
+      "load1": 0.88
+    }
+  },
+  "packages": {
+    "status": "ok",
+    "value": {
+      "manager": "dpkg",
+      "ecosystem": "Debian:11",
+      "feed": {
+        "kind": "osv",
+        "ecosystems": [
+          "Debian:11"
+        ],
+        "upgrade": "apt-get update \u0026\u0026 apt-get upgrade",
+        "version_fmt": "evr"
+      },
+      "items": [
+        {
+          "name": "adduser",
+          "version": "3.118+deb11u1",
+          "arch": "all"
+        },
+        {
+          "name": "apt",
+          "version": "2.2.4",
+          "arch": "amd64"
+        },
+        {
+          "name": "base-files",
+          "version": "11.1+deb11u11",
+          "arch": "amd64"
+        },
+        {
+          "name": "base-passwd",
+          "version": "3.5.51",
+          "arch": "amd64"
+        },
+        {
+          "name": "bash",
+          "version": "5.1-2+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "bsdutils",
+          "source": "util-linux",
+          "version": "1:2.36.1-8+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "ca-certificates",
+          "version": "20250419~deb12u1~deb11u1",
+          "arch": "all"
+        },
+        {
+          "name": "coreutils",
+          "version": "8.32-4+b1",
+          "arch": "amd64"
+        },
+        {
+          "name": "dash",
+          "version": "0.5.11+git20200708+dd9ef66-5",
+          "arch": "amd64"
+        },
+        {
+          "name": "dbus",
+          "version": "1.12.28-0+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "debconf",
+          "version": "1.5.77",
+          "arch": "all"
+        },
+        {
+          "name": "debian-archive-keyring",
+          "version": "2021.1.1+deb11u1",
+          "arch": "all"
+        },
+        {
+          "name": "debianutils",
+          "version": "4.11.2",
+          "arch": "amd64"
+        },
+        {
+          "name": "diffutils",
+          "version": "1:3.7-5",
+          "arch": "amd64"
+        },
+        {
+          "name": "dmsetup",
+          "source": "lvm2",
+          "version": "2:1.02.175-2.1",
+          "arch": "amd64"
+        },
+        {
+          "name": "dpkg",
+          "version": "1.20.14",
+          "arch": "amd64"
+        },
+        {
+          "name": "e2fsprogs",
+          "version": "1.46.2-2+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "findutils",
+          "version": "4.8.0-1",
+          "arch": "amd64"
+        },
+        {
+          "name": "fontconfig-config",
+          "source": "fontconfig",
+          "version": "2.13.1-4.2",
+          "arch": "all"
+        },
+        {
+          "name": "fonts-dejavu-core",
+          "source": "fonts-dejavu",
+          "version": "2.37-2",
+          "arch": "all"
+        },
+        {
+          "name": "gcc-10-base",
+          "source": "gcc-10",
+          "version": "10.2.1-6",
+          "arch": "amd64"
+        },
+        {
+          "name": "gcc-9-base",
+          "source": "gcc-9",
+          "version": "9.3.0-22",
+          "arch": "amd64"
+        },
+        {
+          "name": "geoip-database",
+          "version": "20191224-3",
+          "arch": "all"
+        },
+        {
+          "name": "gpgv",
+          "source": "gnupg2",
+          "version": "2.2.27-2+deb11u3",
+          "arch": "amd64"
+        },
+        {
+          "name": "grep",
+          "version": "3.6-1+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "gzip",
+          "version": "1.10-4+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "hostname",
+          "version": "3.23",
+          "arch": "amd64"
+        },
+        {
+          "name": "init-system-helpers",
+          "version": "1.60",
+          "arch": "all"
+        },
+        {
+          "name": "iproute2",
+          "version": "5.10.0-4",
+          "arch": "amd64"
+        },
+        {
+          "name": "libacl1",
+          "source": "acl",
+          "version": "2.2.53-10",
+          "arch": "amd64"
+        },
+        {
+          "name": "libapparmor1",
+          "source": "apparmor",
+          "version": "2.13.6-10",
+          "arch": "amd64"
+        },
+        {
+          "name": "libapt-pkg6.0",
+          "source": "apt",
+          "version": "2.2.4",
+          "arch": "amd64"
+        },
+        {
+          "name": "libargon2-1",
+          "source": "argon2",
+          "version": "0~20171227-0.2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libatm1",
+          "source": "linux-atm",
+          "version": "1:2.5.1-4",
+          "arch": "amd64"
+        },
+        {
+          "name": "libattr1",
+          "source": "attr",
+          "version": "1:2.4.48-6",
+          "arch": "amd64"
+        },
+        {
+          "name": "libaudit-common",
+          "source": "audit",
+          "version": "1:3.0-2",
+          "arch": "all"
+        },
+        {
+          "name": "libaudit1",
+          "source": "audit",
+          "version": "1:3.0-2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libblkid1",
+          "source": "util-linux",
+          "version": "2.36.1-8+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libbpf0",
+          "source": "libbpf",
+          "version": "1:0.3-2+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libbrotli1",
+          "source": "brotli",
+          "version": "1.0.9-2+b2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libbsd0",
+          "source": "libbsd",
+          "version": "0.11.3-1+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libbz2-1.0",
+          "source": "bzip2",
+          "version": "1.0.8-4",
+          "arch": "amd64"
+        },
+        {
+          "name": "libc-bin",
+          "source": "glibc",
+          "version": "2.31-13+deb11u14",
+          "arch": "amd64"
+        },
+        {
+          "name": "libc6",
+          "source": "glibc",
+          "version": "2.31-13+deb11u14",
+          "arch": "amd64"
+        },
+        {
+          "name": "libcap-ng0",
+          "source": "libcap-ng",
+          "version": "0.7.9-2.2+b1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libcap2",
+          "version": "1:2.44-1+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libcap2-bin",
+          "source": "libcap2",
+          "version": "1:2.44-1+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libcbor0",
+          "source": "libcbor",
+          "version": "0.5.0+dfsg-2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libcom-err2",
+          "source": "e2fsprogs",
+          "version": "1.46.2-2+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libcrypt1",
+          "source": "libxcrypt",
+          "version": "1:4.4.18-4",
+          "arch": "amd64"
+        },
+        {
+          "name": "libcryptsetup12",
+          "source": "cryptsetup",
+          "version": "2:2.3.7-1+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libdb5.3",
+          "source": "db5.3",
+          "version": "5.3.28+dfsg1-0.8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libdbus-1-3",
+          "source": "dbus",
+          "version": "1.12.28-0+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libdebconfclient0",
+          "source": "cdebconf",
+          "version": "0.260",
+          "arch": "amd64"
+        },
+        {
+          "name": "libdeflate0",
+          "source": "libdeflate",
+          "version": "1.7-1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libdevmapper1.02.1",
+          "source": "lvm2",
+          "version": "2:1.02.175-2.1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libedit2",
+          "source": "libedit",
+          "version": "3.1-20191231-2+b1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libelf1",
+          "source": "elfutils",
+          "version": "0.183-1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libexpat1",
+          "source": "expat",
+          "version": "2.2.10-2+deb11u7",
+          "arch": "amd64"
+        },
+        {
+          "name": "libext2fs2",
+          "source": "e2fsprogs",
+          "version": "1.46.2-2+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libffi7",
+          "source": "libffi",
+          "version": "3.3-6",
+          "arch": "amd64"
+        },
+        {
+          "name": "libfido2-1",
+          "source": "libfido2",
+          "version": "1.6.0-2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libfontconfig1",
+          "source": "fontconfig",
+          "version": "2.13.1-4.2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libfreetype6",
+          "source": "freetype",
+          "version": "2.10.4+dfsg-1+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libgcc-s1",
+          "source": "gcc-10",
+          "version": "10.2.1-6",
+          "arch": "amd64"
+        },
+        {
+          "name": "libgcrypt20",
+          "version": "1.8.7-6",
+          "arch": "amd64"
+        },
+        {
+          "name": "libgd3",
+          "source": "libgd2",
+          "version": "2.3.0-2+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libgeoip1",
+          "source": "geoip",
+          "version": "1.6.12-7",
+          "arch": "amd64"
+        },
+        {
+          "name": "libgmp10",
+          "source": "gmp",
+          "version": "2:6.2.1+dfsg-1+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libgnutls30",
+          "source": "gnutls28",
+          "version": "3.7.1-5+deb11u10",
+          "arch": "amd64"
+        },
+        {
+          "name": "libgpg-error0",
+          "source": "libgpg-error",
+          "version": "1.38-2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libgpm2",
+          "source": "gpm",
+          "version": "1.20.7-8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libgssapi-krb5-2",
+          "source": "krb5",
+          "version": "1.18.3-6+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libhogweed6",
+          "source": "nettle",
+          "version": "3.7.3-1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libicu67",
+          "source": "icu",
+          "version": "67.1-7+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libidn2-0",
+          "source": "libidn2",
+          "version": "2.3.0-5",
+          "arch": "amd64"
+        },
+        {
+          "name": "libip4tc2",
+          "source": "iptables",
+          "version": "1.8.7-1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libjansson4",
+          "source": "jansson",
+          "version": "2.13.1-1.1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libjbig0",
+          "source": "jbigkit",
+          "version": "2.1-3.1+b2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libjpeg62-turbo",
+          "source": "libjpeg-turbo",
+          "version": "1:2.0.6-4",
+          "arch": "amd64"
+        },
+        {
+          "name": "libjson-c5",
+          "source": "json-c",
+          "version": "0.15-2+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libk5crypto3",
+          "source": "krb5",
+          "version": "1.18.3-6+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libkeyutils1",
+          "source": "keyutils",
+          "version": "1.6.1-2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libkmod2",
+          "source": "kmod",
+          "version": "28-1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libkrb5-3",
+          "source": "krb5",
+          "version": "1.18.3-6+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libkrb5support0",
+          "source": "krb5",
+          "version": "1.18.3-6+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "liblz4-1",
+          "source": "lz4",
+          "version": "1.9.3-2",
+          "arch": "amd64"
+        },
+        {
+          "name": "liblzma5",
+          "source": "xz-utils",
+          "version": "5.2.5-2.1~deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libmd0",
+          "source": "libmd",
+          "version": "1.0.3-3",
+          "arch": "amd64"
+        },
+        {
+          "name": "libmnl0",
+          "source": "libmnl",
+          "version": "1.0.4-3",
+          "arch": "amd64"
+        },
+        {
+          "name": "libmount1",
+          "source": "util-linux",
+          "version": "2.36.1-8+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libncurses6",
+          "source": "ncurses",
+          "version": "6.2+20201114-2+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libncursesw6",
+          "source": "ncurses",
+          "version": "6.2+20201114-2+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libnettle8",
+          "source": "nettle",
+          "version": "3.7.3-1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libnftables1",
+          "source": "nftables",
+          "version": "0.9.8-3.1+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libnftnl11",
+          "source": "libnftnl",
+          "version": "1.1.9-1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libnginx-mod-http-geoip",
+          "source": "nginx",
+          "version": "1.18.0-6.1+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libnginx-mod-http-image-filter",
+          "source": "nginx",
+          "version": "1.18.0-6.1+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libnginx-mod-http-xslt-filter",
+          "source": "nginx",
+          "version": "1.18.0-6.1+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libnginx-mod-mail",
+          "source": "nginx",
+          "version": "1.18.0-6.1+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libnginx-mod-stream",
+          "source": "nginx",
+          "version": "1.18.0-6.1+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libnginx-mod-stream-geoip",
+          "source": "nginx",
+          "version": "1.18.0-6.1+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libnsl2",
+          "source": "libnsl",
+          "version": "1.3.0-2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libnss-systemd",
+          "source": "systemd",
+          "version": "247.3-7+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libp11-kit0",
+          "source": "p11-kit",
+          "version": "0.23.22-1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libpam-cap",
+          "source": "libcap2",
+          "version": "1:2.44-1+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libpam-modules",
+          "source": "pam",
+          "version": "1.4.0-9+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libpam-modules-bin",
+          "source": "pam",
+          "version": "1.4.0-9+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libpam-runtime",
+          "source": "pam",
+          "version": "1.4.0-9+deb11u2",
+          "arch": "all"
+        },
+        {
+          "name": "libpam-systemd",
+          "source": "systemd",
+          "version": "247.3-7+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libpam0g",
+          "source": "pam",
+          "version": "1.4.0-9+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libpcre2-8-0",
+          "source": "pcre2",
+          "version": "10.36-2+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libpcre3",
+          "source": "pcre3",
+          "version": "2:8.39-13",
+          "arch": "amd64"
+        },
+        {
+          "name": "libpng16-16",
+          "source": "libpng1.6",
+          "version": "1.6.37-3+deb11u4",
+          "arch": "amd64"
+        },
+        {
+          "name": "libprocps8",
+          "source": "procps",
+          "version": "2:3.3.17-5",
+          "arch": "amd64"
+        },
+        {
+          "name": "libseccomp2",
+          "source": "libseccomp",
+          "version": "2.5.1-1+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libselinux1",
+          "source": "libselinux",
+          "version": "3.1-3",
+          "arch": "amd64"
+        },
+        {
+          "name": "libsemanage-common",
+          "source": "libsemanage",
+          "version": "3.1-1",
+          "arch": "all"
+        },
+        {
+          "name": "libsemanage1",
+          "source": "libsemanage",
+          "version": "3.1-1+b2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libsepol1",
+          "source": "libsepol",
+          "version": "3.1-1+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libsmartcols1",
+          "source": "util-linux",
+          "version": "2.36.1-8+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libss2",
+          "source": "e2fsprogs",
+          "version": "1.46.2-2+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libssl1.1",
+          "source": "openssl",
+          "version": "1.1.1w-0+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libstdc++6",
+          "source": "gcc-10",
+          "version": "10.2.1-6",
+          "arch": "amd64"
+        },
+        {
+          "name": "libsystemd0",
+          "source": "systemd",
+          "version": "247.3-7+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libtasn1-6",
+          "version": "4.16.0-2+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libtiff5",
+          "source": "tiff",
+          "version": "4.2.0-1+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libtinfo6",
+          "source": "ncurses",
+          "version": "6.2+20201114-2+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libtirpc-common",
+          "source": "libtirpc",
+          "version": "1.3.1-1+deb11u1",
+          "arch": "all"
+        },
+        {
+          "name": "libtirpc3",
+          "source": "libtirpc",
+          "version": "1.3.1-1+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libudev1",
+          "source": "systemd",
+          "version": "247.3-7+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "libunistring2",
+          "source": "libunistring",
+          "version": "0.9.10-4",
+          "arch": "amd64"
+        },
+        {
+          "name": "libuuid1",
+          "source": "util-linux",
+          "version": "2.36.1-8+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libwebp6",
+          "source": "libwebp",
+          "version": "0.6.1-2.1+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libwrap0",
+          "source": "tcp-wrappers",
+          "version": "7.6.q-31",
+          "arch": "amd64"
+        },
+        {
+          "name": "libx11-6",
+          "source": "libx11",
+          "version": "2:1.7.2-1+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libx11-data",
+          "source": "libx11",
+          "version": "2:1.7.2-1+deb11u2",
+          "arch": "all"
+        },
+        {
+          "name": "libxau6",
+          "source": "libxau",
+          "version": "1:1.0.9-1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libxcb1",
+          "source": "libxcb",
+          "version": "1.14-3",
+          "arch": "amd64"
+        },
+        {
+          "name": "libxdmcp6",
+          "source": "libxdmcp",
+          "version": "1:1.1.2-3",
+          "arch": "amd64"
+        },
+        {
+          "name": "libxext6",
+          "source": "libxext",
+          "version": "2:1.3.3-1.1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libxml2",
+          "version": "2.9.10+dfsg-6.7+deb11u10",
+          "arch": "amd64"
+        },
+        {
+          "name": "libxmuu1",
+          "source": "libxmu",
+          "version": "2:1.1.2-2+b3",
+          "arch": "amd64"
+        },
+        {
+          "name": "libxpm4",
+          "source": "libxpm",
+          "version": "1:3.5.12-1.1+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libxslt1.1",
+          "source": "libxslt",
+          "version": "1.1.34-4+deb11u3",
+          "arch": "amd64"
+        },
+        {
+          "name": "libxtables12",
+          "source": "iptables",
+          "version": "1.8.7-1",
+          "arch": "amd64"
+        },
+        {
+          "name": "libxxhash0",
+          "source": "xxhash",
+          "version": "0.8.0-2",
+          "arch": "amd64"
+        },
+        {
+          "name": "libzstd1",
+          "source": "libzstd",
+          "version": "1.4.8+dfsg-2.1",
+          "arch": "amd64"
+        },
+        {
+          "name": "login",
+          "source": "shadow",
+          "version": "1:4.8.1-1+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "logsave",
+          "source": "e2fsprogs",
+          "version": "1.46.2-2+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "lsb-base",
+          "source": "lsb",
+          "version": "11.1.0",
+          "arch": "all"
+        },
+        {
+          "name": "mawk",
+          "version": "1.3.4.20200120-2",
+          "arch": "amd64"
+        },
+        {
+          "name": "mount",
+          "source": "util-linux",
+          "version": "2.36.1-8+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "ncurses-base",
+          "source": "ncurses",
+          "version": "6.2+20201114-2+deb11u2",
+          "arch": "all"
+        },
+        {
+          "name": "ncurses-bin",
+          "source": "ncurses",
+          "version": "6.2+20201114-2+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "ncurses-term",
+          "source": "ncurses",
+          "version": "6.2+20201114-2+deb11u2",
+          "arch": "all"
+        },
+        {
+          "name": "nftables",
+          "version": "0.9.8-3.1+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "nginx",
+          "version": "1.18.0-6.1+deb11u8",
+          "arch": "all"
+        },
+        {
+          "name": "nginx-common",
+          "source": "nginx",
+          "version": "1.18.0-6.1+deb11u8",
+          "arch": "all"
+        },
+        {
+          "name": "nginx-core",
+          "source": "nginx",
+          "version": "1.18.0-6.1+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "openssh-client",
+          "source": "openssh",
+          "version": "1:8.4p1-5+deb11u7",
+          "arch": "amd64"
+        },
+        {
+          "name": "openssh-server",
+          "source": "openssh",
+          "version": "1:8.4p1-5+deb11u7",
+          "arch": "amd64"
+        },
+        {
+          "name": "openssh-sftp-server",
+          "source": "openssh",
+          "version": "1:8.4p1-5+deb11u7",
+          "arch": "amd64"
+        },
+        {
+          "name": "openssl",
+          "version": "1.1.1w-0+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "passwd",
+          "source": "shadow",
+          "version": "1:4.8.1-1+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "perl-base",
+          "source": "perl",
+          "version": "5.32.1-4+deb11u5",
+          "arch": "amd64"
+        },
+        {
+          "name": "procps",
+          "version": "2:3.3.17-5",
+          "arch": "amd64"
+        },
+        {
+          "name": "psmisc",
+          "version": "23.4-2",
+          "arch": "amd64"
+        },
+        {
+          "name": "runit-helper",
+          "source": "dh-runit",
+          "version": "2.10.3",
+          "arch": "all"
+        },
+        {
+          "name": "sed",
+          "version": "4.7-1",
+          "arch": "amd64"
+        },
+        {
+          "name": "sensible-utils",
+          "version": "0.0.14",
+          "arch": "all"
+        },
+        {
+          "name": "shentu",
+          "version": "0.4.2~SNAPSHOT-48676219",
+          "arch": "amd64"
+        },
+        {
+          "name": "systemd",
+          "version": "247.3-7+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "systemd-sysv",
+          "source": "systemd",
+          "version": "247.3-7+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "systemd-timesyncd",
+          "source": "systemd",
+          "version": "247.3-7+deb11u8",
+          "arch": "amd64"
+        },
+        {
+          "name": "sysvinit-utils",
+          "source": "sysvinit",
+          "version": "2.96-7+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "tar",
+          "version": "1.34+dfsg-1+deb11u1",
+          "arch": "amd64"
+        },
+        {
+          "name": "tzdata",
+          "version": "2026b-0+deb11u1",
+          "arch": "all"
+        },
+        {
+          "name": "ucf",
+          "version": "3.0043+deb11u2",
+          "arch": "all"
+        },
+        {
+          "name": "util-linux",
+          "version": "2.36.1-8+deb11u2",
+          "arch": "amd64"
+        },
+        {
+          "name": "xauth",
+          "version": "1:1.1-1",
+          "arch": "amd64"
+        },
+        {
+          "name": "zlib1g",
+          "source": "zlib",
+          "version": "1:1.2.11.dfsg-2+deb11u2",
+          "arch": "amd64"
+        }
+      ]
+    }
+  },
+  "patches": {
+    "status": "not_applicable",
+    "value": null
+  },
+  "services": {
+    "status": "unknown",
+    "reason": "not_collected",
+    "value": null
+  },
+  "processes": {
+    "status": "ok",
+    "value": [
+      {
+        "pid": 1,
+        "ppid": 0,
+        "name": "tail",
+        "exe": "/usr/bin/tail",
+        "exe_known": true,
+        "exe_exists": true,
+        "in_temp": false,
+        "cmdline": "tail -f /dev/null",
+        "user": "root",
+        "uid": "0",
+        "started": "2026-12-05T23:48:30Z",
+        "start_ticks": 6170
+      },
+      {
+        "pid": 4686,
+        "ppid": 0,
+        "name": "bash",
+        "exe": "/bin/bash",
+        "exe_known": true,
+        "exe_exists": true,
+        "in_temp": false,
+        "cmdline": "bash --noprofile --norc -e -o pipefail /__w/_temp/00000000-0000-0000-0000-000000000001.sh",
+        "user": "root",
+        "uid": "0",
+        "started": "2026-12-05T23:48:42Z",
+        "start_ticks": 7374
+      },
+      {
+        "pid": 4693,
+        "ppid": 4686,
+        "name": "hostfacts",
+        "exe": "/__w/shentu/shentu/bin/hostfacts",
+        "exe_known": true,
+        "exe_exists": true,
+        "in_temp": false,
+        "cmdline": "./bin/hostfacts -record fixture",
+        "user": "root",
+        "uid": "0",
+        "started": "2026-12-05T23:48:42Z",
+        "start_ticks": 7376
+      }
+    ]
+  },
+  "accounts": {
+    "status": "ok",
+    "value": [
+      {
+        "name": "root",
+        "uid": "0",
+        "home": "/root",
+        "shell": "/bin/bash",
+        "can_login": true,
+        "is_admin": true
+      },
+      {
+        "name": "daemon",
+        "uid": "1",
+        "home": "/usr/sbin",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "bin",
+        "uid": "2",
+        "home": "/bin",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "sys",
+        "uid": "3",
+        "home": "/dev",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "sync",
+        "uid": "4",
+        "home": "/bin",
+        "shell": "/bin/sync",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "games",
+        "uid": "5",
+        "home": "/usr/games",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "man",
+        "uid": "6",
+        "home": "/var/cache/man",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "lp",
+        "uid": "7",
+        "home": "/var/spool/lpd",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "mail",
+        "uid": "8",
+        "home": "/var/mail",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "news",
+        "uid": "9",
+        "home": "/var/spool/news",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "uucp",
+        "uid": "10",
+        "home": "/var/spool/uucp",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "proxy",
+        "uid": "13",
+        "home": "/bin",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "www-data",
+        "uid": "33",
+        "home": "/var/www",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "backup",
+        "uid": "34",
+        "home": "/var/backups",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "list",
+        "uid": "38",
+        "home": "/var/list",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "irc",
+        "uid": "39",
+        "home": "/run/ircd",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "gnats",
+        "uid": "41",
+        "home": "/var/lib/gnats",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "nobody",
+        "uid": "65534",
+        "home": "/nonexistent",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "_apt",
+        "uid": "100",
+        "home": "/nonexistent",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "systemd-network",
+        "uid": "101",
+        "home": "/run/systemd",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "systemd-resolve",
+        "uid": "102",
+        "home": "/run/systemd",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "messagebus",
+        "uid": "103",
+        "home": "/nonexistent",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "systemd-timesync",
+        "uid": "104",
+        "home": "/run/systemd",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "sshd",
+        "uid": "105",
+        "home": "/run/sshd",
+        "shell": "/usr/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      }
+    ]
+  },
+  "listeners": {
+    "status": "ok",
+    "value": [
+      {
+        "proto": "tcp",
+        "addr": "127.0.0.11",
+        "port": 46209,
+        "uid": "0"
+      },
+      {
+        "proto": "udp",
+        "addr": "127.0.0.11",
+        "port": 53842,
+        "uid": "0"
+      }
+    ]
+  },
+  "persistence": {
+    "status": "ok",
+    "value": [
+      {
+        "kind": "cron",
+        "location": "/etc/cron.d/e2scrub_all",
+        "command": "30 3 * * 0 root test -e /run/systemd/system || SERVICE_MODE=1 /usr/lib/x86_64-linux-gnu/e2fsprogs/e2scrub_all_cron"
+      },
+      {
+        "kind": "cron",
+        "location": "/etc/cron.d/e2scrub_all",
+        "command": "10 3 * * * root test -e /run/systemd/system || SERVICE_MODE=1 /sbin/e2scrub_all -A -r"
+      },
+      {
+        "kind": "systemd",
+        "location": "/etc/systemd/system/dbus-org.freedesktop.timesync1.service",
+        "command": "!!/lib/systemd/systemd-timesyncd"
+      },
+      {
+        "kind": "systemd",
+        "location": "/etc/systemd/system/shentu-bot.service",
+        "command": "/usr/local/bin/shentu bot"
+      },
+      {
+        "kind": "systemd",
+        "location": "/etc/systemd/system/shentu-daily.service",
+        "command": "/usr/local/bin/shentu patrol --daily"
+      },
+      {
+        "kind": "systemd",
+        "location": "/etc/systemd/system/shentu-daily.timer"
+      },
+      {
+        "kind": "systemd",
+        "location": "/etc/systemd/system/shentu-patrol.service",
+        "command": "/usr/local/bin/shentu patrol"
+      },
+      {
+        "kind": "systemd",
+        "location": "/etc/systemd/system/shentu-patrol.timer"
+      },
+      {
+        "kind": "systemd",
+        "location": "/etc/systemd/system/sshd.service",
+        "command": "/usr/sbin/sshd -D $SSHD_OPTS"
+      },
+      {
+        "kind": "cron_file",
+        "location": "/etc/cron.d/e2scrub_all"
+      }
+    ]
+  },
+  "ssh_keys": {
+    "status": "ok",
+    "value": null
+  },
+  "firewall": {
+    "status": "ok",
+    "value": {
+      "backend": "nftables",
+      "enabled": true,
+      "extra": {
+        "summary": "nftables (4 chains)"
+      }
+    }
+  },
+  "remote_access": {
+    "ssh": {
+      "status": "ok",
+      "value": {
+        "config_path": "/etc/ssh/sshd_config",
+        "settings": {
+          "passwordauthentication": "yes",
+          "permitemptypasswords": "no",
+          "permitrootlogin": "prohibit-password",
+          "port": "22",
+          "pubkeyauthentication": "yes",
+          "x11forwarding": "yes"
+        },
+        "hash": "180b7aff7eaf3d32",
+        "set": [
+          "x11forwarding"
+        ],
+        "match": "none"
+      }
+    },
+    "rdp": {
+      "status": "not_applicable",
+      "value": {
+        "enabled": false,
+        "nla": false,
+        "port": 0
+      }
+    },
+    "winrm": {
+      "status": "not_applicable",
+      "value": {
+        "running": false,
+        "http_listener": false,
+        "allow_unencrypted": false,
+        "basic_auth": false
+      }
+    },
+    "smb": {
+      "status": "unknown",
+      "reason": "not_collected",
+      "detail": "samba not collected yet",
+      "value": {
+        "smb1_enabled": false,
+        "signing_required": false
+      }
+    }
+  },
+  "antimalware": {
+    "status": "not_applicable",
+    "value": {
+      "product": "",
+      "real_time": false,
+      "signature_age_days": 0
+    }
+  },
+  "protections": {
+    "status": "unknown",
+    "reason": "not_collected",
+    "value": {
+      "integrity": "",
+      "app_verification": "",
+      "disk_encryption": ""
+    }
+  },
+  "auth_events": {
+    "status": "unknown",
+    "reason": "command_failed",
+    "detail": "none (no auth log readable and journald unavailable (exit status 1))",
+    "value": {
+      "window_hours": 24
+    }
+  },
+  "web": {
+    "status": "ok",
+    "value": {
+      "server": "nginx",
+      "webroots": [
+        "/var/www/html"
+      ]
+    }
+  }
+}

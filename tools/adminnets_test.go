@@ -37,6 +37,11 @@ func TestSetAdminNetworks(t *testing.T) {
 // IPv4 (nor 0.0.0.0/0 IPv6); a narrower network warns nothing.
 func TestAdminNetworkWarnings(t *testing.T) {
 	w := AdminNetworkWarnings([]string{"203.0.113.0/24", " 0.0.0.0/0 ", "::/0", "198.51.100.7"})
+	// S-374-8: the mapped form of 0.0.0.0/0 is warned about as IPv4; a
+	// mapped /104 is not.
+	if m := AdminNetworkWarnings([]string{"::ffff:0:0/96", "::ffff:0.0.0.0/96", "::ffff:10.0.0.0/104"}); len(m) != 2 || !strings.Contains(m[0], "covers every IPv4") || !strings.Contains(m[1], "covers every IPv4") {
+		t.Errorf("mapped warnings: %q", m)
+	}
 	if len(w) != 2 || !strings.Contains(w[0], `"0.0.0.0/0" covers every IPv4`) || !strings.Contains(w[1], `"::/0" covers every IPv6`) || !strings.Contains(w[1], "does not cover IPv4") {
 		t.Errorf("warnings: %q", w)
 	}

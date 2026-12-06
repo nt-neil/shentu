@@ -89,6 +89,18 @@ Chinese for the zh-TW pages; keep the two in step.
   configuration, naming the entry, as does an IPv4-mapped network shorter than /96. Write IPv4 and
   IPv6 networks separately: `::/0` does not cover IPv4. `0.0.0.0/0` or `::/0` is loaded with a
   warning, since no address of that family can then be blocked.
+- `admin_networks`: an IPv4-mapped network is warned about as the IPv4 network it is read as, so
+  `::ffff:0:0/96` (every IPv4 address) is warned about like `0.0.0.0/0`.
+- Linux: `block_ip` runs nft as `/usr/sbin/nft`, never one found first on `PATH`. Where it is not
+  installed (Ubuntu 20.04 ships without nftables), `block_ip` and `unblock_ip` refuse before any
+  check and name the command that installs it; setup and `install.sh` say the same.
+- `package_vulns` on RHEL itself, CentOS and Oracle Linux: says it cannot tell and that the packages
+  are not checked (no security data source for them yet; Rocky Linux and AlmaLinux are checked),
+  never that nothing was found.
+- Debian 11, Ubuntu 20.04, Rocky Linux 8 and AlmaLinux 8 are checked in containers on every pull
+  request: the release packages install, the units pass `systemd-analyze verify`, `block_ip`'s nft
+  commands work with their nft, and each package feed is the right one. Their systemd and journald
+  are not checked yet.
 - `shentu setup` removes, when it starts, the new files an earlier run left in the configuration
   folder when it stopped before renaming them (`env.<digits>.tmp` may hold an older key): only
   regular files with those names that root (on Windows SYSTEM or Administrators) owns.
