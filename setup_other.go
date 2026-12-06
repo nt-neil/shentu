@@ -85,12 +85,5 @@ func fileMode(f *os.File, perm os.FileMode) error { return f.Chmod(perm) }
 // secretReaders may read the env file setup writes the keys to.
 const secretReaders = "root only"
 
-// asAdmin is how a command that changes the configuration is run.
-func asAdmin(cmd string) string { return "sudo " + cmd }
-
-// onServer is a message naming commands to run on the server, as they
-// are run here: unchanged ("sudo shentu …").
-func onServer(s string) string { return s }
-
 // The wizard's last lines: where the settings are, English and Chinese.
 var settingsWhere = [2]string{"/etc/shentu/ (secrets in /etc/shentu/env, root only)", "/etc/shentu/（機密在 /etc/shentu/env，只有 root 能讀）"}

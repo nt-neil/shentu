@@ -189,3 +189,16 @@ func TestRootOnlyTree(t *testing.T) {
 		t.Errorf("state dir %s", c.StateDir)
 	}
 }
+
+// S-378-1: commands run with sudo on macOS name the binary by its full
+// path, never through the link in /usr/local/bin a user may own.
+func TestDarwinSudoFullPath(t *testing.T) {
+	for _, s := range []string{asAdmin("shentu setup"), onServer("resume with: sudo shentu bot resume"), dt(true, "auto_nonotify"), botRestartHint, botRunningHint, serviceUsage} {
+		if strings.Contains(s, "sudo shentu") || strings.Contains(s, "sudo") && !strings.Contains(s, "sudo /usr/local/shentu/bin/shentu") {
+			t.Errorf("%q", s)
+		}
+	}
+	if got := asAdmin("shentu budget"); got != "sudo /usr/local/shentu/bin/shentu budget" {
+		t.Errorf("asAdmin: %q", got)
+	}
+}

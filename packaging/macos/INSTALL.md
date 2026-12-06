@@ -27,7 +27,13 @@ or `curl -fsSL https://github.com/nt-neil/shentu/releases/latest/download/instal
 It puts `shentu` in `/usr/local/shentu/bin` (root's alone: launchd runs it as
 root, and Homebrew may own `/usr/local/bin`), links `/usr/local/bin/shentu`
 to it, makes `/etc/shentu` (settings; secrets in `/etc/shentu/env`, root only)
-and `/var/db/shentu` (state, root only), then starts `sudo shentu setup`.
+and `/var/db/shentu` (state, root only), then starts
+`sudo /usr/local/shentu/bin/shentu setup`.
+
+Run Shentu with sudo by its full path, `sudo /usr/local/shentu/bin/shentu`,
+not `sudo shentu`: `/usr/local/bin` may belong to a user (Homebrew on Intel
+Macs), who could put another program behind that link, and sudo would run
+it as root. Shentu's own messages on macOS give the full path too.
 Setup asks for the AI model (a local model needs the Ollama app installed and
 running first), notifications and the Telegram bot, surveys the Mac, and
 turns on the patrols.
@@ -43,8 +49,8 @@ Three LaunchDaemons in `/Library/LaunchDaemons`, all run as root:
 | `com.github.nt-neil.shentu.bot` | `shentu bot`, restarted 30 seconds after it fails |
 
 ```
-sudo shentu service install|uninstall|start|stop|status          # patrol and daily
-sudo shentu service install|uninstall|start|stop|status --bot    # the bot
+sudo /usr/local/shentu/bin/shentu service install|uninstall|start|stop|status          # patrol and daily
+sudo /usr/local/shentu/bin/shentu service install|uninstall|start|stop|status --bot    # the bot
 ```
 
 `service install` only accepts a `shentu` that is root's alone, with every
@@ -56,13 +62,18 @@ folder that is a link, not root's, or writable by group or others.
 ### Uninstall
 
 ```
-sudo shentu service uninstall --bot
-sudo shentu service uninstall
+sudo /usr/local/shentu/bin/shentu service uninstall --bot
+sudo /usr/local/shentu/bin/shentu service uninstall
 sudo rm -r /usr/local/shentu /usr/local/bin/shentu
 ```
 
 Settings (`/etc/shentu`), state (`/var/db/shentu`) and logs
-(`/var/log/shentu`) are kept; remove them too to leave nothing.
+(`/var/log/shentu`) are kept. To leave nothing, remove them too (this
+deletes the keys in `/etc/shentu/env` and the baseline):
+
+```
+sudo rm -r /etc/shentu /var/db/shentu /var/log/shentu
+```
 
 ## 繁體中文
 
@@ -80,7 +91,9 @@ sudo ./install.sh
 
 或 `curl -fsSL https://github.com/nt-neil/shentu/releases/latest/download/install.sh | sudo sh`。
 
-它會把 `shentu` 放在 `/usr/local/shentu/bin`（只有 root 能改：launchd 用 root 執行它，而 `/usr/local/bin` 可能屬於 Homebrew 的使用者），在 `/usr/local/bin/shentu` 建一個連結，建立 `/etc/shentu`（設定；機密在 `/etc/shentu/env`，只有 root 能讀）和 `/var/db/shentu`（狀態，只有 root 能讀），再開始 `sudo shentu setup`。setup 會問 AI 模型（本機模型要先安裝並開啟 Ollama App）、通知方式和 Telegram bot，盤點這台 Mac，最後開啟巡邏。
+它會把 `shentu` 放在 `/usr/local/shentu/bin`（只有 root 能改：launchd 用 root 執行它，而 `/usr/local/bin` 可能屬於 Homebrew 的使用者），在 `/usr/local/bin/shentu` 建一個連結，建立 `/etc/shentu`（設定；機密在 `/etc/shentu/env`，只有 root 能讀）和 `/var/db/shentu`（狀態，只有 root 能讀），再開始 `sudo /usr/local/shentu/bin/shentu setup`。
+
+用 sudo 執行 Shentu 時請寫完整路徑 `sudo /usr/local/shentu/bin/shentu`，不要寫 `sudo shentu`：`/usr/local/bin` 可能屬於一般使用者（Intel Mac 上的 Homebrew），他可以把那個連結換成別的程式，sudo 就會用 root 執行它。Shentu 在 macOS 上的訊息也都寫完整路徑。setup 會問 AI 模型（本機模型要先安裝並開啟 Ollama App）、通知方式和 Telegram bot，盤點這台 Mac，最後開啟巡邏。
 
 ### 服務
 
@@ -93,8 +106,8 @@ sudo ./install.sh
 | `com.github.nt-neil.shentu.bot` | `shentu bot`，失敗後 30 秒重新啟動 |
 
 ```
-sudo shentu service install|uninstall|start|stop|status          # 巡邏和日報
-sudo shentu service install|uninstall|start|stop|status --bot    # bot
+sudo /usr/local/shentu/bin/shentu service install|uninstall|start|stop|status          # 巡邏和日報
+sudo /usr/local/shentu/bin/shentu service install|uninstall|start|stop|status --bot    # bot
 ```
 
 `service install` 只接受只有 root 能改的 `shentu`，它上面每一層資料夾也一樣（群組和其他人都不能寫）。輸出寫在 `/var/log/shentu/`（只有 root 能讀），由 newsyslog 輪替（`/etc/newsyslog.d/shentu.conf`）。用 root 執行時，設定資料夾如果是連結、不屬於 root，或群組、其他人可以寫，Shentu 會拒絕讀取。
@@ -102,9 +115,13 @@ sudo shentu service install|uninstall|start|stop|status --bot    # bot
 ### 解除安裝
 
 ```
-sudo shentu service uninstall --bot
-sudo shentu service uninstall
+sudo /usr/local/shentu/bin/shentu service uninstall --bot
+sudo /usr/local/shentu/bin/shentu service uninstall
 sudo rm -r /usr/local/shentu /usr/local/bin/shentu
 ```
 
-設定（`/etc/shentu`）、狀態（`/var/db/shentu`）和紀錄（`/var/log/shentu`）會保留；要全部清掉，就一併刪除。
+設定（`/etc/shentu`）、狀態（`/var/db/shentu`）和紀錄（`/var/log/shentu`）會保留。要什麼都不留，就一併刪除（`/etc/shentu/env` 裡的金鑰和基準資料也會刪掉）：
+
+```
+sudo rm -r /etc/shentu /var/db/shentu /var/log/shentu
+```

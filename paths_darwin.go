@@ -77,6 +77,6 @@ func privilegeError(what string) error {
 
 // How the bot is (re)started: its launchd daemon.
 const (
-	botRestartHint = "Start the bot service: sudo shentu service start --bot"
-	botRunningHint = "The bot service must be running (sudo shentu service start --bot)"
+	botRestartHint = "Start the bot service: sudo " + darwinShentu + " service start --bot"
+	botRunningHint = "The bot service must be running (sudo " + darwinShentu + " service start --bot)"
 )

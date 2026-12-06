@@ -131,8 +131,9 @@ scanners do. Check the zip against `checksums.txt` and with
 macOS 15 and later (Apple silicon and Intel), checked on GitHub-hosted macos-15 runners:
 `curl -fsSL https://github.com/nt-neil/shentu/releases/latest/download/install.sh | sudo sh`, or
 `sudo ./install.sh` in the unpacked `shentu_darwin_arm64.tar.gz` (or `_amd64`). It puts `shentu` in
-`/usr/local/shentu/bin` and starts `sudo shentu setup`, which turns on the patrol, the daily report
-and the bot as LaunchDaemons. The read-only survey, patrol, daily report and bot work; blocking IPs
+`/usr/local/shentu/bin` and starts `sudo /usr/local/shentu/bin/shentu setup`, which turns on the
+patrol, the daily report and the bot as LaunchDaemons. Run it with sudo by that full path:
+`/usr/local/bin` may belong to a user (Homebrew), who could replace the link there. The read-only survey, patrol, daily report and bot work; blocking IPs
 and web attack detection are not available on macOS yet. The binary is not signed or notarized.
 Step by step: [packaging/macos/INSTALL.md](packaging/macos/INSTALL.md).
 

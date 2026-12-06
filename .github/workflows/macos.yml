@@ -36,7 +36,14 @@ jobs:
           ls dist/*.tar.gz
           mkdir pkg && tar -xzf dist/shentu_darwin_arm64.tar.gz -C pkg
           ls -l pkg
+          # N-378-1: a /usr/local/bin that is not Shentu's (Homebrew's is
+          # user:admin 0775) is left as it is.
+          sudo mkdir -p /usr/local/bin && sudo chmod 0775 /usr/local/bin
+          before=$(stat -f '%Su %Sg %Lp' /usr/local/bin)
           (cd pkg && sudo SHENTU_NO_SETUP=1 ./install.sh)
+          after=$(stat -f '%Su %Sg %Lp' /usr/local/bin)
+          [ "$before" = "$after" ] || { echo "FAIL: /usr/local/bin was $before, now $after"; exit 1; }
+          echo "/usr/local/bin unchanged: $after"
           file /usr/local/shentu/bin/shentu
           shentu version
           check() { got=$(stat -f '%Su %Sg %Lp' "$1"); [ "$got" = "$2" ] || { echo "FAIL: $1 is $got, want $2"; exit 1; }; echo "$1: $got"; }

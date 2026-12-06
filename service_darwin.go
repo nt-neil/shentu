@@ -61,7 +61,7 @@ var (
 const newsyslogLine = "# Shentu's launchd logs (shentu service install)\n" +
 	"/var/log/shentu/*.log\troot:wheel\t600\t5\t1024\t*\tGNJ\n"
 
-const serviceUsage = "usage: sudo shentu service install|uninstall|start|stop|status [--bot]"
+const serviceUsage = "usage: sudo " + darwinShentu + " service install|uninstall|start|stop|status [--bot]"
 
 func serviceCommand(ctx context.Context, _ *Config, _ *tools.Env, args []string) error {
 	jobs := patrolJobs
@@ -88,7 +88,7 @@ func serviceCommand(ctx context.Context, _ *Config, _ *tools.Env, args []string)
 	case "start":
 		for _, j := range jobs {
 			if _, err := os.Lstat(plistPath(j)); err != nil {
-				return fmt.Errorf("%s is not installed: sudo shentu service install%s", j.label, botFlag(jobs))
+				return fmt.Errorf("%s is not installed: sudo "+darwinShentu+" service install%s", j.label, botFlag(jobs))
 			}
 			if err := loadJob(ctx, j); err != nil {
 				return err
@@ -262,7 +262,7 @@ func jobState(ctx context.Context, j launchJob) string {
 	}
 	out, err := launchctl(ctx, "print", "system/"+j.label)
 	if err != nil {
-		return "installed, not loaded (sudo shentu service start" + botFlag([]launchJob{j}) + ")"
+		return "installed, not loaded (sudo " + darwinShentu + " service start" + botFlag([]launchJob{j}) + ")"
 	}
 	var parts []string
 	for _, l := range strings.Split(string(out), "\n") {

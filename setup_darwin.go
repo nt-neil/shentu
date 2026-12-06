@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"strings"
 
 	"golang.org/x/sys/unix"
 )
@@ -27,7 +28,7 @@ func reloadPatrols(context.Context) error { return nil }
 
 // startOllama: Ollama for macOS is an app, installed and started by its user.
 func startOllama(context.Context, *bufio.Reader, bool) error {
-	return errors.New("Ollama is not running: install Ollama for macOS from https://ollama.com/download (or brew install ollama), start it, and run sudo shentu setup again")
+	return errors.New("Ollama is not running: install Ollama for macOS from https://ollama.com/download (or brew install ollama), start it, and run sudo " + darwinShentu + " setup again")
 }
 
 func patrolsOn(ctx context.Context) bool {
@@ -47,6 +48,24 @@ func disableBot(ctx context.Context) { uninstallJobs(ctx, botJobs) }
 // restartBot (re)installs and (re)loads the bot's daemon, so it reads the
 // levels just saved.
 func restartBot(ctx context.Context, _ *Config) error { return installJobs(ctx, botJobs) }
+
+// darwinShentu is the binary install.sh puts in place: commands that run
+// as root are written with its full path, since /usr/local/bin, where its
+// link is, may belong to a user (Homebrew), who could put another program
+// behind "sudo shentu".
+const darwinShentu = "/usr/local/shentu/bin/shentu"
+
+// asAdmin is how a command that changes the configuration is run.
+func asAdmin(cmd string) string {
+	if rest, ok := strings.CutPrefix(cmd, "shentu"); ok {
+		cmd = darwinShentu + rest
+	}
+	return "sudo " + cmd
+}
+
+// onServer is a message naming commands to run on the server, with the
+// binary's full path.
+func onServer(s string) string { return strings.ReplaceAll(s, "sudo shentu", "sudo "+darwinShentu) }
 
 // netAdminWhy is why this process may not change the firewall.
 func netAdminWhy() string { return "blocking IPs is not available on macOS" }

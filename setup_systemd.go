@@ -100,6 +100,13 @@ func restartBot(ctx context.Context, _ *Config) error {
 	return nil
 }
 
+// asAdmin is how a command that changes the configuration is run.
+func asAdmin(cmd string) string { return "sudo " + cmd }
+
+// onServer is a message naming commands to run on the server, as they
+// are run here: unchanged ("sudo shentu …").
+func onServer(s string) string { return s }
+
 // netAdminWhy is why this process may not change the firewall, "" if it may.
 func netAdminWhy() string {
 	if hasNetAdmin() {

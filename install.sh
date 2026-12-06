@@ -76,12 +76,14 @@ main() {
 # macOS: launchd runs shentu as root, so it goes in /usr/local/shentu/bin,
 # root's alone (Homebrew may own /usr/local/bin); /usr/local/bin/shentu
 # links to it for typing. Settings in /etc/shentu, state in /var/db/shentu.
-# The patrol and bot daemons are installed by `sudo shentu setup` (or
-# `sudo shentu service install`).
+# The patrol and bot daemons are installed by setup (or service install).
+# Commands run with sudo are given with the full path: whoever owns
+# /usr/local/bin could replace the link there.
 install_darwin() {
 	install -d -o root -g wheel -m 0755 /usr/local/shentu /usr/local/shentu/bin
 	install -o root -g wheel -m 0755 "$SRC/shentu" /usr/local/shentu/bin/shentu
-	install -d -m 0755 /usr/local/bin
+	# /usr/local/bin may be Homebrew's (user:admin 0775): made only if missing, never changed.
+	[ -d /usr/local/bin ] || install -d -m 0755 /usr/local/bin
 	ln -sfn /usr/local/shentu/bin/shentu /usr/local/bin/shentu
 	install -d -o root -g wheel -m 0755 /etc/shentu
 	install -d -o root -g wheel -m 0700 /var/db/shentu
@@ -89,13 +91,13 @@ install_darwin() {
 	[ -f /etc/shentu/env ] || install -o root -g wheel -m 0600 /dev/null /etc/shentu/env
 	echo "Shentu installed in /usr/local/shentu/bin."
 	if [ -f /etc/shentu/setup.toml ]; then
-		echo "Settings kept. To change them: sudo shentu setup"
-		echo "If its services run, restart them for the new binary: sudo shentu service install (and --bot)"
+		echo "Settings kept. To change them: sudo /usr/local/shentu/bin/shentu setup"
+		echo "If its services run, restart them for the new binary: sudo /usr/local/shentu/bin/shentu service install (and --bot)"
 	elif [ -z "${SHENTU_NO_SETUP:-}" ] && [ -r /dev/tty ] && [ -w /dev/tty ] && (exec </dev/tty) 2>/dev/null; then
-		echo "Starting the guided setup (Ctrl-C to stop; run 'sudo shentu setup' any time)..."
-		/usr/local/shentu/bin/shentu setup </dev/tty >/dev/tty 2>&1 || echo "Setup did not finish. Run: sudo shentu setup"
+		echo "Starting the guided setup (Ctrl-C to stop; run 'sudo /usr/local/shentu/bin/shentu setup' any time)..."
+		/usr/local/shentu/bin/shentu setup </dev/tty >/dev/tty 2>&1 || echo "Setup did not finish. Run: sudo /usr/local/shentu/bin/shentu setup"
 	else
-		echo "Next: sudo shentu setup   (guided: model, notifications, survey, patrols)"
+		echo "Next: sudo /usr/local/shentu/bin/shentu setup   (guided: model, notifications, survey, patrols)"
 	fi
 }
 
