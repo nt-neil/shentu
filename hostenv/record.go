@@ -118,10 +118,15 @@ func NewRecorder(inner Source) *Recorder {
 	return &Recorder{Inner: inner, info: inner.Info(), got: map[string]*entry{}}
 }
 
+// put keeps the first answer to a request: the facts returned from a
+// recording are built from it, and a later read of the same thing (the
+// survey after Collect) must not replace what they saw.
 func (r *Recorder) put(e *entry) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.got[e.key()] = e
+	if _, ok := r.got[e.key()]; !ok {
+		r.got[e.key()] = e
+	}
 }
 
 func (r *Recorder) Info() SourceInfo { return r.info }
