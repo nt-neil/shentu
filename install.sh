@@ -7,7 +7,11 @@ set -eu
 main() {
 	REPO="nt-neil/shentu"
 	[ "$(id -u)" -eq 0 ] || { echo "run as root (sudo)" >&2; exit 1; }
-	[ "$(uname -s)" = Linux ] || { echo "Shentu supports Linux only" >&2; exit 1; }
+	case "$(uname -s)" in
+		Linux) OS=linux ;;
+		Darwin) OS=darwin ;;
+		*) echo "Shentu supports Linux and macOS (Windows: see INSTALL.md in the Windows zip)" >&2; exit 1 ;;
+	esac
 	case "$(uname -m)" in
 		x86_64|amd64) ARCH=amd64 ;;
 		aarch64|arm64) ARCH=arm64 ;;
@@ -26,13 +30,20 @@ main() {
 		TMP=$(mktemp -d)
 		trap 'rm -rf "$TMP"' EXIT
 		BASE="https://github.com/$REPO/releases/latest/download"
-		curl -fsSL -o "$TMP/shentu.tar.gz" "$BASE/shentu_linux_$ARCH.tar.gz"
+		A="shentu_${OS}_$ARCH.tar.gz"
+		curl -fsSL -o "$TMP/shentu.tar.gz" "$BASE/$A"
 		curl -fsSL -o "$TMP/checksums.txt" "$BASE/checksums.txt"
-		(cd "$TMP" && grep " shentu_linux_$ARCH.tar.gz\$" checksums.txt | sed "s/shentu_linux_$ARCH.tar.gz/shentu.tar.gz/" | sha256sum -c -)
+		SUM="sha256sum -c -"
+		[ "$OS" = darwin ] && SUM="shasum -a 256 -c -"
+		(cd "$TMP" && grep " $A\$" checksums.txt | sed "s/$A/shentu.tar.gz/" | $SUM)
 		tar -xzf "$TMP/shentu.tar.gz" -C "$TMP"
 		SRC="$TMP"
 	fi
 
+	if [ "$OS" = darwin ]; then
+		install_darwin
+		return
+	fi
 	install -m 0755 "$SRC/shentu" /usr/local/bin/shentu
 	# RHEL-family sudo has no /usr/local/bin in secure_path, so `sudo shentu` would not be found.
 	[ -e /usr/bin/shentu ] || ln -s /usr/local/bin/shentu /usr/bin/shentu
@@ -57,6 +68,32 @@ main() {
 		# that are already done (model, notifications, patrols) are offered as "keep".
 		echo "Starting the guided setup (Ctrl-C to stop; run 'sudo shentu setup' any time)..."
 		/usr/local/bin/shentu setup </dev/tty >/dev/tty 2>&1 || echo "Setup did not finish. Run: sudo shentu setup"
+	else
+		echo "Next: sudo shentu setup   (guided: model, notifications, survey, patrols)"
+	fi
+}
+
+# macOS: launchd runs shentu as root, so it goes in /usr/local/shentu/bin,
+# root's alone (Homebrew may own /usr/local/bin); /usr/local/bin/shentu
+# links to it for typing. Settings in /etc/shentu, state in /var/db/shentu.
+# The patrol and bot daemons are installed by `sudo shentu setup` (or
+# `sudo shentu service install`).
+install_darwin() {
+	install -d -o root -g wheel -m 0755 /usr/local/shentu /usr/local/shentu/bin
+	install -o root -g wheel -m 0755 "$SRC/shentu" /usr/local/shentu/bin/shentu
+	install -d -m 0755 /usr/local/bin
+	ln -sfn /usr/local/shentu/bin/shentu /usr/local/bin/shentu
+	install -d -o root -g wheel -m 0755 /etc/shentu
+	install -d -o root -g wheel -m 0700 /var/db/shentu
+	[ -f /etc/shentu/shentu.toml ] || install -o root -g wheel -m 0644 "$SRC/packaging/shentu.toml" /etc/shentu/shentu.toml
+	[ -f /etc/shentu/env ] || install -o root -g wheel -m 0600 /dev/null /etc/shentu/env
+	echo "Shentu installed in /usr/local/shentu/bin."
+	if [ -f /etc/shentu/setup.toml ]; then
+		echo "Settings kept. To change them: sudo shentu setup"
+		echo "If its services run, restart them for the new binary: sudo shentu service install (and --bot)"
+	elif [ -z "${SHENTU_NO_SETUP:-}" ] && [ -r /dev/tty ] && [ -w /dev/tty ] && (exec </dev/tty) 2>/dev/null; then
+		echo "Starting the guided setup (Ctrl-C to stop; run 'sudo shentu setup' any time)..."
+		/usr/local/shentu/bin/shentu setup </dev/tty >/dev/tty 2>&1 || echo "Setup did not finish. Run: sudo shentu setup"
 	else
 		echo "Next: sudo shentu setup   (guided: model, notifications, survey, patrols)"
 	fi

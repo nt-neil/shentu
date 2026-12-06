@@ -8,6 +8,18 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- macOS: a release archive (`shentu_darwin_arm64.tar.gz`, `shentu_darwin_amd64.tar.gz`, not signed or
+  notarized) and `install.sh` for it: `shentu` goes in `/usr/local/shentu/bin`, root's alone, with a
+  link in `/usr/local/bin`; settings in `/etc/shentu`, state in `/var/db/shentu`. The patrol every 30
+  minutes, the daily report at 09:00 and the bot are LaunchDaemons run as root
+  (`com.github.nt-neil.shentu.patrol`, `.daily`, `.bot`), installed by `shentu setup` or
+  `sudo shentu service install|uninstall|start|stop|status [--bot]`; the bot is started again 30 seconds
+  after it fails. `service install` refuses a binary that is not root's alone with every folder above
+  it (group or others could write, or a link), since launchd runs it as root. Their output goes to
+  `/var/log/shentu` (root only), rotated by newsyslog. Run as root on macOS, shentu refuses a
+  configuration folder that is a link, not root's, or writable by group or others. Setup on macOS reads
+  the memory with sysctl, asks to start the Ollama app instead of installing Ollama, and says that
+  blocking IPs is not available there (it said to install nftables). See `packaging/macos/INSTALL.md`.
 - Windows: `block_ip` and `unblock_ip` work. A block is one Windows Firewall rule in the rule group
   `Shentu`, named `Shentu-Block-<address>`, inbound, on every profile, and a one-time scheduled task
   `\Shentu\Shentu-Block-<address>`, run as SYSTEM (and at the next start if the host was off), that

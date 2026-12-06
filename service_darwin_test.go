@@ -1,0 +1,191 @@
+package main
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// M1 (plan 743e09, 3): the LaunchDaemons are valid property lists that run
+// the binary given, when the systemd units do, with root-only logs.
+func TestLaunchPlists(t *testing.T) {
+	dir := t.TempDir()
+	exe := "/usr/local/shentu/bin/shentu & <x>"
+	want := map[string][][2]string{
+		patrolJobs[0].label: {{"ProgramArguments.1", "patrol"}, {"StartInterval", "1800"}},
+		patrolJobs[1].label: {{"ProgramArguments.2", "--daily"}, {"StartCalendarInterval.Hour", "9"}, {"StartCalendarInterval.Minute", "0"}},
+		botJobs[0].label:    {{"ProgramArguments.1", "bot"}, {"RunAtLoad", "true"}, {"KeepAlive.SuccessfulExit", "false"}, {"ThrottleInterval", "30"}},
+	}
+	for _, j := range append(append([]launchJob{}, patrolJobs...), botJobs...) {
+		p := filepath.Join(dir, j.label+".plist")
+		if err := os.WriteFile(p, j.plist(exe), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("plutil", "-lint", p).CombinedOutput(); err != nil {
+			t.Fatalf("%s: %s", j.label, out)
+		}
+		get := func(k string) string {
+			out, err := exec.Command("plutil", "-extract", k, "raw", "-o", "-", p).Output()
+			if err != nil {
+				return "<missing>"
+			}
+			return strings.TrimSpace(string(out))
+		}
+		rows := append(want[j.label], [2]string{"Label", j.label}, [2]string{"ProgramArguments.0", exe}, [2]string{"Umask", "63"},
+			[2]string{"StandardOutPath", filepath.Join(launchLogDir, j.log)}, [2]string{"StandardErrorPath", filepath.Join(launchLogDir, j.log)})
+		for _, r := range rows {
+			if g := get(r[0]); g != r[1] {
+				t.Errorf("%s %s = %q, want %q", j.label, r[0], g, r[1])
+			}
+		}
+	}
+}
+
+// launchd runs the binary as root: one a user could replace is refused.
+func TestTrustedBinary(t *testing.T) {
+	if err := trustedBinary("/bin/ls"); err != nil {
+		t.Errorf("/bin/ls: %v", err)
+	}
+	exe := filepath.Join(t.TempDir(), "shentu")
+	os.WriteFile(exe, []byte("x"), 0o755)
+	if err := trustedBinary(exe); err == nil || !strings.Contains(err.Error(), "not owned by root") {
+		t.Errorf("a user's binary: %v", err)
+	}
+	if err := trustedBinary("/etc"); err == nil || !strings.Contains(err.Error(), "is a link") { // /etc -> private/etc
+		t.Errorf("a link: %v", err)
+	}
+}
+
+type fakeLaunchd struct {
+	calls  []string
+	loaded map[string]bool
+}
+
+func withLaunchd(t *testing.T, exe string) *fakeLaunchd {
+	t.Helper()
+	dir := t.TempDir()
+	f := &fakeLaunchd{loaded: map[string]bool{}}
+	prev := [3]string{launchDaemons, launchLogDir, newsyslogConf}
+	prevExe, prevRoot, prevCtl := serviceExe, serviceRoot, launchctl
+	t.Cleanup(func() {
+		launchDaemons, launchLogDir, newsyslogConf = prev[0], prev[1], prev[2]
+		serviceExe, serviceRoot, launchctl = prevExe, prevRoot, prevCtl
+	})
+	launchDaemons, launchLogDir, newsyslogConf = filepath.Join(dir, "LaunchDaemons"), filepath.Join(dir, "log"), filepath.Join(dir, "shentu.conf")
+	os.Mkdir(launchDaemons, 0o755)
+	serviceExe = func() (string, error) { return exe, nil }
+	serviceRoot = func() bool { return true }
+	launchctl = func(_ context.Context, args ...string) ([]byte, error) {
+		f.calls = append(f.calls, strings.Join(args, " "))
+		switch args[0] {
+		case "print":
+			if !f.loaded[args[1]] {
+				return []byte("Could not find service"), &exec.ExitError{}
+			}
+			return []byte("\tstate = not running\n\tlast exit code = 0\n"), nil
+		case "bootstrap":
+			f.loaded["system/"+strings.TrimSuffix(filepath.Base(args[2]), ".plist")] = true
+		case "bootout":
+			delete(f.loaded, args[1])
+		}
+		return nil, nil
+	}
+	return f
+}
+
+// install writes root-readable plists and the newsyslog line and loads the
+// jobs; status reads launchd; uninstall unloads and removes them, the
+// newsyslog line only with the last job.
+func TestServiceInstallUninstall(t *testing.T) {
+	f := withLaunchd(t, "/bin/ls")
+	ctx := context.Background()
+	for _, args := range [][]string{{"install"}, {"install", "--bot"}} {
+		if err := serviceCommand(ctx, nil, nil, args); err != nil {
+			t.Fatal(args, err)
+		}
+	}
+	for _, j := range append(append([]launchJob{}, patrolJobs...), botJobs...) {
+		fi, err := os.Stat(plistPath(j))
+		if err != nil || fi.Mode().Perm() != 0o644 || !f.loaded["system/"+j.label] {
+			t.Errorf("%s: %v %v loaded %v", j.label, fi, err, f.loaded["system/"+j.label])
+		}
+	}
+	if fi, err := os.Stat(launchLogDir); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Errorf("log folder: %v %v", fi, err)
+	}
+	if b, _ := os.ReadFile(newsyslogConf); !strings.Contains(string(b), "/var/log/shentu/*.log") {
+		t.Errorf("newsyslog: %q", b)
+	}
+	if !patrolsOn(ctx) {
+		t.Error("patrolsOn after install")
+	}
+	if s := jobState(ctx, patrolJobs[0]); s != "loaded, state not running, last exit code 0" {
+		t.Errorf("status: %q", s)
+	}
+	if err := serviceCommand(ctx, nil, nil, []string{"uninstall"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(newsyslogConf); err != nil {
+		t.Errorf("newsyslog removed while the bot is installed: %v", err)
+	}
+	disableBot(ctx)
+	left, _ := filepath.Glob(filepath.Join(launchDaemons, "*"))
+	if _, err := os.Stat(newsyslogConf); len(left) != 0 || err == nil || len(f.loaded) != 0 {
+		t.Errorf("left: %v, newsyslog %v, loaded %v", left, err, f.loaded)
+	}
+	if s := jobState(ctx, botJobs[0]); s != "not installed" {
+		t.Errorf("status after uninstall: %q", s)
+	}
+}
+
+// A binary a user could replace is not installed, and nothing is written.
+func TestServiceInstallRefusesUserBinary(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "shentu")
+	os.WriteFile(exe, []byte("x"), 0o755)
+	f := withLaunchd(t, exe)
+	err := serviceCommand(context.Background(), nil, nil, []string{"install"})
+	left, _ := filepath.Glob(filepath.Join(launchDaemons, "*"))
+	if err == nil || !strings.Contains(err.Error(), "/usr/local/shentu/bin") || len(left) != 0 || len(f.calls) != 0 {
+		t.Errorf("%v; written %v; launchctl %v", err, left, f.calls)
+	}
+	serviceRoot = func() bool { return false }
+	if err := serviceCommand(context.Background(), nil, nil, []string{"install"}); err == nil || !strings.Contains(err.Error(), "sudo") {
+		t.Errorf("not root: %v", err)
+	}
+}
+
+// The configuration read by root must be root's alone (#373's rule).
+func TestRootOnlyTree(t *testing.T) {
+	me := os.Geteuid()
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "shentu.toml"), nil, 0o644)
+	os.WriteFile(filepath.Join(dir, "env"), nil, 0o600)
+	if err := rootOnlyTree(dir, me); err != nil {
+		t.Errorf("clean: %v", err)
+	}
+	if err := rootOnlyTree(dir, me+1); err == nil || !strings.Contains(err.Error(), "not owned by root") {
+		t.Errorf("other owner: %v", err)
+	}
+	os.Chmod(filepath.Join(dir, "env"), 0o620)
+	if err := rootOnlyTree(dir, me); err == nil || !strings.Contains(err.Error(), "group or others") {
+		t.Errorf("group-writable: %v", err)
+	}
+	os.Chmod(filepath.Join(dir, "env"), 0o600)
+	os.Symlink("/etc/passwd", filepath.Join(dir, "skills"))
+	if err := rootOnlyTree(dir, me); err == nil || !strings.Contains(err.Error(), "link") {
+		t.Errorf("link: %v", err)
+	}
+	if os.Geteuid() != 0 {
+		if load, err := trustConfig(filepath.Join(dir, "shentu.toml")); !load || err != nil {
+			t.Errorf("not root: %v %v", load, err)
+		}
+	}
+	c := &Config{}
+	osDefaults(c)
+	if c.StateDir != "/var/db/shentu" {
+		t.Errorf("state dir %s", c.StateDir)
+	}
+}
