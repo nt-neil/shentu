@@ -146,6 +146,14 @@ Chinese for the zh-TW pages; keep the two in step.
   end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
   text, and a self-closing element never closed: the rest of the file was not analysed, and code
   after the element, a sink too, was not reported.
+- Rules: `python-xxe-lxml-default-parser` (`xxe`, CWE-611, tier `reference`): lxml's `parse`,
+  `fromstring` and `XML` with no parser, and `XMLParser`, where the code does not say how to treat
+  entities (no `resolve_entities=`). Before lxml 5.0 such a parser resolves external entities; lxml
+  5.0 changed the default to internal entities only, and the rule cannot tell which lxml a project
+  runs, hence the reference tier. A receiver that is not lxml's (the standard library's ElementTree,
+  defusedxml's wrapper) is not reported. Two bench cases now cite it, petl (CVE-2020-29128) and
+  svglib (CVE-2020-10799), both caught in the "with reference" columns, neither reported in its
+  fixed release.
 
 ### Upgrade notes
 

@@ -1,0 +1,68 @@
+# python-xxe-lxml-default-parser: new rule, XML parsed with lxml's default entity handling
+Kind: cve
+
+## Case
+- CVE-2020-29128 (`bench/cves/CVE-2020-29128.toml`): pypi petl 1.6.7 → 1.6.8, xxe.
+- CVE-2020-10799 (`bench/cves/CVE-2020-10799.toml`): pypi svglib 0.9.3 → 0.9.4, xxe.
+- Both are cves cases, missed in the miss triage (11-27, row 7: "missing sink"). As with the first
+  expansion batch, the commander chose (12-06) to cite them in the new rule's `refs`, so they now
+  count as "rule source", not "independent".
+- Missed because `python-xxe-parser-entities` reports only a parser told to resolve entities
+  (`resolve_entities=True`, `load_dtd=True`, `no_network=False`); a parser left at lxml's default
+  was no sink.
+
+## Root cause
+- petl: `petl/io/xml.py:172`, the XML table reader, `tree = etree.parse(xmlf)`, lxml's default
+  parser. The fix (1.6.8) builds `etree.XMLParser(resolve_entities=False)` unless the caller gives a
+  parser, and passes it as `parser=`.
+- svglib: `svglib/svglib.py:1431`, `load_svg_file`,
+  `parser = etree.XMLParser(remove_comments=True, recover=True)`, then `etree.parse(path, parser=parser)`.
+  The fix (0.9.4) adds a `resolve_entities` parameter, `False` by default, and passes it to the parser.
+- Both releases predate lxml 5.0 (2023-12-29), whose changelog reads: "lxml no longer expands
+  external entities (XXE) by default ... The new default is `resolve_entities='internal'`." Under an
+  older lxml the default parser resolves external entities.
+
+## Design
+- A rule without sources, tier `reference`: it is about how the parser is set up, not about input
+  reaching it, and whether the default is unsafe depends on the lxml version, which the code does not
+  show. It is counted only in cvebench's "with reference" columns and listed after other findings.
+- Method sinks on a receiver lxml made (`receiver_from = ["lxml"]`: `from lxml import etree`,
+  `import lxml.etree as etree`):
+  - `.parse(`, `.fromstring(`, `.XML(` unless the call gives `parser=` or builds one in place with
+    `resolve_entities=`;
+  - `.XMLParser(` unless it sets `resolve_entities=` to any value: a value the code chose (svglib's
+    fixed `resolve_entities=resolve_entities`) is the code's own decision, and `resolve_entities=True`
+    is `python-xxe-parser-entities`'s.
+- Not reported: the standard library's ElementTree (`from xml.etree import ElementTree as etree`),
+  which does not fetch external entities; defusedxml's lxml wrapper (`from defusedxml import lxml`,
+  `import defusedxml.lxml as etree`); a parser assigned first with `resolve_entities=False` and passed
+  by position (`etree.parse(src, p)`).
+- `fix` says what changed in lxml 5.0 and asks for `resolve_entities=False` (or defusedxml) whatever
+  the version.
+
+## Probes
+The rule's samples, on base 494a32c1 and on this change:
+
+| fixture | base 494a32c1 | this change | expected |
+|---|---|---|---|
+| `etree.parse(f)`, no parser | not reported | reported | reported |
+| `etree.XMLParser(remove_comments=True, recover=True)` | not reported | reported | reported |
+| `etree.fromstring(request.body)` after `import lxml.etree as etree` | not reported | reported | reported |
+| `etree.parse(src, parser=etree.XMLParser(resolve_entities=False, no_network=True))` | not reported | not reported | not reported |
+| `from defusedxml import lxml as etree`, `etree.parse(src)` | not reported | not reported | not reported |
+| `import defusedxml.lxml as etree`, `etree.fromstring(src)` | not reported | not reported | not reported |
+| `from xml.etree import ElementTree as etree`, `etree.parse(src)` | not reported | not reported | not reported |
+| `p = etree.XMLParser(resolve_entities=False)`, `etree.parse(src, p)` | not reported | not reported | not reported |
+| `etree.XMLParser(recover=True, resolve_entities=resolve_entities)` | not reported | not reported | not reported |
+
+## Process
+- Rule lane: the miss triage row, the two fixes read, the rule, the single-case runs, lxml 5.0's
+  changelog read.
+- Commander: the choice of row 7, the cases as rule source, the neutral samples asked for (a parser
+  given in the call, defusedxml, a parser assigned first), the reference tier, the fix wording.
+
+## Measurement
+Single cases on the work Mac (lockq): both caught (reference), neither reported in its fixed release
+(svglib 17 / 16 findings, petl 3 / 3).
+
+MEASUREMENT
