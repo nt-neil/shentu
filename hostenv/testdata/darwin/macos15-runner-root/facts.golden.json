@@ -26,7 +26,9 @@
     }
   },
   "resources": {
-    "status": "ok",
+    "status": "partial",
+    "reason": "not_collected",
+    "detail": "available memory not read (mem_available_bytes 0 means not known)",
     "value": {
       "mem_total_bytes": 7516192768,
       "mem_available_bytes": 0,
