@@ -201,13 +201,6 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		}
 	}
 	out := map[string]any{"ecosystem": eco, "packages_checked": len(pkgs), "affected_packages": len(found), "total_vulns": total}
-	_, osr := hostPlatform()
-	if e := endOfSupportFor(osr); e != nil {
-		// Past its support: advisories since may be missing from the feed, so
-		// none found must not read as none (the daily report says so too).
-		out["end_of_support"] = *e
-		out["end_of_support_note"] = "no vulnerability found here does not mean none: " + e.Release + " ended " + e.What + " on " + e.Ended + " (" + e.Source + "), so advisories published since may be missing"
-	}
 	if setPartial != "" { // the package list was read in part: those packages are not checked either
 		partial = strings.TrimPrefix(partial+"; package list: "+setPartial, "; ")
 	}
@@ -292,6 +285,18 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		}
 	}
 	out["total_vulns"], out["affected_packages"] = total, len(found)+len(newSources)
+	_, osr := hostPlatform()
+	if e := endOfSupportFor(osr); e != nil {
+		// Past its support: advisories since may be missing from the feed, so
+		// none found must not read as none (the daily report says so too).
+		// Said once the total is final (after the third-party upstreams).
+		out["end_of_support"] = *e
+		note := "no vulnerability found here does not mean none: "
+		if total > 0 {
+			note = "more may be missing: "
+		}
+		out["end_of_support_note"] = note + e.Release + " ended " + e.What + " on " + e.Ended + " (" + e.Source + "), so advisories published since may be missing or have no fix data"
+	}
 	// Of them, those a fix is known to be out for, told without reading each
 	// advisory (I-8): the rest are not known either way, never "no fix".
 	fixed := 0

@@ -29,7 +29,10 @@ var endOfSupport = map[[2]string]EndOfSupport{
 // eolNow is the clock endOfSupportFor reads (the tests set it).
 var eolNow = time.Now
 
-// endOfSupportFor is the release's end of support once it is past, else nil.
+// endOfSupportFor is the release's end of support once it is past, else
+// nil. The date is read in UTC: the end date is supported all day, and from
+// 00:00:00 UTC the next day on it is past (a host east of UTC says so some
+// hours later in its own day, one west some hours earlier: under a day).
 func endOfSupportFor(osr map[string]string) *EndOfSupport {
 	e, ok := endOfSupport[[2]string{osr["ID"], osr["VERSION_ID"]}]
 	if !ok {

@@ -10,17 +10,27 @@ import (
 	"github.com/nt-neil/shentu/hostenv"
 )
 
+// withEOLClock sets the clock to noon UTC of day ("2006-01-02"), or to
+// the instant given in RFC 3339.
 func withEOLClock(t *testing.T, day string) {
 	t.Helper()
-	d, _ := time.Parse(time.DateOnly, day)
+	d, err := time.Parse(time.RFC3339, day)
+	if err != nil {
+		d, _ = time.Parse(time.DateOnly, day)
+		d = d.Add(12 * time.Hour)
+	}
 	old := eolNow
-	eolNow = func() time.Time { return d.Add(12 * time.Hour) }
+	eolNow = func() time.Time { return d }
 	t.Cleanup(func() { eolNow = old })
 }
 
-func dpkgHost(osRelease string) scriptHost {
+func dpkgHost(osRelease string, dpkg ...string) scriptHost {
+	list := "bash\t\t5.1-2+deb11u1\tamd64\tii \n"
+	if len(dpkg) > 0 {
+		list = dpkg[0]
+	}
 	return scriptHost{memHost: memHost{"/etc/os-release": osRelease}, cmds: map[string]hostenv.CmdResult{
-		strings.Join([]string{"/usr/bin/dpkg-query", "-W", "-f", hostenv.DpkgQueryFormat}, " "): {Stdout: []byte("bash\t\t5.1-2+deb11u1\tamd64\tii \n")},
+		strings.Join([]string{"/usr/bin/dpkg-query", "-W", "-f", hostenv.DpkgQueryFormat}, " "): {Stdout: []byte(list)},
 	}}
 }
 
@@ -39,6 +49,8 @@ func TestPackageVulnsEndOfSupport(t *testing.T) {
 	}{
 		{"Debian 11 past", debian11, "2026-12-06", "2026-08-31"},
 		{"Debian 11 on its last day", debian11, "2026-08-31", ""},
+		{"Debian 11 at the end of its last day (UTC)", debian11, "2026-09-01T00:00:00Z", ""},
+		{"Debian 11 a second later", debian11, "2026-09-01T00:00:01Z", "2026-08-31"},
 		{"Ubuntu 20.04 past", ubuntu2004, "2026-12-06", "2025-05-31"},
 		{"Debian 12", "NAME=\"Debian GNU/Linux\"\nID=debian\nVERSION_ID=\"12\"\n", "2026-12-06", ""},
 	} {
@@ -62,6 +74,25 @@ func TestPackageVulnsEndOfSupport(t *testing.T) {
 		if !ok || e.Ended != c.want || !strings.HasPrefix(e.Source, "https://") || !strings.Contains(note, "does not mean none") || !strings.Contains(note, c.want) {
 			t.Errorf("%s: %+v %q", c.name, e, note)
 		}
+	}
+}
+
+// N-377-1: with vulnerabilities found, the note does not say none were
+// found; it says more may be missing. Judged on the final total.
+func TestPackageVulnsEndOfSupportSomeFound(t *testing.T) {
+	old := kevURL
+	kevURL = "https://kev.example.test/kev.json"
+	t.Cleanup(func() { kevURL = old })
+	withEOLClock(t, "2026-12-06")
+	withHost(t, dpkgHost("NAME=\"Ubuntu\"\nID=ubuntu\nVERSION_ID=\"20.04\"\n", "linux-image-6.8.0-1-generic\tlinux\t6.8.0-1.1\tamd64\tii \n"))
+	var asked []string
+	out, err := PackageVulns(context.Background(), &http.Client{Transport: pagedOSV{asked: &asked}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	note, _ := out["end_of_support_note"].(string)
+	if n, _ := out["total_vulns"].(int); n == 0 || strings.Contains(note, "does not mean none") || !strings.Contains(note, "more may be missing") || !strings.Contains(note, "2025-05-31") {
+		t.Errorf("total %v, note %q", out["total_vulns"], note)
 	}
 }
 
