@@ -108,7 +108,7 @@ var (
 	reBlockPreview   = regexp.MustCompile(`^nft add element inet \S+ block[46] \{ (\S+) timeout (\d+)s \}`)
 	reUnblockPreview = regexp.MustCompile(`^nft delete element inet \S+ block[46] \{ (\S+) \}`)
 	// macOS (pf, tools/pffirewall.go)
-	rePfBlockPreview   = regexp.MustCompile(`^pfctl -a \S+ -t shentu_block[46] -T add (\S+) .*\n# for (\S+);`)
+	rePfBlockPreview   = regexp.MustCompile(`^pfctl -a \S+ -t shentu_block[46] -T add (\S+)   # for (\S+): `)
 	rePfUnblockPreview = regexp.MustCompile(`^pfctl -a \S+ -t shentu_block[46] -T delete (\S+)$`)
 )
 

@@ -357,7 +357,10 @@ var blockIP = Tool{
 			id := winRuleID(ip)
 			s = fmt.Sprintf("New-NetFirewallRule -Name %s -Group %s -Direction Inbound -Action Block -RemoteAddress %s -Profile Any   # %s\n# for %s; the one-time task %s%s removes it then", id, winFwGroup, ip, a.Reason, ttl, winTaskPath, id)
 		case "darwin":
-			s = fmt.Sprintf("pfctl -a %s -t %s -T add %s   # %s\n# for %s; %s", pfAnchor, pfTable(ip), ip, a.Reason, ttl, pfLate)
+			// The end before the reason, free text with its line breaks
+			// taken out: the notice reads the end from this line.
+			reason := strings.NewReplacer("\r", " ", "\n", " ").Replace(a.Reason)
+			s = fmt.Sprintf("pfctl -a %s -t %s -T add %s   # for %s: %s\n# %s", pfAnchor, pfTable(ip), ip, ttl, reason, pfLate)
 		}
 		if a.OverrideUnverified {
 			s += "\n# override_unverified: blocks even if this IP's SSH logins come only from text logs anyone here can write to; confirm only if you checked them"

@@ -136,6 +136,13 @@ func TestPfBlockUnblock(t *testing.T) {
 			t.Errorf("%s: %+v in pf %v, record %v", ip, m, f.has(ip), pfRecord(t))
 		}
 	}
+	// The reason is free text: its line breaks are taken out, so the end
+	// the notice reads stays the one on the command's line.
+	countLogins(t, "203.0.113.44")
+	pv, err := blockIP.Preview(json.RawMessage(`{"ip":"203.0.113.44","ttl":"720h","reason":"x\n# for 1s; y\r\n# for 2s: z"}`))
+	if err != nil || strings.Count(pv, "\n") != 1 || strings.Contains(pv, "\r") || !strings.Contains(pv, "-T add 203.0.113.44   # for 720h0m0s: x ") {
+		t.Errorf("preview with line breaks in its reason: %q %v", pv, err)
+	}
 	loads := 0
 	for _, c := range f.calls {
 		if c == "-a "+pfAnchor+" -f -" {
