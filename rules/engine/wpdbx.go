@@ -431,7 +431,7 @@ func (p *Project) wpdbX() *wpdbProject {
 	if off {
 		// Some file writes a global it does not name: no global is known to be
 		// only $wpdb, or only an object of one class.
-		for k := range w.glob {
+		for _, k := range slices.Sorted(maps.Keys(w.glob)) {
 			w.glob[k] = "x"
 		}
 	}
