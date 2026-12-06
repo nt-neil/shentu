@@ -14,7 +14,9 @@ type EndOfSupport struct {
 	Source  string `json:"source"`  // the vendor's announcement
 }
 
-// endOfSupport by os-release ID and VERSION_ID.
+// endOfSupport by os-release ID and VERSION_ID. Debian 11's date is the end
+// of its LTS, not of the security team's support (2024-08-14): LTS kept
+// publishing fixes (DLAs) into the feed until then.
 var endOfSupport = map[[2]string]EndOfSupport{
 	{"debian", "11"}: {"Debian 11", "2026-08-31", "Debian's long-term support (LTS)",
 		"https://www.debian.org/News/2026/20260831"},

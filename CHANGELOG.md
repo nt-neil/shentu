@@ -86,7 +86,7 @@ Chinese for the zh-TW pages; keep the two in step.
   are not checked (no security data source for them yet; Rocky Linux and AlmaLinux are checked),
   never that nothing was found.
 - `package_vulns` and the daily report on a release past its support (Debian 11 since 2026-08-31,
-  Ubuntu 20.04 LTS since 2025-05-31): OSV is still asked and what it lists is reported, but finding
+  the end of its LTS, which published fixes until then; Ubuntu 20.04 LTS since 2025-05-31): OSV is still asked and what it lists is reported, but finding
   nothing no longer reads as no vulnerabilities. Both say the release's support ended, on which date,
   with the vendor's announcement, since vulnerabilities found later may have no fix data. Amazon
   Linux 1, which has no feed here, now says its end date (2023-12-31) and AWS's page too.
