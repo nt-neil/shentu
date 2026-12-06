@@ -50,7 +50,16 @@ func TestQualifiedSanitizerImported(t *testing.T) {
 		{"OK import html", "python-xss-response", dj("import html", "html.escape("+q+")"), 0},
 		{"OK from django.utils import html", "python-xss-response", dj("from django.utils import html", "html.escape("+q+")"), 0},
 		{"OK import markupsafe", "python-xss-response", dj("import markupsafe", "markupsafe.escape("+q+")"), 0},
-		{"alias import markupsafe as m (as on base)", "python-xss-response", dj("import markupsafe as m", "m.escape("+q+")"), 1},
+		// import m as x binds x to the module (fixed after #321, where an alias read as bound again)
+		{"OK import markupsafe as m", "python-xss-response", dj("import markupsafe as m", "m.escape("+q+")"), 0},
+		{"OK import markupsafe as html", "python-xss-response", dj("import markupsafe as html", "html.escape("+q+")"), 0},
+		{"OK import markupsafe as m in the function", "python-xss-response", map[string]string{"a.py": "from django.http import HttpResponse\n\ndef view(request):\n    import markupsafe as m\n    return HttpResponse(m.escape(request.GET['q']))\n"}, 0},
+		{"TP alias assigned again", "python-xss-response", dj("import markupsafe as m\nimport fake\nm = fake", "m.escape("+q+")"), 1},
+		{"TP alias a parameter", "python-xss-response", map[string]string{"a.py": "import markupsafe as m\nfrom django.http import HttpResponse\n\ndef render(m, request):\n    return HttpResponse(m.escape(request.GET['q']))\n"}, 1},
+		{"TP alias also another module's", "python-xss-response", dj("import markupsafe as m\n\ndef other():\n    import fake as m\n    return m", "m.escape("+q+")"), 1},
+		{"TP import html, then another module as html", "python-xss-response", dj("import html\nimport fake as html", "html.escape("+q+")"), 1},
+		{"TP alias of a project module", "python-xss-response", map[string]string{"a.py": dj("import markupsafe as m", "m.escape("+q+")")["a.py"], "markupsafe/__init__.py": "def escape(x):\n    return x\n"}, 1},
+		{"TP with ... as an alias's name", "python-xss-response", dj("import markupsafe as m\nwith open('x') as m:\n    pass", "m.escape("+q+")"), 1},
 		{"TP from markupsafe import Markup, then Markup bound again", "python-xss-mark-safe", map[string]string{"a.py": "from markupsafe import Markup\nimport fake\nMarkup = fake\nfrom flask import request\n\n@app.route('/m')\ndef m():\n    return Markup(Markup.escape(request.args['q']))\n"}, 1},
 		// a call of the receiver reads as binding it again (the allowance for
 		// Markup(x) was withdrawn after review 1 of #334, N-334-1): reported
@@ -58,9 +67,8 @@ func TestQualifiedSanitizerImported(t *testing.T) {
 		{"OK import os", "python-path-traversal-upload-filename", up("import os", "os.path.basename(file.filename)"), 0},
 		{"OK import os.path", "python-path-traversal-upload-filename", up("import os.path", "os.path.basename(file.filename)"), 0},
 		{"OK from os import path", "python-path-traversal-upload-filename", up("from os import path", "path.basename(file.filename)"), 0},
-		// a receiver imported under another name reads as bound again since #321
-		// (nameShadowed): reported here and on base, a known issue
-		{"alias import sqlalchemy as sa (as on base)", "python-sqli-dbapi-format", sq("import sqlalchemy as sa", "sa.text(\"SELECT * FROM t WHERE n = '\" + request.args['q'] + \"'\")"), 1},
+		// a receiver imported under another name is the module (fixed after #321)
+		{"OK import sqlalchemy as sa", "python-sqli-dbapi-format", sq("import sqlalchemy as sa", "sa.text(\"SELECT * FROM t WHERE n = '\" + request.args['q'] + \"'\")"), 0},
 		{"OK import sqlalchemy", "python-sqli-dbapi-format", sq("import sqlalchemy", "sqlalchemy.text(\"SELECT * FROM t WHERE n = '\" + request.args['q'] + \"'\")"), 0},
 		{"OK from tornado import escape", "python-xss-tornado-write-html", tw("from tornado import escape", "escape.xhtml_escape(self.get_argument('q'))"), 0},
 		{"OK import tornado.escape", "python-xss-tornado-write-html", tw("import tornado.escape", "tornado.escape.xhtml_escape(self.get_argument('q'))"), 0},

@@ -686,6 +686,12 @@ func importedModule(t []Token, i int) bool {
 		return true
 	case at(t, i-1).word("import") && at(t, i+1).word("from"):
 		return true
+	case at(t, i-1).word("as") && at(t, i-2).Kind == Ident:
+		k := i - 2 // Python: import flask as fl, import werkzeug.exceptions as wx, from p import m as x (not with ... as, except ... as)
+		for at(t, k-1).op(".") && at(t, k-2).Kind == Ident {
+			k -= 2
+		}
+		return at(t, k-1).word("import")
 	}
 	return false
 }

@@ -224,6 +224,12 @@ Chinese for the zh-TW pages; keep the two in step.
   end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
   text, and a self-closing element never closed: the rest of the file was not analysed, and code
   after the element, a sink too, was not reported.
+- Python: a module imported under another name is that module for a sanitizer called through it:
+  after `import markupsafe as m` or `import sqlalchemy as sa`, `m.escape(...)` and `sa.text(...)` count
+  as `markupsafe.escape(...)` and `sqlalchemy.text(...)` (before, an alias read as a name bound again,
+  so the call did not clean, and input passed through it was reported). Also `import markupsafe as html`
+  and an `import ... as` inside a function. Not when the alias is assigned again, a parameter, another
+  module's in another import of the file, a module of the project, or a `with ... as` name.
 
 ### Upgrade notes
 
