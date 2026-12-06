@@ -318,6 +318,9 @@ func LogTrust(src Source, p string, web WebAccounts) (verified bool, why Reason,
 // web accounts only make the reason precise.
 func JudgeLog(src Source, p string, web WebAccounts) TrustResult {
 	no := func(r Reason, d string) TrustResult { return TrustResult{Reason: r, Detail: d} }
+	if src.Info().GOOS == "darwin" { // rotated files too: never verified there (darwinLogWhy)
+		return no(ReasonWebUserWritable, darwinLogWhy)
+	}
 	owner := func(uid int) bool { // root, or a server's own account
 		_, ok := web.ServerUIDs[web.judging][uid]
 		return uid == 0 || ok

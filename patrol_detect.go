@@ -180,13 +180,16 @@ var (
 )
 
 // detectOn: attack detection reads this OS's web logs (Linux: nginx and
-// Apache; Windows: IIS).
-func detectOn(goos string) bool { return goos == "linux" || goos == "windows" }
+// Apache; Windows: IIS; macOS: Homebrew's nginx and Apache, unverified).
+func detectOn(goos string) bool { return goos == "linux" || goos == "windows" || goos == "darwin" }
 
 // detectSourcesFor is where an OS's web logs are listed.
 func detectSourcesFor(goos string) detect.Sources {
-	if goos == "windows" {
+	switch goos {
+	case "windows":
 		return hostenv.WindowsCollector{}
+	case "darwin":
+		return hostenv.DarwinCollector{}
 	}
 	return hostenv.LinuxCollector{}
 }
@@ -605,7 +608,7 @@ func detectSection(s detectSummary, zh bool) string {
 // round's notices.
 func detectCommand(ctx context.Context, cfg *Config, since time.Duration, asJSON bool, out io.Writer) error {
 	if !detectOn(detectOS) {
-		return errors.New("attack detection reads Linux web logs (nginx, Apache) and Windows IIS logs; this host is " + detectOS)
+		return errors.New("attack detection reads Linux web logs (nginx, Apache), Windows IIS logs and Homebrew's nginx and Apache logs on macOS; this host is " + detectOS)
 	}
 	now := time.Now()
 	surface, roots, notes := loadSurface(cfg.StateDir, now)

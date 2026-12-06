@@ -154,12 +154,11 @@ func TestM1LooksClean(t *testing.T) {
 	}
 }
 
-// The gate as it stands: on macOS only surface is open. Opening patrol or
-// incident is M1's step (m1-enable), done on purpose: this test changes
-// with it. Every role is listed, in subRoleOrder, and only those
-// (S-173-3).
+// The gate as it stands: on macOS every role is open (M4: detection reads
+// Homebrew's web logs, block_ip uses pf). Every role is listed, in
+// subRoleOrder, and only those (S-173-3).
 func TestM1DarwinGate(t *testing.T) {
-	want := map[string]bool{"patrol": false, "surface": true, "attack": false, "incident": false}
+	want := map[string]bool{"patrol": true, "surface": true, "attack": true, "incident": true}
 	if len(subRoleOrder) != len(subRoles) || len(want) != len(subRoles) {
 		t.Fatalf("roles: order %v, %d defined, %d expected here", subRoleOrder, len(subRoles), len(want))
 	}
@@ -173,6 +172,27 @@ func TestM1DarwinGate(t *testing.T) {
 			t.Errorf("%s on macOS: open %v, want %v", role, open, w)
 		}
 	}
+}
+
+// readMacOS is, for a tool whose empty result can be a true one on a quiet
+// Mac, what shows it read macOS and not another platform's paths (M4, the
+// roles open): ssh_logins names the unified log as its source (the Linux
+// reader names auth.log or the journal); file_changes walked roots that
+// are there.
+func readMacOS(tool string, b []byte) bool {
+	var obj map[string]any
+	if json.Unmarshal(b, &obj) != nil {
+		return false
+	}
+	switch tool {
+	case "ssh_logins":
+		s, _ := obj["source"].(string)
+		return strings.HasPrefix(s, "the unified log")
+	case "file_changes":
+		r, _ := obj["roots"].([]any)
+		return len(r) > 0
+	}
+	return false
 }
 
 // needsSetting is the setting a tool reads from: when the product's
@@ -204,7 +224,7 @@ func TestM1DarwinToolsReadThePlatform(t *testing.T) {
 		t.Skip("runs on macOS (the CI macos job)")
 	}
 	env := productEnv(t)
-	for _, role := range []string{"patrol", "incident"} {
+	for _, role := range []string{"patrol", "attack", "incident"} {
 		t.Run(role, func(t *testing.T) {
 			r, missing, open := roleFor(role, "darwin")
 			// SHENTU_M1_PROBE=1 runs every tool of a closed role (S-173-1),
@@ -212,7 +232,7 @@ func TestM1DarwinToolsReadThePlatform(t *testing.T) {
 			// looks clean and its shape (never its output: it is this host's).
 			probe := !open && os.Getenv("SHENTU_M1_PROBE") == "1"
 			if !open && !probe {
-				t.Skipf("M1: %s is closed on macOS until the platform line's tools read macOS (plan f98c3c, m1-enable); not available there: %v", role, missing)
+				t.Fatalf("%s is closed on macOS (M4 opened every role); not available there: %v", role, missing)
 			}
 			if open && len(r.tools) == 0 {
 				t.Fatalf("%s is open on macOS with no tool that works there", role)
@@ -240,6 +260,8 @@ func TestM1DarwinToolsReadThePlatform(t *testing.T) {
 					t.Logf("%s: its setting is empty in the default configuration; not judged", name)
 				case probe:
 					t.Logf("%s: supported %v, looks clean %v, %s", name, tools.SupportedOn(name, "darwin"), looksClean(name, b), shape(b))
+				case looksClean(name, b) && readMacOS(name, b):
+					t.Logf("%s: read macOS and found nothing (%s)", name, shape(b))
 				case looksClean(name, b):
 					t.Errorf("%s on macOS gave an empty result that looks clean (%s)", name, shape(b))
 				}

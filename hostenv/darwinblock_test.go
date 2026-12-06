@@ -97,3 +97,39 @@ func TestDarwinSessionPeers(t *testing.T) {
 		t.Error("a line not understood passed")
 	}
 }
+
+// M4: on macOS the web logs are Homebrew's, at their default paths under
+// both prefixes, listed only when there and never verified (Homebrew's
+// tree is a user's); a log that cannot be looked at says why. JudgeLog
+// gives a rotated file the same answer, whoever owns it.
+func TestDarwinWebLogs(t *testing.T) {
+	h := newFake(true)
+	h.info.GOOS = "darwin"
+	h.files["/opt/homebrew/var/log/nginx/access.log"] = "x\n"
+	h.files["/opt/homebrew/var/log/nginx/error.log"] = ""
+	h.files["/usr/local/var/log/httpd/access_log"] = ""
+	h.files["/usr/local/var/log/httpd/error_log"] = ""
+	got := DarwinCollector{}.WebLogs(h)
+	if got.Status != StatusOK || len(got.Value) != 4 {
+		t.Fatalf("%+v", got)
+	}
+	m := map[string]LogSource{}
+	for _, l := range got.Value {
+		m[l.Path] = l
+		if l.Verified || l.Config != "default (Homebrew)" {
+			t.Errorf("%s: verified %v, config %q", l.Path, l.Verified, l.Config)
+		}
+	}
+	if a := m["/opt/homebrew/var/log/nginx/access.log"]; a.Server != "nginx" || a.Kind != "access" || a.Spec != ngxCombined || a.Reason != ReasonWebUserWritable {
+		t.Errorf("nginx access: %+v", a)
+	}
+	if a := m["/usr/local/var/log/httpd/access_log"]; a.Server != "apache" || a.Kind != "access" || a.Format != "common" || a.Spec != apacheCLF {
+		t.Errorf("httpd access: %+v", a)
+	}
+	if r := JudgeLog(h, "/opt/homebrew/var/log/nginx/access.log.1", WebAccounts{}); r.Verified || r.Reason != ReasonWebUserWritable {
+		t.Errorf("rotated: %+v", r)
+	}
+	if got := (DarwinCollector{}).WebLogs(fakeMac{}); got.Status != StatusOK || len(got.Value) != 0 {
+		t.Errorf("no Homebrew: %+v", got)
+	}
+}

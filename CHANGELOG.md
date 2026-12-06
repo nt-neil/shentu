@@ -33,6 +33,11 @@ Chinese for the zh-TW pages; keep the two in step.
   5900, whatever program listens there) and Remote Management (ARDAgent, 3283) are on, read from the
   listeners and processes. As root, lsof reporting errors, or address lines not understood, make
   the listeners and connections `partial`. Linux and Windows facts are unchanged.
+- macOS: web attack detection reads Homebrew's nginx and Apache logs at their default paths (both
+  prefixes), as unverified sources: Homebrew's folders are a user's, so attempts are reported but a
+  block cannot be approved from Telegram on their word alone. Every role of the agent runs on macOS
+  (patrol, attack and incident too), `attack_attempts` works there, and the automatic incident
+  check is made as on Linux and Windows. A log written elsewhere by the configuration is not read.
 - macOS: `block_ip` and `unblock_ip` work, with pf, in an anchor of their own (`com.apple/shentu`,
   tables `shentu_block4` and `shentu_block6`; `/etc/pf.conf` is not changed). pf has no expiry per
   address, so the patrol removes a block at its first round after its end: up to 30 minutes late,

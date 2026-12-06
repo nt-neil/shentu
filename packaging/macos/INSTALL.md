@@ -12,8 +12,18 @@ What it does on macOS: the read-only survey and patrol (accounts, processes,
 listening ports, launchd jobs and other persistence, SIP, Gatekeeper,
 FileVault, XProtect, the application firewall), macOS updates from Apple's
 catalog, SSH logins from the unified log, the daily report, the Telegram
-bot, and blocking IPs with pf. Web attack detection is not available on
-macOS yet.
+bot, blocking IPs with pf, and web attack detection from Homebrew's nginx
+and Apache logs (see below).
+
+### Web attack detection
+
+The patrol reads Homebrew's nginx and Apache logs at their default paths
+(`/opt/homebrew/var/log/nginx/access.log` and `error.log`,
+`/opt/homebrew/var/log/httpd/access_log` and `error_log`, and the same under
+`/usr/local` on Intel Macs). Homebrew's folders belong to the user who
+installed it, so these logs are never verified: attempts are reported, but
+a block cannot be approved from Telegram on their word alone. A log your
+configuration writes somewhere else is not read.
 
 ### Install
 
@@ -112,7 +122,11 @@ sudo rm -r /etc/shentu /var/db/shentu /var/log/shentu
 
 支援 macOS 15（Sequoia）以上，Apple 晶片（arm64）和 Intel（amd64），在 GitHub 的 macos-15 runner 上檢查。這個壓縮檔裡的程式沒有簽章，也沒有經過 Apple 公證。
 
-macOS 上能做的事：唯讀的盤點和巡邏（帳號、程序、對外開放的連接埠、launchd 工作和其他開機自動執行項目、SIP、Gatekeeper、FileVault、XProtect、應用程式防火牆）、比對 Apple 的系統更新、從 unified log 讀 SSH 登入、每日報告、Telegram bot，以及用 pf 封鎖 IP。macOS 上還沒有網站攻擊偵測。
+macOS 上能做的事：唯讀的盤點和巡邏（帳號、程序、對外開放的連接埠、launchd 工作和其他開機自動執行項目、SIP、Gatekeeper、FileVault、XProtect、應用程式防火牆）、比對 Apple 的系統更新、從 unified log 讀 SSH 登入、每日報告、Telegram bot，用 pf 封鎖 IP，以及從 Homebrew 的 nginx 和 Apache 記錄檔偵測網站攻擊。
+
+### 網站攻擊偵測
+
+巡邏會讀 Homebrew 的 nginx 和 Apache 記錄檔，位置是預設路徑：`/opt/homebrew/var/log/nginx/access.log` 和 `error.log`、`/opt/homebrew/var/log/httpd/access_log` 和 `error_log`；Intel Mac 則是 `/usr/local` 底下的同一組路徑。Homebrew 的資料夾屬於安裝它的使用者，所以這些記錄檔一律視為未驗證的來源：攻擊嘗試會回報，但不能只憑它們從 Telegram 核准封鎖。設定成寫到其他位置的記錄檔不會讀取。
 
 ### 安裝
 

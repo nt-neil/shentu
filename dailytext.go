@@ -84,7 +84,7 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"auto_notsaved":   {"- not saved to the dispatch archive: %d (the slot still counts; see the audit log)\n", "- 沒存進派遣紀錄：%d 次（名額仍然算數；請看稽核日誌）\n"},
 	"auto_skipped":    {"- not dispatched: %s\n", "- 沒有派遣：%s\n"},
 	"auto_useunknown": {"- the month's AI use could not be read (log.jsonl): none were made\n", "- 讀不到本月的 AI 用量（log.jsonl）：一次都沒做\n"},
-	"auto_platform":   {"- automatic incident checks run on Linux and Windows only for now: none were made, and no daily slot was used\n", "- 自動事件調查目前只在 Linux 和 Windows 上執行：一次都沒做，也沒有占用今天的名額\n"},
+	"auto_platform":   {"- automatic incident checks run on Linux, Windows and macOS only for now: none were made, and no daily slot was used\n", "- 自動事件調查目前只在 Linux、Windows 和 macOS 上執行：一次都沒做，也沒有占用今天的名額\n"},
 	"auto_budgetstop": {"- the month's AI budget reached %d%%: automatic checks stopped until next month\n", "- 本月 AI 預算已用到 %d%%：自動調查暫停到下個月\n"},
 	"auto_pending":    {"- waiting for a later round: %d\n", "- 等之後的輪次：%d 個\n"},
 	"auto_untrusted":  {"- stopped: the dispatch archive (%s) cannot be trusted (%s); none are made until its owner and mode are fixed (0700, files 0600, this service's user)\n", "- 已停止：派遣紀錄（%s）不可信（%s）；在修好擁有者和權限之前（目錄 0700、檔案 0600、擁有者是這個服務的使用者）一次都不會做\n"},
