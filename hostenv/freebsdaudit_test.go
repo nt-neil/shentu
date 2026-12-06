@@ -236,26 +236,19 @@ func TestFreeBSDAuditUnknownKeys(t *testing.T) {
 	}
 }
 
-// S-392-4: a UUID right after a letter, digit or _ is masked; one inside a
-// longer run of hex digits is no UUID and stays.
+// S-392-4, N-394-1: every 8-4-4-4-12 hex run is masked, whatever sits
+// around it.
 func TestMaskUUIDBoundary(t *testing.T) {
 	id := "0f3c2b1a-" + "aaaa-4bbb-8ccc-" + "1234567890ab"
+	id2 := "9e8d7c6b-" + "1111-4222-8333-" + "abcdefabcdef"
 	m := &Masker{}
 	m.init()
-	for in, masked := range map[string]bool{
-		"x" + id:                  true,
-		"mod_" + id + ".bin":      true,
-		"g" + id + "z":            true,
-		"9" + id:                  false, // a digit is hex: a longer run
-		"SnippingTool-" + id:      true,
-		"{" + id + "}":            true,
-		id:                        true,
-		"a" + id:                  false, // 9 hex digits first: not a UUID
-		id + "c":                  false,
-		"deadbeef" + id + "-0000": false,
+	for _, in := range []string{
+		"x" + id, "mod_" + id + ".bin", "g" + id + "z", "SnippingTool-" + id, "{" + id + "}", id,
+		"1" + id, "v2" + id, "code" + id, id + "a", id + "deadbeef", "a" + id, "deadbeef" + id + "-0000",
+		id + id2,
 	} {
-		got := m.text(in, true, true)
-		if strings.Contains(got, id) == masked {
+		if got := m.text(in, true, true); strings.Contains(got, id) || strings.Contains(got, id2) {
 			t.Errorf("%q → %q", in, got)
 		}
 	}

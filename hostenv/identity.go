@@ -247,7 +247,11 @@ func (m *Masker) textWith(maskSecrets func(string) string, s string, ips, users 
 		}
 		return m.same(t, "user%d@example.com")
 	})
-	s = m.uuids(s)
+	// Every 8-4-4-4-12 hex run is masked, wherever it sits (S-392-4,
+	// N-394-1): \b kept one right after a letter, digit or _, and a check
+	// for hex around it kept "1<id>" and "<id>deadbeef". A public name of
+	// that shape (a firmware file) is masked too.
+	s = uuidRe.ReplaceAllStringFunc(s, func(t string) string { return m.same(strings.ToUpper(t), "00000000-0000-0000-0000-%012d") })
 	// Names that hold an id's shape go first, whole; then the ids, so a
 	// short name (f3) can no longer split one; then the other names.
 	names := func(hw bool) {
@@ -912,29 +916,4 @@ func JSONUniqueKeys(b []byte) bool {
 			valueDone()
 		}
 	}
-}
-
-// uuids masks every UUID not inside a longer run of hex digits. Letters,
-// digits and _ around it do not hide it (S-392-4): \b did, so an id
-// right after "mod_" or "x" was kept. A hyphen is no boundary either way:
-// "SnippingTool-<id>" stays masked.
-func (m *Masker) uuids(s string) string {
-	hex := func(i int) bool {
-		if i < 0 || i >= len(s) {
-			return false
-		}
-		c := s[i] | 0x20
-		return '0' <= s[i] && s[i] <= '9' || 'a' <= c && c <= 'f'
-	}
-	var b strings.Builder
-	last := 0
-	for _, r := range uuidRe.FindAllStringIndex(s, -1) {
-		if hex(r[0]-1) || hex(r[1]) {
-			continue
-		}
-		b.WriteString(s[last:r[0]])
-		b.WriteString(m.same(strings.ToUpper(s[r[0]:r[1]]), "00000000-0000-0000-0000-%012d"))
-		last = r[1]
-	}
-	return b.String() + s[last:]
 }
