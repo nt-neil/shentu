@@ -1,7 +1,10 @@
 package hostenv
 
 // encodePlistXML writes the values ParsePlist reads as an XML property list: the
-// recorder keeps a masked binary plist this way.
+// recorder keeps a masked binary plist this way. An XML plist's date holds
+// whole seconds (as Apple writes it): a binary date's fraction of a second
+// is lost, so a replay may read a time up to a second earlier than the
+// host did. A null object (bplist 0x00, read as nil) is left out.
 
 import (
 	"bytes"
@@ -56,6 +59,9 @@ func plistXMLValue(b *bytes.Buffer, v any) error {
 	case []any:
 		b.WriteString("<array>")
 		for _, x := range t {
+			if x == nil {
+				continue
+			}
 			if err := plistXMLValue(b, x); err != nil {
 				return err
 			}
@@ -69,6 +75,9 @@ func plistXMLValue(b *bytes.Buffer, v any) error {
 		sort.Strings(keys)
 		b.WriteString("<dict>")
 		for _, k := range keys {
+			if t[k] == nil {
+				continue
+			}
 			plistXMLText(b, "key", k)
 			if err := plistXMLValue(b, t[k]); err != nil {
 				return err

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -141,5 +142,101 @@ func TestMaskWindowsNamesStable(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// N-382-1: a binary plist that does not decode, or cannot be written back,
+// is not kept: never masked as text, read as not recorded on replay. A
+// null object is left out, the rest kept.
+func TestMaskBinaryPlistFailClosed(t *testing.T) {
+	str := func(s string) []byte { return append(bplistLen(5, len(s)), s...) }
+	null := bplistOf([][]byte{{0xd2, 0, 1, 0, 2, 0, 3, 0, 4}, str("lastUserName"), str("x"), str("runner"), {0x00}})
+	big := []byte{0xdf, 0x11, byte(8000 >> 8), byte(8000 & 0xff)}
+	for i := 0; i < 8000; i++ {
+		big = append(big, 0, 1)
+	}
+	for i := 0; i < 8000; i++ {
+		big = append(big, 0, 2)
+	}
+	over := bplistOf([][]byte{big, str("lastUserName"), str("runner")})
+	if _, err := ParsePlist(over); err == nil {
+		t.Fatal("the over-budget plist decodes: the test does not test")
+	}
+	pn := &entry{Op: "file", Path: "/Library/Preferences/null.plist", data: null}
+	po := &entry{Op: "file", Path: "/Library/Preferences/over.plist", data: over}
+	(&Masker{Users: []string{"runner"}}).apply([]*entry{pn, po})
+	for _, e := range []*entry{pn, po} {
+		if bytes.Contains(e.data, []byte("runner")) {
+			t.Errorf("%s keeps the name", e.Path)
+		}
+	}
+	if v, err := ParsePlist(pn.data); err != nil || PlistString(v.(map[string]any), "lastUserName") != "user1" {
+		t.Errorf("null object: %v %v\n%s", v, err, pn.data)
+	}
+	if po.Err != "unmaskable" || string(po.data) != unmaskable {
+		t.Errorf("over budget kept: err %q, %q", po.Err, po.data)
+	}
+	dir := filepath.Join(t.TempDir(), "fx")
+	rec := &Recorder{got: map[string]*entry{po.key(): po}}
+	if err := rec.Save(dir, nil); err != nil {
+		t.Fatal(err)
+	}
+	rp, err := LoadReplay(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rp.ReadFile(po.Path); !errors.Is(err, ErrNotRecorded) {
+		t.Errorf("replay of an unmaskable plist: %v", err)
+	}
+}
+
+// S-382-1: only version keys keep four dotted numbers in a version plist,
+// XML or binary; Homebrew's folders keep them in paths and names only.
+func TestMaskMacVersionsNarrow(t *testing.T) {
+	str := func(s string) []byte { return append(bplistLen(5, len(s)), s...) }
+	info := &entry{Op: "file", Path: "/Applications/X.app/Contents/Info.plist", data: bplistOf([][]byte{
+		{0xd2, 0, 1, 0, 2, 0, 3, 0, 4}, str("CFBundleVersion"), str("ServerAddress"), str("27.0.1.1"), str("203.0.113.45")})}
+	xinfo := &entry{Op: "file", Path: "/Applications/Y.app/Contents/Info.plist", data: []byte(
+		"<plist><dict><key>CFBundleShortVersionString</key><string>16.4.1.2</string><key>ServerAddress</key><string>203.0.113.45</string></dict></plist>")}
+	conf := &entry{Op: "file", Path: "/opt/homebrew/Cellar/nginx/1.27.0/.bottle/etc/nginx/nginx.conf", data: []byte("listen 203.0.113.45:80;\n")}
+	(&Masker{}).apply([]*entry{info, xinfo, conf})
+	for _, c := range []struct {
+		e   *entry
+		key string
+		ver string
+	}{{info, "CFBundleVersion", "27.0.1.1"}, {xinfo, "CFBundleShortVersionString", "16.4.1.2"}} {
+		v, err := ParsePlist(c.e.data)
+		if err != nil {
+			t.Fatalf("%s: %v", c.e.Path, err)
+		}
+		m := v.(map[string]any)
+		if PlistString(m, c.key) != c.ver || PlistString(m, "ServerAddress") == "203.0.113.45" {
+			t.Errorf("%s: %v", c.e.Path, m)
+		}
+	}
+	if strings.Contains(string(conf.data), "203.0.113.45") {
+		t.Errorf("a file below Cellar keeps an address: %s", conf.data)
+	}
+}
+
+// S-382-3: of two reads of one file or folder, the fuller is kept: not cut
+// short, or with the larger cap; equal ones keep the first.
+func TestRecorderKeepsFullerRead(t *testing.T) {
+	r := &Recorder{got: map[string]*entry{}}
+	r.put(&entry{Op: "file", Path: "/a", data: []byte("head"), limit: 4096})
+	r.put(&entry{Op: "file", Path: "/a", data: []byte("whole")})
+	r.put(&entry{Op: "file", Path: "/b", data: []byte("whole")})
+	r.put(&entry{Op: "file", Path: "/b", data: []byte("head"), limit: 4096})
+	r.put(&entry{Op: "file", Path: "/c", Err: "truncated", limit: 1 << 20})
+	r.put(&entry{Op: "file", Path: "/c", data: []byte("small"), limit: 4096})
+	r.put(&entry{Op: "dir", Path: "/d", Names: []string{"x"}, limit: 1, cut: true})
+	r.put(&entry{Op: "dir", Path: "/d", Names: []string{"x", "y"}})
+	for k, want := range map[string]string{"/a": "whole", "/b": "whole", "/c": "small"} {
+		if got := string(r.got["file\x00"+k].data); got != want {
+			t.Errorf("%s: %q, want %q", k, got, want)
+		}
+	}
+	if n := r.got["dir\x00/d"].Names; len(n) != 2 {
+		t.Errorf("folder: %v", n)
 	}
 }
