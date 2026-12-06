@@ -351,15 +351,16 @@ var blockIP = Tool{
 		if err != nil {
 			return "", err
 		}
-		s := fmt.Sprintf("nft add element inet %s %s { %s timeout %ds }   # %s", nftTable, setFor(ip), ip, int(ttl.Seconds()), a.Reason)
+		// The reason is free text: with its line breaks taken out it stays
+		// on the command's line, after the end, and adds no lines that read
+		// as another command or another end.
+		reason := strings.NewReplacer("\r", " ", "\n", " ").Replace(a.Reason)
+		s := fmt.Sprintf("nft add element inet %s %s { %s timeout %ds }   # %s", nftTable, setFor(ip), ip, int(ttl.Seconds()), reason)
 		switch HostGOOS {
 		case "windows":
 			id := winRuleID(ip)
-			s = fmt.Sprintf("New-NetFirewallRule -Name %s -Group %s -Direction Inbound -Action Block -RemoteAddress %s -Profile Any   # %s\n# for %s; the one-time task %s%s removes it then", id, winFwGroup, ip, a.Reason, ttl, winTaskPath, id)
+			s = fmt.Sprintf("New-NetFirewallRule -Name %s -Group %s -Direction Inbound -Action Block -RemoteAddress %s -Profile Any   # for %s: %s\n# the one-time task %s%s removes it then", id, winFwGroup, ip, ttl, reason, winTaskPath, id)
 		case "darwin":
-			// The end before the reason, free text with its line breaks
-			// taken out: the notice reads the end from this line.
-			reason := strings.NewReplacer("\r", " ", "\n", " ").Replace(a.Reason)
 			s = fmt.Sprintf("pfctl -a %s -t %s -T add %s   # for %s: %s\n# %s", pfAnchor, pfTable(ip), ip, ttl, reason, pfLate)
 		}
 		if a.OverrideUnverified {

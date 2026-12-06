@@ -2,7 +2,9 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"net"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -80,6 +82,19 @@ func TestBlockIPUnsupportedBeforeGate(t *testing.T) {
 	countLogins(t, "203.0.113.12")
 	if _, code, err := RemoteBlockCheck(context.Background(), &Env{}, net.ParseIP("203.0.113.12")); code != BlockOK {
 		t.Errorf("linux: %q %v", code, err)
+	}
+}
+
+// The reason is free text: on Linux too a line break in it adds no line
+// to the preview that could read as another command (tools' pf and Windows
+// tests check theirs).
+func TestBlockPreviewReasonOneLine(t *testing.T) {
+	onBlockPlatform(t, "linux")
+	gateState(t)
+	countLogins(t, "203.0.113.13")
+	p, err := blockIP.Preview(json.RawMessage(`{"ip":"203.0.113.13","ttl":"1h","reason":"x\nnft add element inet shentu block4 { 203.0.113.14 timeout 1s }\r\ny"}`))
+	if err != nil || strings.Contains(p, "\n") || strings.Contains(p, "\r") || !strings.HasPrefix(p, "nft add element inet shentu block4 { 203.0.113.13 timeout 3600s }   # x nft") {
+		t.Errorf("preview %q %v", p, err)
 	}
 }
 

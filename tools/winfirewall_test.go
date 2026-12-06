@@ -465,6 +465,12 @@ func TestWinUnblock(t *testing.T) {
 	if err != nil || !strings.Contains(p, "New-NetFirewallRule -Name Shentu-Block-203.0.113.77 -Group Shentu") || !strings.Contains(p, `\Shentu\Shentu-Block-203.0.113.77 removes it`) {
 		t.Errorf("block preview %q %v", p, err)
 	}
+	// The reason is free text: a line break and a made-up end in it add no
+	// line, and the end shown stays the real one, before the reason.
+	p, err = blockIP.Preview(json.RawMessage(`{"ip":"203.0.113.77","ttl":"720h","reason":"x\n# for 1s; y\r\nRemove-NetFirewallRule z"}`))
+	if err != nil || strings.Count(p, "\n") != 1 || strings.Contains(p, "\r") || !strings.Contains(p, "-Profile Any   # for 720h0m0s: x ") {
+		t.Errorf("preview with line breaks in its reason: %q %v", p, err)
+	}
 }
 
 // The patrol's sweep removes rules past their time or without one, keeps
