@@ -220,7 +220,8 @@ Chinese for the zh-TW pages; keep the two in step.
   guards what follows. The name before it must be the file's import of that module: another object's
   `abort`, a name assigned again, or a module of the project is not one. `from flask import Flask` no
   longer counts as binding the name `flask` again, for this and for a sanitizer called through its
-  module.
+  module. An exit call (`abort(...)`, `die()`, `wp_die(...)`, `bottle.abort(...)`) ends the request only
+  when it is the whole statement: `abort(403) if x else None` and `abort(403) or None` no longer do.
 
 ### Upgrade notes
 
@@ -236,6 +237,9 @@ Chinese for the zh-TW pages; keep the two in step.
 - Python: `abort(...)` through a module imported under another name (`import flask as fl`,
   `fl.abort(403)`) is not taken as ending the request: the alias reads as a name bound again, as it
   does for a sanitizer called through it.
+- Python: a file scanned on its own cannot see a module of the project named like a framework (a
+  `flask.py` of the project), so `flask.abort(...)` there is taken as Flask's, as a sanitizer called
+  through such a module is; a project scan tells them apart.
 - `block_ip` on Windows, as on Linux: the address in `SSH_CLIENT` is compared as written (not
   normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and a
   session opened between the connection table's read and the rule being written is not protected.
