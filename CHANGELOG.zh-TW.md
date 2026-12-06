@@ -20,6 +20,9 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - PHP：變數沒有寫型別，但程式碼看得出物件屬於哪個類別時，呼叫它的方法現在會接到那個類別的方法，同一個檔案或專案裡其他檔案都算：`get_c` 的每個 `return` 都是 `new C(...)` 時的 `$c = get_c()` 和 `get_c()->m()`；方法的每個 `return` 都是 `new self`、`new C(...)` 或 `self::$instance`，而且 `$instance` 是 `private static` 屬性、類別裡每次寫入它都是 `new self` 或 `new C(...)` 時的 `$c = C::instance()` 和 `C::instance()->m()`；`make`（宣告在 `K` 或 `K` 繼承的類別）的每個 `return` 都是 `new static` 時的 `K::make()->m()`，類別是 `K`；以及在宣告屬性 `c` 的類別方法裡寫 `$this->c->m()`，條件是 `c` 宣告了類別型別（`private C $c`，或寫在 `__construct(private C $c)` 的參數裡），或是沒寫型別的 private，而且檔案裡每一處 `->c` 都是 `$this->c = new C(...)`（同一個類別）或 `$this->c->...`。
 - PHP：用別名引入的類別（`use Lib\K as KK;` 之後寫 `new KK()`、`KK::m()`）現在找得到：索引原本把別名記成類別本身的名稱（`K`），所以這種呼叫不會追進去。群組 use（`use Lib\{K as KK};`）和 `use A, B as C;` 的每一項都會建索引，`use function`、`use const` 不算類別。use 寫出完整名稱、但專案裡沒有的類別（例如在 vendor/ 裡）不追進去，原本會接到專案裡同名的類別。完整寫出的名稱（`new \KK()`、`new \K()`）不套用 use；一個檔案有多個 namespace 時，只追完整寫出的名稱，因為 use 和 namespace 只在檔案的一部分有效。singleton 的 `self::$i instanceof C` 和 `$this->c instanceof C` 都算成讀取。
 - TypeScript（.tsx）：JSX tag 帶型別參數時（`<List<Item> value={v} />`、`<List<Item>>{...}</List>`、`<ui.List<A<B>> />`），型別參數在對應的 `>` 結束，tag 會讀到真正的結尾。之前型別參數的 `>` 被當成 tag 結尾，後面的屬性被當成文字；自閉合的 tag 一直沒有關上，檔案其餘部分沒有分析，之後的程式碼（包括 sink）也不會報告。
+- 規則：`verify-off` 類別也收 CWE-295，也就是程式碼把 TLS 憑證檢查關掉（原本只收 CWE-347，token 的簽章沒有檢查）；類別名稱改為「跳過簽章或憑證驗證」。新增一條規則，tier 是 `info`：
+  - `python-verify-off-tls`：`ssl._create_unverified_context()`；requests 或 httpx 的呼叫或 client 帶 `verify=False`；aiohttp 的 session 呼叫或 `TCPConnector` 帶 `ssl=False` 或 `verify_ssl=False`；urllib3 的 `PoolManager(cert_reqs='CERT_NONE')`；python-ldap 的 `set_option(..., OPT_X_TLS_NEVER)` 或 `OPT_X_TLS_ALLOW`。只報寫在呼叫裡的開關：從設定讀出的值、CA 憑證檔、預設的 context 都不回報。`verify=False` 不論接收者都算；`ssl=False` 只算 aiohttp 建立的物件，或名稱是 session 這類的接收者，因為在其他 client（redis、key-value store）上它可能只是不用 TLS。
+  - 新增三個 bench 案例：apache-airflow-providers-databricks（CVE-2026-32794）和 lemur（CVE-2026-44305）都抓到；DIRAC（CVE-2026-61668）還抓不到，因為呼叫寫在字串樣板裡。cves 最多可以放 140 個案例。
 
 ### 升級說明
 
@@ -36,6 +39,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - Windows 上，setup 會立刻重新啟動執行中的 `Shentu` 服務，巡邏進行到一半也一樣：這一輪的進度不會存下來，下一輪可能再送一次同樣的告警。
 - Windows 上的 `shentu setup` 不會安裝 Ollama。
 - Windows 上的 `block_ip`：到期工作的開始時間寫明 UTC 時差；如果到期工作沒有準時執行（例如封鎖期間改了主機的時間或時區），patrol 會在封鎖到期後的下一輪移除規則。
+- `python-verify-off-tls` 讀不到把屬性設成固定值來關掉的檢查（`session.verify = False`、`ctx.verify_mode = ssl.CERT_NONE`、`ssl._create_default_https_context = ssl._create_unverified_context`）、經過 from-import 或 import 別名的呼叫（`from requests import get`、`import ssl as s`），也讀不到放在變數裡的選項（`requests.get(u, **opts)`）。`verify=False` 包在其他引數裡時（`requests.post(u, json=dict(verify=False))`）也會報，不限於呼叫本身的關鍵字引數。另外也讀不到：用 `with` 或 `async with` 綁定的 aiohttp session（`async with aiohttp.ClientSession() as s`），或從參數、函式回傳拿到、名稱不同（`s`、`get_session()`）的 session 帶 `ssl=False`；httpx 傳入已關掉檢查的 context（先 `ctx.verify_mode = ssl.CERT_NONE` 再 `httpx.Client(verify=ctx)`）；urllib3 的 `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`。
 
 - 一個檔案的跨檔追蹤報到另一個檔案的發現，如果超過「每條規則每個檔案 20 筆」的上限而沒有列出，另一個檔案的那一行仍可能標上 `checked_by`（不會移到 `checked`）：上限沒列出的筆數只記在追蹤的那個檔案，沒有記到發現所在的檔案。
 - PHP 有多個 namespace 的檔案：檔案裡的 use 別名一律不推斷；同一個檔案裡宣告兩次的類別名稱不追；沒有 namespace 的類別寫在這種檔案的 `namespace { }` 區塊裡時（`namespace A {} namespace { class K {} }`），用 `\K` 找不到。

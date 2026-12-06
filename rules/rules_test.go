@@ -32,7 +32,7 @@ var (
 		"crlf":             {"CWE-93", "CWE-77"},
 
 		"prototype-pollution": {"CWE-1321"},
-		"verify-off":          {"CWE-347"},
+		"verify-off":          {"CWE-347", "CWE-295"},
 	}
 	contexts   = map[string]bool{"html": true, "attr": true, "url": true, "js": true}
 	severities = map[string]bool{"critical": true, "high": true, "medium": true, "low": true}
