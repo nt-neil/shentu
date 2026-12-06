@@ -12,7 +12,7 @@ import (
 )
 
 // PR A (old Linux): block_ip's nft commands, as written, against the nft of
-// Debian 11 (0.9.8), Ubuntu 20.04 and EL8 (0.9.3): the table, an element
+// Debian 11 (0.9.8), Ubuntu 20.04 (0.9.3) and EL8 (1.0.4): the table, an element
 // with a timeout in each set, read back, removed. Only in the oldlinux
 // workflow's containers (NET_ADMIN, the runner's kernel), never on a
 // machine of ours. With SHENTU_LIVE_FIREWALLD=1, it also says whether a

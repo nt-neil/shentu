@@ -28,8 +28,22 @@ func TestNFTMissing(t *testing.T) {
 	want("preview", err)
 	_, err = blockIP.Run(context.Background(), &Env{}, args)
 	want("block", err)
-	_, err = unblockIP.Run(context.Background(), &Env{}, json.RawMessage(`{"ip":"203.0.113.77"}`))
+	un := json.RawMessage(`{"ip":"203.0.113.77"}`)
+	_, err = unblockIP.Preview(un) // S-376-1: refused at the preview already
+	want("unblock preview", err)
+	_, err = unblockIP.Run(context.Background(), &Env{}, un)
 	want("unblock", err)
+	// N-376-1: elsewhere (macOS) unblock_ip is not supported, as block_ip,
+	// in its preview and its run, whatever nft there is.
+	onBlockPlatform(t, "darwin")
+	for what, f := range map[string]func() error{
+		"darwin unblock preview": func() error { _, err := unblockIP.Preview(un); return err },
+		"darwin unblock":         func() error { _, err := unblockIP.Run(context.Background(), &Env{}, un); return err },
+	} {
+		if err := f(); codeOf(err) != BlockUnsupported || !strings.Contains(err.Error(), "not supported on darwin") {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
 	if prevP != "/usr/sbin/nft" {
 		t.Errorf("nft is run as %s, not by its absolute path", prevP)
 	}
