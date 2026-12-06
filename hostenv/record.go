@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -47,6 +48,11 @@ type entry struct {
 	Stat      *FileStat `json:"stat,omitempty"`
 
 	data []byte // blob contents while in memory
+	// How fully it was read, while recording (put keeps the fuller of two
+	// reads of one key): limit is the cap asked for (0: none), cut that
+	// the answer was cut short.
+	limit int64
+	cut   bool
 }
 
 func (e *entry) key() string {
@@ -100,6 +106,8 @@ func codeErr(code, path string) error {
 		return ErrNotRegular
 	case code == "no_stat":
 		return ErrNoStat
+	case code == "unmaskable":
+		return fmt.Errorf("%w: %s (a binary plist that could not be masked)", ErrNotRecorded, path)
 	}
 	return errors.New(strings.TrimPrefix(code, "other:"))
 }
@@ -118,10 +126,32 @@ func NewRecorder(inner Source) *Recorder {
 	return &Recorder{Inner: inner, info: inner.Info(), got: map[string]*entry{}}
 }
 
+// put keeps the first answer to a request: the facts returned from a
+// recording are built from it, and a later read of the same thing (the
+// survey after Collect) must not replace what they saw. A fuller read of
+// the same file or folder (not cut short, or a larger cap: ReadFile after
+// ReadFileMax(p, 4096)) does replace it, since a replay answers both from
+// one entry.
 func (r *Recorder) put(e *entry) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.got[e.key()] = e
+	e.cut = e.cut || e.Truncated || e.Err == "truncated"
+	if old, ok := r.got[e.key()]; !ok || fuller(e, old) {
+		r.got[e.key()] = e
+	}
+}
+
+func fuller(e, old *entry) bool {
+	if e.cut != old.cut {
+		return old.cut
+	}
+	capOf := func(x *entry) int64 {
+		if x.limit <= 0 {
+			return math.MaxInt64
+		}
+		return x.limit
+	}
+	return capOf(e) > capOf(old)
 }
 
 func (r *Recorder) Info() SourceInfo { return r.info }
@@ -161,7 +191,7 @@ func (r *Recorder) Lstat(path string) (FileStat, error) {
 // ReadFileNoFollowMax records under the same key as ReadFile.
 func (r *Recorder) ReadFileNoFollowMax(path string, max int64) ([]byte, error) {
 	b, err := ReadFileNoFollowMax(r.Inner, path, max)
-	r.put(&entry{Op: "file", Path: path, Err: errCode(err), data: b})
+	r.put(&entry{Op: "file", Path: path, Err: errCode(err), data: b, limit: max})
 	return b, err
 }
 
@@ -169,14 +199,14 @@ func (r *Recorder) ReadFileNoFollowMax(path string, max int64) ([]byte, error) {
 // same key as ReadFile.
 func (r *Recorder) ReadFileIfSameMax(path string, want FileStat, max int64) ([]byte, error) {
 	b, err := ReadFileIfSameMax(r.Inner, path, want, max)
-	r.put(&entry{Op: "file", Path: path, Err: errCode(err), data: b})
+	r.put(&entry{Op: "file", Path: path, Err: errCode(err), data: b, limit: max})
 	return b, err
 }
 
 // ReadFileMax records under the same key as ReadFile.
 func (r *Recorder) ReadFileMax(path string, max int64) ([]byte, error) {
 	b, err := ReadFileMax(r.Inner, path, max)
-	r.put(&entry{Op: "file", Path: path, Err: errCode(err), data: b})
+	r.put(&entry{Op: "file", Path: path, Err: errCode(err), data: b, limit: max})
 	return b, err
 }
 
@@ -198,7 +228,7 @@ func (r *Recorder) ReadDir(path string) ([]string, error) {
 // those (it cannot tell there were more).
 func (r *Recorder) ReadDirMax(path string, n int) ([]string, bool, error) {
 	names, more, err := ReadDirMax(r.Inner, path, n)
-	r.put(&entry{Op: "dir", Path: path, Err: errCode(err), Names: names})
+	r.put(&entry{Op: "dir", Path: path, Err: errCode(err), Names: names, limit: int64(n), cut: more})
 	return names, more, err
 }
 
