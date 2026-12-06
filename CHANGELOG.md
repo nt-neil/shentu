@@ -21,6 +21,13 @@ Chinese for the zh-TW pages; keep the two in step.
   security run does), not a regular file, under 1 MB or dated ahead of the clock, or pkg's answer is
   not understood, it says it cannot tell, never that nothing is vulnerable. The base system's patches
   are not checked yet.
+- FreeBSD: `shentu service install|uninstall|start|stop|status [--bot]`, run as root. Cron runs the
+  patrol every 30 minutes and the daily report at 09:00 (`/usr/local/etc/cron.d/shentu`); the bot runs
+  under daemon(8) from rc.d (`/usr/local/etc/rc.d/shentu_bot`), started again 30 seconds after it
+  ends. Logs go to `/var/log/shentu` (root's alone), rotated by newsyslog. The only system setting
+  changed is `shentu_bot_enable` in `/etc/rc.conf`, written and removed with sysrc; uninstall removes
+  the rest and keeps the logs. The binary must be root's alone, with every folder above it
+  (`/usr/local/shentu/bin/shentu`), or install refuses it.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.
@@ -273,6 +280,10 @@ Chinese for the zh-TW pages; keep the two in step.
   said to be one it cannot tell.
 - Recording host facts for tests masks every string of a UUID's shape, so a public file name of that
   shape is masked too.
+- FreeBSD: there is no release archive or `install.sh` yet (put the binary in
+  `/usr/local/shentu/bin` yourself), and `shentu setup` is for Linux, macOS and Windows.
+- FreeBSD: the bot runs as root under daemon(8), as under launchd on macOS; on Linux systemd runs it
+  as a user of its own (DynamicUser), with its hardening.
 - SSH passwords: each Match block is judged alone, against the global settings. A `Match all` block
   that turns passwords off while the global setting is yes still reports passwords accepted (said
   too much, never too little).

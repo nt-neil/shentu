@@ -1,7 +1,7 @@
 name: freebsd
 
 # BSD F1 (plan 743e09): host facts read as root in a throwaway FreeBSD
-# 14.5 VM (QEMU on an Ubuntu runner; 14.x is the supported line, an EOL
+# 14.5 VM; F3: shentu service installed, run and removed there (QEMU on an Ubuntu runner; 14.x is the supported line, an EOL
 # release is handled as old Linux ones are, separately). Fixtures are
 # recorded only here, uploaded for review and never committed
 # automatically. vmactions/freebsd-vm is third-party: pinned to a full
@@ -99,3 +99,77 @@ jobs:
             replayed.json
             audit.json
           retention-days: 3
+
+  service:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.3" # go.mod's toolchain line
+      - name: build for FreeBSD
+        run: |
+          GOOS=freebsd GOARCH=amd64 go build -trimpath -o shentu .
+          GOOS=freebsd GOARCH=amd64 go test -c -o shentu.test .
+      - name: service install, start, status, uninstall in FreeBSD 14.5
+        timeout-minutes: 12 # a hang fails here, not at the job's 30
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        with:
+          release: "14.5"
+          usesh: true
+          sync: rsync
+          run: |
+            set -e
+            ./shentu.test -test.run 'FreeBSDService' -test.count=1
+            # the binary where it is installed: root's alone, every folder too
+            install -d -o root -g wheel -m 755 /usr/local/shentu /usr/local/shentu/bin
+            install -o root -g wheel -m 755 shentu /usr/local/shentu/bin/shentu
+            S=/usr/local/shentu/bin/shentu
+            snap() { find /etc /usr/local/etc -print | sort > "$1.files"; sha256 -q /etc/rc.conf > "$1.rcconf"; }
+            snap before
+            "$S" service install
+            "$S" service install --bot
+            for f in /usr/local/etc/cron.d/shentu /usr/local/etc/rc.d/shentu_bot /usr/local/etc/newsyslog.conf.d/shentu.conf /var/log/shentu; do
+              stat -f '%Sp %Su:%Sg %N' "$f"
+            done
+            [ "$(stat -f '%Sp %Su' /var/log/shentu)" = "drwx------ root" ] || { echo "FAIL: log folder"; exit 1; }
+            [ "$(stat -f '%Lp %Su' /usr/local/etc/cron.d/shentu)" = "644 root" ] || { echo "FAIL: cron.d file"; exit 1; }
+            [ "$(stat -f '%Lp %Su' /usr/local/etc/rc.d/shentu_bot)" = "555 root" ] || { echo "FAIL: rc.d script"; exit 1; }
+            [ "$(sysrc -n shentu_bot_enable)" = "YES" ] || { echo "FAIL: rc.conf"; exit 1; }
+            newsyslog -nv 2>&1 | grep '/var/log/shentu/' || { echo "FAIL: newsyslog does not read its file"; exit 1; }
+            sleep 3
+            "$S" service status
+            "$S" service status --bot
+            service shentu_bot status
+            ps -ax -o pid,ppid,user,command | grep '[s]hentu'
+            # S-393-1: cron really runs a job in /usr/local/etc/cron.d (a
+            # test one, every minute, beside Shentu's; removed after)
+            printf '*\t*\t*\t*\t*\troot\tumask 077; exec %s version >> /var/log/shentu/cron-ci.log 2>&1\n' "$S" > /usr/local/etc/cron.d/shentu-ci
+            n=0; until [ -s /var/log/shentu/cron-ci.log ]; do n=$((n+1)); [ $n -le 26 ] || { echo "FAIL: cron did not run the job"; exit 1; }; sleep 5; done
+            cat /var/log/shentu/cron-ci.log
+            rm /usr/local/etc/cron.d/shentu-ci /var/log/shentu/cron-ci.log
+            # N-393-1: rotated by newsyslog, bot.log is written again: daemon
+            # -H reopens it on SIGHUP (the bot, with no token here, exits and
+            # daemon starts it again every 30 seconds, writing a line each time)
+            n=0; until [ -s /var/log/shentu/bot.log ]; do n=$((n+1)); [ $n -le 14 ] || { echo "FAIL: bot.log empty"; exit 1; }; sleep 5; done
+            newsyslog -F -f /usr/local/etc/newsyslog.conf.d/shentu.conf
+            ls -la /var/log/shentu
+            [ -e /var/log/shentu/bot.log.0.bz2 ] || { echo "FAIL: not rotated"; exit 1; }
+            n=0; until [ -s /var/log/shentu/bot.log ]; do n=$((n+1)); [ $n -le 14 ] || { echo "FAIL: bot.log not written after rotation"; exit 1; }; sleep 5; done
+            ls -la /var/log/shentu
+            "$S" service stop --bot
+            if service shentu_bot status; then echo "FAIL: still running after stop"; exit 1; fi
+            "$S" service start --bot
+            sleep 2
+            service shentu_bot status
+            "$S" service uninstall --bot
+            "$S" service uninstall
+            snap after
+            diff before.files after.files
+            cmp before.rcconf after.rcconf
+            [ ! -e /var/run/shentu_bot.pid ] || { echo "FAIL: pid file left"; exit 1; }
+            if ps -ax -o command | grep '[s]hentu'; then echo "FAIL: a process left"; exit 1; fi
+            "$S" service status
+            "$S" service status --bot
+            ls -la /var/log/shentu # logs stay, as on macOS
