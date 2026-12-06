@@ -63,6 +63,20 @@ func sshSettings(f *hostenv.Facts) []Finding {
 			Title: title, Reason: string(reason), Evidence: strings.Join(o.Value.Unread, ", ")})
 		return out
 	}
+	if pw == "no" && (o.Value.MatchPassword == "unknown" || o.Value.Match == "unknown") {
+		// Passwords off for everyone, but a Match block not read may turn
+		// them on for some users (N-390-1).
+		// A file not read has its reason; an Include in a Match block or a
+		// %-token is not followed here.
+		ev, reason := append(o.Value.MatchUnread, o.Value.Unread...), o.Reason
+		if reason == "" {
+			reason = hostenv.ReasonNotCollected
+		}
+		out = append(out, Finding{Check: "ssh.settings", Status: StatusCannotTell, Severity: SevInfo,
+			Title:  "Cannot tell whether a Match block lets some users log in with a password",
+			Reason: string(reason), Evidence: strings.Join(ev, ", ")})
+		return out
+	}
 	// Partial with both settings known: a file read later could not be, so
 	// say so rather than counting the config as complete.
 	return append(out, partialNote("ssh.settings", "Some SSH config files could not be read", o)...)

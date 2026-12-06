@@ -519,7 +519,11 @@ func sshdWith(src Source, config string, defaults map[string]string) Obs[SSHConf
 	cfg := SSHConfig{ConfigPath: config, Settings: defaults}
 	got := map[string]bool{}
 	matchSeen, matchUnknown := false, false
-	var matchBlocks [][]SSHDDirective
+	type fileBlock struct {
+		file string
+		SSHDMatchBlock
+	}
+	var matchBlocks []fileBlock
 	h := sha256.New()
 	reason := Reason("")
 	unknown := func(p string, err error) {
@@ -560,13 +564,16 @@ func sshdWith(src Source, config string, defaults map[string]string) Obs[SSHConf
 		dirs, sawMatch := ParseSSHDConfig(b)
 		matchSeen = matchSeen || sawMatch
 		if sawMatch {
-			matchBlocks = append(matchBlocks, SSHDMatchBlocks(b)...)
+			for _, m := range SSHDMatchBlocks(b) {
+				matchBlocks = append(matchBlocks, fileBlock{p, m})
+			}
 		}
 		for _, d := range dirs {
 			if d.Key == "include" {
 				pat := d.Value
 				if strings.ContainsAny(pat, "%~") { // a token sshd expands: which files is not known here
 					matchUnknown = true
+					cfg.MatchUnread = append(cfg.MatchUnread, p+": Include "+pat)
 				}
 				if !strings.HasPrefix(pat, "/") {
 					pat = path.Join(path.Dir(config), pat)
@@ -600,7 +607,16 @@ func sshdWith(src Source, config string, defaults map[string]string) Obs[SSHConf
 		cfg.Match = "none"
 	}
 	if matchSeen {
-		cfg.MatchPassword = matchPassword(cfg.Settings, matchBlocks, matchUnknown)
+		blocks := make([]SSHDMatchBlock, len(matchBlocks))
+		for i, m := range matchBlocks {
+			blocks[i] = m.SSHDMatchBlock
+			for _, d := range m.Dirs {
+				if d.Key == "include" {
+					cfg.MatchUnread = append(cfg.MatchUnread, m.file+": "+m.Line+": Include "+d.Value)
+				}
+			}
+		}
+		cfg.MatchPassword = matchPassword(cfg.Settings, blocks, matchUnknown)
 	}
 	sort.Strings(cfg.Set)
 	if len(cfg.Unread) > 0 {
@@ -612,7 +628,7 @@ func sshdWith(src Source, config string, defaults map[string]string) Obs[SSHConf
 // matchPassword judges each Match block by SSHPasswordLogin, a setting the
 // block does not set being the global one (UsePAM cannot be set in a
 // Match block). sshd applies a block's first value of a keyword.
-func matchPassword(global map[string]string, blocks [][]SSHDDirective, unknown bool) string {
+func matchPassword(global map[string]string, blocks []SSHDMatchBlock, unknown bool) string {
 	out := "no"
 	if unknown {
 		out = "unknown"
@@ -621,14 +637,14 @@ func matchPassword(global map[string]string, blocks [][]SSHDDirective, unknown b
 		s := map[string]string{"usepam": global["usepam"]}
 		for _, k := range []string{"passwordauthentication", "kbdinteractiveauthentication"} {
 			s[k] = global[k]
-			for _, d := range b {
+			for _, d := range b.Dirs {
 				if d.Key == k {
 					s[k] = d.Value
 					break
 				}
 			}
 		}
-		for _, d := range b {
+		for _, d := range b.Dirs {
 			if d.Key == "include" { // what it sets in this block is not read here
 				s["passwordauthentication"] = "unknown"
 			}

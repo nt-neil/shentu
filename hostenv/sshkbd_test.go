@@ -3,6 +3,7 @@ package hostenv
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -40,11 +41,16 @@ func TestSSHDPasswordFromFiles(t *testing.T) {
 		goos, conf      string
 		global, inMatch string
 	}{
-		// RHEL 9's file: UsePAM yes, keyboard-interactive left at OpenSSH's yes
-		"rhel no kbd line": {"linux", "PasswordAuthentication no\nUsePAM yes\n", "yes", ""},
+		// Made up: a file with UsePAM yes that leaves keyboard-interactive at
+		// OpenSSH's yes. The recorded RHEL-family files (rocky9, alma8,
+		// al2023) set KbdInteractiveAuthentication (or its old name) no.
+		"pam, no kbd line": {"linux", "PasswordAuthentication no\nUsePAM yes\n", "yes", ""},
 		// Ubuntu 20.04's file writes the old name
-		"challenge-response alias":    {"linux", "ChallengeResponseAuthentication no\nPasswordAuthentication no\nUsePAM yes\n", "no", ""},
-		"debian 12":                   {"linux", "KbdInteractiveAuthentication no\nUsePAM yes\n", "yes", ""}, // PasswordAuthentication left at yes
+		"challenge-response alias": {"linux", "ChallengeResponseAuthentication no\nPasswordAuthentication no\nUsePAM yes\n", "no", ""},
+		"debian 12":                {"linux", "KbdInteractiveAuthentication no\nUsePAM yes\n", "yes", ""}, // PasswordAuthentication left at yes
+		// Recorded on the runner (less the 5 lines the action adds): it sets
+		// none of the three, so FreeBSD's defaults decide: PasswordAuthentication
+		// no, keyboard-interactive and UsePAM yes (TestFreeBSDStockSSHDPath).
 		"freebsd stock":               {"freebsd", string(stock), "yes", ""},
 		"match turns on passwords":    {"linux", "PasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM yes\nMatch User ops\n  PasswordAuthentication yes\n", "no", "yes"},
 		"match turns on kbd with pam": {"linux", "PasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM yes\nMatch Address 10.0.0.0/8\n  KbdInteractiveAuthentication yes\n", "no", "yes"},
@@ -76,5 +82,41 @@ func TestWindowsSSHDNoPAM(t *testing.T) {
 	ssh := WindowsCollector{}.Collect(context.Background(), w).RemoteAccess.SSH
 	if s := ssh.Value.Settings; ssh.Status != StatusOK || s["usepam"] != "no" || SSHPasswordLogin(s) != "no" {
 		t.Errorf("windows sshd: %+v", ssh)
+	}
+}
+
+// The recorded FreeBSD stock sshd_config takes the new path: no
+// PasswordAuthentication, keyboard-interactive and UsePAM not set (both
+// yes by FreeBSD's defaults), and the finding comes from them (S-390-2).
+func TestFreeBSDStockSSHDPath(t *testing.T) {
+	stock, err := os.ReadFile("testdata/freebsd/sshd/sshd_config.14.5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newFake(true)
+	h.info.GOOS = "freebsd"
+	h.files[SSHDConfigPath] = string(stock)
+	c := sshdWith(h, SSHDConfigPath, FreeBSDSSHDDefaults()).Value
+	s := c.Settings
+	if len(c.Set) != 0 || s["passwordauthentication"] != "no" || s["kbdinteractiveauthentication"] != "yes" || s["usepam"] != "yes" {
+		t.Fatalf("stock: set %v, settings %v", c.Set, s)
+	}
+	if SSHPasswordLogin(s) != "yes" || !strings.Contains(SSHPasswordWhy(s), "UsePAM") {
+		t.Errorf("stock: %s (%s)", SSHPasswordLogin(s), SSHPasswordWhy(s))
+	}
+}
+
+// What keeps a Match block's answer unknown is named (N-390-1).
+func TestSSHDMatchUnread(t *testing.T) {
+	h := newFake(true)
+	h.files[SSHDConfigPath] = "PasswordAuthentication no\nKbdInteractiveAuthentication no\nMatch User ops\n  Include /etc/ssh/ops.conf\n"
+	c := sshdWith(h, SSHDConfigPath, SSHDDefaults()).Value
+	if c.MatchPassword != "unknown" || strings.Join(c.MatchUnread, "|") != SSHDConfigPath+": Match User ops: Include /etc/ssh/ops.conf" {
+		t.Errorf("include in a block: %q %q", c.MatchPassword, c.MatchUnread)
+	}
+	h.files[SSHDConfigPath] = "PasswordAuthentication no\nKbdInteractiveAuthentication no\nInclude /etc/ssh/users/%u.conf\n"
+	c = sshdWith(h, SSHDConfigPath, SSHDDefaults()).Value
+	if c.Match != "unknown" || strings.Join(c.MatchUnread, "|") != SSHDConfigPath+": Include /etc/ssh/users/%u.conf" {
+		t.Errorf("%%u include: %q %q", c.Match, c.MatchUnread)
 	}
 }

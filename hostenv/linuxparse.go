@@ -394,23 +394,34 @@ func sshdAlias(k string) string {
 	return k
 }
 
-// SSHDMatchBlocks returns the directives of each Match block in b
-// (keywords lower-cased and aliased, first argument lower-cased; Include
-// lines keep key "include").
-func SSHDMatchBlocks(b []byte) [][]SSHDDirective {
-	var blocks [][]SSHDDirective
+// SSHDMatchBlock is one Match block: its Match line as written, and its
+// directives (keywords lower-cased and aliased, first argument
+// lower-cased; Include lines keep key "include" and the path as written).
+type SSHDMatchBlock struct {
+	Line string
+	Dirs []SSHDDirective
+}
+
+// SSHDMatchBlocks returns the Match blocks of b.
+func SSHDMatchBlocks(b []byte) []SSHDMatchBlock {
+	var blocks []SSHDMatchBlock
 	for _, l := range strings.Split(string(b), "\n") {
 		k, args := sshdLine(l)
 		if k == "" || len(args) == 0 {
 			continue
 		}
 		if k == "match" {
-			blocks = append(blocks, nil)
+			blocks = append(blocks, SSHDMatchBlock{Line: strings.TrimSpace(l)})
 			continue
 		}
-		if len(blocks) > 0 {
-			blocks[len(blocks)-1] = append(blocks[len(blocks)-1], SSHDDirective{sshdAlias(k), strings.ToLower(args[0])})
+		if len(blocks) == 0 {
+			continue
 		}
+		d := SSHDDirective{sshdAlias(k), strings.ToLower(args[0])}
+		if k == "include" {
+			d.Value = strings.Join(args, " ")
+		}
+		blocks[len(blocks)-1].Dirs = append(blocks[len(blocks)-1].Dirs, d)
 	}
 	return blocks
 }

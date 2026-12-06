@@ -156,8 +156,9 @@ func rebootRisks(r hostenv.RebootPending) []Risk {
 // read: a Match User may change it for one user) is the global setting
 // every user's; one a file sets is taken as it is, sshd's default only
 // where it is known: OpenSSH's (PasswordAuthentication and
-// KbdInteractiveAuthentication yes, UsePAM no), which no family read here
-// patches (an unknown distribution: unknown). Passwords are taken by
+// KbdInteractiveAuthentication yes, UsePAM no) on the Linux families read
+// here, FreeBSD's own (the collector's FreeBSDSSHDDefaults: UsePAM and
+// keyboard-interactive yes); an unknown distribution: unknown. Passwords are taken by
 // hostenv.SSHPasswordLogin's rule: PAM asks for one through
 // KbdInteractiveAuthentication.
 func sshPasswordLogin(c hostenv.SSHConfig, family string) string {
@@ -168,7 +169,7 @@ func sshPasswordLogin(c hostenv.SSHConfig, family string) string {
 	s := map[string]string{}
 	for _, k := range []string{"passwordauthentication", "kbdinteractiveauthentication", "usepam"} {
 		v := strings.ToLower(c.Settings[k])
-		if !slices.Contains(c.Set, k) && !slices.Contains([]string{"debian", "rhel", "suse", "alpine", "arch"}, family) {
+		if !slices.Contains(c.Set, k) && !slices.Contains([]string{"debian", "rhel", "suse", "alpine", "arch", "freebsd"}, family) {
 			v = "unknown"
 		}
 		s[k] = v

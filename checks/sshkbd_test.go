@@ -36,3 +36,27 @@ func TestSSHPasswordByPAMAndMatch(t *testing.T) {
 		}
 	}
 }
+
+// Passwords off for everyone, but a Match block that could not be judged:
+// cannot_tell, naming the block (N-390-1).
+func TestSSHMatchUnknownSaid(t *testing.T) {
+	for name, c := range map[string]hostenv.SSHConfig{
+		"include in a match block": {MatchPassword: "unknown", Match: "yes",
+			MatchUnread: []string{"/etc/ssh/sshd_config: Match User ops: Include /etc/ssh/ops.conf"}},
+		"%u include": {Match: "unknown", MatchUnread: []string{"/etc/ssh/sshd_config: Include /etc/ssh/users/%u.conf"}},
+	} {
+		c.ConfigPath = "/etc/ssh/sshd_config"
+		c.Settings = map[string]string{"permitrootlogin": "no", "passwordauthentication": "no", "kbdinteractiveauthentication": "no", "usepam": "yes"}
+		f := facts()
+		f.RemoteAccess.SSH = hostenv.OK(c)
+		var got *Finding
+		for _, x := range sshSettings(f) {
+			if x.Check == "ssh.settings" && x.Status == StatusCannotTell {
+				got = &x
+			}
+		}
+		if got == nil || !strings.Contains(got.Title, "Match block") || got.Evidence != c.MatchUnread[0] {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
