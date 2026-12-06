@@ -39,7 +39,7 @@ jobs:
             set -e
             freebsd-version -ku
             case "$(freebsd-version -u)" in 14.5-*) ;; *) echo "FAIL: not FreeBSD 14.5"; exit 1 ;; esac
-            ./hostenv.test -test.run 'FreeBSD|CollectorAllowlists' -test.count=1
+            (cd hostenv && ../hostenv.test -test.run 'FreeBSD|CollectorAllowlists' -test.count=1) # testdata is relative to the package
             # the image's hostname is "freebsd": masked, it would also rename
             # /bin/freebsd-version in the fixture's command keys
             hostname shentu-ci
