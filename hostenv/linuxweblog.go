@@ -59,8 +59,11 @@ type LogSource struct {
 	// in a tree a user owns (Homebrew on macOS) is read as root, so a link
 	// there to a file of root's or another user's is refused, however it
 	// got there (a directory swapped for a link, a hard link). Zero (root)
-	// or negative: nothing is read.
+	// or negative: nothing is read, unless OwnerRoot.
 	OwnerUID *int `json:"owner_uid,omitempty"`
+	// OwnerRoot: OwnerUID 0 is meant: the log is root's, in a tree only
+	// root can write (FreeBSD's default logs, F4).
+	OwnerRoot bool `json:"owner_root,omitempty"`
 	// Journal: nginx sends the log to journald (access_log
 	// syslog:server=unix:/dev/log): it is read from the entries of this
 	// unit tagged JournalTag, and an entry is verified only when journald

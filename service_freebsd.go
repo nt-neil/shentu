@@ -159,16 +159,22 @@ const bsdNewsyslogText = "# Shentu's logs (shentu service install)\n" +
 
 // bsdPrepare makes the root-only log folder and the newsyslog file.
 func bsdPrepare() error {
+	if err := bsdLogFolder(); err != nil {
+		return err
+	}
+	return writeBSDFile(bsdNewsyslog, []byte(bsdNewsyslogText), 0o644)
+}
+
+// bsdLogFolder makes the root-only log folder, which also keeps the
+// service's notes (.made-folders, .pf-state).
+func bsdLogFolder() error {
 	if err := os.MkdirAll(bsdLogDir, 0o700); err != nil {
 		return err
 	}
 	if fi, err := os.Lstat(bsdLogDir); err != nil || !fi.IsDir() {
 		return fmt.Errorf("refusing %s: a link or not a folder", bsdLogDir)
 	}
-	if err := os.Chmod(bsdLogDir, 0o700); err != nil {
-		return err
-	}
-	return writeBSDFile(bsdNewsyslog, []byte(bsdNewsyslogText), 0o644)
+	return os.Chmod(bsdLogDir, 0o700)
 }
 
 // bsdMadeDirs lists, one per line, the folders install made because they

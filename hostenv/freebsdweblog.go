@@ -35,7 +35,7 @@ func (FreeBSDCollector) WebLogs(src Source) Obs[[]LogSource] {
 			continue
 		}
 		root := 0
-		l.OwnerUID = &root
+		l.OwnerUID, l.OwnerRoot = &root, true
 		l.Reason, l.Detail = ReasonWebUserWritable, freebsdLogWhy
 		l.Config = "default (FreeBSD packages)"
 		out = append(out, l)

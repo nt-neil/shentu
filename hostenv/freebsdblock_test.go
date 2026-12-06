@@ -117,7 +117,7 @@ func TestFreeBSDWebLogs(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	for _, l := range got.Value {
-		if l.OwnerUID == nil || *l.OwnerUID != 0 || l.Verified || l.Reason != ReasonWebUserWritable || l.Config != "default (FreeBSD packages)" {
+		if l.OwnerUID == nil || *l.OwnerUID != 0 || !l.OwnerRoot || l.Verified || l.Reason != ReasonWebUserWritable || l.Config != "default (FreeBSD packages)" {
 			t.Errorf("%+v", l)
 		}
 		if l.Path == "/var/log/httpd-access.log" && (l.Spec != apacheCLF || l.Server != "apache" || l.Kind != "access") {

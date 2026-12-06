@@ -28,6 +28,18 @@ Chinese for the zh-TW pages; keep the two in step.
   changed is `shentu_bot_enable` in `/etc/rc.conf`, written and removed with sysrc; uninstall removes
   the rest and keeps the logs. The binary must be root's alone, with every folder above it
   (`/usr/local/shentu/bin/shentu`), or install refuses it.
+- FreeBSD: `ssh_logins` reads sshd's lines in `/var/log/auth.log` (not verified: anyone can add a line
+  to it with logger, as to Linux's text logs). Attack detection reads the default nginx and Apache
+  logs (`/var/log/nginx/access.log`, `/var/log/httpd-access.log`, and their error logs) when they and
+  every folder above them are root's alone, never verified. `block_ip` and `unblock_ip` block with pf,
+  in an anchor `shentu`: `sudo /usr/local/shentu/bin/shentu service install --pf` turns pf on (now and
+  at every start, with sysrc) after adding the line `anchor "shentu"` to `/etc/pf.conf` (a file of
+  that one line when there is none), checked with `pfctl -n` first; `uninstall --pf`, and `uninstall`,
+  put pf, `pf_enable` and `/etc/pf.conf` back as they were. block_ip is refused while pf is off or its
+  rules do not name the anchor, and never blocks the default gateways, the DNS servers in
+  `/etc/resolv.conf`, an address with an SSH session (sockstat) or one in `admin_networks`; when one
+  of these cannot be read, it refuses. A block cuts the address's open connections, and the patrol
+  ends it up to 30 minutes late.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.
@@ -284,6 +296,9 @@ Chinese for the zh-TW pages; keep the two in step.
   `/usr/local/shentu/bin` yourself), and `shentu setup` is for Linux, macOS and Windows.
 - FreeBSD: the bot runs as root under daemon(8), as under launchd on macOS; on Linux systemd runs it
   as a user of its own (DynamicUser), with its hardening.
+- FreeBSD: the web servers' configurations are not read: a log written elsewhere is not read, and none
+  is verified. newsyslog's rotated `auth.log.0.bz2` is not read. `anchor "shentu"` goes at the end of
+  an existing `/etc/pf.conf`: a `pass quick` rule before it lets an address through.
 - SSH passwords: each Match block is judged alone, against the global settings. A `Match all` block
   that turns passwords off while the global setting is yes still reports passwords accepted (said
   too much, never too little).

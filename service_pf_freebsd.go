@@ -72,7 +72,7 @@ func installBSDPf(ctx context.Context) error {
 	} else if st != nil { // installed: check it is still so
 		return bsdPfCheck()
 	}
-	if err := bsdPrepare(); err != nil {
+	if err := bsdLogFolder(); err != nil {
 		return err
 	}
 	var st pfState

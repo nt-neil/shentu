@@ -45,6 +45,12 @@ func TestReadLogOwnerOnly(t *testing.T) {
 	if err := read("/logs/access.log", 0); !errors.Is(err, errNotOwned) {
 		t.Errorf("root as the owner: %v", err)
 	}
+	// F4: root meant (FreeBSD's logs): still the file must be root's
+	var n int
+	root := 0
+	if _, _, err := ReadLog(src, "/logs/access.log", nil, NewBudget(DefaultBudgetBytes, time.Minute), ReadOpts{Want: &hostenv.LogSource{Path: "/logs/access.log", OwnerUID: &root, OwnerRoot: true}}, func(Line) { n++ }); !errors.Is(err, errNotOwned) || n != 0 {
+		t.Errorf("root meant, the file a user's: %v %d", err, n)
+	}
 	if err := read("/logs/access.log", -1); !errors.Is(err, errNotOwned) {
 		t.Errorf("owner not told: %v", err)
 	}

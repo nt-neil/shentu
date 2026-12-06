@@ -1,7 +1,8 @@
 name: freebsd
 
 # BSD F1 (plan 743e09): host facts read as root in a throwaway FreeBSD
-# 14.5 VM; F3: shentu service installed, run and removed there (QEMU on an Ubuntu runner; 14.x is the supported line, an EOL
+# 14.5 VM; F3: shentu service installed, run and removed there; F4: pf
+# turned on with consent, blocks on lo0, put back as it was (QEMU on an Ubuntu runner; 14.x is the supported line, an EOL
 # release is handled as old Linux ones are, separately). Fixtures are
 # recorded only here, uploaded for review and never committed
 # automatically. vmactions/freebsd-vm is third-party: pinned to a full
@@ -173,3 +174,53 @@ jobs:
             "$S" service status
             "$S" service status --bot
             ls -la /var/log/shentu # logs stay, as on macOS
+
+  pf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.3" # go.mod's toolchain line
+      - name: build for FreeBSD
+        run: |
+          GOOS=freebsd GOARCH=amd64 go build -trimpath -o shentu .
+          GOOS=freebsd GOARCH=amd64 go test -c -o shentu.test .
+          GOOS=freebsd GOARCH=amd64 go test -c -o tools.test ./tools
+      - name: pf with consent, blocks on lo0, uninstall in FreeBSD 14.5
+        timeout-minutes: 12
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        with:
+          release: "14.5"
+          usesh: true
+          sync: rsync
+          run: |
+            set -e
+            ./shentu.test -test.run 'FreeBSDPf' -test.count=1
+            install -d -o root -g wheel -m 755 /usr/local/shentu /usr/local/shentu/bin
+            install -o root -g wheel -m 755 shentu /usr/local/shentu/bin/shentu
+            S=/usr/local/shentu/bin/shentu
+            snap() { find /etc /usr/local/etc -print | sort > "$1.files"; sha256 -q /etc/rc.conf > "$1.rcconf"; if [ -e /etc/pf.conf ]; then sha256 -q /etc/pf.conf; else echo none; fi > "$1.pfconf"; if pfctl -s info 2>/dev/null | grep -q 'Status: Enabled'; then echo on; else echo off; fi > "$1.pfon"; }
+            snap before
+            cat before.pfconf before.pfon
+            "$S" service status --pf
+            "$S" service install --pf
+            "$S" service install --pf # again: nothing changes
+            "$S" service status --pf
+            pfctl -s info | grep 'Status: Enabled'
+            pfctl -s rules | grep -x 'anchor "shentu" all'
+            [ "$(sysrc -n pf_enable)" = "YES" ] || { echo "FAIL: pf_enable"; exit 1; }
+            cat /etc/pf.conf
+            # blocks on lo0 (shentu's pf.conf skips nothing), unblock, the
+            # sweep at a block's end, the anchor emptied
+            (cd tools && env SHENTU_LIVE_FIREWALL=1 SHENTU_FREEBSD_VM=1 ../tools.test -test.run 'TestPfLiveFreeBSD' -test.count=1 -test.v)
+            "$S" service uninstall --pf
+            "$S" service status --pf
+            snap after
+            cat after.pfconf after.pfon
+            diff before.files after.files
+            cmp before.rcconf after.rcconf
+            cmp before.pfconf after.pfconf
+            cmp before.pfon after.pfon
+            [ ! -e /var/log/shentu/.pf-state ] || { echo "FAIL: pf state left"; exit 1; }
