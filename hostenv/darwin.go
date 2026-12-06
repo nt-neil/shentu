@@ -175,11 +175,18 @@ func macResources(sysctl []string) Obs[Resources] {
 		return Unknown[Resources](ReasonCommandFailed, "sysctl gave no answer")
 	}
 	var r Resources
-	r.MemTotalBytes, _ = strconv.ParseUint(strings.TrimSpace(sysctl[1]), 10, 64)
-	if f := strings.Fields(strings.Trim(strings.TrimSpace(sysctl[2]), "{}")); len(f) > 0 {
-		r.Load1, _ = strconv.ParseFloat(f[0], 64)
+	var err1, err2 error
+	r.MemTotalBytes, err1 = strconv.ParseUint(strings.TrimSpace(sysctl[1]), 10, 64)
+	f := strings.Fields(strings.Trim(strings.TrimSpace(sysctl[2]), "{}"))
+	if len(f) == 0 {
+		err2 = errors.New("no load average")
+	} else {
+		r.Load1, err2 = strconv.ParseFloat(f[0], 64)
 	}
-	return OK(r)
+	if err1 != nil || err2 != nil || r.MemTotalBytes == 0 { // N-388-1: not read is not 0
+		return Unknown[Resources](ReasonParse, "sysctl's memory size or load average not understood")
+	}
+	return Partial(r, ReasonNotCollected, "available memory not read (mem_available_bytes 0 means not known)") // S-388-4
 }
 
 // MacAppDirs hold application bundles; each .app's Info.plist names its version.
@@ -427,6 +434,9 @@ func bsdProcesses(ctx context.Context, src Source, now time.Time, psArgv, argsAr
 		out = append(out, p)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].PID < out[j].PID })
+	if len(out) == 0 { // N-388-1: ps lists itself at least; nothing read is not "no processes"
+		return Unknown[[]Process](ReasonParse, "ps listed no process that could be read")
+	}
 	if argsWhy != "" {
 		r := Classify(aerr)
 		switch {
