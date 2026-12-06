@@ -18,12 +18,18 @@ import (
 // documentation ranges (RFC 5737, 3849).
 
 type pfFake struct {
-	t       *testing.T
-	loaded  bool
-	tables  map[string]map[string]bool
-	calls   []string
-	addFail bool
+	t        *testing.T
+	loaded   bool
+	tables   map[string]map[string]bool
+	calls    []string
+	addFail  bool
+	killFail bool
+	kills    []string
 }
+
+// restart is pf after the Mac restarts: shentu's anchor empty, its tables
+// gone (pfctl says "Table does not exist" to show, add and delete).
+func (f *pfFake) restart() { f.loaded, f.tables = false, map[string]map[string]bool{} }
 
 func (f *pfFake) run(_ context.Context, stdin string, args ...string) ([]byte, error) {
 	a := strings.Join(args, " ")
@@ -48,6 +54,14 @@ func (f *pfFake) run(_ context.Context, stdin string, args ...string) ([]byte, e
 	case a == "-a "+pfAnchor+" -F all":
 		f.loaded, f.tables = false, map[string]map[string]bool{}
 		return nil, nil
+	case args[0] == "-k":
+		if f.killFail {
+			return []byte("pfctl: DIOCKILLSTATES: Operation not permitted"), fail
+		}
+		f.kills = append(f.kills, a)
+		return []byte("killed 1 states"), nil
+	case len(args) == 7 && args[2] == "-t" && args[4] == "-T" && !f.loaded:
+		return []byte("pfctl: Table does not exist."), fail
 	case len(args) == 7 && args[2] == "-t" && args[4] == "-T":
 		table, ip := args[3], args[6]
 		if table != pfTable4 && table != pfTable6 {
@@ -58,7 +72,7 @@ func (f *pfFake) run(_ context.Context, stdin string, args ...string) ([]byte, e
 		}
 		switch args[5] {
 		case "add":
-			if f.addFail || !f.loaded {
+			if f.addFail {
 				return []byte("pfctl: Table does not exist."), fail
 			}
 			f.tables[table][ip] = true
@@ -139,8 +153,8 @@ func TestPfBlockUnblock(t *testing.T) {
 	// The reason is free text: its line breaks are taken out, so the end
 	// the notice reads stays the one on the command's line.
 	countLogins(t, "203.0.113.44")
-	pv, err := blockIP.Preview(json.RawMessage(`{"ip":"203.0.113.44","ttl":"720h","reason":"x\n# for 1s; y\r\n# for 2s: z"}`))
-	if err != nil || strings.Count(pv, "\n") != 1 || strings.Contains(pv, "\r") || !strings.Contains(pv, "-T add 203.0.113.44   # for 720h0m0s: x ") {
+	pv, err := blockIP.Preview(json.RawMessage(`{"ip":"203.0.113.44","ttl":"720h","reason":"x\n# for 1s; y\r\n# for 2s: z\u2028a\u2029b\u0085c\u000bd\u000ce\u0007f"}`))
+	if err != nil || strings.Count(pv, "\n") != 1 || strings.ContainsAny(pv, "\r\u2028\u2029\u0085\v\f\a") || !strings.Contains(pv, "-T add 203.0.113.44   # for 720h0m0s: x ") {
 		t.Errorf("preview with line breaks in its reason: %q %v", pv, err)
 	}
 	loads := 0
@@ -304,5 +318,84 @@ func TestSweepPfBlocksRecordUnread(t *testing.T) {
 				t.Errorf("%s: pf changed: %s", what, c)
 			}
 		}
+	}
+}
+
+// N-384-1: after a restart pf's tables are gone: the patrol takes a block
+// past its end as removed (pfctl's "Table does not exist") and forgets it,
+// as unblock_ip does, instead of failing every round.
+func TestSweepPfBlocksAfterRestart(t *testing.T) {
+	f := onPf(t)
+	ctx := context.Background()
+	for _, ip := range []string{"203.0.113.70", "203.0.113.71"} {
+		countLogins(t, ip)
+		if _, err := blockIP.Run(ctx, &Env{}, ProposalBlockArgs(net.ParseIP(ip))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.restart()
+	for i := 0; i < 2; i++ {
+		removed, err := SweepPfBlocks(ctx, time.Now().Add(48*time.Hour))
+		want := map[int]string{0: "203.0.113.70 203.0.113.71", 1: ""}[i]
+		if err != nil || strings.Join(removed, " ") != want {
+			t.Errorf("round %d after the restart: removed %v %v", i, removed, err)
+		}
+	}
+	if m := pfRecord(t); len(m) != 0 {
+		t.Errorf("record after the restart: %v", m)
+	}
+	countLogins(t, "203.0.113.72")
+	if _, err := blockIP.Run(ctx, &Env{}, ProposalBlockArgs(net.ParseIP("203.0.113.72"))); err != nil {
+		t.Fatal(err)
+	}
+	f.restart()
+	if _, err := unblockIP.Run(ctx, &Env{}, json.RawMessage(`{"ip":"203.0.113.72"}`)); err != nil || len(pfRecord(t)) != 0 {
+		t.Errorf("unblock after the restart: %v, record %v", err, pfRecord(t))
+	}
+}
+
+// S-384-1: blocking an address again never ends its block sooner, and a
+// block again that pf does not take leaves the block in place, with its
+// end, as it was.
+func TestPfBlockAgain(t *testing.T) {
+	f := onPf(t)
+	ctx := context.Background()
+	const ip = "203.0.113.73"
+	countLogins(t, ip)
+	if _, err := blockIP.Run(ctx, &Env{}, json.RawMessage(`{"ip":"`+ip+`","ttl":"24h","reason":"t"}`)); err != nil {
+		t.Fatal(err)
+	}
+	first := pfRecord(t)[ip]
+	r, err := blockIP.Run(ctx, &Env{}, json.RawMessage(`{"ip":"`+ip+`","ttl":"10m","reason":"t"}`))
+	if err != nil || !pfRecord(t)[ip].Equal(first) || !r.(map[string]any)["until"].(time.Time).Equal(first) {
+		t.Errorf("10m after 24h: %v %v, record %v (was %v)", r, err, pfRecord(t)[ip], first)
+	}
+	f.addFail = true
+	if _, err := blockIP.Run(ctx, &Env{}, json.RawMessage(`{"ip":"`+ip+`","ttl":"720h","reason":"t"}`)); codeOf(err) != BlockStateError || !strings.Contains(err.Error(), "already in place stays") {
+		t.Errorf("again, pf failing: %v", err)
+	}
+	if !f.has(ip) || !pfRecord(t)[ip].Equal(first) {
+		t.Errorf("after a failed block again: in pf %v, record %v (was %v)", f.has(ip), pfRecord(t)[ip], first)
+	}
+}
+
+// S-384-5: pf's states from the address and to it are cut once it is
+// blocked; when they cannot be, the block stands and the result says so.
+func TestPfBlockCutsStates(t *testing.T) {
+	f := onPf(t)
+	ctx := context.Background()
+	for ip, want := range map[string]string{"203.0.113.74": "-k 203.0.113.74 | -k 0.0.0.0/0 -k 203.0.113.74", "2001:db8::74": "-k 2001:db8::74 | -k ::/0 -k 2001:db8::74"} {
+		f.kills = nil
+		countLogins(t, ip)
+		r, err := blockIP.Run(ctx, &Env{}, ProposalBlockArgs(net.ParseIP(ip)))
+		if err != nil || strings.Join(f.kills, " | ") != want || r.(map[string]any)["connections_cut"] != true {
+			t.Errorf("%s: %v %v, kills %v", ip, r, err, f.kills)
+		}
+	}
+	f.killFail = true
+	countLogins(t, "203.0.113.75")
+	r, err := blockIP.Run(ctx, &Env{}, ProposalBlockArgs(net.ParseIP("203.0.113.75")))
+	if err != nil || !f.has("203.0.113.75") || r.(map[string]any)["connections_cut"] != false || !strings.Contains(r.(map[string]any)["connections"].(string), "not cut") {
+		t.Errorf("states not cut: %v %v", r, err)
 	}
 }

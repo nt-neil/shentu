@@ -84,6 +84,8 @@ func serviceCommand(ctx context.Context, cfg *Config, _ *tools.Env, args []strin
 	switch args[0] {
 	case "install":
 		return installJobs(ctx, jobs)
+	case "pf-on": // pfJob, at every start (pfboot_darwin.go)
+		return pfOn(ctx, cfg)
 	case "uninstall":
 		if jobs[0].label == patrolJobs[0].label { // block_ip's blocks and pf go with the patrol
 			if err := uninstallPf(ctx, cfg); err != nil {

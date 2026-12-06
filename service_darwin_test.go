@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -225,41 +226,61 @@ func TestDarwinSudoDetectAndUsage(t *testing.T) {
 }
 
 // M3: setup turns pf on, now and at every start, only on an explicit yes
-// (--yes takes the default, no); uninstall removes block_ip's blocks and
-// the pf daemon, and turns pf off only when setup turned it on.
+// (--yes takes the default, no). It takes a reference on pf (pfctl -E),
+// loading /etc/pf.conf only when pf was off; at every start the job takes
+// a new one and gives back the old; uninstall removes block_ip's blocks
+// and the job and gives back shentu's reference, never turning pf off
+// under a VPN or Internet Sharing (S-384-4).
 func TestPfSetupAndUninstall(t *testing.T) {
 	ctx := context.Background()
 	for _, wasOn := range []bool{false, true} {
 		f := withLaunchd(t, "/bin/ls")
 		cfg := &Config{StateDir: t.TempDir()}
-		prevE, prevD, prevR := pfEnabled, pfDisable, pfReady
-		t.Cleanup(func() { pfEnabled, pfDisable, pfReady = prevE, prevD, prevR })
-		disabled := 0
-		pfEnabled = func(context.Context) (bool, error) { return wasOn, nil }
-		pfDisable = func(context.Context) error { disabled++; return nil }
+		prevE, prevN, prevX, prevR := pfEnabled, pfEnable, pfRelease, pfReady
+		t.Cleanup(func() { pfEnabled, pfEnable, pfRelease, pfReady = prevE, prevN, prevX, prevR })
+		var loads []bool
+		var released []string
+		pfEnabled = func(context.Context) (bool, error) { return wasOn || len(loads) > 0, nil }
+		pfEnable = func(_ context.Context, conf bool) (string, error) {
+			loads = append(loads, conf)
+			return fmt.Sprintf("T%d", len(loads)), nil
+		}
+		pfRelease = func(_ context.Context, tok string) error { released = append(released, tok); return nil }
 		pfReady = func() error { return nil }
+		token := func() string {
+			b, _ := os.ReadFile(filepath.Join(cfg.StateDir, pfToken))
+			return strings.TrimSpace(string(b))
+		}
 		if n := firewallNote(ctx, &wiz{yes: true}, bufio.NewReader(strings.NewReader("y\n")), cfg); !strings.Contains(n, "setup again") {
 			t.Errorf("--yes: %q", n)
 		}
 		if n := firewallNote(ctx, &wiz{}, bufio.NewReader(strings.NewReader("\n")), cfg); !strings.Contains(n, "setup again") {
 			t.Errorf("default answer: %q", n)
 		}
-		if _, err := os.Lstat(plistPath(pfJob)); err == nil {
-			t.Fatal("pf daemon installed without a yes")
+		if _, err := os.Lstat(plistPath(pfJob)); err == nil || len(loads) != 0 {
+			t.Fatalf("pf touched without a yes: %v", loads)
 		}
 		if n := firewallNote(ctx, &wiz{}, bufio.NewReader(strings.NewReader("y\n")), cfg); !strings.Contains(n, "pf is on") {
 			t.Errorf("yes: %q", n)
 		}
-		b, err := os.ReadFile(plistPath(pfJob))
-		if err != nil || !strings.Contains(string(b), "<string>/sbin/pfctl</string>\n\t\t<string>-E</string>\n\t\t<string>-f</string>\n\t\t<string>/etc/pf.conf</string>") ||
-			strings.Contains(string(b), "/bin/ls") || !strings.Contains(string(b), "RunAtLoad") || !f.loaded["system/"+pfJob.label] {
-			t.Errorf("pf daemon: %v\n%s", err, b)
+		if len(loads) != 1 || loads[0] != !wasOn || token() != "T1" {
+			t.Errorf("was on %v: pfctl -E with -f %v, token %q", wasOn, loads, token())
 		}
-		if _, err := os.Lstat(filepath.Join(cfg.StateDir, pfWasOff)); (err == nil) == wasOn {
-			t.Errorf("was on %v: marker %v", wasOn, err)
+		b, err := os.ReadFile(plistPath(pfJob))
+		if err != nil || !strings.Contains(string(b), "<string>/bin/ls</string>\n\t\t<string>service</string>\n\t\t<string>pf-on</string>") ||
+			!strings.Contains(string(b), "RunAtLoad") || !f.loaded["system/"+pfJob.label] {
+			t.Errorf("pf daemon: %v\n%s", err, b)
 		}
 		if n := firewallNote(ctx, &wiz{}, bufio.NewReader(strings.NewReader("")), cfg); !strings.Contains(n, "every start") {
 			t.Errorf("installed: %q", n)
+		}
+		// At a start: a new reference, then the old one given back; pf is
+		// on by then, so /etc/pf.conf is not loaded over its rules.
+		if err := serviceCommand(ctx, cfg, nil, []string{"pf-on"}); err != nil {
+			t.Fatal(err)
+		}
+		if len(loads) != 2 || loads[1] || token() != "T2" || strings.Join(released, " ") != "T1" {
+			t.Errorf("pf-on: -f %v, token %q, released %v", loads, token(), released)
 		}
 		if err := serviceCommand(ctx, cfg, nil, []string{"install"}); err != nil {
 			t.Fatal(err)
@@ -272,11 +293,8 @@ func TestPfSetupAndUninstall(t *testing.T) {
 			removed = removed || c == "pf remove blocks"
 		}
 		left, _ := filepath.Glob(filepath.Join(launchDaemons, "*"))
-		if !removed || len(left) != 0 || f.loaded["system/"+pfJob.label] || disabled != map[bool]int{false: 1, true: 0}[wasOn] {
-			t.Errorf("was on %v: blocks removed %v, left %v, pf turned off %d times", wasOn, removed, left, disabled)
-		}
-		if _, err := os.Lstat(filepath.Join(cfg.StateDir, pfWasOff)); err == nil {
-			t.Error("marker left after uninstall")
+		if !removed || len(left) != 0 || f.loaded["system/"+pfJob.label] || strings.Join(released, " ") != "T1 T2" || token() != "" {
+			t.Errorf("was on %v: blocks removed %v, left %v, released %v, token %q", wasOn, removed, left, released, token())
 		}
 	}
 }

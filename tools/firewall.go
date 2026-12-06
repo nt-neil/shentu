@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/nt-neil/shentu/hostenv"
 )
@@ -354,7 +355,7 @@ var blockIP = Tool{
 		// The reason is free text: with its line breaks taken out it stays
 		// on the command's line, after the end, and adds no lines that read
 		// as another command or another end.
-		reason := strings.NewReplacer("\r", " ", "\n", " ").Replace(a.Reason)
+		reason := oneLine(a.Reason)
 		s := fmt.Sprintf("nft add element inet %s %s { %s timeout %ds }   # %s", nftTable, setFor(ip), ip, int(ttl.Seconds()), reason)
 		switch HostGOOS {
 		case "windows":
@@ -720,4 +721,16 @@ func nft(ctx context.Context, args ...string) error {
 		return fmt.Errorf("nft %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// oneLine is free text on one line: every control character (\r, \n, \v,
+// \f, U+0085 and the rest of Cc) and Unicode's line and paragraph
+// separators (U+2028, U+2029) read as a space (S-384-2).
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, s)
 }

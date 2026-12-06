@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net"
 	"strconv"
 	"strings"
@@ -17,11 +16,14 @@ import (
 var (
 	routeDefault4Argv = []string{"/sbin/route", "-n", "get", "default"}
 	routeDefault6Argv = []string{"/sbin/route", "-n", "get", "-inet6", "default"}
+	scutilDNSArgv     = []string{"/usr/sbin/scutil", "--dns"}
 )
 
 // DarwinGatewaysDNS is the default gateways (route) and the DNS servers
-// (/etc/resolv.conf, which macOS writes from its resolver settings). No
-// default route is none; a route that cannot be read is an error.
+// of every resolver macOS uses, the scoped ones of a VPN and split DNS
+// included (scutil --dns; /etc/resolv.conf has only the default's, S-384-3).
+// No default route is none; a route or a resolver list that cannot be read
+// is an error.
 func DarwinGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, argv := range [][]string{routeDefault4Argv, routeDefault6Argv} {
@@ -49,21 +51,32 @@ func DarwinGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error)
 			}
 		}
 	}
-	b, err := src.ReadFile("/etc/resolv.conf")
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("/etc/resolv.conf: %w", err)
+	r, err := RunUnmasked(ctx, src, scutilDNSArgv)
+	if err != nil || r.ExitCode != 0 {
+		return nil, fmt.Errorf("scutil --dns: %w", cmdErr(err, r))
 	}
-	for _, l := range strings.Split(string(b), "\n") {
-		f := strings.Fields(l)
-		if len(f) >= 2 && f[0] == "nameserver" {
-			v := f[1]
-			if z := strings.IndexByte(v, '%'); z >= 0 {
-				v = v[:z]
-			}
-			if ip := net.ParseIP(v); ip != nil {
-				out[canonIP(ip)] = true
-			}
+	resolvers := 0
+	for _, l := range strings.Split(string(r.Stdout), "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(l), ":")
+		k = strings.TrimSpace(k)
+		if strings.HasPrefix(k, "resolver #") {
+			resolvers++
 		}
+		if !ok || !strings.HasPrefix(k, "nameserver[") {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		if z := strings.IndexByte(v, '%'); z >= 0 {
+			v = v[:z]
+		}
+		ip := net.ParseIP(v)
+		if ip == nil {
+			return nil, fmt.Errorf("scutil --dns wrote a nameserver not understood: %.80q", l)
+		}
+		out[canonIP(ip)] = true
+	}
+	if resolvers == 0 {
+		return nil, errors.New("scutil --dns listed no resolver")
 	}
 	return out, nil
 }

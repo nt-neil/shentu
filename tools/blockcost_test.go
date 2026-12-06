@@ -92,8 +92,8 @@ func TestBlockPreviewReasonOneLine(t *testing.T) {
 	onBlockPlatform(t, "linux")
 	gateState(t)
 	countLogins(t, "203.0.113.13")
-	p, err := blockIP.Preview(json.RawMessage(`{"ip":"203.0.113.13","ttl":"1h","reason":"x\nnft add element inet shentu block4 { 203.0.113.14 timeout 1s }\r\ny"}`))
-	if err != nil || strings.Contains(p, "\n") || strings.Contains(p, "\r") || !strings.HasPrefix(p, "nft add element inet shentu block4 { 203.0.113.13 timeout 3600s }   # x nft") {
+	p, err := blockIP.Preview(json.RawMessage(`{"ip":"203.0.113.13","ttl":"1h","reason":"x\nnft add element inet shentu block4 { 203.0.113.14 timeout 1s }\r\ny\u2028a\u2029b\u0085c\u000bd\u000ce\u0007f"}`))
+	if err != nil || strings.ContainsAny(p, "\n\r\u2028\u2029\u0085\v\f\a") || !strings.HasPrefix(p, "nft add element inet shentu block4 { 203.0.113.13 timeout 3600s }   # x nft") || !strings.HasSuffix(p, "y a b c d e f") {
 		t.Errorf("preview %q %v", p, err)
 	}
 }

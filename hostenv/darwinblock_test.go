@@ -21,25 +21,47 @@ func (f macFail) Run(ctx context.Context, argv []string) (CmdResult, error) {
 }
 
 // M3: block_ip on macOS never blocks the default gateways (IPv6's with its
-// zone) or the DNS servers; a Mac with no IPv6 default route has none.
+// zone) or a DNS server of any resolver, a VPN's scoped and split DNS
+// included (S-384-3); a Mac with no IPv6 default route has none. A route
+// or a resolver list that cannot be read is an error.
 func TestDarwinGatewaysDNS(t *testing.T) {
 	route4 := "   route to: default\ndestination: default\n       mask: default\n    gateway: 192.0.2.1\n  interface: en0\n"
 	route6 := "   route to: default\ndestination: default\n    gateway: fe80::1%en0\n  interface: en0\n"
-	resolv := "#\n# macOS Notice\n#\nnameserver 192.0.2.53\nnameserver 2001:db8::53%en0\nsearch example\n"
-	src := fakeMac{cmds: map[string]string{key(routeDefault4Argv): route4, key(routeDefault6Argv): route6}, files: map[string]string{"/etc/resolv.conf": resolv}}
-	got, err := DarwinGatewaysDNS(context.Background(), src)
-	want := map[string]bool{"192.0.2.1": true, "fe80::1": true, "192.0.2.53": true, "2001:db8::53": true}
+	dns := "\nDNS configuration\n\nresolver #1\n  search domain[0] : example\n  nameserver[0] : 192.0.2.53\n  nameserver[1] : 2001:db8::53%en0\n  if_index : 6 (en0)\n  reach    : 0x00000002 (Reachable)\n\n" +
+		"resolver #2\n  domain   : local\n  options  : mdns\n  timeout  : 5\n  order    : 300000\n\n" +
+		"resolver #3\n  domain   : corp.example\n  nameserver[0] : 198.51.100.53\n  if_index : 12 (utun3)\n  flags    : Request A records\n\n" +
+		"DNS configuration (for scoped queries)\n\nresolver #1\n  search domain[0] : corp.example\n  nameserver[0] : 198.51.100.54\n  if_index : 12 (utun3)\n  flags    : Scoped, Request A records\n"
+	cmds := func(m map[string]string) map[string]string {
+		out := map[string]string{key(routeDefault4Argv): route4, key(routeDefault6Argv): route6, key(scutilDNSArgv): dns}
+		for k, v := range m {
+			if v == "" {
+				delete(out, k)
+			} else {
+				out[k] = v
+			}
+		}
+		return out
+	}
+	got, err := DarwinGatewaysDNS(context.Background(), fakeMac{cmds: cmds(nil)})
+	want := map[string]bool{"192.0.2.1": true, "fe80::1": true, "192.0.2.53": true, "2001:db8::53": true, "198.51.100.53": true, "198.51.100.54": true}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("%v %v", got, err)
 	}
-	none := macFail{fakeMac{cmds: map[string]string{key(routeDefault4Argv): route4}}, map[string]CmdResult{
+	none := macFail{fakeMac{cmds: cmds(map[string]string{key(routeDefault6Argv): ""})}, map[string]CmdResult{
 		key(routeDefault6Argv): {ExitCode: 1, Stderr: "route: writing to routing socket: not in table"}}}
-	if got, err := DarwinGatewaysDNS(context.Background(), none); err != nil || !reflect.DeepEqual(got, map[string]bool{"192.0.2.1": true}) {
-		t.Errorf("no IPv6 route, no resolv.conf: %v %v", got, err)
+	if got, err := DarwinGatewaysDNS(context.Background(), none); err != nil || got["fe80::1"] || !got["192.0.2.1"] {
+		t.Errorf("no IPv6 route: %v %v", got, err)
 	}
-	bad := macFail{fakeMac{cmds: map[string]string{key(routeDefault6Argv): route6}}, map[string]CmdResult{key(routeDefault4Argv): {ExitCode: 69, Stderr: "route: sysctl: Operation not permitted"}}}
-	if _, err := DarwinGatewaysDNS(context.Background(), bad); err == nil {
-		t.Error("a route that could not be read passed")
+	for what, src := range map[string]Source{
+		"route":              macFail{fakeMac{cmds: cmds(nil)}, map[string]CmdResult{key(routeDefault4Argv): {ExitCode: 69, Stderr: "route: sysctl: Operation not permitted"}}},
+		"scutil fails":       macFail{fakeMac{cmds: cmds(nil)}, map[string]CmdResult{key(scutilDNSArgv): {ExitCode: 1}}},
+		"scutil missing":     fakeMac{cmds: cmds(map[string]string{key(scutilDNSArgv): ""})},
+		"no resolver":        fakeMac{cmds: cmds(map[string]string{key(scutilDNSArgv): "\nDNS configuration\n\n"})},
+		"nameserver garbled": fakeMac{cmds: cmds(map[string]string{key(scutilDNSArgv): "resolver #1\n  nameserver[0] : not-an-address\n"})},
+	} {
+		if _, err := DarwinGatewaysDNS(context.Background(), src); err == nil {
+			t.Errorf("%s: passed", what)
+		}
 	}
 }
 

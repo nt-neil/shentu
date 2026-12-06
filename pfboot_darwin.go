@@ -8,26 +8,37 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/nt-neil/shentu/tools"
 )
 
 // macOS leaves pf off, and block_ip refuses then. On an explicit yes, setup
-// turns it on now and installs pfJob, which turns it on at every start; if
-// pf was off before, it says so in pfWasOff, and uninstall turns it off
-// again.
-var pfJob = launchJob{labelPrefix + "pf", []string{"-E", "-f", "/etc/pf.conf"}, "pf.log",
-	"\t<key>RunAtLoad</key>\n\t<true/>\n", "/sbin/pfctl"}
+// installs pfJob, which runs `shentu service pf-on` now and at every start:
+// it takes a reference on pf (pfctl -E) and keeps its token in pfToken;
+// uninstall gives it back (pfctl -X), so pf goes off again only if nothing
+// else (a VPN, Internet Sharing) holds one (S-384-4).
+var pfJob = launchJob{labelPrefix + "pf", []string{"service", "pf-on"}, "pf.log",
+	"\t<key>RunAtLoad</key>\n\t<true/>\n", ""}
 
-const pfWasOff = "pf-was-off"
+const pfToken = "pf-token"
 
-// pf as setup and uninstall use it; tests replace them.
+// pf as setup, pf-on and uninstall use it; tests replace them.
 var (
 	pfEnabled      = tools.PFEnabled
-	pfDisable      = tools.PFDisable
+	pfEnable       = tools.PFEnable
+	pfRelease      = tools.PFRelease
 	pfRemoveBlocks = tools.RemovePfBlocks
 	pfReady        = func() error { return tools.PFCheck() }
 )
+
+func pfTokenPath(cfg *Config) string {
+	dir := "/var/db/shentu"
+	if cfg != nil {
+		dir = cfg.StateDir
+	}
+	return filepath.Join(dir, pfToken)
+}
 
 // firewallNote, after the survey: when pf is not turned on at every start,
 // asks whether to (default no, so --yes leaves it).
@@ -46,28 +57,46 @@ func firewallNote(ctx context.Context, w *wiz, in *bufio.Reader, cfg *Config) st
 		return w.t("  Without pf on, blocking IPs is refused. To turn it on later, run sudo "+darwinShentu+" setup again.",
 			"  pf 沒開時無法封鎖 IP。之後要開啟，再執行一次 sudo "+darwinShentu+" setup。")
 	}
-	if err := enablePf(ctx, cfg, on); err != nil {
+	if err := pfOn(ctx, cfg); err == nil {
+		err = installJobs(ctx, []launchJob{pfJob})
+	}
+	if err == nil {
+		err = pfReady()
+	}
+	if err != nil {
 		return w.t("  pf was not turned on: "+err.Error(), "  pf 沒有開啟："+err.Error())
 	}
 	return w.t("  pf is on, and turned on at every start.", "  pf 已開啟，每次開機都會開啟。")
 }
 
-// enablePf installs pfJob (loading it turns pf on) and checks block_ip can
-// block; wasOn says whether pf was on before.
-func enablePf(ctx context.Context, cfg *Config, wasOn bool) error {
-	if !wasOn {
-		if err := os.WriteFile(filepath.Join(cfg.StateDir, pfWasOff), nil, 0o600); err != nil {
-			return err
-		}
-	}
-	if err := installJobs(ctx, []launchJob{pfJob}); err != nil {
+// pfOn takes a reference on pf and keeps its token, then gives back the
+// one kept before (none after a restart): taken first, so pf is never off
+// between. /etc/pf.conf is loaded only when pf was off.
+func pfOn(ctx context.Context, cfg *Config) error {
+	on, err := pfEnabled(ctx)
+	if err != nil {
 		return err
 	}
-	return pfReady()
+	token, err := pfEnable(ctx, !on)
+	if err != nil {
+		return err
+	}
+	p := pfTokenPath(cfg)
+	old, _ := os.ReadFile(p)
+	if err := os.WriteFile(p+".tmp", []byte(token+"\n"), 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(p+".tmp", p); err != nil {
+		return err
+	}
+	if o := strings.TrimSpace(string(old)); o != "" && o != token {
+		pfRelease(ctx, o) // gone with a restart: nothing to give back
+	}
+	return nil
 }
 
-// uninstallPf removes block_ip's blocks and pfJob, and turns pf off when
-// setup turned it on.
+// uninstallPf removes block_ip's blocks and pfJob, and gives back shentu's
+// reference on pf.
 func uninstallPf(ctx context.Context, cfg *Config) error {
 	if err := pfRemoveBlocks(ctx); err != nil {
 		return fmt.Errorf("the blocks block_ip made were not removed: %v; remove them with sudo pfctl -a com.apple/shentu -F all", err)
@@ -75,16 +104,18 @@ func uninstallPf(ctx context.Context, cfg *Config) error {
 	if err := uninstallJobs(ctx, []launchJob{pfJob}); err != nil {
 		return err
 	}
-	dir := "/var/db/shentu"
-	if cfg != nil {
-		dir = cfg.StateDir
-	}
-	marker := filepath.Join(dir, pfWasOff)
-	if _, err := os.Lstat(marker); errors.Is(err, fs.ErrNotExist) {
+	p := pfTokenPath(cfg)
+	b, err := os.ReadFile(p)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	if err := pfDisable(ctx); err != nil {
-		return fmt.Errorf("pf, off before setup turned it on, was not turned off: %v", err)
+	if err != nil {
+		return err
 	}
-	return os.Remove(marker)
+	if t := strings.TrimSpace(string(b)); t != "" {
+		if err := pfRelease(ctx, t); err != nil {
+			fmt.Fprintln(os.Stderr, "warning: shentu's reference on pf was not given back ("+err.Error()+"); pf stays as it is: turn it off with sudo pfctl -d if nothing else needs it")
+		}
+	}
+	return os.Remove(p)
 }

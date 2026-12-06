@@ -47,8 +47,15 @@ func TestPfLive(t *testing.T) {
 		if err := pfReady(ctx); codeOf(err) != BlockStateError || !strings.Contains(err.Error(), "sudo pfctl -E -f /etc/pf.conf") {
 			t.Errorf("pf off: %v", err)
 		}
-		run(pfctlPath, "-E", "-f", "/etc/pf.conf")
-		t.Cleanup(func() { PFDisable(ctx) })
+		token, err := PFEnable(ctx, true) // as setup does for a pf that was off
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := PFRelease(ctx, token); err != nil {
+				t.Error(err)
+			}
+		})
 	}
 	if err := pfReady(ctx); err != nil {
 		t.Fatalf("pf on: %v", err)

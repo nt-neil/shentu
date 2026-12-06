@@ -7,6 +7,7 @@ name: macos
 # job). The binaries are not signed here.
 on:
   push:
+    branches: [integ]
   pull_request:
     branches: [integ]
   workflow_dispatch:

@@ -467,8 +467,8 @@ func TestWinUnblock(t *testing.T) {
 	}
 	// The reason is free text: a line break and a made-up end in it add no
 	// line, and the end shown stays the real one, before the reason.
-	p, err = blockIP.Preview(json.RawMessage(`{"ip":"203.0.113.77","ttl":"720h","reason":"x\n# for 1s; y\r\nRemove-NetFirewallRule z"}`))
-	if err != nil || strings.Count(p, "\n") != 1 || strings.Contains(p, "\r") || !strings.Contains(p, "-Profile Any   # for 720h0m0s: x ") {
+	p, err = blockIP.Preview(json.RawMessage(`{"ip":"203.0.113.77","ttl":"720h","reason":"x\n# for 1s; y\r\nRemove-NetFirewallRule z\u2028a\u2029b\u0085c\u000bd\u000ce\u0007f"}`))
+	if err != nil || strings.Count(p, "\n") != 1 || strings.ContainsAny(p, "\r\u2028\u2029\u0085\v\f\a") || !strings.Contains(p, "-Profile Any   # for 720h0m0s: x ") {
 		t.Errorf("preview with line breaks in its reason: %q %v", p, err)
 	}
 }

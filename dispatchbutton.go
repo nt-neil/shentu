@@ -297,7 +297,8 @@ func (b *bot) pressProposal(ctx context.Context, st botState, ref proposalRef) {
 		env.Remote = true
 		tctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
-		if _, err := blockRun(tctx, &env, tools.ProposalBlockArgs(ip)); err != nil {
+		res, err := blockRun(tctx, &env, tools.ProposalBlockArgs(ip))
+		if err != nil {
 			// The message is for the log: a refusal quotes what attackers
 			// logged. The chat gets its fixed word, or that it failed.
 			entry.Error = mask(err.Error())
@@ -312,8 +313,11 @@ func (b *bot) pressProposal(ctx context.Context, st botState, ref proposalRef) {
 		entry.OK = true
 		b.log.write(entry)
 		done := "prop_blocked"
-		if tools.HostGOOS == "darwin" {
-			done = "prop_blocked_pf" // the patrol ends pf's blocks (M3)
+		if tools.HostGOOS == "darwin" { // the patrol ends pf's blocks (M3); pf's states are cut (S-384-5)
+			done = "prop_blocked_pf"
+			if r, _ := res.(map[string]any); r["connections_cut"] != true {
+				done = "prop_blocked_pf_nocut"
+			}
 		}
 		b.send(ctx, chat, fmt.Sprintf(b.t(done), ip), nil)
 	}()

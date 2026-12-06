@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -154,51 +155,106 @@ func pfBlock(ctx context.Context, ip net.IP, ttl time.Duration) (map[string]any,
 	if err := pfEnsureAnchor(ctx); err != nil {
 		return nil, coded(BlockStateError, err)
 	}
+	key, table := ip.String(), pfTable(ip)
+	before, err := pfShow(ctx, table)
+	if err != nil {
+		return nil, coded(BlockStateError, err)
+	}
 	until := time.Now().Add(ttl).UTC().Truncate(time.Second)
-	// Recorded first: a block cut off midway is still shentu's to end.
+	// Recorded first: a block cut off midway is still shentu's to end. A
+	// block again never ends sooner than the one in place (S-384-1).
+	var prev time.Time
+	var had bool
 	if err := withPfBlocks(ctx, func(m map[string]time.Time) bool {
-		m[ip.String()] = until
+		prev, had = m[key]
+		if had && prev.After(until) {
+			until = prev
+		}
+		m[key] = until
 		return true
 	}); err != nil {
 		return nil, coded(BlockStateError, err)
 	}
-	table := pfTable(ip)
-	out, err := runPfctl(ctx, "", "-a", pfAnchor, "-t", table, "-T", "add", ip.String())
+	out, err := runPfctl(ctx, "", "-a", pfAnchor, "-t", table, "-T", "add", key)
 	if err == nil {
 		var in map[string]bool
-		if in, err = pfShow(ctx, table); err == nil && !in[ip.String()] {
+		if in, err = pfShow(ctx, table); err == nil && !in[key] {
 			err = errors.New("it is not in the table read back")
 		}
 	} else {
 		err = fmt.Errorf("%v %s", err, firstLine(string(out), 200))
 	}
 	if err != nil {
-		return nil, coded(BlockStateError, fmt.Errorf("pf did not block %s (%v); %s", ip, err, pfUndo(ip)))
+		return nil, coded(BlockStateError, fmt.Errorf("pf did not block %s (%v); %s", ip, err, pfUndo(ip, before[key], prev, had)))
 	}
-	return map[string]any{"blocked": ip.String(), "until": until, "ends": pfLate,
-		"anchor": pfAnchor, "table": table, "undo": "unblock_ip " + ip.String()}, nil
+	r := map[string]any{"blocked": key, "until": until, "ends": pfLate,
+		"anchor": pfAnchor, "table": table, "undo": "unblock_ip " + key, "connections_cut": true}
+	// pf keeps the connections already made (their states) going: they are
+	// cut too, both ways (S-384-5).
+	if err := pfKillStates(ctx, ip); err != nil {
+		r["connections_cut"] = false
+		r["connections"] = "blocked, but the connections already made with it were not cut (" + err.Error() + "): they go on until they close"
+	} else {
+		r["connections"] = "the connections already made with it were cut"
+	}
+	return r, nil
 }
 
-// pfUndo removes a block that failed midway, with its own time: the
-// caller's may be spent.
-func pfUndo(ip net.IP) string {
+// pfKillStates removes pf's states from ip and to it.
+func pfKillStates(ctx context.Context, ip net.IP) error {
+	all := "0.0.0.0/0"
+	if ip.To4() == nil {
+		all = "::/0"
+	}
+	for _, args := range [][]string{{"-k", ip.String()}, {"-k", all, "-k", ip.String()}} {
+		if out, err := runPfctl(ctx, "", args...); err != nil {
+			return fmt.Errorf("pfctl %s: %v %s", strings.Join(args, " "), err, firstLine(string(out), 200))
+		}
+	}
+	return nil
+}
+
+// pfDelete takes ip out of shentu's table. A table that does not exist
+// (pf's tables are gone after a restart) has it no more: that is done
+// (N-384-1).
+func pfDelete(ctx context.Context, ip net.IP) error {
+	out, err := runPfctl(ctx, "", "-a", pfAnchor, "-t", pfTable(ip), "-T", "delete", ip.String())
+	if err != nil && !strings.Contains(string(out), "Table does not exist") {
+		return fmt.Errorf("%v %s", err, firstLine(string(out), 200))
+	}
+	return nil
+}
+
+// pfUndo takes back a block that failed midway, with its own time (the
+// caller's may be spent): an address that was blocked before stays in pf
+// with its earlier end; one that was not is removed again.
+func pfUndo(ip net.IP, wasIn bool, prev time.Time, had bool) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if out, err := runPfctl(ctx, "", "-a", pfAnchor, "-t", pfTable(ip), "-T", "delete", ip.String()); err != nil {
-		return fmt.Sprintf("removing it failed too (%v %s): it stays recorded, and the patrol removes it at its end", err, firstLine(string(out), 200))
+	if !wasIn {
+		if err := pfDelete(ctx, ip); err != nil {
+			return fmt.Sprintf("removing it failed too (%v): it stays recorded, and the patrol removes it at its end", err)
+		}
 	}
 	if err := withPfBlocks(ctx, func(m map[string]time.Time) bool {
-		delete(m, ip.String())
+		if had {
+			m[ip.String()] = prev
+		} else {
+			delete(m, ip.String())
+		}
 		return true
 	}); err != nil {
-		return "it was removed from pf, but its record was not (" + err.Error() + ")"
+		return "its record was not put back (" + err.Error() + ")"
+	}
+	if wasIn {
+		return "the block already in place stays, to its earlier end"
 	}
 	return "it was removed again"
 }
 
 func pfUnblock(ctx context.Context, ip net.IP) (map[string]any, error) {
-	if out, err := runPfctl(ctx, "", "-a", pfAnchor, "-t", pfTable(ip), "-T", "delete", ip.String()); err != nil {
-		return nil, fmt.Errorf("pf did not remove %s (%v %s)", ip, err, firstLine(string(out), 200))
+	if err := pfDelete(ctx, ip); err != nil {
+		return nil, fmt.Errorf("pf did not remove %s (%v)", ip, err)
 	}
 	if err := withPfBlocks(ctx, func(m map[string]time.Time) bool {
 		_, ok := m[ip.String()]
@@ -253,8 +309,8 @@ func SweepPfBlocks(ctx context.Context, now time.Time) (removed []string, err er
 				changed = true
 				continue
 			}
-			if out, err := runPfctl(ctx, "", "-a", pfAnchor, "-t", pfTable(ip), "-T", "delete", a); err != nil {
-				errs = append(errs, fmt.Sprintf("%s: %v %s", a, err, firstLine(string(out), 200)))
+			if err := pfDelete(ctx, ip); err != nil {
+				errs = append(errs, fmt.Sprintf("%s: %v", a, err))
 				continue
 			}
 			delete(m, a)
@@ -380,10 +436,30 @@ func PFEnabled(ctx context.Context) (bool, error) {
 	return strings.Contains(string(out), "Status: Enabled"), nil
 }
 
-// PFDisable turns pf off (uninstall, when setup turned it on).
-func PFDisable(ctx context.Context) error {
-	if out, err := runPfctl(ctx, "", "-d"); err != nil && !strings.Contains(string(out), "not enabled") {
-		return fmt.Errorf("pfctl -d: %v %s", err, firstLine(string(out), 200))
+var rePfToken = regexp.MustCompile(`Token : (\d+)`)
+
+// PFEnable takes a reference on pf (pfctl -E), turning it on if it is off,
+// and returns its token, for PFRelease. loadConf also loads /etc/pf.conf:
+// only for a pf that was off, never over the rules of one already on
+// (S-384-4).
+func PFEnable(ctx context.Context, loadConf bool) (string, error) {
+	args := []string{"-E"}
+	if loadConf {
+		args = append(args, "-f", "/etc/pf.conf")
+	}
+	out, err := runPfctl(ctx, "", args...)
+	m := rePfToken.FindSubmatch(out)
+	if err != nil || m == nil {
+		return "", fmt.Errorf("pfctl %s: %v %s", strings.Join(args, " "), err, firstLine(string(out), 200))
+	}
+	return string(m[1]), nil
+}
+
+// PFRelease gives back the reference token holds (pfctl -X): pf goes off
+// only when no one else (a VPN, Internet Sharing) holds one.
+func PFRelease(ctx context.Context, token string) error {
+	if out, err := runPfctl(ctx, "", "-X", token); err != nil {
+		return fmt.Errorf("pfctl -X: %v %s", err, firstLine(string(out), 200))
 	}
 	return nil
 }
