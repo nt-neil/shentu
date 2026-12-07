@@ -1014,12 +1014,14 @@ function fetch($url) {
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
     return curl_exec($ch);
 }</code></pre></div>
-      <div class="sample good-s"><h3 class="good">Fixed</h3><p class="note">both cURL checks on, with a CA bundle</p><pre><code>&lt;?php
-function fetch($url, $cafile) {
+      <div class="sample good-s"><h3 class="good">Fixed</h3><p class="note">a switch from a variable or a constant named in capitals</p><pre><code>&lt;?php
+function fetch($url, $VERIFY) {
     $ch = curl_init($url);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
-    curl_setopt($ch, CURLOPT_CAINFO, $cafile);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $VERIFY);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, SSL_HOST_CHECK);
+    $ctx = stream_context_create();
+    stream_context_set_option($ctx, &#39;ssl&#39;, &#39;verify_peer&#39;, VERIFY_PEER);
+    stream_context_set_option($ctx, &#39;ssl&#39;, &#39;verify_peer&#39;, true);
     return curl_exec($ch);
 }</code></pre></div>
     </div>

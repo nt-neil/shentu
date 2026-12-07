@@ -11,23 +11,28 @@ sanitizers = []
 fix = "Keep certificate verification on (CURLOPT_SSL_VERIFYPEER true, CURLOPT_SSL_VERIFYHOST 2, 'verify_peer' => true); for a private CA, give its bundle (CURLOPT_CAINFO, 'cafile') instead of turning the check off."
 refs = ["CVE-2026-61832"]
 
-# cURL: the peer or host check switched off with a literal.
+# cURL: the peer or host check switched off with a literal (PHP reads true and false in any case).
 [[args]]
 sinks = ["curl_setopt(", "curl_setopt_array("]
 when = [
-  "CURLOPT_SSL_VERIFYPEER, false", "CURLOPT_SSL_VERIFYPEER, 0",
-  "CURLOPT_SSL_VERIFYPEER => false", "CURLOPT_SSL_VERIFYPEER => 0",
-  "CURLOPT_SSL_VERIFYHOST, false", "CURLOPT_SSL_VERIFYHOST, 0",
-  "CURLOPT_SSL_VERIFYHOST => false", "CURLOPT_SSL_VERIFYHOST => 0",
+  "CURLOPT_SSL_VERIFYPEER, false", "CURLOPT_SSL_VERIFYPEER, FALSE", "CURLOPT_SSL_VERIFYPEER, False", "CURLOPT_SSL_VERIFYPEER, 0",
+  "CURLOPT_SSL_VERIFYPEER => false", "CURLOPT_SSL_VERIFYPEER => FALSE", "CURLOPT_SSL_VERIFYPEER => False", "CURLOPT_SSL_VERIFYPEER => 0",
+  "CURLOPT_SSL_VERIFYHOST, false", "CURLOPT_SSL_VERIFYHOST, FALSE", "CURLOPT_SSL_VERIFYHOST, False", "CURLOPT_SSL_VERIFYHOST, 0",
+  "CURLOPT_SSL_VERIFYHOST => false", "CURLOPT_SSL_VERIFYHOST => FALSE", "CURLOPT_SSL_VERIFYHOST => False", "CURLOPT_SSL_VERIFYHOST => 0",
 ]
 
-# Stream contexts: the ssl options written in the call.
+# Stream contexts: the ssl options written in the call, as an array, or as
+# stream_context_set_option's other form, the wrapper, the option and its value as arguments
+# (stream_context_set_option($ctx, 'ssl', 'verify_peer', false)).
 [[args]]
 sinks = ["stream_context_create(", "stream_context_set_option("]
 when = [
-  "'verify_peer' => false", "\"verify_peer\" => false",
-  "'verify_peer_name' => false", "\"verify_peer_name\" => false",
-  "'allow_self_signed' => true", "\"allow_self_signed\" => true",
+  "'verify_peer' => false", "'verify_peer' => FALSE", "'verify_peer' => False", "\"verify_peer\" => false", "\"verify_peer\" => FALSE", "\"verify_peer\" => False",
+  "'verify_peer_name' => false", "'verify_peer_name' => FALSE", "'verify_peer_name' => False", "\"verify_peer_name\" => false", "\"verify_peer_name\" => FALSE", "\"verify_peer_name\" => False",
+  "'allow_self_signed' => true", "'allow_self_signed' => TRUE", "'allow_self_signed' => True", "\"allow_self_signed\" => true", "\"allow_self_signed\" => TRUE", "\"allow_self_signed\" => True",
+  "'verify_peer', false", "'verify_peer', FALSE", "'verify_peer', False", "\"verify_peer\", false", "\"verify_peer\", FALSE", "\"verify_peer\", False",
+  "'verify_peer_name', false", "'verify_peer_name', FALSE", "'verify_peer_name', False", "\"verify_peer_name\", false", "\"verify_peer_name\", FALSE", "\"verify_peer_name\", False",
+  "'allow_self_signed', true", "'allow_self_signed', TRUE", "'allow_self_signed', True", "\"allow_self_signed\", true", "\"allow_self_signed\", TRUE", "\"allow_self_signed\", True",
 ]
 
 [[samples]]
@@ -68,6 +73,82 @@ function headers_of($url) {
         ]
     ]);
     return get_headers($url, 1, $context);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "false written in capitals, as older code does"
+code = '''
+<?php
+function fetch($url) {
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, FALSE);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, False);
+    return curl_exec($ch);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "capitals in an options array"
+code = '''
+<?php
+function fetch($url) {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, array(CURLOPT_SSL_VERIFYPEER => FALSE));
+    return curl_exec($ch);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a stream context with the checks off in capitals"
+code = '''
+<?php
+function get($url) {
+    $ctx = stream_context_create(['ssl' => ['verify_peer' => FALSE, 'allow_self_signed' => TRUE]]);
+    return file_get_contents($url, false, $ctx);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "stream_context_set_option with the wrapper, the option and its value as arguments"
+code = '''
+<?php
+function get($url) {
+    $ctx = stream_context_create();
+    stream_context_set_option($ctx, 'ssl', 'verify_peer', false);
+    return file_get_contents($url, false, $ctx);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "the same in double quotes"
+code = '''
+<?php
+function get($url) {
+    $ctx = stream_context_create();
+    stream_context_set_option($ctx, "ssl", "allow_self_signed", true);
+    return file_get_contents($url, false, $ctx);
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "a switch from a variable or a constant named in capitals"
+code = '''
+<?php
+function fetch($url, $VERIFY) {
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $VERIFY);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, SSL_HOST_CHECK);
+    $ctx = stream_context_create();
+    stream_context_set_option($ctx, 'ssl', 'verify_peer', VERIFY_PEER);
+    stream_context_set_option($ctx, 'ssl', 'verify_peer', true);
+    return curl_exec($ch);
 }
 '''
 

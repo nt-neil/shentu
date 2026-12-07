@@ -353,8 +353,10 @@ Chinese for the zh-TW pages; keep the two in step.
 - Rules: `php-verify-off-tls` (`verify-off`, CWE-295, tier `info`), the PHP form: `curl_setopt` and
   `curl_setopt_array` with `CURLOPT_SSL_VERIFYPEER` or `CURLOPT_SSL_VERIFYHOST` set to `false` or
   `0`, and `stream_context_create` or `stream_context_set_option` with `'verify_peer' => false`,
-  `'verify_peer_name' => false` or `'allow_self_signed' => true`. A switch read from configuration
-  is not reported. One new bench case, nukeviet (CVE-2026-61832), caught.
+  `'verify_peer_name' => false` or `'allow_self_signed' => true`, as an array or as
+  `stream_context_set_option($ctx, 'ssl', 'verify_peer', false)`; `false` and `true` in any of
+  their usual spellings (`FALSE`, `False`). A switch read from configuration is not reported. One
+  new bench case, nukeviet (CVE-2026-61832), caught.
 - cvebench: a github case may be PHP, for a project whose releases Packagist does not hold.
 
 ### Upgrade notes
@@ -379,6 +381,10 @@ Chinese for the zh-TW pages; keep the two in step.
   another name (`s`, `get_session()`); httpx given a context whose check is off
   (`httpx.Client(verify=ctx)` after `ctx.verify_mode = ssl.CERT_NONE`); and urllib3's
   `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`.
+- `php-verify-off-tls` does not read options kept in a variable (`$opts = [...]`,
+  `curl_setopt_array($ch, $opts)`), WordPress's `'sslverify' => false` or Guzzle's
+  `'verify' => false`. It reports `'verify_peer' => false` wherever it is in the array, also under
+  `'http'`, where it turns nothing off (`stream_context_create(['http' => ['verify_peer' => false]])`).
 - Python deferred calls are not followed when the function is passed some other way (a lambda, a
   variable, a parameter, `(f)`), when `args` or `kwargs` are not one bracket written out (`args=a`,
   `kwargs=d`, `args=(a,) if x else ()`), on a call's result (`ThreadPoolExecutor().submit(f, a)`), in

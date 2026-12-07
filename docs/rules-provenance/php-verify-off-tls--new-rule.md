@@ -25,12 +25,18 @@ Kind: cve
   - `curl_setopt(` and `curl_setopt_array(` with `CURLOPT_SSL_VERIFYPEER` or
     `CURLOPT_SSL_VERIFYHOST` set to `false` or `0`.
   - `stream_context_create(` and `stream_context_set_option(` with `'verify_peer' => false`,
-    `'verify_peer_name' => false` or `'allow_self_signed' => true`, in either quote.
+    `'verify_peer_name' => false` or `'allow_self_signed' => true`, in either quote, or
+    `stream_context_set_option($ctx, 'ssl', 'verify_peer', false)`, the function's other form.
+  - PHP reads `true` and `false` in any case: `FALSE`, `False`, `TRUE` and `True` are written
+    out too (round 1 of review, N-402-1; the four-argument form is N-402-2).
 - Not reported: a switch read from configuration (`(bool) $config['verify_peer_ssl']`), the
   checks on, other options set to false (`CURLOPT_SSL_VERIFYSTATUS`).
 - Known limits: options kept in a variable (`$opts = [...]`, `curl_setopt_array($ch, $opts)`)
   are not read; WordPress's `'sslverify' => false` and Guzzle's `'verify' => false` are not
-  in this rule (not in the case).
+  in this rule (not in the case); a mixed case other than these three (`fAlSe`) is not read.
+- Known false positive: the ssl option is read wherever it is in the array, so
+  `stream_context_create(['http' => ['verify_peer' => false]])`, which turns nothing off, is
+  reported, as `python-verify-off-tls` reports a nested `verify=False`.
 - Tier `info`, as for Python.
 
 ## Probes
@@ -52,7 +58,9 @@ The rule's samples, on base and on this change:
   by hand, those in test files and scripts counted apart.
 
 ## Review
-- Not reviewed yet.
+- Round 1 (第二期審查, cc78fd94): B0 N2 S3. Fixed: `FALSE`/`TRUE` in capitals (N-402-1), the
+  four-argument `stream_context_set_option` (N-402-2); the `'http'` false positive and the known
+  issues written in the CHANGELOG (S-402-1, S-402-3); a stray marker removed (S-402-2).
 
 ## Measurement
 VM A/B (12-07, base 057af12d, head fcc35ab7, each segment valid):
@@ -68,4 +76,3 @@ VM A/B (12-07, base 057af12d, head fcc35ab7, each segment valid):
   only when its caller passes `verify => false` or `verifyname => false`: the library doing what
   its caller asked, reported as written.
 - A check turned off in a test file is reported too, as for `python-verify-off-tls` (tier `info`).
-MEASUREMENT
