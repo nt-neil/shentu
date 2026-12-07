@@ -315,6 +315,9 @@ Chinese for the zh-TW pages; keep the two in step.
   in it (`({ params: { arguments } })`; not `request.params.name`, nor another request's handler). Python: each parameter of a FastMCP `@mcp.tool()` function, except one
   annotated `int`, `float`, `bool`, `Literal[...]`, `Context` or an enum the file declares, and the
   `arguments` of an `@server.call_tool()` function. Such a finding's route has no method or URL.
+  The parameter of a JavaScript tool handler that `tool()`, `registerTool()` or `setRequestHandler`
+  registers holds the tool's arguments whatever it is named: named `request` or `req`, it is no
+  HTTP request, and the rules' request sources (`request.params`, `req.body`) do not match it.
 - JavaScript, every rule: a name destructured from a path (`const { cmd } = cfg`,
   `const { arguments: args } = request.params`, nested and with a default) holds the value of
   that member when the member holds input and the object as a whole does not; before, it held
@@ -388,10 +391,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 - Python, the receiver conditions: every assignment of a name in the file counts, in any function and
   in any order: `env = jinja2.Environment()` in one function makes `env` a Jinja environment in
-  another, and a later `env = Engine()` does not undo it. A name given by a function the file does
-  not place (`db = get_db()`, `with get_db() as db`, `db, n = get_db(), 0`) is not a MongoDB
-  collection, so `python-nosqli-mongo-query` does not report `db.users.find_one(q)` there. `mod.Class()`
-  is always an object of another class, also when it wraps one a rule names: after
+  another, and a later `env = Engine()` does not undo it. A name a function returns, also a function
+  of the file (`db = get_db()`, `with get_db() as db`, `db, n = get_db(), 0`), is not a MongoDB
+  collection, so `python-nosqli-mongo-query` does not report `db.users.find_one(q)` there.
+  `mod.Class()` is always an object of another class, also when it wraps one a rule names: after
   `session = aiohttp_retry.RetryClient()`, `session.get(u, ssl=False)` is not reported by its name.
 - `python-verify-off-tls` does not read a check turned off by an assignment
   (`session.verify = False`, `ctx.verify_mode = ssl.CERT_NONE`,
@@ -556,10 +559,10 @@ Chinese for the zh-TW pages; keep the two in step.
 - MCP servers whose tools exist to read or write the files and URLs the model gives them (a file
   manager, a fetch tool) are reported for doing so: such findings are by design, not a flaw of the
   server.
-- A `setRequestHandler(CallToolRequestSchema, ...)` handler whose parameter is named `request` or
-  `req` is still read as an HTTP request too, as before: its tool arguments are input for every rule,
-  path and fetch rules included. Under any other name they count for the command, SQL and code rules
-  only.
+- A JavaScript MCP tool declared in a table or a class, its handler's parameter named `request` or
+  `req`, is still read as an HTTP request too: its arguments are input for every rule, path and
+  fetch rules included. An HTTP route can be declared the same way (Fastify's
+  `route({ name, url, schema, handler })`), and its request must stay input.
 
 ## v0.5.9 — 2026-11-30
 
