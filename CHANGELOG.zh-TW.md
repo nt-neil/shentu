@@ -55,6 +55,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - FreeBSD：還沒有發行檔和 `install.sh`（請自行把程式放到 `/usr/local/shentu/bin`）；`shentu setup` 目前只支援 Linux、macOS 和 Windows。
 - FreeBSD：bot 由 daemon(8) 以 root 執行，和 macOS 的 launchd 一樣；Linux 上由 systemd 以專用使用者（DynamicUser）執行，並套用 systemd 的防護設定。
 - FreeBSD：不讀 web 伺服器的設定檔，寫到其他位置的 log 不會讀，讀到的也一律不算驗證過。newsyslog 輪替出來的 `auth.log.0.bz2` 不讀。`anchor "shentu"` 加在原有 `/etc/pf.conf` 的最後面，前面如果有 `pass quick` 規則，那個位址仍然會放行。
+- FreeBSD：pf 規則檔本身或所在的任何一層資料夾是 symlink 時不支援：`service install --pf` 會拒絕，什麼都不改；`uninstall --pf` 也不會動這樣的檔案。
 - FreeBSD：`block_ip` 只保護 `route -n get default` 列出的預設閘道；其他 FIB 的閘道，或多路徑路由的其他路徑，不受保護（封鎖只擋來源是閘道本身的封包）。
 - SSH 密碼登入：每個 Match 區塊各自和區塊外的設定一起判斷。`Match all` 區塊關掉密碼、區塊外的設定是 yes 時，仍會報出接受密碼（只會多報，不會漏報）。
 - Windows 和 FreeBSD 上的 `block_ip` 和 Linux 一樣：`SSH_CLIENT` 裡的位址照原樣比對（沒有正規化）；SSH 連線只認 22 埠（sshd 改用其他埠時不受保護）；讀完連線表到寫入規則之間新建的連線不受保護。這幾個平台之後一起修。

@@ -18,7 +18,11 @@ func bsdPfFiles(t *testing.T, on bool, enable string, badConf bool) (ran *[]stri
 	dir, ran := bsdFiles(t)
 	prevOn, prevCheck, prevRemove := bsdPfEnabled, bsdPfCheck, bsdPfRemove
 	t.Cleanup(func() { bsdPfEnabled, bsdPfCheck, bsdPfRemove = prevOn, prevCheck, prevRemove })
-	pfRules, pfFlags = filepath.Join(dir, "pf.conf"), ""
+	real, err := filepath.EvalSymlinks(dir) // macOS: /var is a link to /private/var
+	if err != nil {
+		t.Fatal(err)
+	}
+	pfRules, pfFlags = filepath.Join(real, "pf.conf"), ""
 	bsdPfEnabled = func(context.Context) (bool, error) { return on, nil }
 	bsdPfCheck = func() error { return nil }
 	bsdPfRemove = func(context.Context) error { *ran = append(*ran, "flush anchor"); return nil }
@@ -153,8 +157,8 @@ func TestFreeBSDPfRulesFile(t *testing.T) {
 	if _, e := os.Lstat(pfRules); e == nil || strings.Contains(strings.Join(*ran, "|"), "pfctl") {
 		t.Errorf("went on: %v", *ran)
 	}
-	if _, e := os.Lstat(bsdPfState()); e == nil {
-		t.Error("state written")
+	if _, e := os.Lstat(bsdLogDir); e == nil { // S-396-9
+		t.Error("log folder made, state written")
 	}
 	orig := "pass all\n"
 	os.WriteFile(pfRules, []byte(orig), 0o644)
@@ -249,5 +253,59 @@ func TestFreeBSDPfUnfinishedAndCount(t *testing.T) {
 	}
 	if n := pfRuleCount([]byte("# mine\nset skip on lo0\n\nblock in all \\\n  label x\npass out all\nanchor \"shentu\"\n")); n != 3 {
 		t.Errorf("count %d", n)
+	}
+}
+
+// N-396-3: a rules file that is a symbolic link, or below one, is refused
+// before anything is changed; one made a link after install is not
+// restored over (the link and the file it names are left as they are).
+func TestFreeBSDPfRulesLink(t *testing.T) {
+	ran := bsdPfFiles(t, true, "YES", false)
+	dir := filepath.Dir(pfRules)
+	own := filepath.Join(dir, "own.conf")
+	os.WriteFile(own, []byte("pass all\n"), 0o600)
+	os.Symlink(own, pfRules)
+	os.Mkdir(filepath.Join(dir, "real"), 0o755)
+	os.WriteFile(filepath.Join(dir, "real", "pf.conf"), []byte("pass all\n"), 0o600)
+	os.Symlink(filepath.Join(dir, "real"), filepath.Join(dir, "linked"))
+	for name, rules := range map[string]string{"file a link": pfRules, "folder a link": filepath.Join(dir, "linked", "pf.conf")} {
+		pfRules = rules
+		*ran = nil
+		err := serviceCommand(context.Background(), nil, nil, []string{"install", "--pf"})
+		if err == nil || !strings.Contains(err.Error(), "symbolic link") || !strings.Contains(err.Error(), "nothing was changed") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if strings.Contains(strings.Join(*ran, "|"), "pfctl") || strings.Contains(strings.Join(*ran, "|"), "pf_enable=YES") {
+			t.Errorf("%s: went on %v", name, *ran)
+		}
+		if _, e := os.Lstat(bsdLogDir); e == nil {
+			t.Errorf("%s: log folder made", name)
+		}
+	}
+	for _, p := range []string{own, filepath.Join(dir, "real", "pf.conf")} {
+		if b, _ := os.ReadFile(p); string(b) != "pass all\n" {
+			t.Errorf("%s changed: %q", p, b)
+		}
+	}
+	// installed on a file, which is then made a link to another
+	pfRules = filepath.Join(dir, "plain.conf")
+	os.WriteFile(pfRules, []byte("pass all\n"), 0o600)
+	pfRun(t, "install", "--pf")
+	b, _ := os.ReadFile(pfRules)
+	os.WriteFile(own, b, 0o600)
+	os.Remove(pfRules)
+	os.Symlink(own, pfRules)
+	err := serviceCommand(context.Background(), nil, nil, []string{"uninstall", "--pf"})
+	if err == nil || !strings.Contains(err.Error(), "symbolic link") {
+		t.Errorf("uninstall over a link: %v", err)
+	}
+	if fi, _ := os.Lstat(pfRules); fi == nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Error("the link was replaced")
+	}
+	if b2, _ := os.ReadFile(own); string(b2) != string(b) {
+		t.Errorf("the linked file changed: %q", b2)
+	}
+	if _, e := os.Lstat(bsdPfState()); e != nil {
+		t.Error("state removed though nothing was restored")
 	}
 }

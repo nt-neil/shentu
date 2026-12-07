@@ -253,3 +253,14 @@ jobs:
             cmp before.own after.own
             cmp before.ownmode after.ownmode
             [ ! -e /var/log/shentu/.pf-state ] || { echo "FAIL: pf state left"; exit 1; }
+            # N-396-3: a rules file that is a symbolic link is refused, and
+            # nothing changes (rc.conf, the file, the link, pf's rules)
+            mv "$O" /usr/local/etc/pf-real.conf
+            ln -s /usr/local/etc/pf-real.conf "$O"
+            cp /etc/rc.conf before.rc3
+            if "$S" service install --pf; then echo "FAIL: a link was accepted"; exit 1; fi
+            [ -L "$O" ] || { echo "FAIL: the link was replaced"; exit 1; }
+            cmp before.own /usr/local/etc/pf-real.conf
+            diff before.rc3 /etc/rc.conf
+            if pfctl -s rules | grep -q 'anchor "shentu"'; then echo "FAIL: anchor loaded"; exit 1; fi
+            [ ! -e /var/log/shentu/.pf-state ] || { echo "FAIL: pf state written"; exit 1; }

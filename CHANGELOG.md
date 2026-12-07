@@ -337,6 +337,8 @@ Chinese for the zh-TW pages; keep the two in step.
 - FreeBSD: the web servers' configurations are not read: a log written elsewhere is not read, and none
   is verified. newsyslog's rotated `auth.log.0.bz2` is not read. `anchor "shentu"` goes at the end of
   an existing `/etc/pf.conf`: a `pass quick` rule before it lets an address through.
+- FreeBSD: a pf rules file that is a symbolic link, or is below one, is not supported: `service
+  install --pf` refuses it and changes nothing, and `uninstall --pf` leaves such a file as it is.
 - FreeBSD: `block_ip` keeps from blocking the default gateway `route -n get default` shows; another
   FIB's gateway, or another path of a multipath route, is not protected (a block drops only packets
   from the gateway itself).

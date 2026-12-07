@@ -102,13 +102,13 @@ func installBSDPf(ctx context.Context) error {
 		}
 		return nil
 	}
-	if err := bsdLogFolder(); err != nil {
-		return err
-	}
 	var st pfState
 	rules, flags, err := bsdPfRules(ctx)
 	if err != nil {
 		return err
+	}
+	if err := noLinkPath(rules); err != nil {
+		return fmt.Errorf("%v; nothing was changed", err)
 	}
 	st.Rules, st.Flags = rules, flags
 	// pf_enable is "set" only when an rc.conf file sets it: sysrc -n
@@ -163,7 +163,11 @@ func installBSDPf(ctx context.Context) error {
 		return fmt.Errorf("%s does not load with shentu's anchor, so it was left as it was: %v", st.Rules, err)
 	}
 	if !st.WasOn && st.Conf != "created" { // S-396-2: its rules start applying too
-		fmt.Printf("pf was off: the %d rules already in %s apply from now on too, as well as block_ip's anchor\n", pfRuleCount(conf), st.Rules)
+		fmt.Printf("pf was off: the %d lines of settings already in %s apply from now on too, as well as block_ip's anchor\n", pfRuleCount(conf), st.Rules)
+	}
+	if err := bsdLogFolder(); err != nil { // S-396-9: made once every check passed
+		undoConf()
+		return err
 	}
 	b, _ := json.Marshal(st)
 	if err := writeRootFile(bsdPfState(), b); err != nil {
@@ -182,6 +186,26 @@ func installBSDPf(ctx context.Context) error {
 		return fmt.Errorf("%v\nrun %s service uninstall --pf to put pf back as it was", err, freebsdShentu)
 	}
 	return bsdPfCheck()
+}
+
+// noLinkPath refuses a rules file that is a symbolic link, or is in a
+// folder that is one or is below one (N-396-3): appending follows a link,
+// a rewrite replaces it, so the file changed and the file restored would
+// not be the same; as M4's NoFollow reads, links are not followed.
+func noLinkPath(p string) error {
+	p = filepath.Clean(p)
+	for q := p; ; q = filepath.Dir(q) {
+		fi, err := os.Lstat(q)
+		switch {
+		case err == nil && fi.Mode()&fs.ModeSymlink != 0:
+			return fmt.Errorf("pf's rules file %s is a symbolic link or below one (%s), which is not supported", p, q)
+		case err != nil && !(q == p && errors.Is(err, fs.ErrNotExist)):
+			return fmt.Errorf("pf's rules file %s: %v", p, err)
+		}
+		if q == filepath.Dir(q) {
+			return nil
+		}
+	}
 }
 
 // pfRuleCount counts the lines of a rules file that are not blank or a
@@ -243,6 +267,9 @@ func uninstallBSDPf(ctx context.Context) error {
 // after the user removed them, it finds nothing to undo (N-396-2): only
 // shentu's anchor line still there, its lines changed, is an error.
 func restorePfConf(st *pfState) error {
+	if err := noLinkPath(st.Rules); err != nil { // replaced by a link since install
+		return fmt.Errorf("%v since install --pf; shentu's lines were left in place: make it a file again, or remove the line %s yourself, then run uninstall --pf again", err, bsdPfAnchorLine)
+	}
 	b, err := os.ReadFile(st.Rules)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
