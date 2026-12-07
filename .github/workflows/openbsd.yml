@@ -1,0 +1,110 @@
+name: openbsd
+
+# OpenBSD O1 (plan 743e09): host facts in throwaway OpenBSD VMs, recorded
+# and replayed. The formats the collector reads were taken from these VMs
+# first (.agent-team probes, run 47743884058). QEMU on an Ubuntu runner;
+# vmactions/openbsd-vm is third-party: pinned to a full commit (tag
+# v1.4.9, OpenBSD 7.3 to 7.9), and no secrets reach it.
+on:
+  push:
+    branches: [integ]
+  pull_request:
+    branches: [integ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  facts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["7.9", "7.8"] # the two supported releases
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.3" # go.mod's toolchain line
+      - name: build for OpenBSD
+        run: |
+          GOOS=openbsd GOARCH=amd64 go build -trimpath -o hostfacts ./cmd/hostfacts
+          GOOS=openbsd GOARCH=amd64 go test -c -o hostenv.test ./hostenv
+      - name: facts as root in OpenBSD ${{ matrix.release }}, recorded
+        timeout-minutes: 15
+        uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
+        with:
+          release: ${{ matrix.release }}
+          usesh: true
+          sync: rsync
+          run: |
+            set -e
+            test "$(sysctl -n kern.osrelease)" = "${{ matrix.release }}"
+            (cd hostenv && ../hostenv.test -test.run 'OpenBSD|CollectorAllowlists|RunBothWays' -test.count=1) # testdata is relative to the package
+            # the image's hostname is "openbsd": masked, it would also rename
+            # the collector and its paths in the fixture
+            hostname shentu-ci
+            # listeners: a name with a space; TCP on IPv4 and IPv6, UDP
+            cp /usr/bin/nc "/tmp/my daemon"
+            "/tmp/my daemon" -d -l 4446 < /dev/null > /dev/null 2>&1 &
+            p1=$!
+            "/tmp/my daemon" -d -6 -l 4447 < /dev/null > /dev/null 2>&1 &
+            p2=$!
+            "/tmp/my daemon" -d -u -l 4448 < /dev/null > /dev/null 2>&1 &
+            p3=$!
+            # one failed SSH login in authlog, from a documentation address
+            # (RFC 5737); the fixture must hold it masked
+            logger -p auth.info -t 'sshd[4242]' 'Failed password for invalid user nosuch from 203.0.113.9 port 50000 ssh2'
+            sleep 1
+            grep -c 203.0.113.9 /var/log/authlog
+            ./hostfacts -record fixture < /dev/null > live.json
+            ./hostfacts -replay fixture < /dev/null > replayed.json
+            kill "$p1" "$p2" "$p3"
+            chmod -R a+rX fixture live.json replayed.json
+      - name: check the facts
+        run: |
+          # Live and replay compared whole: only the time, the VM's own
+          # address (masked), the key fingerprints (masked to a placeholder)
+          # and the failed logins' source addresses (masked; their counts
+          # are compared) differ by design.
+          for f in live.json replayed.json; do
+            jq -S 'del(.collected_at) | (.ssh_keys.value[]?.keys[]?.fingerprint) |= "FP"
+              | (.listeners.value[]?.addr) |= (if test("^(0\\.0\\.0\\.0|127\\.0\\.0\\.1|::|::1|fe80::1%lo0)$") then . else "VM" end)
+              | (.auth_events.value.failed_by_source) |= (if type == "object" then (to_entries | map(.value) | sort) else . end)' "$f" > "$f.whole"
+          done
+          diff live.json.whole replayed.json.whole
+          jq -e '.collector.name == "openbsd" and .privilege.value.elevated == true' live.json
+          jq -e '.platform.status == "ok" and .platform.value.version == "${{ matrix.release }}"' live.json
+          jq -e '.resources.status == "partial" and .resources.value.mem_total_bytes > 0' live.json # available memory not read
+          jq -e '.accounts.status == "ok" and (.accounts.value | any(.uid == "0"))' live.json
+          jq -e '.processes.status == "ok" and (.processes.value | length) > 5' live.json
+          # sshd listens on 22 (the action reaches the VM through it), owner known
+          jq -e '.listeners.status == "ok" and (.listeners.value | any(.port == 22 and .pid > 0 and .process == "sshd" and .uid == "0"))' live.json
+          # fstat's rarer lines: a name with a space, TCP on IPv6, UDP
+          jq -e '.listeners.value | any(.port == 4446 and .proto == "tcp" and .process == "my daemon" and .pid > 0)' live.json
+          jq -e '.listeners.value | any(.port == 4447 and .proto == "tcp6" and .process == "my daemon")' live.json
+          jq -e '.listeners.value | any(.port == 4448 and .proto == "udp" and .process == "my daemon")' live.json
+          # a connected socket (the action's SSH session) is no listener
+          jq -e '[.listeners.value[] | select(.process == "sshd-session")] | length == 0' live.json
+          jq -e '.packages.status == "ok" and (.packages.value.items | any(.name == "rsync"))' live.json # the action installs rsync
+          jq -e '.remote_access.ssh.status == "ok" or .remote_access.ssh.status == "partial"' live.json
+          # authlog read, unverified, the failed login counted; its source
+          # address masked in the fixture and in the replay
+          jq -e '.auth_events.reason == "unverified_source" and .auth_events.value.failed_by_source["203.0.113.9"] >= 1' live.json
+          jq -e '.auth_events.value.failed_by_source["203.0.113.9"] == null' replayed.json
+          # the blobs are inside blobs.tgz: the check reads them unpacked,
+          # and fails when none came out (N-400-1)
+          b="$RUNNER_TEMP/fixture-blobs" && mkdir -p "$b" && tar -xzf fixture/blobs.tgz -C "$b"
+          test "$(find "$b" -type f | wc -l)" -gt 10
+          if grep -rl '203\.0\.113\.9' fixture "$b"; then echo "FAIL: authlog's source address in the fixture"; exit 1; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: openbsd${{ matrix.release }}-runner-root-fixture
+          path: |
+            fixture/
+            live.json
+            replayed.json
+          retention-days: 3

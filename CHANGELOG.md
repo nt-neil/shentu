@@ -43,6 +43,14 @@ Chinese for the zh-TW pages; keep the two in step.
   `/etc/resolv.conf`, an address with an SSH session (sockstat) or one in `admin_networks`; when one
   of these cannot be read, it refuses. A block cuts the address's open connections, and the patrol
   ends it up to 30 minutes late.
+- OpenBSD, a first step: host facts on OpenBSD 7.9 and 7.8 (platform, memory and load, pkg_info's
+  packages, accounts, processes, listening sockets from `fstat` with `netstat` saying which TCP
+  sockets listen, sshd's settings and authorized keys, and sshd's failed logins in `/var/log/authlog`,
+  not verified). sshd settings not in its config are OpenSSH's own defaults (root by key only,
+  passwords yes), as `sshd -T` says on OpenBSD. Patches, services and pf are said not collected yet.
+  There is no OpenBSD release archive yet. An answer from fstat, netstat, pkg_info or sysctl that is
+  empty or not understood is said unknown or partial, never read as none. `ssh_logins` reads
+  `/var/log/authlog` (not verified).
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.

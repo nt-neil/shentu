@@ -48,6 +48,8 @@ var scanAuthLogs = func(ctx context.Context, src hostenv.Source, logPaths []stri
 		return hostenv.DarwinCollector{}.ScanAuthLogs(ctx, src, since, sink)
 	case "freebsd": // F4: auth.log only, no journal
 		return hostenv.FreeBSDCollector{}.ScanAuthLogs(ctx, src, logPaths, since, sink)
+	case "openbsd": // O1: authlog only
+		return hostenv.OpenBSDCollector{}.ScanAuthLogs(ctx, src, logPaths, since, sink)
 	}
 	return linux.ScanAuthLogs(ctx, src, logPaths, since, sink)
 }
