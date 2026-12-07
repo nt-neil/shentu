@@ -613,9 +613,11 @@ func (a *analysis) passCallable(st state, arg []Token, funcs []*fn, seed func(in
 					}
 					// as callSinks: in library mode only input embedded on the way
 					if emb := v.emb || sum.sinkEmb&(1<<k) != 0; !a.lib || emb {
+						a.viaAt = loc{a.file, arg[0].Line}
 						for _, l := range sum.sinkOf(k) {
 							a.reportSink(l, emb)
 						}
+						a.viaAt = loc{}
 					}
 				}
 				return out

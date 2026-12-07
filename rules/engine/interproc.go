@@ -2013,9 +2013,11 @@ func (a *analysis) callSinks(st state, t []Token) {
 					}
 				}
 				if emb := v.emb || s.sinkEmb&(1<<q) != 0; !a.lib || emb {
+					a.viaAt = loc{a.file, t[i].Line}
 					for _, l := range lines {
 						a.reportSink(l, emb)
 					}
+					a.viaAt = loc{}
 				}
 			}
 		}

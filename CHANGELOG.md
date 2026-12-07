@@ -264,6 +264,13 @@ Chinese for the zh-TW pages; keep the two in step.
   end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
   text, and a self-closing element never closed: the rest of the file was not analysed, and code
   after the element, a sink too, was not reported.
+- Code audit: a finding at a sink in another file now lists, under `via` (JSON `"via": [{"path",
+  "line"}]`), the calls in the scanned file that reach it, where the input enters and a fix often
+  goes: at most 8, by path and line, the calls of every file reaching it whatever order the files are
+  read in. The patrol text adds `; via path:line, ...` to such a finding and
+  says once what it is. A finding at a sink in the scanned file has no `via`, and its JSON is as
+  before. cvebench adds two columns, caught and fixed FP with caller lines, which also count a finding
+  whose `via` is at the fix; the main verdict and the other columns are unchanged.
 - PHP, JavaScript, Python: a function or method reached only through a callable written as a value
   and given to a PHP builtin that calls it (`call_user_func('f', $x)`,
   `call_user_func(array($this, 'm'), $x)`, `[$this, 'm']`, `array('C', 'm')`, `'C::m'`, also with

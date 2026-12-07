@@ -181,6 +181,11 @@ type analysis struct {
 	nested    int  // functions defined inside the one analysed: their returns are not its returns
 	raw       bool // evaluating whether a value came from input at all: sanitizers do not clean
 
+	// via: per line reported in another file through a summary, the calls in
+	// this file that reach it (Finding.Via); viaAt is the call being reported.
+	via   map[loc][]loc
+	viaAt loc
+
 	sc      *summaries    // this rule's function summaries for the file (interproc.go)
 	summ    *summRun      // set while a function body is analysed for its summary
 	lib     bool          // library mode: public parameters are input, and only embedded input is reported
@@ -250,6 +255,9 @@ func (a *analysis) reportSink(l loc, emb bool) {
 	}
 	if a.sinkSpans != nil {
 		a.sinkSpans[l] = append(a.sinkSpans[l], sp)
+	}
+	if a.via != nil && a.viaAt.line > 0 && l.path != a.file && !slices.Contains(a.via[l], a.viaAt) {
+		a.via[l] = append(a.via[l], a.viaAt)
 	}
 	if !a.seen[l] {
 		a.seen[l] = true
