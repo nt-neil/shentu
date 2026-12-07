@@ -264,6 +264,11 @@ Chinese for the zh-TW pages; keep the two in step.
   can name a code fragment that is not a call as a sink: an assignment (`.verify = False`,
   `process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'`) or an option in an object literal
   (`rejectUnauthorized: false`); the rules README now describes it.
+- PHP: a method no code calls that calls through a property whose class the same file declares
+  (`private C $c;`, a constructor's `private C $c` parameter, or a private untyped property the
+  constructor sets with `new C()`) is followed into that class's method: `$this->c->m($_GET['x'])`
+  in such a method reports a sink in `C::m`, on its own and in a project, as it did already when the
+  method was called or `C` was declared in another file.
 - MCP servers: a tool's arguments, which the model calling the tool chooses, are input for the
   command, SQL and code rules (not for path, fetch or other rules: a file or fetch tool is meant
   to read what it is given). JavaScript and TypeScript: the handler of `McpServer`'s `tool()` and
@@ -376,9 +381,7 @@ Chinese for the zh-TW pages; keep the two in step.
   make. A method
   called on a typed receiver in a file that has no other call of it is not followed when the file is
   scanned on its own (`$c = new C(); $c->m($_GET['x'])` too, when `C` is declared in another file);
-  on the product path the project pass follows it from other files. When the receiver's class is
-  declared in the same file and the call is in a method nothing calls (a typed property:
-  `$this->c->m($_GET['x'])`), the product path does not follow it either.
+  on the product path the project pass follows it from other files.
 - A function or method reached only through a callable kept in a variable
   (`$cb = [$this, 'm']; call_user_func($cb, $x)`) or passed in as a parameter
   (`function run($cb, $x) { call_user_func($cb, $x); }`), or only through a top-level name the file
@@ -398,6 +401,15 @@ Chinese for the zh-TW pages; keep the two in step.
   a tuple assignment the last name takes the whole right side: `s, t = requests.Session(), 1` is
   missed, and `t, s = requests.Session(), Other()` makes `s` a session. A name made by the class once
   still counts after it is assigned something else.
+- PHP, a call through a property (`$this->c->m()`) is not followed when the property is declared in
+  a parent class or a trait, when its type is a union or an intersection (`A|B`, `A&B`), when its
+  class is given only in a docblock (`/** @var C */`) or under a `use` alias (`use X\C as K;
+  private K $c;`), when the class has no `m` of its own (only a
+  parent class has it), or in a method of another file that a call of the scanned file reaches. It is
+  not followed either for a property an anonymous class inside the class names as `$this->c` (that
+  `$this` is the anonymous object), nor, in a file of several namespaces, for a class not written in
+  full (`\X\C`) or whose short name the file declares twice; before, these could reach the wrong
+  class's method.
 - MCP: a tool declared in a table or a class is read as one whether or not a request reaches it
   (a declared tool the server never lists still counts), and in JavaScript and TypeScript only:
   Python tools are read through FastMCP's decorator and `@server.call_tool()` only; a TypeScript
