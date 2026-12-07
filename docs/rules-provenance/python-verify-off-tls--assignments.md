@@ -43,4 +43,29 @@ The rule's samples, on #367's head 057af12d and on this change:
 - Commander: the follow-up after #367 and #370 are merged, on integ.
 
 ## Measurement
-MEASUREMENT
+A/B in a throwaway Linux VM on the Mac mini (`tools/vmbench.sh`), base 20c74a38, head ef27f593
+(this change before the integ merge), 12-07; every segment valid (the mini's load below 3.8). The
+head adds no case.
+
+| set | base caught | head caught |
+|---|---|---|
+| cves (117) | 31 | 31 |
+| holdout (53) | 5 | 5 |
+| cves-ts (18) | 1 | 1 |
+
+- Nothing the base reports is lost, in any set: counting `verify=False` only at the call's top
+  removed no finding.
+- E7: the four outputs are identical (md5).
+- The head adds 40 findings, all `python-verify-off-tls`, 20 places in 5 packages, each reported in
+  both the vulnerable and the fixed release (the places are not the cases' flaws). Read one by one,
+  every one is an assignment that turns the check off:
+  - 15 places are in test files: pymongo's `test/` 12, tornado's `tornado/test/` 3. Test files are
+    reported, as for the rest of the rule.
+  - 5 places are product code: DIRAC `TornadoBaseClient.py:669` (`session.verify = False`, in the
+    branch with no CA), DIRAC `OpenNebulaEndpoint.py:81`, lemur `common/utils.py:453` (its comment
+    says the certificate may be self-signed) and pyload-ng `ClickNLoad.py:191`
+    (`verify_mode = ssl.CERT_NONE`), and tornado `simple_httpclient.py:469`, which runs only when
+    the caller passes `validate_cert=False`: the library turning the check off at its caller's
+    request, reported as written.
+- Caught is unchanged: the basis cases (DIRAC, databricks, lemur) were caught already; DIRAC's call
+  in a string template is still the known gap.
