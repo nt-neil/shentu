@@ -24,15 +24,24 @@ import (
 // block_ip on macOS (M3 of plan 743e09) blocks with pf, in an anchor of
 // its own below com.apple/* (which macOS's /etc/pf.conf already names), so
 // the user's pf.conf is never changed and `pfctl -a com.apple/shentu -F
-// all` removes everything. pf's tables have no timeout per entry: each
+// all` removes everything. On FreeBSD (F4) the anchor is "shentu", which
+// /etc/pf.conf must name (shentu service install --pf adds the line, with
+// the user's consent). pf's tables have no timeout per entry: each
 // block's end is recorded in pfBlocksFile and the patrol (every 30 minutes)
 // removes those past it, so a block ends up to 30 minutes late. pf's
 // tables are empty after a restart, as nftables' are.
 const (
-	pfAnchor = "com.apple/shentu"
 	pfTable4 = "shentu_block4"
 	pfTable6 = "shentu_block6"
 )
+
+// pfAnchor is shentu's anchor on this platform.
+func pfAnchor() string {
+	if HostGOOS == "freebsd" {
+		return "shentu"
+	}
+	return "com.apple/shentu"
+}
 
 const pfRules = "table <" + pfTable4 + "> persist\n" +
 	"table <" + pfTable6 + "> persist\n" +
@@ -59,11 +68,17 @@ var (
 	pfInfra = func() (map[string]bool, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
+		if HostGOOS == "freebsd" {
+			return hostenv.FreeBSDGatewaysDNS(ctx, hostSource())
+		}
 		return hostenv.DarwinGatewaysDNS(ctx, hostSource())
 	}
 	pfPeers = func() (map[string]bool, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
+		if HostGOOS == "freebsd" {
+			return hostenv.FreeBSDSessionPeers(ctx, hostSource(), map[int]bool{22: true})
+		}
 		return hostenv.DarwinSessionPeers(ctx, hostSource(), map[int]bool{22: true, 5900: true, 3283: true})
 	}
 )
@@ -76,7 +91,16 @@ func pfTable(ip net.IP) string {
 }
 
 // pfOff is the refusal when pf is not enabled.
-const pfOff = "pf, macOS's packet filter, is off, so block_ip cannot block: turn it on with `sudo pfctl -E -f /etc/pf.conf` (until the next restart), or run `sudo /usr/local/shentu/bin/shentu setup` and let it turn pf on at every start"
+func pfOff() string {
+	if HostGOOS == "freebsd" {
+		return pfOffBSD
+	}
+	return pfOffMac
+}
+
+const pfOffBSD = "pf, FreeBSD's packet filter, is off, so block_ip cannot block: run `sudo /usr/local/shentu/bin/shentu service install --pf` to turn it on (now and at every start) with shentu's anchor in /etc/pf.conf"
+
+const pfOffMac = "pf, macOS's packet filter, is off, so block_ip cannot block: turn it on with `sudo pfctl -E -f /etc/pf.conf` (until the next restart), or run `sudo /usr/local/shentu/bin/shentu setup` and let it turn pf on at every start"
 
 // PFCheck refuses block_ip unless it can block: root, pf on, and the main
 // rules naming the com.apple/* anchors, without which the anchor's rules
@@ -91,18 +115,24 @@ var pfEuid = os.Geteuid
 
 func pfReady(ctx context.Context) error {
 	if pfEuid() != 0 {
-		return coded(BlockUnsupported, errors.New("block_ip on macOS runs as root: from the bot service (sudo /usr/local/shentu/bin/shentu service start --bot) or with sudo"))
+		return coded(BlockUnsupported, fmt.Errorf("block_ip on %s runs as root: from the bot service (sudo /usr/local/shentu/bin/shentu service start --bot) or with sudo", map[bool]string{true: "FreeBSD", false: "macOS"}[HostGOOS == "freebsd"]))
 	}
 	out, err := runPfctl(ctx, "", "-s", "info")
 	if err != nil {
 		return coded(BlockStateError, fmt.Errorf("pf's state could not be read (pfctl -s info: %v %s)", err, firstLine(string(out), 200)))
 	}
 	if !strings.Contains(string(out), "Status: Enabled") {
-		return coded(BlockStateError, errors.New(pfOff))
+		return coded(BlockStateError, errors.New(pfOff()))
 	}
 	out, err = runPfctl(ctx, "", "-s", "rules")
 	if err != nil {
 		return coded(BlockStateError, fmt.Errorf("pf's rules could not be read (pfctl -s rules: %v %s)", err, firstLine(string(out), 200)))
+	}
+	if HostGOOS == "freebsd" {
+		if !pfNamesAnchor(string(out), "shentu") {
+			return coded(BlockStateError, errors.New("pf is on, but its rules do not include anchor \"shentu\", so a block would not be applied: run `sudo /usr/local/shentu/bin/shentu service install --pf`, or add the line anchor \"shentu\" to /etc/pf.conf and load it with `sudo pfctl -f /etc/pf.conf`"))
+		}
+		return nil
 	}
 	if !strings.Contains(string(out), `anchor "com.apple/*"`) {
 		return coded(BlockStateError, errors.New("pf is on, but its rules do not include anchor \"com.apple/*\", so a block would not be applied: load macOS's rules with `sudo pfctl -f /etc/pf.conf` (if /etc/pf.conf was changed, add the line anchor \"com.apple/*\" back to it)"))
@@ -114,7 +144,7 @@ func pfReady(ctx context.Context) error {
 // there: loading them again would empty its tables.
 func pfEnsureAnchor(ctx context.Context) error {
 	loaded := func() (bool, error) {
-		out, err := runPfctl(ctx, "", "-a", pfAnchor, "-s", "rules")
+		out, err := runPfctl(ctx, "", "-a", pfAnchor(), "-s", "rules")
 		if err != nil {
 			return false, fmt.Errorf("shentu's pf rules could not be read (%v %s)", err, firstLine(string(out), 200))
 		}
@@ -124,18 +154,18 @@ func pfEnsureAnchor(ctx context.Context) error {
 	if err != nil || ok {
 		return err
 	}
-	if out, err := runPfctl(ctx, pfRules, "-a", pfAnchor, "-f", "-"); err != nil {
-		return fmt.Errorf("shentu's pf rules could not be loaded into %s (%v %s)", pfAnchor, err, firstLine(string(out), 200))
+	if out, err := runPfctl(ctx, pfRules, "-a", pfAnchor(), "-f", "-"); err != nil {
+		return fmt.Errorf("shentu's pf rules could not be loaded into %s (%v %s)", pfAnchor(), err, firstLine(string(out), 200))
 	}
 	if ok, err = loaded(); err == nil && !ok {
-		err = fmt.Errorf("shentu's pf rules were loaded into %s but are not there", pfAnchor)
+		err = fmt.Errorf("shentu's pf rules were loaded into %s but are not there", pfAnchor())
 	}
 	return err
 }
 
 // pfShow is the addresses in table.
 func pfShow(ctx context.Context, table string) (map[string]bool, error) {
-	out, err := runPfctl(ctx, "", "-a", pfAnchor, "-t", table, "-T", "show")
+	out, err := runPfctl(ctx, "", "-a", pfAnchor(), "-t", table, "-T", "show")
 	if err != nil {
 		if strings.Contains(string(out), "Table does not exist") {
 			return map[string]bool{}, nil
@@ -175,7 +205,7 @@ func pfBlock(ctx context.Context, ip net.IP, ttl time.Duration) (map[string]any,
 	}); err != nil {
 		return nil, coded(BlockStateError, err)
 	}
-	out, err := runPfctl(ctx, "", "-a", pfAnchor, "-t", table, "-T", "add", key)
+	out, err := runPfctl(ctx, "", "-a", pfAnchor(), "-t", table, "-T", "add", key)
 	if err == nil {
 		var in map[string]bool
 		if in, err = pfShow(ctx, table); err == nil && !in[key] {
@@ -188,7 +218,7 @@ func pfBlock(ctx context.Context, ip net.IP, ttl time.Duration) (map[string]any,
 		return nil, coded(BlockStateError, fmt.Errorf("pf did not block %s (%v); %s", ip, err, pfUndo(ip, before[key], prev, had)))
 	}
 	r := map[string]any{"blocked": key, "until": until, "ends": pfLate,
-		"anchor": pfAnchor, "table": table, "undo": "unblock_ip " + key, "connections_cut": true}
+		"anchor": pfAnchor(), "table": table, "undo": "unblock_ip " + key, "connections_cut": true}
 	// pf keeps the connections already made (their states) going: they are
 	// cut too, both ways (S-384-5).
 	if err := pfKillStates(ctx, ip); err != nil {
@@ -218,7 +248,7 @@ func pfKillStates(ctx context.Context, ip net.IP) error {
 // (pf's tables are gone after a restart) has it no more: that is done
 // (N-384-1).
 func pfDelete(ctx context.Context, ip net.IP) error {
-	out, err := runPfctl(ctx, "", "-a", pfAnchor, "-t", pfTable(ip), "-T", "delete", ip.String())
+	out, err := runPfctl(ctx, "", "-a", pfAnchor(), "-t", pfTable(ip), "-T", "delete", ip.String())
 	if err != nil && !strings.Contains(string(out), "Table does not exist") {
 		return fmt.Errorf("%v %s", err, firstLine(string(out), 200))
 	}
@@ -270,7 +300,7 @@ func pfUnblock(ctx context.Context, ip net.IP) (map[string]any, error) {
 // shentu's tables with no end recorded. The patrol runs it on macOS; it
 // does nothing where no block was ever made.
 func SweepPfBlocks(ctx context.Context, now time.Time) (removed []string, err error) {
-	if HostGOOS != "darwin" {
+	if HostGOOS != "darwin" && HostGOOS != "freebsd" {
 		return nil, nil
 	}
 	p, perr := pfBlocksPath()
@@ -327,8 +357,8 @@ func SweepPfBlocks(ctx context.Context, now time.Time) (removed []string, err er
 
 // RemovePfBlocks empties shentu's anchor and its record (uninstall).
 func RemovePfBlocks(ctx context.Context) error {
-	if out, err := runPfctl(ctx, "", "-a", pfAnchor, "-F", "all"); err != nil {
-		return fmt.Errorf("shentu's pf anchor %s could not be emptied (%v %s)", pfAnchor, err, firstLine(string(out), 200))
+	if out, err := runPfctl(ctx, "", "-a", pfAnchor(), "-F", "all"); err != nil {
+		return fmt.Errorf("shentu's pf anchor %s could not be emptied (%v %s)", pfAnchor(), err, firstLine(string(out), 200))
 	}
 	p, err := pfBlocksPath()
 	if err != nil {
@@ -462,4 +492,15 @@ func PFRelease(ctx context.Context, token string) error {
 		return fmt.Errorf("pfctl -X: %v %s", err, firstLine(string(out), 200))
 	}
 	return nil
+}
+
+// pfNamesAnchor: pfctl -s rules lists the main ruleset's anchor name as
+// `anchor "name" all` (with no options that would narrow it).
+func pfNamesAnchor(rules, name string) bool {
+	for _, l := range strings.Split(rules, "\n") {
+		if strings.TrimSpace(l) == `anchor "`+name+`" all` {
+			return true
+		}
+	}
+	return false
 }

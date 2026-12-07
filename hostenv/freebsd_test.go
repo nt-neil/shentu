@@ -75,7 +75,7 @@ func TestFreeBSDCollector(t *testing.T) {
 	if f.Processes.Status != StatusOK || len(f.Processes.Value) != 2 {
 		t.Errorf("processes %+v", f.Processes)
 	}
-	if f.Patches.Reason != ReasonNotCollected || f.Firewall.Reason != ReasonNotCollected || f.AuthEvents.Reason != ReasonNotCollected {
+	if f.Patches.Reason != ReasonNotCollected || f.Firewall.Reason != ReasonNotCollected || f.AuthEvents.Reason == ReasonNotCollected {
 		t.Errorf("later steps: %+v %+v %+v", f.Patches, f.Firewall, f.AuthEvents)
 	}
 }
