@@ -162,16 +162,17 @@ type fileFuncs struct {
 	traits   map[string][]string  // class → PHP traits it uses
 	comp     map[string]int       // key → its strongly connected component of the call graph
 	comps    [][]string
-	edges    map[string][]string // key → the keys it calls
-	callers  map[string][]string // key → the keys that call it
-	unions   map[string][]string // a $this union key → the keys it merges
-	classSet map[string]bool     // classes of the file, worked out once
-	methods  map[string]string   // memo of method(): class + "\x00" + name → key
-	desc     map[string][]string // class → the classes of the file under it, worked out once
-	callsUp  map[string]bool     // memo of callsParent(): key + "\x00" + name
-	vcls     map[string]string   // names given one class's new object (varClasses)
-	top      []string            // methods the top-level code calls on such a name (topCalls)
-	tails    map[string]bool     // every part of a key after a "::" (hasTail)
+	edges    map[string][]string          // key → the keys it calls
+	callers  map[string][]string          // key → the keys that call it
+	unions   map[string][]string          // a $this union key → the keys it merges
+	classSet map[string]bool              // classes of the file, worked out once
+	methods  map[string]string            // memo of method(): class + "\x00" + name → key
+	desc     map[string][]string          // class → the classes of the file under it, worked out once
+	callsUp  map[string]bool              // memo of callsParent(): key + "\x00" + name
+	vcls     map[string]string            // names given one class's new object (varClasses)
+	top      []string                     // methods the top-level code calls on such a name (topCalls)
+	props    map[string]map[string]string // PHP: each class's properties' classes (propClasses), for $this->p->m()
+	tails    map[string]bool              // every part of a key after a "::" (hasTail)
 }
 
 func newFileFuncs(funcs map[string][]*fnInfo, lang string) *fileFuncs {
@@ -524,6 +525,14 @@ func (ff *fileFuncs) key(t []Token, i int, cls, parent, caller string) string {
 		// super().q(), Python; super.q(), JavaScript.
 		if i >= 4 && t[i-2].op(")") && t[i-3].op("(") && t[i-4].word("super") || t[i-2].word("super") {
 			return ff.method(ff.norm(parent), name, 0)
+		}
+		if ff.php && i >= 4 && t[i-3].op("->") && t[i-4].Kind == Var && t[i-4].Text == "$this" && (i < 5 || !memberOp(true, t[i-5])) && cls != "" {
+			// $this->p->m(): p's class, when a class of this file, as instanceClass
+			// reads it, so a method no code calls still has its edge
+			if pc := ff.props[strings.ToLower(cls[strings.LastIndex(cls, `\`)+1:])]["$"+t[i-2].Text]; pc != "" && ff.hasClass(ff.norm(pc)) {
+				return ff.method(ff.norm(pc), name, 0)
+			}
+			return ""
 		}
 		if i > 2 && (memberOp(ff.php, t[i-3]) || t[i-3].op(`\`)) {
 			return ""

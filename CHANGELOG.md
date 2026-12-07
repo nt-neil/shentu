@@ -264,6 +264,26 @@ Chinese for the zh-TW pages; keep the two in step.
   can name a code fragment that is not a call as a sink: an assignment (`.verify = False`,
   `process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'`) or an option in an object literal
   (`rejectUnauthorized: false`); the rules README now describes it.
+- PHP: a method no code calls that calls through a property whose class the same file declares
+  (`private C $c;`, a constructor's `private C $c` parameter, or a private untyped property the
+  constructor sets with `new C()`) is followed into that class's method: `$this->c->m($_GET['x'])`
+  in such a method reports a sink in `C::m`, on its own and in a project, as it did already when the
+  method was called or `C` was declared in another file.
+- MCP servers: a tool's arguments, which the model calling the tool chooses, are input for the
+  command, SQL and code rules (not for path, fetch or other rules: a file or fetch tool is meant
+  to read what it is given). JavaScript and TypeScript: the handler of `McpServer`'s `tool()` and
+  `registerTool()` (its first parameter, destructured too) and `request.params.arguments` in a
+  `setRequestHandler(CallToolRequestSchema, ...)` handler, read from the parameter or destructured
+  in it (`({ params: { arguments } })`; not `request.params.name`, nor another request's handler). Python: each parameter of a FastMCP `@mcp.tool()` function, except one
+  annotated `int`, `float`, `bool`, `Literal[...]`, `Context` or an enum the file declares, and the
+  `arguments` of an `@server.call_tool()` function. Such a finding's route has no method or URL.
+- JavaScript, every rule: a name destructured from a path (`const { cmd } = cfg`,
+  `const { arguments: args } = request.params`, nested and with a default) holds the value of
+  that member when the member holds input and the object as a whole does not; before, it held
+  nothing. A request's own destructuring (`const { headers } = req`) is read as before.
+- Python, FastAPI and FastMCP: a parameter annotated with an enum the file declares
+  (`class Color(str, Enum)`, `level: Color`) is not input: FastAPI and FastMCP check the value
+  against the enum before the handler runs. Flask and Django do not, and are unchanged.
 
 ### Upgrade notes
 
@@ -346,9 +366,7 @@ Chinese for the zh-TW pages; keep the two in step.
   make. A method
   called on a typed receiver in a file that has no other call of it is not followed when the file is
   scanned on its own (`$c = new C(); $c->m($_GET['x'])` too, when `C` is declared in another file);
-  on the product path the project pass follows it from other files. When the receiver's class is
-  declared in the same file and the call is in a method nothing calls (a typed property:
-  `$this->c->m($_GET['x'])`), the product path does not follow it either.
+  on the product path the project pass follows it from other files.
 - A function or method reached only through a callable kept in a variable
   (`$cb = [$this, 'm']; call_user_func($cb, $x)`) or passed in as a parameter
   (`function run($cb, $x) { call_user_func($cb, $x); }`), or only through a top-level name the file
@@ -368,6 +386,32 @@ Chinese for the zh-TW pages; keep the two in step.
   a tuple assignment the last name takes the whole right side: `s, t = requests.Session(), 1` is
   missed, and `t, s = requests.Session(), Other()` makes `s` a session. A name made by the class once
   still counts after it is assigned something else.
+- PHP, a call through a property (`$this->c->m()`) is not followed when the property is declared in
+  a parent class or a trait, when its type is a union or an intersection (`A|B`, `A&B`), when its
+  class is given only in a docblock (`/** @var C */`) or under a `use` alias (`use X\C as K;
+  private K $c;`), when the class has no `m` of its own (only a
+  parent class has it), or in a method of another file that a call of the scanned file reaches. It is
+  not followed either for a property an anonymous class inside the class names as `$this->c` (that
+  `$this` is the anonymous object), nor, in a file of several namespaces, for a class not written in
+  full (`\X\C`) or whose short name the file declares twice; before, these could reach the wrong
+  class's method.
+- MCP: a tool whose handler is kept in a table or a class (`tools[name].handler(args)`,
+  `toolMap.get(name).run(args)`) is not followed yet; a TypeScript tool's argument declared with a
+  zod number, boolean or enum (`z.number()`, `z.enum([...])`) is still input; a Python parameter
+  annotated `Optional[Color]`, `Color | None` or with an enum of another file is still input, and so
+  is one whose enum's name the file also gives another class or imports; a file must name
+  `McpServer`, `CallToolRequestSchema`, `FastMCP` or `mcp` (an import from it) for its tools to be read.
+- JavaScript destructuring from a path whose member holds input is not followed through `...rest`,
+  a computed or string key (`{ ["arguments"]: a }`, `{ "arguments": a }`), an assignment without a
+  declaration (`({ arguments: a } = request.params)`), `request.params ?? {}`, or a step through the
+  object above the member (`const { params } = request`, `const p = request.params`, then
+  `.arguments`): those names hold nothing. A route handler in another file than its registration
+  is not read (Express's too).
+- Flask and Django: a parameter annotated `int` is left out as if the framework checked it; it
+  passes the raw string.
+- Python: SQLAlchemy's `text(` written as a bare name is matched whatever `text` is: a function the
+  file defines, at the top or inside another function (a tool's own `def text(message)` that builds
+  its reply), and in a file that does not import SQLAlchemy.
 
 ## v0.5.9 — 2026-11-30
 

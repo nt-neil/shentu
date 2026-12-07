@@ -277,6 +277,19 @@ type Route struct {
 	Refs         []string            `toml:"refs"`
 	Samples      []Sample            `toml:"samples"`
 
+	// FirstNames: the call counts only when its first argument is one of these
+	// names, written as a name (CallToolRequestSchema, types.CallToolRequestSchema),
+	// not a string (not with path or hooks).
+	FirstNames []string `toml:"first_names"`
+	// Classes: the model's input is for rules of these classes only (an MCP
+	// tool's arguments: cmdi, sqli, code-eval); empty: every rule it takes.
+	Classes []string `toml:"classes"`
+	// ChecksTypes: the framework checks each argument against its parameter's
+	// annotation before the handler runs (FastAPI, FastMCP), so a parameter
+	// annotated with an enum the file declares holds one of its values. Flask
+	// and Django pass the raw string whatever the annotation says.
+	ChecksTypes bool `toml:"checks_types"`
+
 	File string `toml:"-"`
 }
 
@@ -287,6 +300,12 @@ func (r Route) check() error {
 	}
 	if len(r.Hooks) > 0 && len(r.Register) == 0 {
 		return fmt.Errorf("hooks without register")
+	}
+	if len(r.FirstNames) > 0 && (r.Path || len(r.Hooks) > 0) {
+		return fmt.Errorf("first_names, path and hooks all name the first argument; use one")
+	}
+	if len(r.FirstNames) > 0 && len(r.Register) == 0 {
+		return fmt.Errorf("first_names without register")
 	}
 	for _, h := range r.Hooks {
 		if strings.TrimSpace(h) == "" || h != strings.TrimSpace(h) {
@@ -326,5 +345,39 @@ func LoadRoutes() ([]Route, error) {
 		out = append(out, f.Route...)
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	return out, checkRouteClasses(out)
+}
+
+// checkRouteClasses refuses a route model whose classes name no class of a
+// rule of its language (a typo would silently give the model's input to no
+// rule), as an unknown when_at is refused.
+func checkRouteClasses(rs []Route) error {
+	var known map[string]map[string]bool // lang → classes
+	for _, r := range rs {
+		if len(r.Classes) == 0 {
+			continue
+		}
+		if known == nil {
+			all, err := Load()
+			if err != nil {
+				return err
+			}
+			known = map[string]map[string]bool{}
+			for _, x := range all {
+				if known[x.Lang] == nil {
+					known[x.Lang] = map[string]bool{}
+				}
+				known[x.Lang][x.Class] = true
+			}
+		}
+		for _, c := range r.Classes {
+			if !known[r.Lang][c] {
+				return fmt.Errorf("%s: route %s: classes: no %s rule is of class %q", r.File, r.ID, r.Lang, c)
+			}
+		}
+	}
+	return nil
 }
