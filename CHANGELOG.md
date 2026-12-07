@@ -56,9 +56,12 @@ Chinese for the zh-TW pages; keep the two in step.
   CVE for an erratum and publishes no vulnerability list for packages, so neither is checked against
   the CISA KEV list. Both ask the mirror in `/etc/installurl` and need root. A failed or
   unrecognized answer is "cannot tell", never "up to date"; that includes `pkg_add` exiting 0 after
-  one package directory failed, which drops that directory's updates. Known limits: a kernel erratum
-  installed by syspatch counts as installed before the reboot that puts it in effect; only the mirror
-  in `/etc/installurl` is asked, not other sources a `PKG_PATH` names.
+  one package directory failed, which drops that directory's updates. Kernel errata changed after
+  the last boot (installed by syspatch, or taken out with `syspatch -r`) are told as waiting for a
+  reboot (`kernel_reboot_needed`: the ctime of the kernel relink objects' `vers.o` and the mtime of
+  `/var/syspatch` against init's start). The first boot after an install or upgrade unpacks those
+  objects again, and does not count. Known limit: only the mirror in
+  `/etc/installurl` is asked, not other sources a `PKG_PATH` names.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.
