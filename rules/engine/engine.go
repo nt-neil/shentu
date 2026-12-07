@@ -45,6 +45,55 @@ type Finding struct {
 	// into the project's other files reached only with the input stopped at a
 	// sanitizer or check (AnnotateChecked): still a finding, to confirm.
 	CheckedBy *Stop `json:"checked_by,omitempty"`
+	// Via: a sink in another file reached through the calls of the scanned
+	// file: those calls, where the input enters (at most maxVia, by path and
+	// line). Absent for a sink in the file itself, so a file scanned on its
+	// own reports as before.
+	Via []Site `json:"via,omitempty"`
+}
+
+// Site is a line of a file.
+type Site struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+}
+
+// maxVia: the calls a finding lists in Via.
+const maxVia = 8
+
+// viaSites sorts the calls reaching a line, by path and line, and keeps the
+// first maxVia; nil for none.
+func viaSites(ls []loc) []Site {
+	if len(ls) == 0 {
+		return nil
+	}
+	out := make([]Site, 0, len(ls))
+	for _, l := range ls {
+		out = append(out, Site{l.path, l.line})
+	}
+	return sortVia(out)
+}
+
+// MergeVia is the Via of one finding reported through several files' calls
+// (a and b, each as a scan gives it): both, sorted by path and line, the
+// first maxVia. It does not depend on which comes first: each scan's Via
+// holds its own first maxVia, so the first maxVia of both are among them.
+func MergeVia(a, b []Site) []Site {
+	if len(a)+len(b) == 0 {
+		return nil
+	}
+	return sortVia(append(slices.Clone(a), b...))
+}
+
+func sortVia(out []Site) []Site {
+	slices.SortFunc(out, func(x, y Site) int {
+		if c := strings.Compare(x.Path, y.Path); c != 0 {
+			return c
+		}
+		return x.Line - y.Line
+	})
+	out = slices.Compact(out)
+	return out[:min(len(out), maxVia)]
 }
 
 // Engine holds compiled rules. It is safe for concurrent use.
@@ -114,6 +163,7 @@ type argCond struct {
 	minLen         int    // literal: the shortest string that counts
 	exclude        []*regexp.Regexp
 	unlessAt       string   // where unless looks: "" anywhere, "start", "top" (rules.Args.UnlessAt)
+	whenAt         string   // where when looks: "" anywhere, "top" (rules.Args.WhenAt)
 	receiver       []*pat   // a method sink counts only on a receiver these name (receiver.go)
 	handle         int      // with receiver, for a function sink: the argument (from 1) holding the handle (handle.go)
 	handleRecv     []string // with handle: receiver as written, one per pattern of receiver
@@ -291,7 +341,7 @@ func compileRule(r rules.Rule) (*crule, error) {
 		}
 	}
 	for _, a := range r.Args {
-		ac := &argCond{arg: a.Arg, name: a.Name, whole: a.Whole, leading: a.Leading, literal: a.Literal, notLiteral: a.NotLiteral, fixedExt: a.FixedExt, notArray: a.NotArray, recvNames: a.ReceiverNames, identPh: a.IdentPlaceholder, key: a.Key, keys: a.Keys, minLen: a.MinLen, unlessAt: a.UnlessAt,
+		ac := &argCond{arg: a.Arg, name: a.Name, whole: a.Whole, leading: a.Leading, literal: a.Literal, notLiteral: a.NotLiteral, fixedExt: a.FixedExt, notArray: a.NotArray, recvNames: a.ReceiverNames, identPh: a.IdentPlaceholder, key: a.Key, keys: a.Keys, minLen: a.MinLen, unlessAt: a.UnlessAt, whenAt: a.WhenAt,
 			unlessImports: a.UnlessImports, importsNot: a.UnlessImportsNot, markup: a.Markup, handle: a.Handle}
 		if a.Handle > 0 {
 			ac.handleRecv = a.Receiver
@@ -301,6 +351,10 @@ func compileRule(r rules.Rule) (*crule, error) {
 			return nil, fmt.Errorf("args: unless_at %q is not start or top", a.UnlessAt)
 		case a.UnlessAt != "" && len(a.Unless) == 0:
 			return nil, fmt.Errorf("args: unless_at needs unless")
+		case a.WhenAt != "" && a.WhenAt != "top":
+			return nil, fmt.Errorf("args: when_at %q is not top", a.WhenAt)
+		case a.WhenAt != "" && len(a.When) == 0:
+			return nil, fmt.Errorf("args: when_at needs when")
 		case len(a.UnlessImportsNot) > 0 && len(a.UnlessImports) == 0:
 			return nil, fmt.Errorf("args: unless_imports_not needs unless_imports")
 		case a.Markup && len(a.Context) == 0:
@@ -448,7 +502,9 @@ func (e *Engine) ScanTimed(lang, path string, src []byte) ([]Finding, bool, erro
 
 // Scan applies the rules to one file of the project, following its calls into
 // the project's other files. A finding can name another file: the line in the
-// callee a tainted argument reaches. Each finding is returned once per project.
+// callee a tainted argument reaches. Each finding is returned once per project,
+// with the Via of the file returning it: a caller merging every file's Via
+// (MergeVia, as app_code_audit) scans with ScanCallsPart, which returns each.
 func (p *Project) Scan(path string, src []byte) ([]Finding, error) {
 	out, _, err := p.e.scan(LangOf(path), path, src, p, false, true)
 	return out, err
@@ -530,16 +586,23 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 	}
 	tree := parse(base, toks, b)
 	ff := newFileFuncs(collectFuncs(tree, base), base)
-	routeFns := e.handlers(base, toks, tree, ff) // functions a framework calls with request data (routes.go)
+	routeFns := e.handlers(base, toks, tree, ff, proj) // functions a framework calls with request data (routes.go)
 	local := len(routeFns)
 	routeFns = e.projectHandlers(proj, path, ff, routeFns) // ... registered in another file (urls.py, routes/web.php)
 	viaProject := len(routeFns) > local
+	for _, sd := range routeFns { // a declaration model this file's own names do not meet: the project's do (Project.declUsed)
+		if sd.route != nil && sd.route.r.Declares() && !namesAny(toks, sd.route.requires) {
+			viaProject = true
+			break
+		}
+	}
 	var hooks []hookRef
 	var retCls map[string]string
 	var props map[string]map[string]string
 	if base == "php" {
 		hooks = hookRefs(tree)                                        // add_filter / add_action: apply_filters and do_action call these (hooks.go)
 		retCls, props = retClasses(toks, ff.byKey), propClasses(toks) // receivers typed by what a call returns or a property holds (rettypes.go)
+		ff.props = props
 	}
 	mws := koaMiddleware(base, toks, tree, ff, proj) // Koa's app.use(fn): fn's context is followed as a handler's (reqalias.go)
 	defs := phpDefines(base, toks)
@@ -547,6 +610,13 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 		proj.keep(path, &fileCtx{lang: base, tree: tree, ff: ff, tokens: len(toks), rdefs: fileRecvDefs(base, toks), hprops: e.fileHandleProps(base, toks), rcls: fileRecvClasses(base, toks), ifacts: e.importFacts(base, toks), defs: defs})
 	}
 	var out []Finding
+	vias := map[string]map[loc][]loc{} // rule id: the calls of this file reaching each line in another file
+	viasOf := func(r *crule) map[loc][]loc {
+		if vias[r.rule.ID] == nil {
+			vias[r.rule.ID] = map[loc][]loc{}
+		}
+		return vias[r.rule.ID]
+	}
 	add := func(r *crule, lines ...[]loc) {
 		seen := map[loc]bool{}
 		for _, ls := range lines {
@@ -563,7 +633,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 					proj.seen[k] = true
 				}
 				out = append(out, Finding{RuleID: r.rule.ID, Path: l.path, Line: l.line, Severity: r.rule.Severity,
-					Title: r.rule.Title, CWE: r.rule.CWE, Fix: r.rule.Fix, Tier: r.rule.Tier})
+					Title: r.rule.Title, CWE: r.rule.CWE, Fix: r.rule.Fix, Tier: r.rule.Tier, Via: viaSites(vias[r.rule.ID][l])})
 			}
 		}
 	}
@@ -612,7 +682,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 		ruleList = append(ruleList, r)
 		if hs && !callsOnly {
 			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b, kw: keywords[base], seen: map[loc]bool{}, defs: defs, file: path, ftoks: toks, fflags: fl, routes: routeFns, hooks: hooks, mws: mws, cproj: proj, retCls: retCls, props: props,
-				sinkSpans: spansOf(r)}
+				sinkSpans: spansOf(r), via: viasOf(r)}
 			a.block(tree, state{})
 			direct[r] = a.lines
 		}
@@ -690,7 +760,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 				proj.sums[key] = sc
 			}
 			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b2, kw: keywords[base], seen: map[loc]bool{}, sc: sc,
-				defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, hooks: hooks, mws: mws, sinkSpans: spansOf(r), retCls: retCls, props: props}
+				defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, hooks: hooks, mws: mws, sinkSpans: spansOf(r), via: viasOf(r), retCls: retCls, props: props}
 			if !e.Library && !a.r.output && !viaProject && !forced[r.rule.ID] && !a.crossNeeded(tree) && !(proj != nil && proj.laravel && a.php && r.memberWild) {
 				// no call can change this rule's result: the first pass stands. Output
 				// rules read calls to the file's own functions in this pass only
@@ -708,7 +778,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 			a.block(tree, state{})
 			if e.Library && libClasses[r.rule.Class] && !testPath(path) && !b2.hit {
 				l := &analysis{r: r, php: a.php, py: a.py, js: a.js, b: b2, kw: a.kw, seen: a.seen, sc: sc, lib: true, defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, mws: mws,
-					sinkSpans: a.sinkSpans}
+					sinkSpans: a.sinkSpans, via: a.via}
 				l.block(tree, state{})
 				a.lines = append(a.lines, l.lines...)
 			}
@@ -861,7 +931,7 @@ func lex(lang, src string, b *budget) []Token {
 	case "php":
 		return lexPHP(src, b, false)
 	case "python":
-		return lexPython(src, b)
+		return pyDeferred(lexPython(src, b))
 	case "js":
 		return lexJS(src, b)
 	case "jsx":

@@ -1,0 +1,3 @@
+$ /usr/sbin/syspatch -c
+syspatch: Error retrieving https://cdn.openbsd.org/pub/OpenBSD-nosuch/syspatch/7.9/amd64/SHA256.sig: 404 Not Found
+exit=1

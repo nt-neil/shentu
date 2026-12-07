@@ -84,6 +84,14 @@ var sysRoot = "/"
 // unpackagedPAM returns PAM modules that no package installed (nil without a package database).
 func unpackagedPAM() []string {
 	src := hostSource()
+	// S-388-3: FreeBSD keeps its PAM modules in /usr/lib, in no
+	// "security" folder, and has no dpkg or rpm to ask: the Linux walk
+	// (every /lib/*/security) only tried hundreds of files as folders.
+	// Linux is left as it is: probing for folders first would change what
+	// its recorded fixtures replay. OpenBSD has no PAM at all.
+	if g := src.Info().GOOS; g == "freebsd" || g == "openbsd" {
+		return nil
+	}
 	if sysRoot != "/" {
 		live, _ := hostenv.NewLive(nil)
 		live.Remap = map[string]string{"/": sysRoot}

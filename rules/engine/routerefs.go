@@ -171,6 +171,9 @@ func (e *Engine) routeSites(lang, path string, toks []Token, tree []*stmt, ff *f
 			return
 		}
 		ref.Model, ref.Framework, ref.File, ref.Handler = c.r.ID, c.r.Framework, path, f.name
+		if c.r.Framework == "mcp" {
+			ref.Method, ref.Pattern = "", "" // an MCP tool is called by name over the protocol: no HTTP verb and no URL
+		}
 		out = append(out, routeSite{f, ref})
 	}
 	var walk func(ss []*stmt, depth int)
@@ -237,6 +240,9 @@ func routeCalls(php bool, s *stmt, rs []*croute, ff *fileFuncs, add func(*croute
 			}
 			args := splitTop(inside(t, i+1, closeOf(t, i+1)), isComma)
 			if c.r.Path && (len(args) == 0 || !pathLiteral(args[0])) {
+				continue
+			}
+			if len(c.r.FirstNames) > 0 && (len(args) == 0 || !firstName(args[0], c.r.FirstNames)) {
 				continue
 			}
 			k := c.r.Handler - 1

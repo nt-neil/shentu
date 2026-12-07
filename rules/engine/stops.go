@@ -686,6 +686,8 @@ func importedModule(t []Token, i int) bool {
 		return true
 	case at(t, i-1).word("import") && at(t, i+1).word("from"):
 		return true
+	case at(t, i-1).word("from") && at(t, i+1).word("import"):
+		return true // Python: from flask import Flask reads the module, binding no name flask
 	}
 	return false
 }

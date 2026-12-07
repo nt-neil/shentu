@@ -1,0 +1,235 @@
+id = "python-verify-off-tls"
+lang = "python"
+class = "verify-off"
+cwe = "CWE-295"
+severity = "high"
+tier = "info"
+title = "TLS certificate verification turned off in the code (anyone on the network path can read or change the connection)"
+sources = []
+sinks = [
+  "ssl._create_unverified_context(",
+  ".get(", ".post(", ".put(", ".patch(", ".delete(", ".head(", ".options(", ".request(", ".stream(",
+  ".Client(", ".AsyncClient(", "TCPConnector(", ".TCPConnector(", ".ws_connect(",
+  ".PoolManager(", "PoolManager(",
+  ".set_option(",
+]
+sanitizers = []
+fix = "Keep certificate verification on; for a private CA, give its bundle (verify='/path/ca.pem', ssl.create_default_context(cafile=...), OPT_X_TLS_DEMAND with OPT_X_TLS_CACERTFILE) instead of turning the check off."
+refs = ["CVE-2026-61668", "CVE-2026-32794", "CVE-2026-44305"]
+
+# requests and httpx take the switch as a keyword written in the call: verify=False on any
+# receiver (the keyword is specific enough, and the tier is info).
+[[args]]
+sinks = [".get(", ".post(", ".put(", ".patch(", ".delete(", ".head(", ".options(", ".request(", ".stream(", ".ws_connect("]
+when = ["verify=False"]
+
+# aiohttp spells it ssl=False (verify_ssl=False before 3.0). Only on a receiver aiohttp made, or one
+# named as a session: ssl=False on another client (redis, a key-value store) may mean no
+# TLS at all. A second block of the same sinks must name its argument (rules_test checks that `arg`
+# is set; `name` alone does not count), so `arg = 10` and `name = "ssl"` are here only for that:
+# with no sources the rule reads `when` over all the call's arguments, as in the block above.
+[[args]]
+sinks = [".get(", ".post(", ".put(", ".patch(", ".delete(", ".head(", ".options(", ".request(", ".ws_connect("]
+arg = 10
+name = "ssl"
+when = ["ssl=False", "verify_ssl=False"]
+receiver_from = ["aiohttp"]
+receiver_names = ["session", "_session", "http_session", "client_session", "aiohttp_session"]
+
+# httpx clients: verify=False only; ssl=False on another library's Client may mean no TLS at all.
+[[args]]
+sinks = [".Client(", ".AsyncClient("]
+when = ["verify=False"]
+
+# aiohttp's connector, on its own or inside ClientSession(connector=...).
+[[args]]
+sinks = ["TCPConnector(", ".TCPConnector("]
+when = ["ssl=False", "verify_ssl=False"]
+
+# urllib3: a pool that requires no certificate.
+[[args]]
+sinks = [".PoolManager(", "PoolManager("]
+when = ["cert_reqs='CERT_NONE'", "cert_reqs=\"CERT_NONE\"", "cert_reqs=ssl.CERT_NONE"]
+
+# python-ldap: require_cert never or allow accepts any server certificate.
+[[args]]
+sinks = [".set_option("]
+when = ["OPT_X_TLS_NEVER", "OPT_X_TLS_ALLOW"]
+
+[[samples]]
+kind = "vulnerable"
+note = "a file downloaded over a context that checks no certificate"
+code = '''
+import ssl
+from urllib.request import urlopen
+
+def fetch(url):
+    context = ssl._create_unverified_context()
+    return urlopen(url, timeout=10, context=context).read()
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a token exchange with verification turned off"
+code = '''
+import requests
+
+def exchange(url, token):
+    resp = requests.post(url, headers={"Authorization": "Bearer " + token}, verify=False, timeout=10)
+    return resp.json()
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "an aiohttp session request with ssl=False"
+code = '''
+async def exchange(session, url, body):
+    async with session.post(url, json=body, ssl=False) as resp:
+        return await resp.json()
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "an httpx client that verifies nothing"
+code = '''
+import httpx
+
+def client():
+    return httpx.Client(base_url="https://api.example.com", verify=False)
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "LDAP over TLS accepting any server certificate"
+code = '''
+import ldap
+
+def bind(url, user, password):
+    ldap.set_option(ldap.OPT_X_TLS_REQUIRE_CERT, ldap.OPT_X_TLS_NEVER)
+    conn = ldap.initialize(url)
+    conn.simple_bind_s(user, password)
+    return conn
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "an aiohttp session over a connector that checks no certificate"
+code = '''
+import aiohttp
+
+async def fetch(url):
+    async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=False)) as session:
+        async with session.get(url) as resp:
+            return await resp.text()
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a urllib3 pool that requires no certificate"
+code = '''
+import urllib3
+
+def fetch(url):
+    http = urllib3.PoolManager(cert_reqs="CERT_NONE")
+    return http.request("GET", url).data
+'''
+
+[[samples]]
+kind = "safe"
+note = "a private CA bundle instead of turning the check off"
+code = '''
+import requests
+
+def exchange(url, token):
+    return requests.post(url, headers={"Authorization": "Bearer " + token}, verify="/etc/ssl/private-ca.pem", timeout=10).json()
+'''
+
+[[samples]]
+kind = "safe"
+note = "verification from configuration, not written in the code"
+code = '''
+import requests
+
+def fetch(url, settings):
+    return requests.get(url, verify=settings.VERIFY_TLS, timeout=10).text
+'''
+
+[[samples]]
+kind = "safe"
+note = "a default context with a CA file"
+code = '''
+import ssl
+from urllib.request import urlopen
+
+def fetch(url, cafile):
+    context = ssl.create_default_context(cafile=cafile)
+    return urlopen(url, timeout=10, context=context).read()
+'''
+
+[[samples]]
+kind = "safe"
+note = "LDAP demanding a valid certificate"
+code = '''
+import ldap
+
+def bind(url, user, password, cafile):
+    conn = ldap.initialize(url)
+    conn.set_option(ldap.OPT_X_TLS_REQUIRE_CERT, ldap.OPT_X_TLS_DEMAND)
+    conn.set_option(ldap.OPT_X_TLS_CACERTFILE, cafile)
+    conn.set_option(ldap.OPT_X_TLS_NEWCTX, 0)
+    conn.simple_bind_s(user, password)
+    return conn
+'''
+
+[[samples]]
+kind = "safe"
+note = "a dict lookup is no HTTP call"
+code = '''
+def flag(options):
+    return options.get("verify", False)
+'''
+
+# A session bound by async with is traced to aiohttp, whatever its name.
+[[samples]]
+kind = "vulnerable"
+note = "ssl=False on a session bound by async with"
+code = '''
+import aiohttp
+
+async def fetch(url):
+    async with aiohttp.ClientSession() as s:
+        async with s.get(url, ssl=False) as resp:
+            return await resp.text()
+'''
+
+[[samples]]
+kind = "safe"
+note = "ssl=False on a redis client: a plain connection, not a check turned off"
+code = '''
+import redis
+
+def read(key):
+    client = redis.Redis(host="cache.internal", ssl=False)
+    return client.get(key, ssl=False)
+'''
+
+[[samples]]
+kind = "safe"
+note = "ssl=False of a client that is not aiohttp: a plain connection, not a check turned off"
+code = '''
+import kvstore
+
+def connect(host, port):
+    return kvstore.Client(host, port, ssl=False)
+'''
+
+[[samples]]
+kind = "safe"
+note = "a urllib3 pool that requires a certificate"
+code = '''
+import urllib3
+
+def fetch(url, cafile):
+    http = urllib3.PoolManager(cert_reqs="CERT_REQUIRED", ca_certs=cafile)
+    return http.request("GET", url).data
+'''
