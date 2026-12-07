@@ -61,6 +61,7 @@ jobs:
             # weekly), so cron's hourly newsyslog would do it at the next
             # full hour, the line with it (authlog.0.gz is not read)
             newsyslog -F /var/log/authlog
+            sleep 1 # S-405-1: syslogd reopens authlog on newsyslog's HUP
             logger -p auth.info -t 'sshd[4242]' 'Failed password for invalid user nosuch from 203.0.113.9 port 50000 ssh2'
             sleep 1
             grep -c 203.0.113.9 /var/log/authlog
