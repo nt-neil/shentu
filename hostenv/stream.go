@@ -353,3 +353,18 @@ func (r *Recorder) RunLines(ctx context.Context, argv []string, fn func(line str
 func (rp *Replay) Open(path string) (io.ReadCloser, error) {
 	return cutReader(rp.ReadFile(path))
 }
+
+// ScanOpened streams the lines of a file already opened and checked
+// (gunzipped when gz), secret-masked: the caller reads the very file it
+// judged, not the path again (N-387-2).
+func ScanOpened(r io.Reader, gz bool, fn func(line string)) error {
+	if gz {
+		z, err := gzip.NewReader(r)
+		if err != nil {
+			return err
+		}
+		defer z.Close()
+		r = z
+	}
+	return scanUntil(r, func(l string) bool { fn(l); return true })
+}

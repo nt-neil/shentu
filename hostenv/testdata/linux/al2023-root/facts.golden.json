@@ -5342,17 +5342,21 @@
       "value": {
         "config_path": "/etc/ssh/sshd_config",
         "settings": {
+          "kbdinteractiveauthentication": "no",
           "passwordauthentication": "no",
           "permitemptypasswords": "no",
           "permitrootlogin": "prohibit-password",
           "port": "22",
           "pubkeyauthentication": "yes",
+          "usepam": "yes",
           "x11forwarding": "yes"
         },
         "hash": "48f1eb64d6d7df72",
         "set": [
+          "kbdinteractiveauthentication",
           "passwordauthentication",
           "permitemptypasswords",
+          "usepam",
           "x11forwarding"
         ],
         "match": "none"

@@ -1238,6 +1238,7 @@ func winSSH(ws WinSource, svcs []WinService, svcErr error) Obs[SSHConfig] {
 		return *refused
 	}
 	cfg.Hash = hex.EncodeToString(h.Sum(nil))[:16]
+	cfg.Settings["usepam"] = "no" // Windows' sshd has no PAM: UsePAM is not supported there
 	if len(cfg.Unread) > 0 {
 		return Partial(cfg, reason, "some sshd config files or Include patterns could not be read; their settings are \"unknown\"")
 	}

@@ -43,8 +43,11 @@ var sshLogins = Tool{
 // scanAuthLogs reads the SSH events (a test's seam): journald or the text
 // auth logs, and on macOS its unified log (M0).
 var scanAuthLogs = func(ctx context.Context, src hostenv.Source, logPaths []string, since time.Time, sink func() func(string)) (string, bool, error) {
-	if src.Info().GOOS == "darwin" {
+	switch src.Info().GOOS {
+	case "darwin":
 		return hostenv.DarwinCollector{}.ScanAuthLogs(ctx, src, since, sink)
+	case "freebsd": // F4: auth.log only, no journal
+		return hostenv.FreeBSDCollector{}.ScanAuthLogs(ctx, src, logPaths, since, sink)
 	}
 	return linux.ScanAuthLogs(ctx, src, logPaths, since, sink)
 }

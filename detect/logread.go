@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"io/fs"
 	"path"
 	"regexp"
 	"sort"
@@ -154,12 +155,19 @@ func openedWin(st hostenv.FileStat, judgedID string) (bool, hostenv.Reason) {
 // On an error opening p the old cursor is returned unchanged.
 func ReadLog(src hostenv.Source, p string, cur *Cursor, b *Budget, opts ReadOpts, fn LineFunc) (Cursor, ReadResult, error) {
 	var res ReadResult
-	f, err := hostenv.OpenLog(src, p)
+	open := hostenv.OpenLog
+	if opts.Want != nil && opts.Want.OwnerUID != nil { // in a user's tree: no link, even to the user's own files (S-387-2)
+		open = hostenv.OpenLogNoFollow
+	}
+	f, err := open(src, p)
 	if err != nil {
 		return keep(cur), res, err
 	}
 	defer f.Close()
 	st := f.Stat()
+	if err := ownedOnly(st, opts.Want); err != nil {
+		return keep(cur), res, &fs.PathError{Op: "read", Path: p, Err: err}
+	}
 	res.Reason = hostenv.ReasonUnverified
 	if opts.Want != nil && opts.Want.Verified && opts.Want.Server == "iis" {
 		res.Verified, res.Reason = openedWin(st, opts.Want.FileID)
@@ -459,6 +467,9 @@ func readRest(src hostenv.Source, c string, gz, byID bool, cur *Cursor, b *Budge
 	}
 	defer f.Close()
 	st := f.Stat()
+	if ownedOnly(st, want) != nil {
+		return rf, false
+	}
 	if byID && st.ID != cur.ID { // swapped since the stat
 		return rf, false
 	}
@@ -604,4 +615,22 @@ func readLines(br *bufio.Reader, l Line, off int64, b *Budget, final bool, res *
 		off += n
 		fn(l)
 	}
+}
+
+// errNotOwned: a log with an owner set (LogSource.OwnerUID) whose opened
+// file is not a regular file of that owner's with one link, or whose
+// owner could not be told or is root (never read through a user's tree)
+// unless root is meant (OwnerRoot).
+var errNotOwned = errors.New("not a regular file with one link owned by the owner of its folders: not read")
+
+// ownedOnly checks the file as opened (so a swap after the listing does
+// not matter) against want's OwnerUID; nothing to check without one.
+func ownedOnly(st hostenv.FileStat, want *hostenv.LogSource) error {
+	if want == nil || want.OwnerUID == nil {
+		return nil
+	}
+	if *want.OwnerUID < 0 || (*want.OwnerUID == 0 && !want.OwnerRoot) || !st.Mode.IsRegular() || st.UID != *want.OwnerUID || st.NLink == nil || *st.NLink != 1 {
+		return errNotOwned
+	}
+	return nil
 }
