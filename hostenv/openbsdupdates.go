@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 var (
@@ -125,7 +126,11 @@ func OpenBSDPkgUpdates(ctx context.Context, src Source) (PkgUpdates, error) {
 		case reURLLine.MatchString(l), strings.HasPrefix(l, "Couldn't"),
 			// S-403-1: failures written another way than the ones measured
 			strings.HasSuffix(l, ": no such dir"), strings.HasSuffix(l, ": empty"),
-			strings.HasPrefix(l, "signify:"), strings.HasPrefix(l, "Error"):
+			strings.HasPrefix(l, "signify:"),
+			// S-403-4: a dry run's progress line ("ErrorProne-0.62->0.62
+			// (processing)(pretending)") is no failure; any other line
+			// starting "Error" still is, a package's own message too
+			strings.HasPrefix(l, "Error") && !strings.HasSuffix(l, "(pretending)"):
 			return u, fmt.Errorf("pkg_add could not read every package directory: %s", CutString(MaskSecrets(l), 200))
 		case strings.Contains(l, "should be run as root"):
 			return u, errors.New("pkg_add -u -n needs root")
@@ -183,4 +188,96 @@ func OpenBSDRelease(ctx context.Context, src Source) string {
 		return ""
 	}
 	return rel
+}
+
+// kernOSVersionArgv names the running kernel's configuration
+// ("GENERIC.MP#19"): its relink objects are under
+// /usr/share/relink/kernel/GENERIC.MP.
+var kernOSVersionArgv = []string{"/sbin/sysctl", "-n", "kern.osversion"}
+
+var reKernOSVersion = regexp.MustCompile(`^([A-Z0-9_.]+)#[0-9]+$`)
+
+// KernelErratum says whether the kernel errata changed after the last
+// boot (syspatch installed one, or syspatch -r took one out), so the
+// running kernel is not the one on disk until a reboot. As OpenBSD 7.9 and
+// 7.8 VMs showed (.agent-team probes bsd-openbsd-o2b, runs 47896833330 and
+// 47927279030):
+//   - every kernel erratum, in or out, rewrites vers.o among the relink
+//     objects, and syspatch sets /var/syspatch's mtime in the same second;
+//   - the relink KARL makes at boot touches neither;
+//   - the first boot after an install or sysupgrade unpacks every relink
+//     object again (reorder_kernel, from kernel.tgz): vers.o's ctime is
+//     then after the boot, but so is the Makefile's, which no erratum
+//     changes (none of 7.8's 75 or 7.9's 39).
+//
+// So the errata changed when vers.o's ctime is later than both the boot
+// and the Makefile's ctime, and /var/syspatch changed after the boot too;
+// vers.o changed without /var/syspatch is cannot tell. The boot is PID 1's
+// start, from ps.
+type KernelErratum struct {
+	Pending   bool
+	ChangedAt time.Time // vers.o's ctime
+	Booted    time.Time
+}
+
+// kernelSlack: ps gives init's age to the second, stat to the second here.
+const kernelSlack = 2 * time.Second
+
+func OpenBSDKernelErratum(ctx context.Context, src Source) (KernelErratum, error) {
+	var k KernelErratum
+	r, err := RunUnmasked(ctx, src, kernOSVersionArgv)
+	if err != nil || r.ExitCode != 0 {
+		return k, fmt.Errorf("kern.osversion: %w", cmdErr(err, r))
+	}
+	m := reKernOSVersion.FindStringSubmatch(strings.TrimSpace(string(r.Stdout)))
+	if m == nil {
+		return k, fmt.Errorf("kern.osversion not understood: %q", CutString(strings.TrimSpace(string(r.Stdout)), 80))
+	}
+	dir := "/usr/share/relink/kernel/" + m[1]
+	ctime := func(p string) (time.Time, error) {
+		st, err := Stat(src, p)
+		if err != nil {
+			return time.Time{}, fmt.Errorf("%s: %w", p, err)
+		}
+		if st.CTime == nil {
+			return time.Time{}, fmt.Errorf("%s: status-change time not read", p)
+		}
+		return *st.CTime, nil
+	}
+	if k.ChangedAt, err = ctime(dir + "/vers.o"); err != nil {
+		return k, err
+	}
+	unpacked, err := ctime(dir + "/Makefile")
+	if err != nil {
+		return k, err
+	}
+	if k.Booted, err = bootFromInit(bsdProcesses(ctx, src, src.Info().RecordedAt, openbsdPsArgv, openbsdPsArgsArgv)); err != nil {
+		return k, err
+	}
+	if !k.ChangedAt.After(k.Booted.Add(kernelSlack)) || !k.ChangedAt.After(unpacked.Add(kernelSlack)) {
+		return k, nil // not since the boot, or the relink objects unpacked whole (first boot)
+	}
+	st, err := Stat(src, "/var/syspatch")
+	if err != nil {
+		return k, fmt.Errorf("/var/syspatch: %w", err)
+	}
+	if !st.ModTime.After(k.Booted.Add(kernelSlack)) {
+		return k, fmt.Errorf("%s/vers.o changed at %s, after the last boot, but /var/syspatch did not: not syspatch's doing", dir, k.ChangedAt.UTC().Format(time.RFC3339))
+	}
+	k.Pending = true
+	return k, nil
+}
+
+// bootFromInit is the last boot: init's start, as ps gave it.
+func bootFromInit(ps Obs[[]Process]) (time.Time, error) {
+	for _, p := range ps.Value {
+		if p.PID == 1 && p.Started != "" {
+			t, err := time.Parse(time.RFC3339, p.Started)
+			if err != nil {
+				return time.Time{}, fmt.Errorf("init's start not understood: %q", p.Started)
+			}
+			return t, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("the last boot not known: init's start not read (%s)", ps.Detail)
 }

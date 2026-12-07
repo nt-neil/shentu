@@ -30,7 +30,7 @@ binary (`.goreleaser.yaml` builds the root package alone).
 
 ## Cases
 
-One file per vulnerability, `cves/<id>.toml` (TypeScript cases in `cves-ts/`, run with `-cases bench/cves-ts`; a `github` case in JavaScript or Python goes in `cves/` with the others of its language). A case holds facts, never code:
+One file per vulnerability, `cves/<id>.toml` (TypeScript cases in `cves-ts/`, run with `-cases bench/cves-ts`; a `github` case in JavaScript, Python or PHP goes in `cves/` with the others of its language). A case holds facts, never code:
 
 | field | |
 |---|---|
@@ -39,7 +39,7 @@ One file per vulnerability, `cves/<id>.toml` (TypeScript cases in `cves-ts/`, ru
 | `package` | plugin slug, `owner/repo` on GitHub for Composer and github, or the registry name |
 | `vulnerable`, `fixed` | the last vulnerable and the first fixed release (git tag for Composer and github) |
 | `class` | one of the rule classes: `sqli`, `cmdi`, `code-eval`, `deserialization`, `path-traversal`, `xss`, `ssrf`, `open-redirect`, `xxe`, `ldapi`, `nosqli`, `file-upload`, `weak-crypto`, `hardcoded-secret` |
-| `lang` | `php`, `python`, `js` or `ts` (checked with the js rules); it must fit the ecosystem: a `github` case names `ts`, `js` or `python`, the one its fix files are written in (a `github` case without `lang` is `ts`) |
+| `lang` | `php`, `python`, `js` or `ts` (checked with the js rules); it must fit the ecosystem: a `github` case names `ts`, `js`, `python` or `php`, the one its fix files are written in (`php` only when Packagist lacks one of the releases) (a `github` case without `lang` is `ts`) |
 | `[[fix_files]]` | each file the fix commit or changeset changed: `path` from the package root, and `vulnerable` / `fixed` lists of `[first, last]` lines it changed in each release |
 | `source_url` | the advisory on CVE.org, NVD, GitHub Advisory or OSV |
 | `note` | one plain sentence in our own words |
