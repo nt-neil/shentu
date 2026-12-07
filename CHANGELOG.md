@@ -51,6 +51,14 @@ Chinese for the zh-TW pages; keep the two in step.
   There is no OpenBSD release archive yet. An answer from fstat, netstat, pkg_info or sysctl that is
   empty or not understood is said unknown or partial, never read as none. `ssh_logins` reads
   `/var/log/authlog` (not verified).
+- OpenBSD: `package_vulns` lists the errata out for the release but not installed (`syspatch -c`)
+  and the installed packages with a newer build out (`pkg_add -u -n`), by version: OpenBSD names no
+  CVE for an erratum and publishes no vulnerability list for packages, so neither is checked against
+  the CISA KEV list. Both ask the mirror in `/etc/installurl` and need root. A failed or
+  unrecognized answer is "cannot tell", never "up to date"; that includes `pkg_add` exiting 0 after
+  one package directory failed, which drops that directory's updates. Known limits: a kernel erratum
+  installed by syspatch counts as installed before the reboot that puts it in effect; only the mirror
+  in `/etc/installurl` is asked, not other sources a `PKG_PATH` names.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.

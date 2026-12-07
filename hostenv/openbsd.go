@@ -40,7 +40,8 @@ const OpenBSDAuthLog = "/var/log/authlog"
 var reOpenBSDRelease = regexp.MustCompile(`^\d+\.\d+$`)
 
 func (OpenBSDCollector) Allowlist() [][]string {
-	return [][]string{openbsdSysctlArgv, fstatArgv, netstatInet4Argv, netstatInet6Argv, pkgInfoArgv, openbsdPsArgv, openbsdPsArgsArgv}
+	return [][]string{openbsdSysctlArgv, fstatArgv, netstatInet4Argv, netstatInet6Argv, pkgInfoArgv, openbsdPsArgv, openbsdPsArgsArgv,
+		syspatchListArgv, syspatchCheckArgv, pkgUpdateArgv}
 }
 
 func (c OpenBSDCollector) Collect(ctx context.Context, src Source) *Facts {
@@ -97,8 +98,8 @@ func (c OpenBSDCollector) Collect(ctx context.Context, src Source) *Facts {
 	return f
 }
 
-// Platform reads kern.osrelease (7.9). The patch level (syspatch) is a
-// later step's.
+// Platform reads kern.osrelease (7.9). The errata installed (syspatch)
+// are package_vulns' (OpenBSDSyspatch).
 func (OpenBSDCollector) Platform(src Source, sysctl []string) Obs[Platform] {
 	p := Platform{OS: "openbsd", Family: "openbsd", Distro: "openbsd", Arch: src.Info().GOARCH, PrettyName: "OpenBSD"}
 	if len(sysctl) == 0 {
@@ -212,9 +213,25 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 		return Unknown[[]Listener](ReasonParse, "fstat's answer not understood (no header)")
 	}
 	// N-401-1: netstat naming no TCP socket in LISTEN while fstat holds
-	// bound ones is not taken as nothing listening.
-	if lerr == nil && len(listen) == 0 && slices.ContainsFunc(socks, func(l Listener) bool { return strings.HasPrefix(l.Proto, "tcp") }) {
-		lwhy, lerr = ReasonParse, errors.New("netstat lists no TCP socket in LISTEN")
+	// bound ones is not taken as nothing listening; S-401-2: judged for
+	// IPv4 and IPv6 apart, as each is its own netstat answer.
+	if lerr == nil {
+		var none []string // S-403-2: every family missing its LISTEN, named
+		for _, p := range []string{"tcp", "tcp6"} {
+			listed := false
+			for k := range listen {
+				if strings.HasPrefix(k, p+" ") {
+					listed = true
+					break
+				}
+			}
+			if !listed && slices.ContainsFunc(socks, func(l Listener) bool { return l.Proto == p }) {
+				none = append(none, "netstat lists no "+p+" socket in LISTEN")
+			}
+		}
+		if len(none) > 0 {
+			lwhy, lerr = ReasonParse, errors.New(strings.Join(none, "; "))
+		}
 	}
 	out := []Listener{}
 	held := map[string]bool{}
