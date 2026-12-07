@@ -99,6 +99,9 @@ func TestRouteCheck(t *testing.T) {
 		{ID: "both", Register: []string{"add_action"}, Path: true, Hooks: []string{"init"}},
 		{ID: "no-register", Hooks: []string{"init"}},
 		{ID: "blank", Register: []string{"add_action"}, Hooks: []string{" init"}},
+		{ID: "names-and-hooks", Register: []string{"*.on"}, Hooks: []string{"init"}, FirstNames: []string{"Init"}},
+		{ID: "names-and-path", Register: []string{"*.on"}, Path: true, FirstNames: []string{"Init"}},
+		{ID: "names-no-register", FirstNames: []string{"Init"}},
 	} {
 		if r.check() == nil {
 			t.Errorf("%s: accepted", r.ID)
@@ -106,6 +109,15 @@ func TestRouteCheck(t *testing.T) {
 	}
 	if err := (Route{ID: "ok", Register: []string{"add_action"}, Hooks: []string{"init"}}).check(); err != nil {
 		t.Errorf("ok: %v", err)
+	}
+	if checkRouteClasses([]Route{{ID: "typo", Lang: "js", Classes: []string{"cmd-i"}}}) == nil {
+		t.Errorf("classes typo: accepted")
+	}
+	if checkRouteClasses([]Route{{ID: "other-lang", Lang: "python", Classes: []string{"prototype-pollution"}}}) == nil {
+		t.Errorf("classes of no rule of the language: accepted")
+	}
+	if err := checkRouteClasses([]Route{{ID: "ok-classes", Lang: "js", Classes: []string{"cmdi", "sqli"}}}); err != nil {
+		t.Errorf("ok-classes: %v", err)
 	}
 }
 
@@ -125,6 +137,11 @@ func TestRulesValid(t *testing.T) {
 			t.Errorf("%s: route %s has both path and hooks", rt.File, rt.ID)
 		}
 		routeIDs[rt.ID] = true
+		for _, c := range rt.Classes {
+			if _, ok := classes[c]; !ok {
+				t.Errorf("%s: route %s: classes %q is no class", rt.File, rt.ID, c)
+			}
+		}
 		for _, m := range rt.Members {
 			members[rt.Lang+"/"+m] = true
 		}
