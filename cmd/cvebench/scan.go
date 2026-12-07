@@ -132,7 +132,7 @@ func scan(eng *engine.Engine, root string, scanPath string) scanResult {
 			scanOne, namesIncomplete = ps, ni
 		}
 	}
-	seen := map[string]bool{} // a finding once per release, whichever file's scan found it
+	seen := map[string]int{} // a finding once per release, whichever file's scan found it: its index in r.Findings
 	// a file left out (too deep, too big) has no calls pass: not whole (S-364-1)
 	across, allWhole := map[string]bool{}, !opts.Incomplete && len(opts.IncompleteLangs) == 0
 	for _, rel := range files {
@@ -171,10 +171,13 @@ func scan(eng *engine.Engine, root string, scanPath string) scanResult {
 			r.Cuts[n]++
 		}
 		for _, f := range sc.found {
-			if k := f.RuleID + "\x00" + f.Path + "\x00" + strconv.Itoa(f.Line); !seen[k] {
-				seen[k] = true
-				r.Findings = append(r.Findings, f)
+			k := f.RuleID + "\x00" + f.Path + "\x00" + strconv.Itoa(f.Line)
+			if i, ok := seen[k]; ok {
+				r.Findings[i].Via = engine.MergeVia(r.Findings[i].Via, f.Via) // every file's calls, in no file order
+				continue
 			}
+			seen[k] = len(r.Findings)
+			r.Findings = append(r.Findings, f)
 		}
 	}
 	// As app_code_audit: no CheckedBy on a line some file's calls pass reports,
@@ -248,7 +251,12 @@ type ruleResult struct {
 	Fixed     bool // reported in the fixed release, at the fix
 	VulnSink  bool // reported on a sink line of the case in the vulnerable release (with sink lines only)
 	FixedSink bool // reported on that sink's line in the fixed release
-	Reference bool // a reference-tier rule: counted in the with-reference columns only
+	// VulnCaller, FixedCaller: a finding of the rule elsewhere whose Via (the
+	// call in the scanned file reaching a sink in another file) is at the fix,
+	// in the vulnerable and in the fixed release (with caller lines only).
+	VulnCaller  bool
+	FixedCaller bool
+	Reference   bool // a reference-tier rule: counted in the with-reference columns only
 }
 
 type caseResult struct {
@@ -263,8 +271,12 @@ type caseResult struct {
 	// lines also counting. Reported next to the main verdict, never in place of it.
 	CaughtSink  bool
 	FixedFPSink bool
-	InFixFiles  int // findings of the case's class anywhere in the fix files (vulnerable release)
-	Err         string
+	// With caller lines: as Caught and FixedFP, a finding whose Via is at the
+	// fix also counting. Reported next to the main verdict, never in place of it.
+	CaughtCaller  bool
+	FixedFPCaller bool
+	InFixFiles    int // findings of the case's class anywhere in the fix files (vulnerable release)
+	Err           string
 
 	// With reference: as Caught and FixedFP, a reference-tier rule (about how a
 	// call is made, not about input) also counting; the main verdict and the
@@ -322,6 +334,8 @@ func judge(r *caseResult, rs []rules.Rule) {
 		for _, ff := range r.FixFiles {
 			rr.Vuln = rr.Vuln || near(r.Vuln.Findings, rule.ID, ff.Path, ff.Vulnerable)
 			rr.Fixed = rr.Fixed || near(r.FixedScan.Findings, rule.ID, ff.Path, ff.Fixed)
+			rr.VulnCaller = rr.VulnCaller || nearVia(r.Vuln.Findings, rule.ID, ff.Path, ff.Vulnerable)
+			rr.FixedCaller = rr.FixedCaller || nearVia(r.FixedScan.Findings, rule.ID, ff.Path, ff.Fixed)
 		}
 		for _, sl := range r.Sinks {
 			vs := onLine(r.Vuln.Findings, rule.ID, sl.Path, sl.Vulnerable)
@@ -347,6 +361,8 @@ func judge(r *caseResult, rs []rules.Rule) {
 		}
 		r.CaughtSink = r.CaughtSink || rr.Vuln || rr.VulnSink
 		r.FixedFPSink = r.FixedFPSink || rr.Vuln && rr.Fixed || rr.VulnSink && rr.FixedSink
+		r.CaughtCaller = r.CaughtCaller || rr.Vuln || rr.VulnCaller
+		r.FixedFPCaller = r.FixedFPCaller || rr.Vuln && rr.Fixed || rr.VulnCaller && rr.FixedCaller
 	}
 	r.FixedFPChecked = fixedFP > 0 && checkedFP == fixedFP
 	r.LostToChecked = caughtAll && !r.Caught
@@ -380,6 +396,27 @@ func onLine(fs []engine.Finding, rule, file string, line int) bool {
 	for _, f := range fs {
 		if f.RuleID == rule && f.Path == file && f.Line == line {
 			return true
+		}
+	}
+	return false
+}
+
+// nearVia reports whether rule has a finding one of whose Via calls is in file
+// within window lines of a range, as near reads the finding's own line.
+func nearVia(fs []engine.Finding, rule, file string, ranges [][]int) bool {
+	for _, f := range fs {
+		if f.RuleID != rule {
+			continue
+		}
+		for _, v := range f.Via {
+			if v.Path != file {
+				continue
+			}
+			for _, rg := range ranges {
+				if v.Line >= rg[0]-window && v.Line <= rg[1]+window {
+					return true
+				}
+			}
 		}
 	}
 	return false

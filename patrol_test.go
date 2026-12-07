@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nt-neil/shentu/rules/engine"
 	"github.com/nt-neil/shentu/tools"
 )
 
@@ -310,5 +311,26 @@ func TestPatrolCodeFindingsShowChecked(t *testing.T) {
 	}
 	if len(audit.Findings) != 1 {
 		t.Errorf("the audit's Findings changed: %d", len(audit.Findings))
+	}
+}
+
+// A finding with Via names those calls in its text, and the note says once
+// what via is; a finding without Via reads as before, with no note.
+func TestPatrolCodeFindingsVia(t *testing.T) {
+	plain := tools.CodeFinding{Kind: "injection", Severity: "warning", Path: "/a.php", Line: 3, Detail: "t", Fix: "f", Rule: "php-x-loud", CWE: "CWE-78", Tier: "alert"}
+	via := plain
+	via.Path, via.Via = "/lib.php", []engine.Site{{Path: "/a.php", Line: 2}, {Path: "/a.php", Line: 9}}
+	for _, zh := range []bool{false, true} {
+		fs, note := patrolCodeFindings(tools.CodeAudit{Findings: []tools.CodeFinding{plain}}, false, zh)
+		if len(fs) != 1 || strings.Contains(fs[0].Summary, "via") || note != "" {
+			t.Errorf("zh %v, no via: %q note %q", zh, fs[0].Summary, note)
+		}
+		fs, note = patrolCodeFindings(tools.CodeAudit{Findings: []tools.CodeFinding{plain, via}}, false, zh)
+		if len(fs) != 2 || strings.Contains(fs[0].Summary, "via") || !strings.Contains(fs[1].Summary, "; via /a.php:2, /a.php:9; fix: f") {
+			t.Errorf("zh %v: texts %q / %q", zh, fs[0].Summary, fs[1].Summary)
+		}
+		if strings.Count(note, "`via`") != 1 {
+			t.Errorf("zh %v: note %q", zh, note)
+		}
 	}
 }

@@ -526,7 +526,7 @@ Allowed CWEs per class:
 | `hardcoded-secret` | CWE-798, CWE-259, CWE-321 |
 | `prototype-pollution` | CWE-1321 |
 | `crlf` | CWE-93, CWE-77 |
-| `verify-off` | CWE-347 |
+| `verify-off` | CWE-347, CWE-295 |
 
 ### Output contexts
 

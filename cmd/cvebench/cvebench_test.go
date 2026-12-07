@@ -21,15 +21,16 @@ import (
 	"github.com/nt-neil/shentu/rules/engine"
 )
 
+// minCases and maxCases bound the cves set; bench/README.md says why the top is 150.
+const minCases, maxCases = 40, 150
+
 func TestCases(t *testing.T) {
 	cases, err := loadCases("../../bench/cves")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The upper bound is a sanity check on the set, not a cap on it: raised from 120 to 150 when
-	// bench/cves grew past 120 cases; no case was taken out to fit.
-	if len(cases) < 40 || len(cases) > 150 {
-		t.Errorf("%d cases, want 40 to 150", len(cases))
+	if len(cases) < minCases || len(cases) > maxCases {
+		t.Errorf("%d cases, want %d to %d", len(cases), minCases, maxCases)
 	}
 	first := map[string]bool{"sqli": true, "cmdi": true, "code-eval": true, "deserialization": true, "path-traversal": true}
 	wp, n := 0, 0
