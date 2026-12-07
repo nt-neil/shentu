@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // o2Output reads one output recorded in OpenBSD 7.9 and 7.8 CI VMs
@@ -179,5 +180,73 @@ func TestOpenBSDRelease(t *testing.T) {
 	h.cmds[argvKey(openbsdSysctlArgv)] = CmdResult{Stdout: []byte("7.9-current\n")}
 	if r := OpenBSDRelease(ctx, h); r != "" {
 		t.Errorf("not a release: %q", r)
+	}
+}
+
+// kernelHost: openbsdHost (init up 22 seconds at 2026-11-12 03:00:00 UTC)
+// with kern.osversion and vers.o's ctime.
+func kernelHost(ctime *time.Time) statHost {
+	h := openbsdHost()
+	h.cmds[argvKey(kernOSVersionArgv)] = CmdResult{Stdout: []byte("GENERIC.MP#19\n")}
+	st := map[string]FileStat{}
+	if ctime != nil {
+		st["/usr/share/relink/kernel/GENERIC.MP/vers.o"] = FileStat{Mode: 0o640, CTime: ctime}
+	}
+	return statHost{fakeHost: h, st: st}
+}
+
+func TestOpenBSDKernelErratum(t *testing.T) {
+	ctx := context.Background()
+	boot := time.Date(2026, 11, 12, 2, 59, 38, 0, time.UTC)
+	for name, c := range map[string]struct {
+		ctime   time.Time
+		pending bool
+	}{
+		"installed after the boot":       {boot.Add(15 * time.Second), true},
+		"installed before the boot":      {boot.Add(-30 * 24 * time.Hour), false},
+		"within ps's second of the boot": {boot.Add(time.Second), false},
+	} {
+		ct := c.ctime
+		k, err := OpenBSDKernelErratum(ctx, kernelHost(&ct))
+		if err != nil || k.Pending != c.pending || !k.Booted.Equal(boot) || !k.InstalledAt.Equal(ct) {
+			t.Errorf("%s: %v %+v", name, err, k)
+		}
+	}
+}
+
+func TestOpenBSDKernelErratumCannotTell(t *testing.T) {
+	ctx := context.Background()
+	ct := time.Date(2026, 11, 12, 2, 59, 50, 0, time.UTC)
+	for name, h := range map[string]statHost{
+		"vers.o missing": kernelHost(nil),
+		"no ctime": func() statHost {
+			h := kernelHost(&ct)
+			h.st["/usr/share/relink/kernel/GENERIC.MP/vers.o"] = FileStat{Mode: 0o640}
+			return h
+		}(),
+		"osversion odd": func() statHost {
+			h := kernelHost(&ct)
+			h.cmds[argvKey(kernOSVersionArgv)] = CmdResult{Stdout: []byte("GENERIC.MP/../../x#1\n")}
+			return h
+		}(),
+		"sysctl failed": func() statHost {
+			h := kernelHost(&ct)
+			h.cmds[argvKey(kernOSVersionArgv)] = CmdResult{ExitCode: 1, Stderr: "no\n"}
+			return h
+		}(),
+		"no init in ps": func() statHost {
+			h := kernelHost(&ct)
+			h.cmds[argvKey(openbsdPsArgv)] = CmdResult{Stdout: []byte(" 4264     1     0 root            00:15 sshd\n")}
+			return h
+		}(),
+		"ps failed": func() statHost {
+			h := kernelHost(&ct)
+			h.cmds[argvKey(openbsdPsArgv)] = CmdResult{ExitCode: 1, Stderr: "ps: no\n"}
+			return h
+		}(),
+	} {
+		if k, err := OpenBSDKernelErratum(ctx, h); err == nil {
+			t.Errorf("%s: taken: %+v", name, k)
+		}
 	}
 }

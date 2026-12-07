@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 var (
@@ -187,4 +188,60 @@ func OpenBSDRelease(ctx context.Context, src Source) string {
 		return ""
 	}
 	return rel
+}
+
+// kernOSVersionArgv names the running kernel's configuration
+// ("GENERIC.MP#19"): its relink objects are under
+// /usr/share/relink/kernel/GENERIC.MP.
+var kernOSVersionArgv = []string{"/sbin/sysctl", "-n", "kern.osversion"}
+
+var reKernOSVersion = regexp.MustCompile(`^([A-Z0-9_.]+)#[0-9]+$`)
+
+// KernelErratum says whether a kernel erratum was installed after the
+// last boot, so the running kernel lacks it until a reboot. Every kernel
+// erratum replaces vers.o among the relink objects; syspatch writing it
+// sets its ctime, which the relink KARL makes at boot does not touch (as
+// OpenBSD 7.9 and 7.8 VMs showed: .agent-team probes bsd-openbsd-o2b, run
+// 47896833330). The boot is PID 1's start, from ps.
+type KernelErratum struct {
+	Pending     bool
+	InstalledAt time.Time // vers.o's ctime: the last kernel erratum's install
+	Booted      time.Time
+}
+
+func OpenBSDKernelErratum(ctx context.Context, src Source) (KernelErratum, error) {
+	var k KernelErratum
+	r, err := RunUnmasked(ctx, src, kernOSVersionArgv)
+	if err != nil || r.ExitCode != 0 {
+		return k, fmt.Errorf("kern.osversion: %w", cmdErr(err, r))
+	}
+	m := reKernOSVersion.FindStringSubmatch(strings.TrimSpace(string(r.Stdout)))
+	if m == nil {
+		return k, fmt.Errorf("kern.osversion not understood: %q", CutString(strings.TrimSpace(string(r.Stdout)), 80))
+	}
+	vers := "/usr/share/relink/kernel/" + m[1] + "/vers.o"
+	st, err := Stat(src, vers)
+	if err != nil {
+		return k, fmt.Errorf("%s: %w", vers, err)
+	}
+	if st.CTime == nil {
+		return k, fmt.Errorf("%s: status-change time not read", vers)
+	}
+	k.InstalledAt = *st.CTime
+	ps := bsdProcesses(ctx, src, src.Info().RecordedAt, openbsdPsArgv, openbsdPsArgsArgv)
+	for _, p := range ps.Value {
+		if p.PID == 1 && p.Started != "" {
+			k.Booted, err = time.Parse(time.RFC3339, p.Started)
+			if err != nil {
+				return k, fmt.Errorf("init's start not understood: %q", p.Started)
+			}
+		}
+	}
+	if k.Booted.IsZero() {
+		return k, fmt.Errorf("the last boot not known: init's start not read (%s)", ps.Detail)
+	}
+	// ps gives init's age to the second: a little room, as no erratum can
+	// go in while boot's own relink runs (syspatch refuses then)
+	k.Pending = k.InstalledAt.After(k.Booted.Add(2 * time.Second))
+	return k, nil
 }

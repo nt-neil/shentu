@@ -69,6 +69,14 @@ jobs:
             ./hostfacts -record fixture < /dev/null > live.json
             ./hostfacts -replay fixture < /dev/null > replayed.json
             kill "$p1" "$p2" "$p3"
+            # O2b: a kernel erratum installed after the boot (7.9's image lacks
+            # 040 to 065, kernel ones among them) is told as needing a reboot;
+            # syspatch refuses while boot's own kernel relink runs
+            if [ "${{ matrix.release }}" = 7.9 ]; then
+              i=0; while pgrep -qxf '/bin/ksh .*reorder_kernel' && [ $i -lt 120 ]; do sleep 5; i=$((i+1)); done
+              /usr/sbin/syspatch < /dev/null
+              (cd tools && env SHENTU_OPENBSD_VM=1 SHENTU_OPENBSD_KERNEL_PENDING=1 ../tools.test -test.run 'OpenBSDVulnsLive' -test.count=1 -test.v)
+            fi
             chmod -R a+rX fixture live.json replayed.json pkgupdate.txt pkgupdate.err syspatch-c.txt syspatch-c.err
       - name: check the facts
         run: |
