@@ -34,7 +34,7 @@ jobs:
             set -x
             O=formats
             mkdir -p "$O"
-            cap() { n="$1"; shift; { echo "\$ $*"; "$@"; echo "exit=$?"; } > "$O/$n.txt" 2>&1; }
+            cap() { n="$1"; shift; { echo "\$ $*"; "$@" < /dev/null; echo "exit=$?"; } > "$O/$n.txt" 2>&1; }
             hostname shentu-ci
             # listeners: a name with a space, IPv4 and IPv6, TCP and UDP
             cp /usr/bin/nc "/tmp/my daemon"
@@ -66,9 +66,9 @@ jobs:
             cap newsyslog.conf cat /etc/newsyslog.conf
             # what an ordinary user sees
             useradd -m shentuprobe
-            cap user-ps su -m shentuprobe -c '/bin/ps -axww -o pid=,ppid=,uid=,user=,etime=,comm='
-            cap user-fstat-n su -m shentuprobe -c '/usr/bin/fstat -n'
-            cap user-authlog su -m shentuprobe -c 'cat /var/log/authlog'
+            cap user-ps su -m shentuprobe -c '/bin/ps -axww -o pid=,ppid=,uid=,user=,etime=,comm=' < /dev/null
+            cap user-fstat-n su -m shentuprobe -c '/usr/bin/fstat -n' < /dev/null
+            cap user-authlog su -m shentuprobe -c 'cat /var/log/authlog' < /dev/null
             chmod -R a+rX "$O"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
