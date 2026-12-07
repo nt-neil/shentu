@@ -63,6 +63,12 @@ jobs:
             nc_pid=$!
             sleep 1
             sockstat -46l
+            # F4: one failed SSH login in auth.log, from a documentation
+            # address (RFC 5737), for auth_events; the fixture must hold it
+            # masked (S-396-7)
+            logger -p auth.info -t 'sshd[4242]' 'Failed password for invalid user nosuch from 203.0.113.9 port 50000 ssh2'
+            sleep 1
+            grep -c 203.0.113.9 /var/log/auth.log
             ./hostfacts -record fixture > live.json
             ./hostfacts -replay fixture > replayed.json
             kill "$nc_pid"
@@ -70,11 +76,13 @@ jobs:
       - name: check the facts
         run: |
           # Live and replay compared whole: only the time, the VM's own
-          # address (masked as 10.0.0.1) and the key fingerprint (the
-          # action's key, masked to a placeholder) differ by design.
+          # address (masked as 10.0.0.1), the key fingerprint (the action's
+          # key, masked to a placeholder) and the failed logins' source
+          # addresses (masked; their counts are compared) differ by design.
           for f in live.json replayed.json; do
             jq -S 'del(.collected_at) | (.ssh_keys.value[]?.keys[]?.fingerprint) |= "FP"
-              | (.listeners.value[]?.addr) |= (if test("^(0\\.0\\.0\\.0|127\\.0\\.0\\.1|::|::1|fe80::1%lo0)$") then . else "VM" end)' "$f" > "$f.whole"
+              | (.listeners.value[]?.addr) |= (if test("^(0\\.0\\.0\\.0|127\\.0\\.0\\.1|::|::1|fe80::1%lo0)$") then . else "VM" end)
+              | (.auth_events.value.failed_by_source) |= (if type == "object" then (to_entries | map(.value) | sort) else . end)' "$f" > "$f.whole"
           done
           diff live.json.whole replayed.json.whole
           jq -e '.collector.name == "freebsd" and .privilege.value.elevated == true' live.json
@@ -88,6 +96,11 @@ jobs:
           # the rarer sockstat line: a name with a space, on a tcp46 socket
           jq -e '.listeners.value | any(.port == 4446 and .proto == "tcp6" and .process == "my daemon" and .pid > 0)' live.json
           jq -e '.packages.status == "ok" or .packages.reason == "not_installed"' live.json
+          # F4: auth.log read, unverified, the failed login counted; its
+          # source address is masked in the fixture and in the replay
+          jq -e '.auth_events.status != "not_collected" and .auth_events.value.failed_by_source["203.0.113.9"] >= 1' live.json
+          jq -e '.auth_events.value.failed_by_source["203.0.113.9"] == null' replayed.json
+          if grep -rl '203\.0\.113\.9' fixture; then echo "FAIL: auth.log's source address in the fixture"; exit 1; fi
           # F2: pkg audit found the old sudo, CVE-2021-3156 among its entries
           jq -e '.packages.sudo.version == "1.8.31" and (.packages.sudo.issues | tostring | test("CVE-2021-3156"))' audit.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
