@@ -51,6 +51,13 @@ Chinese for the zh-TW pages; keep the two in step.
   There is no OpenBSD release archive yet. An answer from fstat, netstat, pkg_info or sysctl that is
   empty or not understood is said unknown or partial, never read as none. `ssh_logins` reads
   `/var/log/authlog` (not verified).
+- OpenBSD: sshd's failed logins (host facts, `ssh_logins`) also come from `/var/log/authlog.0.gz`,
+  newsyslog's last turned-over authlog, when it was written in the last 24 hours, as `auth.log.1` is
+  read on Linux. When an older one (`authlog.1.gz`) is in the window too, after turnovers forced or
+  by size, it is not read and the counts are partial.
+- A gzip log is read up to 256 MB unpacked; past that, what was read counts and the result is
+  partial. A gzip file read while recording a fixture is kept as its text, masked; before, its
+  compressed bytes were kept, which the masking could not reach.
 - OpenBSD: `package_vulns` lists the errata out for the release but not installed (`syspatch -c`)
   and the installed packages with a newer build out (`pkg_add -u -n`), by version: OpenBSD names no
   CVE for an erratum and publishes no vulnerability list for packages, so neither is checked against

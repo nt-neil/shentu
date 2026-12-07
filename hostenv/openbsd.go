@@ -413,14 +413,37 @@ var errNoOpenBSDJournal = errors.New("OpenBSD has no journal")
 const openbsdAuthWhy = "OpenBSD logs sshd through syslog"
 
 // ScanAuthLogs streams the text auth logs among logPaths changed since
-// since to a consumer from sink. newsyslog's rotated files (authlog.0.gz)
-// are not read.
+// since to a consumer from sink, newsyslog's last turned-over file first
+// (authlog.0.gz, gunzipped) when it was written in the window, as Linux
+// reads auth.log.1: newsyslog keeps the old file's mtime, its last line
+// (OpenBSD 7.9 and 7.8 VMs, .agent-team probes bsd-openbsd-o2c). An older
+// one (authlog.1.gz) in the window too, after turnovers forced or by size,
+// is not read: the counts are then partial.
 func (OpenBSDCollector) ScanAuthLogs(ctx context.Context, src Source, logPaths []string, since time.Time, sink func() func(line string)) (source string, verified bool, err error) {
 	files := authLogFiles(src, logPaths, since)
+	var older []string
+	for _, p := range logPaths {
+		if !strings.Contains(p, "auth") {
+			continue
+		}
+		if st, err := Stat(src, p+".0.gz"); err == nil && !st.ModTime.Before(since) {
+			files = append([]string{p + ".0.gz"}, files...)
+			if st, err := Stat(src, p+".1.gz"); err == nil && !st.ModTime.Before(since) {
+				older = append(older, p+".1.gz")
+			}
+		}
+	}
 	if len(files) == 0 {
 		return "none (no auth log readable; " + openbsdAuthWhy + ")", false, fmt.Errorf("%w: no auth log changed in the window", fs.ErrNotExist)
 	}
-	return scanAuthText(src, files, since, sink, errNoOpenBSDJournal, openbsdAuthWhy)
+	source, verified, err = scanAuthText(src, files, since, sink, errNoOpenBSDJournal, openbsdAuthWhy)
+	if len(older) > 0 {
+		source += "; not read: " + strings.Join(older, ",") + " (turned over earlier, also in the window)"
+		if err == nil {
+			err = fmt.Errorf("%w: %s also in the window, not read", ErrTruncated, strings.Join(older, ","))
+		}
+	}
+	return source, verified, err
 }
 
 // OpenBSDSSHDDefaults are OpenSSH's own, as sshd -T with an empty file

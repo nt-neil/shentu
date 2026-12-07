@@ -35,7 +35,7 @@ type fixture struct {
 }
 
 type entry struct {
-	Op        string    `json:"op"` // file, dir, link, stat, lstat, cmd
+	Op        string    `json:"op"` // file, gunzip (a gzip file's text), dir, link, stat, lstat, cmd
 	Path      string    `json:"path,omitempty"`
 	Argv      []string  `json:"argv,omitempty"`
 	Err       string    `json:"err,omitempty"` // not_exist, permission, truncated, timeout, not_allowed, other:<text>
