@@ -34,21 +34,24 @@ cap sshd_config cat /etc/ssh/sshd_config
 # empty passwords), so ask sshd with an empty file and keep the stock file
 : > /tmp/empty_sshd_config
 cap sshd-T-empty /usr/sbin/sshd -T -f /tmp/empty_sshd_config
-cap sshd_config-stock sh -c "tar -tzf /var/sysmerge/etc.tgz | grep ssh"
+cap sshd_config-stock sh -c "mkdir -p /tmp/stock && tar -xzf /var/sysmerge/etc.tgz -C /tmp/stock ./etc/ssh/sshd_config && cat /tmp/stock/etc/ssh/sshd_config"
 # Does keyboard-interactive take a password (BSD Auth) with
 # PasswordAuthentication no? Logged in with a throwaway password made here.
 pw="probe-$(date +%s)-$$"
 usermod -p "$(echo "$pw" | encrypt)" shentuprobe
 printf '#!/bin/sh\necho "%s"\n' "$pw" > /tmp/askpass && chmod 700 /tmp/askpass
-tryssh() { # name, KbdInteractiveAuthentication, method
-  /usr/sbin/sshd -f /tmp/empty_sshd_config -o Port=2222 -o PidFile=/tmp/sshd2222.pid -o PasswordAuthentication=no -o KbdInteractiveAuthentication="$2"
+tryssh() { # name, PasswordAuthentication, KbdInteractiveAuthentication, method
+  /usr/sbin/sshd -f /tmp/empty_sshd_config -o Port=2222 -o PidFile=/tmp/sshd2222.pid -o PasswordAuthentication="$2" -o KbdInteractiveAuthentication="$3"
   sleep 1
-  cap "$1" env SSH_ASKPASS=/tmp/askpass SSH_ASKPASS_REQUIRE=force DISPLAY=:0 ssh -p 2222 -o BatchMode=no -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PubkeyAuthentication=no -o PreferredAuthentications="$3" shentuprobe@127.0.0.1 id
+  cap "$1" env SSH_ASKPASS=/tmp/askpass SSH_ASKPASS_REQUIRE=force DISPLAY=:0 ssh -v -p 2222 -o BatchMode=no -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PubkeyAuthentication=no -o PreferredAuthentications="$4" shentuprobe@127.0.0.1 id
   kill "$(cat /tmp/sshd2222.pid)"
   sleep 1
 }
-tryssh ssh-kbd-yes yes keyboard-interactive
-tryssh ssh-kbd-no no keyboard-interactive,password
+cap pw-set sh -c 'grep "^shentuprobe:" /etc/master.passwd | cut -d: -f2 | wc -c'
+tryssh ssh-pw-control yes no password
+tryssh ssh-kbd-yes no yes keyboard-interactive
+tryssh ssh-kbd-no no no keyboard-interactive,password
+cap authlog-ssh tail -30 /var/log/authlog
 rm -f /tmp/askpass
 cap passwd cat /etc/passwd
 cap group cat /etc/group
