@@ -377,6 +377,11 @@ Chinese for the zh-TW pages; keep the two in step.
   `jinja2`). So
   `with Engine() as env: env.from_string(s)` and `fh.find(x)` after `with open(p) as fh` are no
   longer reported, and `with jinja2.Environment() as e: e.from_string(s)` now is.
+- Python, the receiver conditions: a tuple assignment with a trailing comma (`env, n, = Other(), 0`),
+  a nested one (`(env, n), m = (Other(), 0), 1`) and a tuple or list of one (`env, = Other(),`,
+  `[env] = [Other()]`) give each name the item at its place, and a name in parentheses
+  (`(env) = Other()`) is assigned as without them; before, these names went by their name only.
+  `env, = make()` still does: what `make()` returns is unpacked.
 
 ### Upgrade notes
 
