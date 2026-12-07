@@ -1,0 +1,36 @@
+name: openbsd-o2b-probe
+
+# Temporary (removed before review): records the running kernel against
+# /bsd and the errata, before and after syspatch, in throwaway OpenBSD VMs.
+# No secrets.
+on:
+  push:
+    branches: [plat-obsd-o2b]
+
+permissions:
+  contents: read
+
+jobs:
+  formats:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["7.9", "7.8"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
+        timeout-minutes: 35
+        with:
+          release: ${{ matrix.release }}
+          usesh: true
+          sync: rsync
+          run: |
+            sh .probe/openbsd-o2b-formats.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: openbsd${{ matrix.release }}-o2b-formats
+          path: formats/
+          retention-days: 3
