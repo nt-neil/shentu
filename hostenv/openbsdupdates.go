@@ -125,7 +125,7 @@ func OpenBSDPkgUpdates(ctx context.Context, src Source) (PkgUpdates, error) {
 		case reURLLine.MatchString(l), strings.HasPrefix(l, "Couldn't"),
 			// S-403-1: failures written another way than the ones measured
 			strings.HasSuffix(l, ": no such dir"), strings.HasSuffix(l, ": empty"),
-			strings.HasPrefix(l, "signify:"), strings.HasPrefix(l, "Error"):
+			strings.HasPrefix(l, "signify:"), strings.HasPrefix(l, "Error from "): // S-403-4: not a package named Error...
 			return u, fmt.Errorf("pkg_add could not read every package directory: %s", CutString(MaskSecrets(l), 200))
 		case strings.Contains(l, "should be run as root"):
 			return u, errors.New("pkg_add -u -n needs root")

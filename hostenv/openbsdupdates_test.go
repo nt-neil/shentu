@@ -134,6 +134,18 @@ func TestOpenBSDPkgUpdatesNotUnderstood(t *testing.T) {
 			t.Errorf("%s: taken: %d checked, %+v", name, u.Checked, u.Updates)
 		}
 	}
+	// S-403-4: a package whose name starts with "Error" is no failure:
+	// its progress line, or a message of its own
+	for name, extra := range map[string]string{
+		"progress line": "ErrorProne-0.62->0.62 (processing)(pretending) \n",
+		"message":       "Errors are logged to /var/log/errorprone.log\n",
+	} {
+		h := o2Host(t, "78-syspatch-l", "78-syspatch-c", "78-pkg_info-q", "78-pkg_add-u-n-v")
+		h.cmds[argvKey(pkgUpdateArgv)] = CmdResult{Stdout: []byte(whole + extra)}
+		if u, err := OpenBSDPkgUpdates(ctx, h); err != nil || len(u.Updates) != 1 {
+			t.Errorf("%s: %v %+v", name, err, u.Updates)
+		}
+	}
 	// a mirror URL with credentials in it is not repeated in the error
 	pw := "mirror" + "pass" + "word" // made at run time: no secret-looking literal
 	h0 := o2Host(t, "78-syspatch-l", "78-syspatch-c", "78-pkg_info-q", "78-pkg_add-u-n-v")
