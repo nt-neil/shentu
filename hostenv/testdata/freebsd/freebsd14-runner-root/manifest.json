@@ -4,7 +4,7 @@
     "goos": "freebsd",
     "goarch": "amd64",
     "elevated": true,
-    "recorded_at": "2026-12-06T19:51:44.196752136Z"
+    "recorded_at": "2026-12-07T03:21:56.556941274Z"
   },
   "entries": [
     {
@@ -25,7 +25,7 @@
         "-o",
         "args="
       ],
-      "blob": "blobs/a69acc3185970423"
+      "blob": "blobs/6c488cf734aded85"
     },
     {
       "op": "cmd",
@@ -45,7 +45,7 @@
         "-o",
         "comm="
       ],
-      "blob": "blobs/4b1441cfb7380313"
+      "blob": "blobs/ddd99247f35d5127"
     },
     {
       "op": "cmd",
@@ -56,7 +56,7 @@
         "hw.physmem",
         "vm.loadavg"
       ],
-      "blob": "blobs/6d700fce9deace22"
+      "blob": "blobs/734c0465c5b4b3dd"
     },
     {
       "op": "cmd",
@@ -1227,6 +1227,11 @@
       "err": "not_exist"
     },
     {
+      "op": "file",
+      "path": "/var/log/auth.log",
+      "blob": "blobs/0481fc40d723482a"
+    },
+    {
       "op": "link",
       "path": "/.ssh",
       "err": "not_exist"
@@ -1318,6 +1323,16 @@
     },
     {
       "op": "link",
+      "path": "/var/log/auth.log",
+      "err": "other:readlink /var/log/auth.log: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/var/log/auth.log.1",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
       "path": "/var/spool/clientmqueue/.ssh",
       "err": "not_exist"
     },
@@ -1395,7 +1410,9 @@
         "mtime": "2026-09-04T13:49:06Z",
         "uid": 0,
         "gid": 0,
-        "born": "0001-01-01T00:00:00Z"
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-09-04T13:49:06Z",
+        "nlink": 1
       }
     },
     {
@@ -1407,7 +1424,9 @@
         "mtime": "2026-09-04T13:49:04Z",
         "uid": 0,
         "gid": 0,
-        "born": "0001-01-01T00:00:00Z"
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-09-04T13:49:04Z",
+        "nlink": 1
       }
     },
     {
@@ -1449,7 +1468,9 @@
         "mtime": "2026-11-09T09:20:18.817804Z",
         "uid": 0,
         "gid": 0,
-        "born": "0001-01-01T00:00:00Z"
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-11-09T09:20:26.638488Z",
+        "nlink": 1
       }
     },
     {
@@ -1481,7 +1502,9 @@
         "mtime": "2026-11-05T01:09:20Z",
         "uid": 0,
         "gid": 0,
-        "born": "0001-01-01T00:00:00Z"
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-11-09T09:22:24.933668Z",
+        "nlink": 1
       }
     },
     {
@@ -1513,7 +1536,9 @@
         "mtime": "2026-12-06T17:00:11Z",
         "uid": 0,
         "gid": 0,
-        "born": "0001-01-01T00:00:00Z"
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-12-07T03:21:54.181099Z",
+        "nlink": 1
       }
     },
     {
@@ -1524,6 +1549,25 @@
     {
       "op": "stat",
       "path": "/var/empty/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/auth.log",
+      "stat": {
+        "mode": 384,
+        "size": 7534,
+        "mtime": "2026-12-07T03:21:56.54922Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-12-07T03:21:56.54922Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/auth.log.1",
       "err": "not_exist"
     },
     {

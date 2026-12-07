@@ -264,6 +264,13 @@ Chinese for the zh-TW pages; keep the two in step.
   end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
   text, and a self-closing element never closed: the rest of the file was not analysed, and code
   after the element, a sink too, was not reported.
+- Code audit: a finding at a sink in another file now lists, under `via` (JSON `"via": [{"path",
+  "line"}]`), the calls in the scanned file that reach it, where the input enters and a fix often
+  goes: at most 8, by path and line, the calls of every file reaching it whatever order the files are
+  read in. The patrol text adds `; via path:line, ...` to such a finding and
+  says once what it is. A finding at a sink in the scanned file has no `via`, and its JSON is as
+  before. cvebench adds two columns, caught and fixed FP with caller lines, which also count a finding
+  whose `via` is at the fix; the main verdict and the other columns are unchanged.
 - PHP, JavaScript, Python: a function or method reached only through a callable written as a value
   and given to a PHP builtin that calls it (`call_user_func('f', $x)`,
   `call_user_func(array($this, 'm'), $x)`, `[$this, 'm']`, `array('C', 'm')`, `'C::m'`, also with
@@ -327,6 +334,22 @@ Chinese for the zh-TW pages; keep the two in step.
   - Three new bench cases: apache-airflow-providers-databricks (CVE-2026-32794) and lemur
     (CVE-2026-44305), both caught, and DIRAC (CVE-2026-61668), a known gap: the call is in code kept
     as a string template. The cves set may hold up to 150 cases.
+- Python: `abort(...)` called through its module ends the request as `abort(...)` does:
+  `bottle.abort(400)`, `flask.abort(403)`, `werkzeug.exceptions.abort(404)` and
+  `exceptions.abort(404)` after `from werkzeug import exceptions`, so a check that rejects with it
+  guards what follows. The name before it must be the file's import of that module: another object's
+  `abort`, a name assigned again, or a module of the project is not one. `from flask import Flask` no
+  longer counts as binding the name `flask` again, for this and for a sanitizer called through its
+  module. Every exit call (`abort(...)`, `die()`, `wp_die(...)`, `bottle.abort(...)`, `sys.exit(...)`,
+  `process.exit(...)`, Koa's `ctx.throw(...)`) ends the request only when it is the whole statement
+  (a `;` or a comment after it is fine): `abort(403) if x else None`, `process.exit(1) || f()` and
+  `ctx.throw(400) ? a : b` no longer do.
+- Python: a function run later is followed as the call it makes: `gevent.spawn(f, a)`,
+  `threading.Thread(target=f, args=(a,), kwargs={'k': b})` (or by place), `asyncio.to_thread(f, a)`,
+  `executor.submit(f, a)` and `loop.run_in_executor(None, f, a)` count as `f(a)`, in the file or across
+  files. The first three are known by their module, imported under any name; `submit` and
+  `run_in_executor` count only when the function is a `def` of the file, a name it imports,
+  `self.m`/`cls.m` or an imported module's function.
 
 ### Upgrade notes
 
@@ -350,6 +373,21 @@ Chinese for the zh-TW pages; keep the two in step.
   another name (`s`, `get_session()`); httpx given a context whose check is off
   (`httpx.Client(verify=ctx)` after `ctx.verify_mode = ssl.CERT_NONE`); and urllib3's
   `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`.
+- Python deferred calls are not followed when the function is passed some other way (a lambda, a
+  variable, a parameter, `(f)`), when `args` or `kwargs` are not one bracket written out (`args=a`,
+  `kwargs=d`, `args=(a,) if x else ()`), on a call's result (`ThreadPoolExecutor().submit(f, a)`), in
+  a deferred call's own arguments (`gevent.spawn(f, gevent.spawn(f, a))`), for `gevent.spawn_later`
+  and `functools.partial`, nor for a `threading.Thread` that is neither a statement of its own nor
+  assigned in one (`threads.append(Thread(target=f, args=(a,)))`), one assigned with a `;` after it
+  (`t = Thread(target=f, args=(a,));`), or one written after the `:` of an `if` or `with` on the same
+  line (`if x: Thread(target=f, args=(a,)).start()`). A file's own `submit`,
+  `run_in_executor`, or a name it defines again over an import (`def spawn`), is the file's.
+- Python: `abort(...)` through a module imported under another name (`import flask as fl`,
+  `fl.abort(403)`) is not taken as ending the request: the alias reads as a name bound again, as it
+  does for a sanitizer called through it.
+- Python: a file scanned on its own cannot see a module of the project named like a framework (a
+  `flask.py` of the project), so `flask.abort(...)` there is taken as Flask's, as a sanitizer called
+  through such a module is; a project scan tells them apart.
 - FreeBSD `package_vulns` knows only the answer pkg 2.x gives on FreeBSD 14.5; any other format is
   said to be one it cannot tell.
 - Recording host facts for tests masks every string of a UUID's shape, so a public file name of that
