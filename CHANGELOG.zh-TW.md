@@ -74,6 +74,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - MCP：handler 放在表或類別裡的工具（`tools[name].handler(args)`、`toolMap.get(name).run(args)`）還不會追進去；TypeScript 工具的參數用 zod 宣告成數字、`boolean` 或 `enum`（`z.number()`、`z.enum([...])`）時仍然算輸入；Python 參數註記成 `Optional[Color]`、`Color | None` 或別的檔案的 enum 時仍然算輸入，enum 的名稱在檔案裡也被另一個類別使用或從別處 import 時也一樣；檔案裡要出現 `McpServer`、`CallToolRequestSchema`、`FastMCP` 或 `mcp`（`from mcp ...`），它的工具才會被讀到。
 - JavaScript 從路徑解構、欄位帶輸入的情況，以下寫法還不會追：`...rest`、computed key 或字串 key（`{ ["arguments"]: a }`、`{ "arguments": a }`）、不帶宣告的指派（`({ arguments: a } = request.params)`）、`request.params ?? {}`，以及先取出上一層物件再讀欄位（`const { params } = request`、`const p = request.params`，之後讀 `.arguments`）：這些名稱什麼都拿不到。路由 handler 和註冊它的呼叫不在同一個檔案時不會讀（Express 也一樣）。
 - Flask 和 Django：參數註記成 `int` 時被當成框架檢查過而排除，但這兩個框架傳進來的是原始字串。
+- Python：SQLAlchemy 的 `text(` 只寫名稱時，不論 `text` 是什麼都會比對：檔案自己定義的函式，不管寫在最上層還是另一個函式裡（例如工具自己用來組回覆的 `def text(message)`），以及沒有 import SQLAlchemy 的檔案。
 
 ## v0.5.9 — 2026-11-30
 

@@ -397,6 +397,9 @@ Chinese for the zh-TW pages; keep the two in step.
   is not read (Express's too).
 - Flask and Django: a parameter annotated `int` is left out as if the framework checked it; it
   passes the raw string.
+- Python: SQLAlchemy's `text(` written as a bare name is matched whatever `text` is: a function the
+  file defines, at the top or inside another function (a tool's own `def text(message)` that builds
+  its reply), and in a file that does not import SQLAlchemy.
 
 ## v0.5.9 — 2026-11-30
 
