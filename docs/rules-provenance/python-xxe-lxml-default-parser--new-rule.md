@@ -70,8 +70,10 @@ is reference); both cases caught (reference), neither reported in its fixed rele
 The rule added 28 reports: the two cases' lines, WsgiDAV's `etree.XML(text)` (holdout, a sqli case),
 and 24 in svglib's tests/test_basic.py, all a document written out in the call.
 
-Design: the document (the first argument) written out as a string is not reported
-(`not_literal`): such a string cannot bring in an external entity, in a test or not. Single cases
+Design: for `XML` and `fromstring`, the document (the first argument) written out as a string is
+not reported (`not_literal`): such a string cannot bring in an external entity, in a test or not.
+`parse` is left out of this: its first argument names a file or URL, whose content may hold one
+(`etree.parse('feed.xml')` stays reported; a sample checks it). Single cases
 after that change (lockq): both still caught (reference), neither reported in its fixed release;
 svglib's findings 17 / 16 → 8 / 7. Three of svglib's test calls are still reported: they write the
 document as adjacent strings ('...' '...'), which are not read as written out yet (a known issue).

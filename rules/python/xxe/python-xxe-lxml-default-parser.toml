@@ -14,12 +14,18 @@ refs = ["CVE-2020-29128", "CVE-2020-10799"]
 # parse, fromstring and XML with lxml's default parser: no parser given, or one built in the call
 # that does not say how to treat entities.
 [[args]]
-sinks = [".parse(", ".fromstring(", ".XML("]
+sinks = [".fromstring(", ".XML("]
 arg = 1   # the document; a string written out in the call cannot bring in an external entity
 # (known issue: Python's adjacent strings, 'a' 'b', are not read as one written out yet)
 not_literal = true
 unless = ["resolve_entities=", "parser="]
 receiver_from = ["lxml"]   # a receiver lxml made: not ElementTree, defusedxml or another parser
+
+# parse's first argument is a file or a URL, not the document: a name written out is still read
+[[args]]
+sinks = [".parse("]
+unless = ["resolve_entities=", "parser="]
+receiver_from = ["lxml"]
 
 # a parser built without saying how to treat entities: resolve_entities given any value is the
 # code's own choice (python-xxe-parser-entities reports resolve_entities=True)
@@ -136,6 +142,16 @@ def shapes():
         '<g style="fill:#008000;"><rect/></g>'
     )
     return a, b
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a file named in the call: parse reads the file, which may hold an external entity"
+code = '''
+from lxml import etree
+
+def feed():
+    return etree.parse('feed.xml').getroot()
 '''
 
 [[samples]]

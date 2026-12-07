@@ -151,8 +151,9 @@ Chinese for the zh-TW pages; keep the two in step.
   entities (no `resolve_entities=`). Before lxml 5.0 such a parser resolves external entities; lxml
   5.0 changed the default to internal entities only, and the rule cannot tell which lxml a project
   runs, hence the reference tier. A receiver that is not lxml's (the standard library's ElementTree,
-  defusedxml's wrapper) is not reported, nor is a document written out in the call as a string
-  (`etree.XML('<path id="W"/>')`), which cannot bring in an external entity. Two bench cases now cite it, petl (CVE-2020-29128) and
+  defusedxml's wrapper) is not reported, nor is a document written out in the call as a string to
+  `XML` or `fromstring` (`etree.XML('<path id="W"/>')`), which cannot bring in an external
+  entity; `parse('feed.xml')` is still reported, since the file may hold one. Two bench cases now cite it, petl (CVE-2020-29128) and
   svglib (CVE-2020-10799), both caught in the "with reference" columns, neither reported in its
   fixed release.
 
