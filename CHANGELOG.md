@@ -460,9 +460,7 @@ Chinese for the zh-TW pages; keep the two in step.
   gives objects of two classes (`$c = new A(); $c = new B(); $c->m($x)`), is still not followed when
   nothing else in the file calls it.
 - A sink written as an option (`rejectUnauthorized: false`) also matches a conditional expression
-  that reads the same way (`a ? rejectUnauthorized : false`). `receiver_from` does not follow a
-  receiver bound by `with ... as s` or `async with ... as s`: `s.verify = False` there is not
-  reported, while after `s = requests.Session()` it is.
+  that reads the same way (`a ? rejectUnauthorized : false`).
 - `when_at = "top"` does not count a literal spread into the call (`**{'verify': False}`) or a PHP
   `array(...)` (`[...]` counts), and of flags joined by `|` takes the first only
   (`LIBXML_DTDLOAD | LIBXML_NOENT`).

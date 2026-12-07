@@ -50,8 +50,7 @@ func TestSourcelessFragmentSinks(t *testing.T) {
 		{"receiver from an imported Session", "python", "a.py", ".verify = False", "from requests import Session\ns = Session()\ns.verify = False\n", fromSession, []int{3}},
 		{"receiver of another class", "python", "a.py", ".verify = False", "import argparse\nargs = argparse.Namespace()\nargs.verify = False\n", fromSession, nil},
 		{"self, not a session", "python", "a.py", ".verify = False", "class C:\n    def __init__(self):\n        self.verify = False\n", fromSession, nil},
-		// Known issue (receiver_from): a receiver bound by with ... as is not followed.
-		{"receiver bound by with", "python", "a.py", ".verify = False", "import requests\nwith requests.Session() as s:\n    s.verify = False\n", fromSession, nil},
+		{"receiver bound by with", "python", "a.py", ".verify = False", "import requests\nwith requests.Session() as s:\n    s.verify = False\n", fromSession, []int{3}},
 	}
 	for _, c := range cases {
 		args := c.args
