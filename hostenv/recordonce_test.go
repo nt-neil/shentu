@@ -5,7 +5,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // movingMac is a Mac whose connections change between two netstat runs:
@@ -70,4 +73,72 @@ type movingRoot struct{ movingMac }
 
 func (movingRoot) Info() SourceInfo {
 	return SourceInfo{GOOS: "darwin", GOARCH: "arm64", Elevated: true}
+}
+
+// slowCount answers every command after a pause and counts its runs, so
+// callers that ask together all ask before the first answer is back.
+type slowCount struct {
+	*fakeHost
+	runs atomic.Int32
+}
+
+func (s *slowCount) Run(ctx context.Context, argv []string) (CmdResult, error) {
+	n := s.runs.Add(1)
+	time.Sleep(100 * time.Millisecond)
+	return CmdResult{Stdout: []byte("run " + strconv.Itoa(int(n)) + "\n")}, nil
+}
+
+// S-397-1: callers asking for one command together get the one run, and
+// the fixture keeps that run's answer.
+func TestRecorderOneRunTogether(t *testing.T) {
+	src := &slowCount{fakeHost: newFake(true)}
+	rec := NewRecorder(src)
+	argv := []string{"/bin/ps", "-ax"}
+	got := make([]string, 8)
+	var wg sync.WaitGroup
+	for i := range got {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r, _ := RunUnmasked(context.Background(), rec, argv)
+			got[i] = string(r.Stdout)
+		}()
+	}
+	wg.Wait()
+	if n := src.runs.Load(); n != 1 {
+		t.Errorf("ran %d times", n)
+	}
+	dir := filepath.Join(t.TempDir(), "fx")
+	if err := rec.Save(dir, &Masker{}); err != nil {
+		t.Fatal(err)
+	}
+	rp, err := LoadReplay(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, _ := RunUnmasked(context.Background(), rp, argv)
+	for i, g := range got {
+		if g != string(kept.Stdout) {
+			t.Errorf("caller %d got %q, the fixture keeps %q", i, g, kept.Stdout)
+		}
+	}
+}
+
+// S-397-2: the fixture keeps one answer a command, so a collector must not
+// read one command both masked (Run) and as written (RunUnmasked): the two
+// are two runs, and the replay gives both the one kept.
+func TestCollectorsNoCommandRunBothWays(t *testing.T) {
+	hosts := map[string]Source{"linux apt": aptHost(), "linux alpine": alpineHost(), "freebsd": freebsdHost(), "openbsd": openbsdHost()}
+	for name, h := range hosts {
+		rec := NewRecorder(h)
+		Collect(context.Background(), rec)
+		ways := map[string]int{}
+		for k := range rec.ran {
+			raw, argv, _ := strings.Cut(k, "\x00")
+			ways[argv]++
+			if ways[argv] > 1 {
+				t.Errorf("%s: %q read both masked and as written (raw %s)", name, argv, raw)
+			}
+		}
+	}
 }
