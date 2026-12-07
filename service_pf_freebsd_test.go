@@ -11,7 +11,8 @@ import (
 
 // bsdPfFiles is bsdFiles with pf.conf in the temporary folder and pf's
 // state stubbed: on says pf is on before install, sysrc answers pf_enable
-// with enable ("" unset), and pfctl -n fails when badConf.
+// with enable ("" unset: set by /etc/defaults/rc.conf only), and pfctl
+// -n fails when badConf.
 func bsdPfFiles(t *testing.T, on bool, enable string, badConf bool) (ran *[]string) {
 	t.Helper()
 	dir, ran := bsdFiles(t)
@@ -25,6 +26,10 @@ func bsdPfFiles(t *testing.T, on bool, enable string, badConf bool) (ran *[]stri
 		c := strings.Join(append([]string{filepath.Base(name)}, args...), " ")
 		*ran = append(*ran, c)
 		switch {
+		case c == "sysrc -n -F -i pf_enable" && enable == "":
+			return []byte("/etc/defaults/rc.conf\n"), nil
+		case c == "sysrc -n -F -i pf_enable":
+			return []byte("/etc/rc.conf\n"), nil
 		case c == "sysrc -n -i pf_enable":
 			return []byte(enable + "\n"), nil
 		case strings.HasPrefix(c, "pfctl -n -f") && badConf:
@@ -51,7 +56,7 @@ func TestFreeBSDPfNoConf(t *testing.T) {
 	if b, _ := os.ReadFile(bsdPfConf); string(b) != "anchor \"shentu\"\n" {
 		t.Errorf("pf.conf %q", b)
 	}
-	if got := strings.Join(*ran, "|"); got != "sysrc -n -i pf_enable|pfctl -n -f "+bsdPfConf+"|sysrc pf_enable=YES|service pf start" {
+	if got := strings.Join(*ran, "|"); got != "sysrc -n -F -i pf_enable|pfctl -n -f "+bsdPfConf+"|sysrc pf_enable=YES|service pf start" {
 		t.Errorf("install ran %q", got)
 	}
 	*ran = nil

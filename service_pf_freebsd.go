@@ -76,12 +76,20 @@ func installBSDPf(ctx context.Context) error {
 		return err
 	}
 	var st pfState
-	out, err := bsdRun(ctx, "/usr/sbin/sysrc", "-n", "-i", "pf_enable")
+	// pf_enable is "set" only when an rc.conf file sets it: sysrc -n
+	// alone answers /etc/defaults/rc.conf's NO too, which uninstall must
+	// not write into rc.conf (seen in the F4 VM).
+	where, err := bsdRun(ctx, "/usr/sbin/sysrc", "-n", "-F", "-i", "pf_enable")
 	if err != nil {
-		return fmt.Errorf("sysrc -n pf_enable: %v %s", err, strings.TrimSpace(string(out)))
+		return fmt.Errorf("sysrc -F pf_enable: %v %s", err, strings.TrimSpace(string(where)))
 	}
-	st.EnableValue = strings.TrimSpace(string(out))
-	st.EnableSet = st.EnableValue != ""
+	if w := strings.TrimSpace(string(where)); w != "" && w != "/etc/defaults/rc.conf" {
+		out, err := bsdRun(ctx, "/usr/sbin/sysrc", "-n", "-i", "pf_enable")
+		if err != nil {
+			return fmt.Errorf("sysrc -n pf_enable: %v %s", err, strings.TrimSpace(string(out)))
+		}
+		st.EnableValue, st.EnableSet = strings.TrimSpace(string(out)), true
+	}
 	if on, err := bsdPfEnabled(ctx); err == nil {
 		st.WasOn = on
 	} else if _, serr := os.Stat("/dev/pf"); !errors.Is(serr, fs.ErrNotExist) {

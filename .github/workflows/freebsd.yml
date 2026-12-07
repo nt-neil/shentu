@@ -204,6 +204,7 @@ jobs:
             snap() { find /etc /usr/local/etc -print | sort > "$1.files"; cp /etc/rc.conf "$1.rcconf"; if [ -e /etc/pf.conf ]; then sha256 -q /etc/pf.conf; else echo none; fi > "$1.pfconf"; if pfctl -s info 2>/dev/null | grep -q 'Status: Enabled'; then echo on; else echo off; fi > "$1.pfon"; }
             snap before
             cat before.pfconf before.pfon
+            echo "pf_enable from: $(sysrc -n -F -i pf_enable)"
             "$S" service status --pf
             "$S" service install --pf
             "$S" service install --pf # again: nothing changes
