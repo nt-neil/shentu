@@ -36,6 +36,9 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - TypeScript（.tsx）：JSX tag 帶型別參數時（`<List<Item> value={v} />`、`<List<Item>>{...}</List>`、`<ui.List<A<B>> />`），型別參數在對應的 `>` 結束，tag 會讀到真正的結尾。之前型別參數的 `>` 被當成 tag 結尾，後面的屬性被當成文字；自閉合的 tag 一直沒有關上，檔案其餘部分沒有分析，之後的程式碼（包括 sink）也不會報告。
 - PHP、JavaScript、Python：函式或方法只透過 callable 呼叫時，如果 callable 寫成字面值、交給會呼叫它的 PHP 內建函式（`call_user_func('f', $x)`、`call_user_func(array($this, 'm'), $x)`、`[$this, 'm']`、`array('C', 'm')`、`'C::m'`，`call_user_func_array`、`array_map` 等也一樣）；或只透過檔案在函式外用自己的類別建立的物件呼叫時（`$c = new C(); $c->m($_GET['x'])`；`r = R()` 之後 `r.m(...)`；`const r = new R()` 之後在 route callback 裡 `r.m(...)`），現在單獨掃描檔案和完整掃描都會追進去。之前看起來檔案裡沒有地方呼叫它，所以不追蹤檔案的呼叫，裡面的 sink 不會報告。
 - 規則：`[[args]]` 新增 `when_at = "top"`，讓 `when` 只比對呼叫最上層的引數：引數本身（`verify=False`），或字面值引數最上層的 key（`{ rejectUnauthorized: false }`），不看裡面包的內容（`json=dict(verify=False)`、`headers=g(a, verify=False)`、`{ tls: { rejectUnauthorized: false } }`）。沒有 source 的規則，sink 可以是不是呼叫的程式片段：指派（`.verify = False`、`process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'`），或物件字面值裡的選項（`rejectUnauthorized: false`）；規則的 README 已補上說明。
+- MCP server：工具的參數由呼叫工具的模型決定，現在對指令、SQL、程式碼這三類規則算是輸入（路徑、抓取網址等其他規則不算：讀檔或抓網址的工具本來就會讀模型給的路徑或網址）。JavaScript 和 TypeScript：`McpServer` 的 `tool()`、`registerTool()` 的 handler（第一個參數，解構的寫法也算），以及 `setRequestHandler(CallToolRequestSchema, ...)` handler 裡的 `request.params.arguments`，從參數讀或在參數直接解構都算（`({ params: { arguments } })`；`request.params.name` 和其他請求的 handler 不算）。Python：FastMCP `@mcp.tool()` 函式的每個參數，但註記成 `int`、`float`、`bool`、`Literal[...]`、`Context` 或檔案裡宣告的 enum 的參數不算；以及 `@server.call_tool()` 函式的 `arguments`。這類發現的路由沒有 HTTP 方法和網址。
+- JavaScript，所有規則：從一個路徑解構出名稱時（`const { cmd } = cfg`、`const { arguments: args } = request.params`，巢狀和有預設值的也算），如果那個欄位帶著輸入、整個物件沒有，解出的名稱會拿到那個欄位的值；之前什麼都沒拿到。請求物件本身的解構（`const { headers } = req`）照舊處理。
+- Python，FastAPI 和 FastMCP：參數註記成檔案裡宣告的 enum（`class Color(str, Enum)`、`level: Color`）時不算輸入：FastAPI 和 FastMCP 在 handler 執行前會檢查值是不是 enum 裡的一個。Flask 和 Django 不檢查，所以不變。
 
 ### 升級說明
 
@@ -68,6 +71,10 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - `when_at = "top"` 不認用 `**` 傳進呼叫的字面值（`**{'verify': False}`），也不認 PHP 的 `array(...)`（`[...]` 會認）；用 `|` 串起來的 flag 只認第一個（`LIBXML_DTDLOAD | LIBXML_NOENT`）。
 - 片段 sink 照寫法比對：加引號的 key（`'rejectUnauthorized': false`）和中括號寫法（`process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0'`）不會報。
 - `receiver_from`（method sink 和片段 sink 都一樣）不追用中括號寫的接收者（`a[b] = requests.Session()`）、有型別註記的指派（`s: requests.Session = ...`）和 `:=`。tuple 指派時，最後一個名稱拿到等號後面的全部：`s, t = requests.Session(), 1` 會漏報，`t, s = requests.Session(), Other()` 則會把 `s` 當成 session。名稱只要指派過那個類別的物件，之後改指派成別的值仍然算。
+- MCP：handler 放在表或類別裡的工具（`tools[name].handler(args)`、`toolMap.get(name).run(args)`）還不會追進去；TypeScript 工具的參數用 zod 宣告成數字、`boolean` 或 `enum`（`z.number()`、`z.enum([...])`）時仍然算輸入；Python 參數註記成 `Optional[Color]`、`Color | None` 或別的檔案的 enum 時仍然算輸入，enum 的名稱在檔案裡也被另一個類別使用或從別處 import 時也一樣；檔案裡要出現 `McpServer`、`CallToolRequestSchema`、`FastMCP` 或 `mcp`（`from mcp ...`），它的工具才會被讀到。
+- JavaScript 從路徑解構、欄位帶輸入的情況，以下寫法還不會追：`...rest`、computed key 或字串 key（`{ ["arguments"]: a }`、`{ "arguments": a }`）、不帶宣告的指派（`({ arguments: a } = request.params)`）、`request.params ?? {}`，以及先取出上一層物件再讀欄位（`const { params } = request`、`const p = request.params`，之後讀 `.arguments`）：這些名稱什麼都拿不到。路由 handler 和註冊它的呼叫不在同一個檔案時不會讀（Express 也一樣）。
+- Flask 和 Django：參數註記成 `int` 時被當成框架檢查過而排除，但這兩個框架傳進來的是原始字串。
+- Python：SQLAlchemy 的 `text(` 只寫名稱時，不論 `text` 是什麼都會比對：檔案自己定義的函式，不管寫在最上層還是另一個函式裡（例如工具自己用來組回覆的 `def text(message)`），以及沒有 import SQLAlchemy 的檔案。
 
 ## v0.5.9 — 2026-11-30
 

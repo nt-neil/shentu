@@ -6,6 +6,7 @@ framework = "fastapi"
 title = "A path operation's parameters are the request's path, query, body, header, cookie and form values"
 decorator = ["*.get", "*.post", "*.put", "*.patch", "*.delete", "*.api_route", "*.websocket"]
 requires = ["fastapi"]
+checks_types = true
 exclude = ["Depends", "Security", "BackgroundTasks", "Request", "Response", "WebSocket"]
 note = "Every parameter of a path operation is read from the request (Query, Path, Body, Form, Header, Cookie, File, Annotated[...]) except dependencies; int and bool annotations cannot carry an attack."
 refs = ["https://fastapi.tiangolo.com/tutorial/query-params/", "https://fastapi.tiangolo.com/tutorial/path-params/"]

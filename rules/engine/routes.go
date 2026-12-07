@@ -124,6 +124,9 @@ func (c *croute) takes(r *crule) bool {
 	if slices.Contains(r.rule.RoutesNot, c.r.ID) {
 		return false // this model's input is another rule's (routes_not)
 	}
+	if len(c.r.Classes) > 0 && !slices.Contains(c.r.Classes, r.rule.Class) {
+		return false // the model is for rules of these classes only (an MCP tool's arguments: cmdi, sqli, code-eval)
+	}
 	if len(r.rule.RouteOnly) > 0 {
 		return true // only the values route_only names (routeParams)
 	}
@@ -257,6 +260,9 @@ func (e *Engine) registrations(php bool, s *stmt, rs []*croute, ff *fileFuncs, m
 				continue
 			}
 			if len(c.r.Hooks) > 0 && (len(args) == 0 || !hookLiteral(args[0], c.r.Hooks)) {
+				continue
+			}
+			if len(c.r.FirstNames) > 0 && (len(args) == 0 || !firstName(args[0], c.r.FirstNames)) {
 				continue
 			}
 			k := c.r.Handler - 1
@@ -447,6 +453,22 @@ func hookLiteral(t []Token, hooks []string) bool {
 	return len(t) == 1 && t[0].Kind == Str && !strings.ContainsAny(t[0].Text, "$") && slices.Contains(hooks, t[0].Text)
 }
 
+// firstName: t is one of names written as a name, alone or as the last member
+// of a dotted one (CallToolRequestSchema, types.CallToolRequestSchema). A
+// string literal spelling it is none: that is what hooks match.
+func firstName(t []Token, names []string) bool {
+	n := len(t)
+	if n == 0 || t[n-1].Kind != Ident || !slices.Contains(names, t[n-1].Text) {
+		return false
+	}
+	for k := n - 2; k >= 0; k -= 2 {
+		if !t[k].op(".") || k == 0 || t[k-1].Kind != Ident {
+			return false
+		}
+	}
+	return true
+}
+
 var templateParam = regexp.MustCompile(`<(?:([A-Za-z_]+):)?([A-Za-z_][A-Za-z0-9_]*)>|\{([A-Za-z_][A-Za-z0-9_]*)\??(?::[^}]*)?\}`)
 
 // numericConverters cannot carry an attack (Flask <int:id>).
@@ -507,6 +529,32 @@ func (a *analysis) routeParams(f *fn, x state) {
 	fi := paramInfo(f, a.lang())
 	parts := splitTop(f.params, isComma)
 	for i, p := range fi.params {
+		if p == "" && len(sd.members) == 0 && a.js && i < len(parts) && (sd.params == nil || sd.params[i+1]) && sd.names == nil {
+			for _, n := range patternNames(parts[i]) {
+				x[n] = entry{taint: true} // async ({ dir }) => ...: each name the pattern binds is a value of the input
+			}
+			continue
+		}
+		if p == "" && len(sd.members) > 0 && len(sd.route.r.Applies) == 0 && a.js && i < len(parts) && (sd.params == nil || sd.params[i+1]) && len(a.r.rule.RouteOnly) == 0 {
+			// async ({ params: { arguments: a } }) => ..., a model naming members and
+			// no request roots (an MCP CallTool handler; Express's are reqalias.go's):
+			// a name bound at a member, or under it, holds input; one bound above it
+			// ({ params }) holds it under the rest of the member's path
+			for _, b := range patternPaths(parts[i], "") {
+				for _, m := range sd.members {
+					if rm := a.r.rule.RouteMembers; rm != nil && !slices.Contains(rm, m[strings.LastIndex(m, ".")+1:]) {
+						continue
+					}
+					switch {
+					case b.path == m || strings.HasPrefix(b.path, m+"."):
+						x[b.name] = entry{taint: true}
+					case strings.HasPrefix(m, b.path+"."):
+						x[b.name+sepCh+"."+strings.ReplaceAll(strings.TrimPrefix(m, b.path+"."), ".", sepCh+".")] = entry{taint: true}
+					}
+				}
+			}
+			continue
+		}
 		if p == "" || fi.numeric[i] || sd.params != nil && !sd.params[i+1] || sd.names != nil && !sd.names[strings.TrimPrefix(p, "$")] {
 			continue
 		}
@@ -515,6 +563,9 @@ func (a *analysis) routeParams(f *fn, x state) {
 		}
 		if sd.bound && i < len(parts) && classTyped(parts[i]) {
 			continue // Laravel's Invoice $invoice: the model the framework looked up
+		}
+		if a.py && sd.route.r.ChecksTypes && i < len(parts) && a.enumTyped(parts[i]) {
+			continue // color: Color, class Color(Enum), under FastAPI or FastMCP: one of the values the file lists
 		}
 		members := sd.members
 		if m, ok := sd.route.r.NamedMembers[p]; ok {
@@ -549,6 +600,148 @@ func (a *analysis) routeParams(f *fn, x state) {
 			}
 		}
 	}
+}
+
+// enumTyped reports whether a Python parameter is annotated with a class the
+// file declares as an enum (class Color(Enum), (str, Enum), (enum.IntEnum)):
+// the framework takes only one of its values.
+func (a *analysis) enumTyped(part []Token) bool {
+	c := indexTop(part, 0, isOp(":"))
+	if c < 0 {
+		return false
+	}
+	if a.enums == nil {
+		a.enums = enumClasses(a.ftoks)
+	}
+	ann := part[c+1:]
+	if d := indexTop(ann, 0, isOp("=")); d >= 0 {
+		ann = ann[:d]
+	}
+	return len(ann) == 1 && ann[0].Kind == Ident && a.enums[ann[0].Text]
+}
+
+// enumClasses lists the classes a Python file declares with an enum base:
+// Enum, IntEnum, StrEnum, Flag or IntFlag, also as enum.Enum.
+//
+// A name the file also declares as a class of another kind, or imports, is
+// left out: which one an annotation means is not known from the tokens (an
+// enum nested in a class, Outer.Level, and a top-level Level model).
+func enumClasses(t []Token) map[string]bool {
+	out, other := map[string]bool{}, map[string]bool{}
+	for i := 0; i+1 < len(t); i++ {
+		if t[i].word("import") {
+			end, line := len(t), t[i].Line
+			if i+1 < len(t) && t[i+1].op("(") {
+				end = closeOf(t, i+1) + 1
+			}
+			for k := i + 1; k < end && k < len(t) && (t[k].Line == line || end < len(t)); k++ {
+				if t[k].Kind == Ident {
+					other[t[k].Text] = true
+				}
+			}
+			continue
+		}
+		if !t[i].word("class") || t[i+1].Kind != Ident {
+			continue
+		}
+		enum := false
+		if i+2 < len(t) && t[i+2].op("(") {
+			end := closeOf(t, i+2)
+			for k := i + 3; k < end; k++ {
+				if t[k].Kind == Ident && enumBases[t[k].Text] && (k == i+3 || t[k-1].op(",") || t[k-1].op(".") && t[k-2].Text == "enum") {
+					enum = true
+				}
+			}
+		}
+		if enum {
+			out[t[i+1].Text] = true
+		} else {
+			other[t[i+1].Text] = true
+		}
+	}
+	for n := range other {
+		delete(out, n)
+	}
+	return out
+}
+
+var enumBases = map[string]bool{"Enum": true, "IntEnum": true, "StrEnum": true, "Flag": true, "IntFlag": true}
+
+// patternNames lists the names a JavaScript destructuring parameter binds:
+// { a, b: c, d = 1, ...e } binds a, c, d and e; [f, { g }] binds f and g. A
+// type annotation after the pattern ({ a }: Args) and a default value of the
+// whole parameter ({ a } = {}) are not part of it. Anything else binds nothing.
+func patternNames(part []Token) []string {
+	if len(part) == 0 || !part[0].op("{") && !part[0].op("[") {
+		return nil
+	}
+	end := closeOf(part, 0)
+	if end < 0 {
+		return nil
+	}
+	obj := part[0].op("{")
+	var out []string
+	for _, el := range splitTop(part[1:end], isComma) {
+		if len(el) > 0 && el[0].op("...") {
+			el = el[1:]
+		}
+		if d := indexTop(el, 0, isOp("=")); d >= 0 {
+			el = el[:d] // d = 1: a default
+		}
+		if obj {
+			if c := indexTop(el, 0, isOp(":")); c >= 0 {
+				el = el[c+1:] // b: c binds c
+			}
+		}
+		switch {
+		case len(el) == 1 && el[0].Kind == Ident:
+			out = append(out, el[0].Text)
+		case len(el) > 0 && (el[0].op("{") || el[0].op("[")):
+			out = append(out, patternNames(el)...)
+		}
+	}
+	return out
+}
+
+// patternBinding is a name a destructuring pattern binds and the member path
+// it is taken from: { params: { arguments: a } } binds a at params.arguments.
+type patternBinding struct{ name, path string }
+
+// patternPaths lists the names a JavaScript object pattern binds with their
+// member paths under prefix. Only plain keys are followed: a computed or
+// string key, an array pattern or ...rest binds nothing here.
+func patternPaths(part []Token, prefix string) []patternBinding {
+	if len(part) == 0 || !part[0].op("{") {
+		return nil
+	}
+	end := closeOf(part, 0)
+	if end < 0 {
+		return nil
+	}
+	var out []patternBinding
+	for _, el := range splitTop(part[1:end], isComma) {
+		if len(el) == 0 || el[0].Kind != Ident {
+			continue
+		}
+		path := el[0].Text
+		if prefix != "" {
+			path = prefix + "." + path
+		}
+		tg := el
+		if c := indexTop(el, 0, isOp(":")); c >= 0 {
+			tg = el[c+1:]
+		}
+		if d := indexTop(tg, 0, isOp("=")); d >= 0 {
+			tg = tg[:d]
+		}
+		switch {
+		case len(tg) == 1 && tg[0].Kind == Ident:
+			out = append(out, patternBinding{tg[0].Text, path})
+		case len(tg) > 0 && tg[0].op("{"):
+			out = append(out, patternPaths(tg, path)...)
+		}
+	}
+	return out
 }
 
 // routeRef is a registration naming a handler that may be in another file
@@ -606,6 +799,9 @@ func (e *Engine) routeRefs(lang string, tree []*stmt) []routeRef {
 					continue
 				}
 				if len(c.r.Hooks) > 0 && (len(args) == 0 || !hookLiteral(args[0], c.r.Hooks)) {
+					continue
+				}
+				if len(c.r.FirstNames) > 0 && (len(args) == 0 || !firstName(args[0], c.r.FirstNames)) {
 					continue
 				}
 				k := c.r.Handler - 1
