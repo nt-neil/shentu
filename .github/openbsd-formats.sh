@@ -1,0 +1,44 @@
+#!/bin/sh
+# OpenBSD O1: the output of every command the collector will read, as
+# root and as an ordinary user, into formats/ (run by openbsd.yml in a
+# throwaway VM; never on anyone's machine).
+set -x
+O=formats
+mkdir -p "$O"
+cap() { n="$1"; shift; { echo "\$ $*"; "$@" < /dev/null; echo "exit=$?"; } > "$O/$n.txt" 2>&1; }
+hostname shentu-ci
+# listeners: a name with a space, IPv4 and IPv6, TCP and UDP
+cp /usr/bin/nc "/tmp/my daemon"
+"/tmp/my daemon" -d -l 4446 < /dev/null > /dev/null 2>&1 &
+"/tmp/my daemon" -d -6 -l 4447 < /dev/null > /dev/null 2>&1 &
+"/tmp/my daemon" -d -u -l 4448 < /dev/null > /dev/null 2>&1 &
+sleep 1
+logger -p auth.info -t 'sshd[4242]' 'Failed password for invalid user nosuch from 203.0.113.9 port 50000 ssh2'
+sleep 1
+cap uname uname -a
+cap sysctl /sbin/sysctl kern.osrelease kern.version hw.physmem hw.usermem vm.loadavg kern.boottime
+cap sysctl-n /sbin/sysctl -n kern.osrelease hw.physmem vm.loadavg
+cap ps /bin/ps -axww -o pid=,ppid=,uid=,user=,etime=,comm=
+cap ps-sep /bin/ps -axww -o pid= -o ppid= -o uid= -o user= -o etime= -o comm=
+cap ps-args /bin/ps -axww -o pid=,args=
+cap fstat-n /usr/bin/fstat -n
+cap fstat /usr/bin/fstat
+cap netstat-inet /usr/bin/netstat -an -f inet
+cap netstat-inet6 /usr/bin/netstat -an -f inet6
+cap pkg_info-q /usr/sbin/pkg_info -q
+cap pkg_info /usr/sbin/pkg_info
+cap sshd-T /usr/sbin/sshd -T
+cap sshd_config cat /etc/ssh/sshd_config
+cap passwd cat /etc/passwd
+cap group cat /etc/group
+cap logs ls -l /var/log
+cap authlog tail -20 /var/log/authlog
+cap syslog.conf cat /etc/syslog.conf
+cap newsyslog.conf cat /etc/newsyslog.conf
+# what an ordinary user sees
+useradd -m shentuprobe
+cap user-ps su -m shentuprobe -c '/bin/ps -axww -o pid=,ppid=,uid=,user=,etime=,comm=' < /dev/null
+cap user-fstat-n su -m shentuprobe -c '/usr/bin/fstat -n' < /dev/null
+cap user-authlog su -m shentuprobe -c 'cat /var/log/authlog' < /dev/null
+chmod -R a+rX "$O"
+exit 0
