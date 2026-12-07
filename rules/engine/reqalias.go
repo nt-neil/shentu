@@ -76,6 +76,45 @@ func flat(lists ...[][]*stmt) []*stmt {
 	return out
 }
 
+// fnMCP is the mcp names of a function: its enclosing function's for a
+// closure, none for a named or fresh one; without its parameters, which
+// shadow them; with the parameters an MCP route model makes the tool's
+// arguments (params = [1]), destructured or not, when it is a tool's handler.
+func (a *analysis) fnMCP(f *fn, outer map[string]bool) map[string]bool {
+	if !a.js {
+		return nil
+	}
+	out := map[string]bool{}
+	if !f.fresh && f.name == "" {
+		maps.Copy(out, outer)
+	}
+	parts := splitTop(f.params, isComma)
+	for _, p := range parts {
+		for _, tk := range p {
+			if tk.Kind == Ident {
+				delete(out, tk.Text)
+			}
+		}
+	}
+	sd := a.routes[f]
+	if sd == nil || sd.route.r.Framework != "mcp" {
+		return out
+	}
+	for i, p := range parts {
+		if sd.params != nil && !sd.params[i+1] || len(p) == 0 {
+			continue
+		}
+		if p[0].Kind == Ident && (len(p) == 1 || p[1].op(":") || p[1].op("=")) {
+			out[p[0].Text] = true
+			continue
+		}
+		for _, n := range patternNames(p) {
+			out[n] = true
+		}
+	}
+	return out
+}
+
 // fnReqs is the reqs of a function: its enclosing function's for a closure,
 // none for a named or fresh one; without its parameters, which shadow them;
 // with its own request parameter when a route model makes it a handler of an

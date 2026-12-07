@@ -277,6 +277,9 @@ Chinese for the zh-TW pages; keep the two in step.
   in it (`({ params: { arguments } })`; not `request.params.name`, nor another request's handler). Python: each parameter of a FastMCP `@mcp.tool()` function, except one
   annotated `int`, `float`, `bool`, `Literal[...]`, `Context` or an enum the file declares, and the
   `arguments` of an `@server.call_tool()` function. Such a finding's route has no method or URL.
+  A JavaScript tool handler's parameter holds the tool's arguments whatever it is named: named
+  `request` or `req`, it is no HTTP request, and the rules' request sources (`request.params`,
+  `req.body`) do not match it.
 - JavaScript, every rule: a name destructured from a path (`const { cmd } = cfg`,
   `const { arguments: args } = request.params`, nested and with a default) holds the value of
   that member when the member holds input and the object as a whole does not; before, it held
@@ -445,10 +448,6 @@ Chinese for the zh-TW pages; keep the two in step.
 - MCP servers whose tools exist to read or write the files and URLs the model gives them (a file
   manager, a fetch tool) are reported for doing so: such findings are by design, not a flaw of the
   server.
-- A `setRequestHandler(CallToolRequestSchema, ...)` handler whose parameter is named `request` or
-  `req` is still read as an HTTP request too, as before: its tool arguments are input for every rule,
-  path and fetch rules included. Under any other name they count for the command, SQL and code rules
-  only.
 
 ## v0.5.9 — 2026-11-30
 
