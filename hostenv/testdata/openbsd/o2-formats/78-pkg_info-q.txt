@@ -1,0 +1,23 @@
+$ pkg_info -q
+amd-firmware-20250708
+anubis-1.22.0v0
+bzip2-1.0.8p0
+gettext-runtime-0.23.1
+glib2-2.84.4
+libb2-0.98.1v0
+libffi-3.5.2p0
+libiconv-1.17
+lz4-1.10.0
+pcre2-10.44
+py3-packaging-25.0
+python-3.12.13
+quirks-7.147
+rsync-3.4.1
+sqlite3-3.50.7p0
+sshfs-fuse-2.10
+tree-0.62
+updatedb-0p0
+vmm-firmware-1.16.3p12
+xz-5.8.3
+zstd-1.5.7p0
+exit=0

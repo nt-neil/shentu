@@ -1,0 +1,83 @@
+package tools
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/nt-neil/shentu/hostenv"
+)
+
+type openbsdScript struct{ scriptHost }
+
+func (openbsdScript) Info() hostenv.SourceInfo {
+	return hostenv.SourceInfo{GOOS: "openbsd", GOARCH: "amd64"}
+}
+
+// recorded reads an output recorded in the OpenBSD CI VMs (hostenv's
+// testdata/openbsd/o2-formats), its stderr merged in.
+func recorded(t *testing.T, name string) hostenv.CmdResult {
+	t.Helper()
+	b, err := os.ReadFile("../hostenv/testdata/openbsd/o2-formats/" + name + ".txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+	out := strings.Join(lines[1:len(lines)-1], "\n") + "\n"
+	if lines[len(lines)-1] != "exit=0" {
+		return hostenv.CmdResult{Stderr: out, ExitCode: 1}
+	}
+	return hostenv.CmdResult{Stdout: []byte(out)}
+}
+
+func openbsdUpdatesHost(t *testing.T, check, update string) openbsdScript {
+	return openbsdScript{scriptHost{memHost: memHost{"/usr/sbin/syspatch": ""}, cmds: map[string]hostenv.CmdResult{
+		"/sbin/sysctl -n kern.osrelease hw.physmem vm.loadavg": {Stdout: []byte("7.9\n6425522176\n0.76 0.18 0.06\n")},
+		"/usr/sbin/syspatch -l":                                recorded(t, "79-syspatch-l"),
+		"/usr/sbin/syspatch -c":                                recorded(t, check),
+		"/usr/sbin/pkg_info -q":                                recorded(t, "78-pkg_info-q"),
+		"/usr/sbin/pkg_add -u -n -v":                           recorded(t, update),
+	}}}
+}
+
+func TestOpenBSDVulns(t *testing.T) {
+	withHost(t, openbsdUpdatesHost(t, "79-syspatch-c", "78-pkg_add-u-n-v"))
+	out, err := PackageVulns(context.Background(), nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out["os"] != "OpenBSD 7.9" || out["errata_installed"] != 39 || out["errata_missing"] != 26 || out["errata_page"] != "https://www.openbsd.org/errata79.html" ||
+		!strings.HasPrefix(out["base_system"].(string), "26 errata out") {
+		t.Errorf("base system: %v", out)
+	}
+	if out["packages_checked"] != 18 || out["outdated_packages"] != 1 || fmt.Sprint(out["outdated"]) != "[{anubis 1.22.0v0 1.24.0v0}]" {
+		t.Errorf("packages: %v", out)
+	}
+	if !SupportedOn("package_vulns", "openbsd") {
+		t.Error("package_vulns not marked supported on OpenBSD")
+	}
+}
+
+func TestOpenBSDVulnsCannotTell(t *testing.T) {
+	ctx := context.Background()
+	// syspatch -c refused (not root): the base system cannot be told, the
+	// packages still are
+	withHost(t, openbsdUpdatesHost(t, "79-user-syspatch-c", "78-pkg_add-u-n-v"))
+	out, err := PackageVulns(ctx, nil, "")
+	if err != nil || !strings.HasPrefix(out["base_system"].(string), "cannot tell: ") || out["errata_missing"] != nil || out["outdated_packages"] != 1 {
+		t.Errorf("syspatch refused: %v %v", err, out)
+	}
+	// -stable refused: the packages cannot be told (not "none outdated")
+	withHost(t, openbsdUpdatesHost(t, "79-syspatch-c", "78-pkg_add-stable-refused"))
+	out, err = PackageVulns(ctx, nil, "")
+	if err != nil || !strings.HasPrefix(out["packages"].(string), "cannot tell: ") || out["outdated_packages"] != nil || out["errata_missing"] != 26 {
+		t.Errorf("stable refused: %v %v", err, out)
+	}
+	// both: the tool cannot tell at all
+	withHost(t, openbsdUpdatesHost(t, "79-off-syspatch-c", "78-pkg_add-installurl-404"))
+	if out, err := PackageVulns(ctx, nil, ""); err == nil || !strings.HasPrefix(err.Error(), "cannot tell: ") {
+		t.Errorf("both failed: %v %v", err, out)
+	}
+}

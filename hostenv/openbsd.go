@@ -40,7 +40,8 @@ const OpenBSDAuthLog = "/var/log/authlog"
 var reOpenBSDRelease = regexp.MustCompile(`^\d+\.\d+$`)
 
 func (OpenBSDCollector) Allowlist() [][]string {
-	return [][]string{openbsdSysctlArgv, fstatArgv, netstatInet4Argv, netstatInet6Argv, pkgInfoArgv, openbsdPsArgv, openbsdPsArgsArgv}
+	return [][]string{openbsdSysctlArgv, fstatArgv, netstatInet4Argv, netstatInet6Argv, pkgInfoArgv, openbsdPsArgv, openbsdPsArgsArgv,
+		syspatchListArgv, syspatchCheckArgv, pkgUpdateArgv}
 }
 
 func (c OpenBSDCollector) Collect(ctx context.Context, src Source) *Facts {
@@ -97,8 +98,8 @@ func (c OpenBSDCollector) Collect(ctx context.Context, src Source) *Facts {
 	return f
 }
 
-// Platform reads kern.osrelease (7.9). The patch level (syspatch) is a
-// later step's.
+// Platform reads kern.osrelease (7.9). The errata installed (syspatch)
+// are package_vulns' (OpenBSDSyspatch).
 func (OpenBSDCollector) Platform(src Source, sysctl []string) Obs[Platform] {
 	p := Platform{OS: "openbsd", Family: "openbsd", Distro: "openbsd", Arch: src.Info().GOARCH, PrettyName: "OpenBSD"}
 	if len(sysctl) == 0 {

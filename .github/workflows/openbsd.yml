@@ -1,7 +1,7 @@
 name: openbsd
 
-# OpenBSD O1 (plan 743e09): host facts in throwaway OpenBSD VMs, recorded
-# and replayed. The formats the collector reads were taken from these VMs
+# OpenBSD O1 and O2 (plan 743e09): host facts in throwaway OpenBSD VMs,
+# recorded and replayed; package_vulns (syspatch, pkg_add -u -n) live. The formats the collector reads were taken from these VMs
 # first (.agent-team probes, run 47743884058). QEMU on an Ubuntu runner;
 # vmactions/openbsd-vm is third-party: pinned to a full commit (tag
 # v1.4.9, OpenBSD 7.3 to 7.9), and no secrets reach it.
@@ -32,6 +32,7 @@ jobs:
         run: |
           GOOS=openbsd GOARCH=amd64 go build -trimpath -o hostfacts ./cmd/hostfacts
           GOOS=openbsd GOARCH=amd64 go test -c -o hostenv.test ./hostenv
+          GOOS=openbsd GOARCH=amd64 go test -c -o tools.test ./tools
       - name: facts as root in OpenBSD ${{ matrix.release }}, recorded
         timeout-minutes: 15
         uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
@@ -59,10 +60,16 @@ jobs:
             logger -p auth.info -t 'sshd[4242]' 'Failed password for invalid user nosuch from 203.0.113.9 port 50000 ssh2'
             sleep 1
             grep -c 203.0.113.9 /var/log/authlog
+            # O2: an update pending, png from the release directory while
+            # -stable has a newer build; package_vulns on the live host
+            env PKG_PATH="$(cat /etc/installurl)/${{ matrix.release }}/packages/amd64/" pkg_add -I png < /dev/null
+            /usr/sbin/pkg_add -u -n -v < /dev/null > pkgupdate.txt 2> pkgupdate.err
+            /usr/sbin/syspatch -c < /dev/null > syspatch-c.txt 2> syspatch-c.err
+            (cd tools && env SHENTU_OPENBSD_VM=1 ../tools.test -test.run 'OpenBSD' -test.count=1 -test.v)
             ./hostfacts -record fixture < /dev/null > live.json
             ./hostfacts -replay fixture < /dev/null > replayed.json
             kill "$p1" "$p2" "$p3"
-            chmod -R a+rX fixture live.json replayed.json
+            chmod -R a+rX fixture live.json replayed.json pkgupdate.txt pkgupdate.err syspatch-c.txt syspatch-c.err
       - name: check the facts
         run: |
           # Live and replay compared whole: only the time, the VM's own
@@ -94,6 +101,10 @@ jobs:
           # address masked in the fixture and in the replay
           jq -e '.auth_events.reason == "unverified_source" and .auth_events.value.failed_by_source["203.0.113.9"] >= 1' live.json
           jq -e '.auth_events.value.failed_by_source["203.0.113.9"] == null' replayed.json
+          # O2: png's update named, the errata asked quietly; which stream
+          # pkg_add writes its lines to is kept with the artifact
+          awk '$1 == "Update" && $3 ~ /^png-/ && $3 != $5' pkgupdate.txt | grep -q .
+          test ! -s syspatch-c.err
           # the blobs are inside blobs.tgz: the check reads them unpacked,
           # and fails when none came out (N-400-1)
           b="$RUNNER_TEMP/fixture-blobs" && mkdir -p "$b" && tar -xzf fixture/blobs.tgz -C "$b"
@@ -107,4 +118,8 @@ jobs:
             fixture/
             live.json
             replayed.json
+            pkgupdate.txt
+            pkgupdate.err
+            syspatch-c.txt
+            syspatch-c.err
           retention-days: 3
