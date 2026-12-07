@@ -331,6 +331,12 @@ Chinese for the zh-TW pages; keep the two in step.
   `process.exit(...)`, Koa's `ctx.throw(...)`) ends the request only when it is the whole statement
   (a `;` or a comment after it is fine): `abort(403) if x else None`, `process.exit(1) || f()` and
   `ctx.throw(400) ? a : b` no longer do.
+- Python: a function run later is followed as the call it makes: `gevent.spawn(f, a)`,
+  `threading.Thread(target=f, args=(a,), kwargs={'k': b})` (or by place), `asyncio.to_thread(f, a)`,
+  `executor.submit(f, a)` and `loop.run_in_executor(None, f, a)` count as `f(a)`, in the file or across
+  files. The first three are known by their module, imported under any name; `submit` and
+  `run_in_executor` count only when the function is a `def` of the file, a name it imports,
+  `self.m`/`cls.m` or an imported module's function.
 
 ### Upgrade notes
 
@@ -343,6 +349,15 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- Python deferred calls are not followed when the function is passed some other way (a lambda, a
+  variable, a parameter, `(f)`), when `args` or `kwargs` are not one bracket written out (`args=a`,
+  `kwargs=d`, `args=(a,) if x else ()`), on a call's result (`ThreadPoolExecutor().submit(f, a)`), in
+  a deferred call's own arguments (`gevent.spawn(f, gevent.spawn(f, a))`), for `gevent.spawn_later`
+  and `functools.partial`, nor for a `threading.Thread` that is neither a statement of its own nor
+  assigned in one (`threads.append(Thread(target=f, args=(a,)))`), one assigned with a `;` after it
+  (`t = Thread(target=f, args=(a,));`), or one written after the `:` of an `if` or `with` on the same
+  line (`if x: Thread(target=f, args=(a,)).start()`). A file's own `submit`,
+  `run_in_executor`, or a name it defines again over an import (`def spawn`), is the file's.
 - Python: `abort(...)` through a module imported under another name (`import flask as fl`,
   `fl.abort(403)`) is not taken as ending the request: the alias reads as a name bound again, as it
   does for a sanitizer called through it.
