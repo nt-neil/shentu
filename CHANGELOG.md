@@ -329,6 +329,35 @@ Chinese for the zh-TW pages; keep the two in step.
   `execSync`). Before, only a sink right after it was reported. A receiver written in lower case,
   a chain (`z.object({...}).parse(x)`) and `this.schema.parse(x)` count. The well-known parsers
   are as before, named by their receiver: `JSON`, `Date`, `Number`, `BigInt`, `Math`, `path`, `url`, `querystring`, `qs`, `URLSearchParams`, `ipaddr`, `semver`, `uuid`, `bytes`, `acorn`, `esprima`, `espree`, `parse5`, `chrono`.
+- Rules: the `verify-off` class also takes CWE-295, a TLS certificate check turned off in the code
+  (it held only CWE-347, a token whose signature is not checked); its label reads "Signature or
+  certificate check turned off". One new rule, tier `info`:
+  - `python-verify-off-tls`: `ssl._create_unverified_context()`; `verify=False` in a requests or
+    httpx call or client; `ssl=False` or `verify_ssl=False` in an aiohttp session call or
+    `TCPConnector`; urllib3's `PoolManager(cert_reqs='CERT_NONE')`; python-ldap's
+    `set_option(..., OPT_X_TLS_NEVER)` or `OPT_X_TLS_ALLOW`. Only a switch written in the call: one
+    read from configuration, a CA bundle or a default context is not reported. `verify=False` counts
+    on any receiver; `ssl=False` only on a receiver aiohttp made or one named as a session, since on
+    another client (redis, a key-value store) it may mean no TLS at all.
+  - Three new bench cases: apache-airflow-providers-databricks (CVE-2026-32794) and lemur
+    (CVE-2026-44305), both caught, and DIRAC (CVE-2026-61668), a known gap: the call is in code kept
+    as a string template. The cves set may hold up to 150 cases.
+- Python: `abort(...)` called through its module ends the request as `abort(...)` does:
+  `bottle.abort(400)`, `flask.abort(403)`, `werkzeug.exceptions.abort(404)` and
+  `exceptions.abort(404)` after `from werkzeug import exceptions`, so a check that rejects with it
+  guards what follows. The name before it must be the file's import of that module: another object's
+  `abort`, a name assigned again, or a module of the project is not one. `from flask import Flask` no
+  longer counts as binding the name `flask` again, for this and for a sanitizer called through its
+  module. Every exit call (`abort(...)`, `die()`, `wp_die(...)`, `bottle.abort(...)`, `sys.exit(...)`,
+  `process.exit(...)`, Koa's `ctx.throw(...)`) ends the request only when it is the whole statement
+  (a `;` or a comment after it is fine): `abort(403) if x else None`, `process.exit(1) || f()` and
+  `ctx.throw(400) ? a : b` no longer do.
+- Python: a function run later is followed as the call it makes: `gevent.spawn(f, a)`,
+  `threading.Thread(target=f, args=(a,), kwargs={'k': b})` (or by place), `asyncio.to_thread(f, a)`,
+  `executor.submit(f, a)` and `loop.run_in_executor(None, f, a)` count as `f(a)`, in the file or across
+  files. The first three are known by their module, imported under any name; `submit` and
+  `run_in_executor` count only when the function is a `def` of the file, a name it imports,
+  `self.m`/`cls.m` or an imported module's function.
 
 ### Upgrade notes
 
@@ -341,6 +370,32 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- `python-verify-off-tls` does not read a check turned off by an assignment
+  (`session.verify = False`, `ctx.verify_mode = ssl.CERT_NONE`,
+  `ssl._create_default_https_context = ssl._create_unverified_context`), a call through a
+  from-import or an import alias (`from requests import get`, `import ssl as s`), or options kept in
+  a variable (`requests.get(u, **opts)`). It reports `verify=False` also when it is nested in another
+  argument (`requests.post(u, json=dict(verify=False))`), not only as the call's own keyword. It
+  misses `ssl=False` on an aiohttp session bound by `with` or `async with`
+  (`async with aiohttp.ClientSession() as s`), or one passed in or returned by a function under
+  another name (`s`, `get_session()`); httpx given a context whose check is off
+  (`httpx.Client(verify=ctx)` after `ctx.verify_mode = ssl.CERT_NONE`); and urllib3's
+  `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`.
+- Python deferred calls are not followed when the function is passed some other way (a lambda, a
+  variable, a parameter, `(f)`), when `args` or `kwargs` are not one bracket written out (`args=a`,
+  `kwargs=d`, `args=(a,) if x else ()`), on a call's result (`ThreadPoolExecutor().submit(f, a)`), in
+  a deferred call's own arguments (`gevent.spawn(f, gevent.spawn(f, a))`), for `gevent.spawn_later`
+  and `functools.partial`, nor for a `threading.Thread` that is neither a statement of its own nor
+  assigned in one (`threads.append(Thread(target=f, args=(a,)))`), one assigned with a `;` after it
+  (`t = Thread(target=f, args=(a,));`), or one written after the `:` of an `if` or `with` on the same
+  line (`if x: Thread(target=f, args=(a,)).start()`). A file's own `submit`,
+  `run_in_executor`, or a name it defines again over an import (`def spawn`), is the file's.
+- Python: `abort(...)` through a module imported under another name (`import flask as fl`,
+  `fl.abort(403)`) is not taken as ending the request: the alias reads as a name bound again, as it
+  does for a sanitizer called through it.
+- Python: a file scanned on its own cannot see a module of the project named like a framework (a
+  `flask.py` of the project), so `flask.abort(...)` there is taken as Flask's, as a sanitizer called
+  through such a module is; a project scan tells them apart.
 - FreeBSD `package_vulns` knows only the answer pkg 2.x gives on FreeBSD 14.5; any other format is
   said to be one it cannot tell.
 - Recording host facts for tests masks every string of a UUID's shape, so a public file name of that
