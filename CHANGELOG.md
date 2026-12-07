@@ -379,9 +379,8 @@ Chinese for the zh-TW pages; keep the two in step.
   from-import or an import alias (`from requests import get`, `import ssl as s`), or options kept in
   a variable (`requests.get(u, **opts)`). It reports `verify=False` also when it is nested in another
   argument (`requests.post(u, json=dict(verify=False))`), not only as the call's own keyword. It
-  misses `ssl=False` on an aiohttp session bound by `with` or `async with`
-  (`async with aiohttp.ClientSession() as s`), or one passed in or returned by a function under
-  another name (`s`, `get_session()`); httpx given a context whose check is off
+  misses `ssl=False` on an aiohttp session passed in or returned by a function under another name
+  (`s`, `get_session()`); httpx given a context whose check is off
   (`httpx.Client(verify=ctx)` after `ctx.verify_mode = ssl.CERT_NONE`); and urllib3's
   `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`.
 - Python deferred calls are not followed when the function is passed some other way (a lambda, a
