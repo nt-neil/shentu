@@ -88,8 +88,8 @@ func unpackagedPAM() []string {
 	// "security" folder, and has no dpkg or rpm to ask: the Linux walk
 	// (every /lib/*/security) only tried hundreds of files as folders.
 	// Linux is left as it is: probing for folders first would change what
-	// its recorded fixtures replay.
-	if src.Info().GOOS == "freebsd" {
+	// its recorded fixtures replay. OpenBSD has no PAM at all.
+	if g := src.Info().GOOS; g == "freebsd" || g == "openbsd" {
 		return nil
 	}
 	if sysRoot != "/" {

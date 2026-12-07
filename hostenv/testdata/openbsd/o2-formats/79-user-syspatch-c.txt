@@ -1,0 +1,3 @@
+$ su -m shentuprobe -c /usr/sbin/syspatch -c
+syspatch: need root privileges
+exit=1

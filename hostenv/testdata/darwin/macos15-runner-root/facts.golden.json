@@ -8708,14 +8708,19 @@
       "value": {
         "config_path": "/etc/ssh/sshd_config",
         "settings": {
+          "kbdinteractiveauthentication": "yes",
           "passwordauthentication": "yes",
           "permitemptypasswords": "no",
           "permitrootlogin": "prohibit-password",
           "port": "22",
           "pubkeyauthentication": "yes",
+          "usepam": "yes",
           "x11forwarding": "no"
         },
         "hash": "be3dc48c70abd2d3",
+        "set": [
+          "usepam"
+        ],
         "match": "none"
       }
     },

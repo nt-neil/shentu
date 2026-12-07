@@ -19,6 +19,13 @@ func RecordHost(ctx context.Context, src hostenv.Source, dir string, mask func(*
 	old := hostSource
 	hostSource = func() hostenv.Source { return rec }
 	Survey(ctx, &Env{})
+	if src.Info().GOOS == "freebsd" { // package_vulns' read (F2): pkg audit and its database
+		hostenv.FreeBSDAudit(ctx, rec)
+	}
+	if src.Info().GOOS == "openbsd" { // package_vulns' reads (O2): syspatch and pkg_add -u -n
+		hostenv.OpenBSDSyspatch(ctx, rec)
+		hostenv.OpenBSDPkgUpdates(ctx, rec)
+	}
 	hostSource = old
 	return facts, rec.Save(dir, mask(facts))
 }

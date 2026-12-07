@@ -46,8 +46,8 @@ func TestPFReady(t *testing.T) {
 			t.Errorf("description: %s", s)
 		}
 	}
-	onBlockPlatform(t, "freebsd")
-	if err := blockUnsupported(); codeOf(err) != BlockUnsupported || !strings.Contains(err.Error(), "pf on macOS") {
+	onBlockPlatform(t, "openbsd")
+	if err := blockUnsupported(); codeOf(err) != BlockUnsupported || !strings.Contains(err.Error(), "pf on macOS and FreeBSD") {
 		t.Errorf("elsewhere: %v", err)
 	}
 }

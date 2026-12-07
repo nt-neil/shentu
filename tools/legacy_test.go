@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -722,6 +723,9 @@ func TestLegacySSHD(t *testing.T) {
 		withHost(t, rp)
 		ws, wh, wu := legacySSHD(rp, "/etc/ssh/sshd_config")
 		gs, gh, gu := sshdSettings()
+		gs = maps.Clone(gs)
+		delete(gs, "kbdinteractiveauthentication") // read since the legacy parser: its keys only compared
+		delete(gs, "usepam")
 		if !reflect.DeepEqual(gs, ws) || gh != wh || !reflect.DeepEqual(gu, wu) {
 			t.Errorf("%s:\n got %v %s %q\nwant %v %s %q", name, gs, gh, gu, ws, wh, wu)
 		}

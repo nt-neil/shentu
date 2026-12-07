@@ -29,11 +29,12 @@ var reFreeBSDVersion = regexp.MustCompile(`^\d+\.\d+-[A-Z]`)
 
 // FreeBSDSSHDDefaults are FreeBSD's sshd defaults, built in and named in
 // its sshd_config's comments: no root login, and no PasswordAuthentication
-// (N-388-3). Passwords still work through PAM, by
-// KbdInteractiveAuthentication (yes) with UsePAM (yes): not modelled here.
+// (N-388-3). Passwords still work through PAM: KbdInteractiveAuthentication
+// and UsePAM are both yes (SSHPasswordLogin).
 func FreeBSDSSHDDefaults() map[string]string {
 	d := SSHDDefaults()
 	d["permitrootlogin"], d["passwordauthentication"] = "no", "no"
+	d["kbdinteractiveauthentication"], d["usepam"] = "yes", "yes"
 	return d
 }
 
@@ -42,7 +43,7 @@ func FreeBSDSSHDDefaults() map[string]string {
 const FreeBSDPkg = "/usr/local/sbin/pkg"
 
 func (FreeBSDCollector) Allowlist() [][]string {
-	return [][]string{freebsdVersionArgv, freebsdSysctlArgv, sockstatListenArgv, pkgQueryArgv, freebsdPsArgv, freebsdPsArgsArgv}
+	return [][]string{freebsdVersionArgv, freebsdSysctlArgv, sockstatListenArgv, pkgQueryArgv, freebsdPsArgv, freebsdPsArgsArgv, pkgAuditArgv, bsdRouteDefault4Argv, bsdRouteDefault6Argv, sockstatConnArgv}
 }
 
 func (c FreeBSDCollector) Collect(ctx context.Context, src Source) *Facts {
@@ -101,7 +102,7 @@ func (c FreeBSDCollector) Collect(ctx context.Context, src Source) *Facts {
 	f.RemoteAccess.RDP = NotApplicable[RDPConfig]()
 	f.RemoteAccess.WinRM = NotApplicable[WinRMConfig]()
 	f.RemoteAccess.SMB = Unknown[SMBConfig](ReasonNotCollected, later("file sharing"))
-	f.AuthEvents = Unknown[AuthEvents](ReasonNotCollected, later("sign-in events"))
+	f.AuthEvents = c.AuthEvents(ctx, src, info.RecordedAt, nil)
 	f.Web = Unknown[Web](ReasonNotCollected, later("web servers"))
 	return f
 }

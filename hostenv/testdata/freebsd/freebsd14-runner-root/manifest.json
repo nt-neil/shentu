@@ -4,7 +4,7 @@
     "goos": "freebsd",
     "goarch": "amd64",
     "elevated": true,
-    "recorded_at": "2026-12-06T17:29:58.633755643Z"
+    "recorded_at": "2026-12-07T03:21:56.556941274Z"
   },
   "entries": [
     {
@@ -25,7 +25,7 @@
         "-o",
         "args="
       ],
-      "blob": "blobs/d6431e6bf9ef0bdc"
+      "blob": "blobs/6c488cf734aded85"
     },
     {
       "op": "cmd",
@@ -45,7 +45,7 @@
         "-o",
         "comm="
       ],
-      "blob": "blobs/7752337d7b75c353"
+      "blob": "blobs/ddd99247f35d5127"
     },
     {
       "op": "cmd",
@@ -56,7 +56,7 @@
         "hw.physmem",
         "vm.loadavg"
       ],
-      "blob": "blobs/59244a5b66b95b33"
+      "blob": "blobs/734c0465c5b4b3dd"
     },
     {
       "op": "cmd",
@@ -174,7 +174,17 @@
         "/usr/bin/sockstat",
         "-46l"
       ],
-      "blob": "blobs/dcf681b0dc54b16a"
+      "blob": "blobs/2a934c6be137e38c"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/local/sbin/pkg",
+        "audit",
+        "--raw=json-compact"
+      ],
+      "blob": "blobs/319315c6be41c903",
+      "exit_code": 1
     },
     {
       "op": "cmd",
@@ -183,7 +193,7 @@
         "query",
         "%n %v"
       ],
-      "blob": "blobs/2c1b5bf34f0b9e46"
+      "blob": "blobs/cdbed4e2836fbe5b"
     },
     {
       "op": "cmd",
@@ -1217,6 +1227,11 @@
       "err": "not_exist"
     },
     {
+      "op": "file",
+      "path": "/var/log/auth.log",
+      "blob": "blobs/0481fc40d723482a"
+    },
+    {
       "op": "link",
       "path": "/.ssh",
       "err": "not_exist"
@@ -1308,6 +1323,16 @@
     },
     {
       "op": "link",
+      "path": "/var/log/auth.log",
+      "err": "other:readlink /var/log/auth.log: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/var/log/auth.log.1",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
       "path": "/var/spool/clientmqueue/.ssh",
       "err": "not_exist"
     },
@@ -1385,7 +1410,9 @@
         "mtime": "2026-09-04T13:49:06Z",
         "uid": 0,
         "gid": 0,
-        "born": "0001-01-01T00:00:00Z"
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-09-04T13:49:06Z",
+        "nlink": 1
       }
     },
     {
@@ -1397,7 +1424,9 @@
         "mtime": "2026-09-04T13:49:04Z",
         "uid": 0,
         "gid": 0,
-        "born": "0001-01-01T00:00:00Z"
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-09-04T13:49:04Z",
+        "nlink": 1
       }
     },
     {
@@ -1439,7 +1468,9 @@
         "mtime": "2026-11-09T09:20:18.817804Z",
         "uid": 0,
         "gid": 0,
-        "born": "0001-01-01T00:00:00Z"
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-11-09T09:20:26.638488Z",
+        "nlink": 1
       }
     },
     {
@@ -1471,7 +1502,9 @@
         "mtime": "2026-11-05T01:09:20Z",
         "uid": 0,
         "gid": 0,
-        "born": "0001-01-01T00:00:00Z"
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-11-09T09:22:24.933668Z",
+        "nlink": 1
       }
     },
     {
@@ -1496,12 +1529,45 @@
     },
     {
       "op": "stat",
+      "path": "/var/db/pkg/vuln.xml",
+      "stat": {
+        "mode": 292,
+        "size": 10683868,
+        "mtime": "2026-12-06T17:00:11Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-12-07T03:21:54.181099Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
       "path": "/var/empty/.ssh/authorized_keys",
       "err": "not_exist"
     },
     {
       "op": "stat",
       "path": "/var/empty/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/auth.log",
+      "stat": {
+        "mode": 384,
+        "size": 7534,
+        "mtime": "2026-12-07T03:21:56.54922Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-12-07T03:21:56.54922Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/auth.log.1",
       "err": "not_exist"
     },
     {

@@ -690,6 +690,8 @@ func importedModule(t []Token, i int) bool {
 		return true
 	case at(t, i-1).word("import") && at(t, i+1).word("from"):
 		return true
+	case at(t, i-1).word("from") && at(t, i+1).word("import"):
+		return true // Python: from flask import Flask reads the module, binding no name flask
 	case at(t, i-1).word("as") && at(t, i-2).Kind == Ident:
 		// Python: import flask as fl, import werkzeug.exceptions as wx, from p import m as x,
 		// import a as n, b as x, from p import (a, m as x): back over the import's
