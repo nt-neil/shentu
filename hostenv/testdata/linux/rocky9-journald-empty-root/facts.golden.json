@@ -5424,16 +5424,20 @@
       "value": {
         "config_path": "/etc/ssh/sshd_config",
         "settings": {
+          "kbdinteractiveauthentication": "no",
           "passwordauthentication": "no",
           "permitemptypasswords": "no",
           "permitrootlogin": "prohibit-password",
           "port": "22",
           "pubkeyauthentication": "yes",
+          "usepam": "yes",
           "x11forwarding": "yes"
         },
         "hash": "ca2458ba7fe4c1b9",
         "set": [
+          "kbdinteractiveauthentication",
           "passwordauthentication",
+          "usepam",
           "x11forwarding"
         ],
         "match": "none"

@@ -145,7 +145,7 @@ try {
 // winDropTaskFolderScript removes shentu's block tasks left in \Shentu\
 // (a removal cut off after the rule went), then the folder when it is
 // empty (Task Scheduler refuses a folder that still holds a task).
-var winDropTaskFolderScript = `Get-ScheduledTask -TaskPath ` + psQuote(winTaskPath) + ` -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -match '` + reWinBlockID.String() + `' } | Unregister-ScheduledTask -Confirm:$false
+var winDropTaskFolderScript = `Get-ScheduledTask -TaskPath ` + psQuote(winTaskPath) + ` -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -cmatch '` + reWinBlockID.String() + `' } | Unregister-ScheduledTask -Confirm:$false
 $ts = New-Object -ComObject Schedule.Service
 $ts.Connect()
 try { $ts.GetFolder('\').DeleteFolder('Shentu', 0) } catch { }
@@ -461,6 +461,16 @@ func winTask(ws hostenv.WinSource, id string) (hostenv.WinTask, bool, error) {
 	return hostenv.WinTask{}, false, nil
 }
 
+// WinFirewallReady is winFirewallReady on this host: whether a block rule
+// would be in force (a profile on, local rules merged), for canAct.
+func WinFirewallReady() error {
+	ws, err := fwHost()
+	if err != nil {
+		return err
+	}
+	return winFirewallReady(ws)
+}
+
 // winBlock blocks ip until now+ttl: the rule, its expiry task, both read
 // back. A block that does not read back is taken out again.
 func winBlock(ctx context.Context, ip net.IP, ttl time.Duration) (map[string]any, error) {
@@ -637,9 +647,15 @@ func SweepWinBlocks(ctx context.Context) ([]string, error) {
 	// (its task ran, or a removal was cut off after the rule went: its task
 	// is removed with it below). One whose time has not passed may be a
 	// block another process recorded after the rules were read, its rule
-	// not written yet. A name not of shentu's form is forgotten here, never
-	// passed to PowerShell.
+	// not written yet. A name not of shentu's form, or one whose task is
+	// gone too (the task store read in full), is forgotten here, with no
+	// PowerShell.
 	now := time.Now()
+	tasks, terr := ws.Tasks()
+	task := map[string]bool{}
+	for _, t := range tasks {
+		task[strings.ToLower(t.Path)] = true
+	}
 	var ids []string
 	if err := withWinBlocks(ctx, func(m map[string]time.Time) bool {
 		gone := false
@@ -647,7 +663,7 @@ func SweepWinBlocks(ctx context.Context) ([]string, error) {
 			if _, ok := rules[id]; ok || !now.After(until) {
 				continue
 			}
-			if winBlockID(id) {
+			if winBlockID(id) && (terr != nil || task[strings.ToLower(winTaskPath+id)]) {
 				ids = append(ids, id)
 			} else {
 				delete(m, id)
@@ -775,9 +791,34 @@ var (
 	winConns = hostenv.WinTCPConnections
 )
 
-// winSessionPeers are the addresses with an established SSH (port 22) or
-// RDP (its configured port) connection to this host: blocking them may
-// cut off the operator.
+// winRMPorts are the ports WinRM may listen on: 5985 and 5986 always, and
+// each listener's own Port (a listener "<address>+HTTP" without one is
+// on 5985, "+HTTPS" on 5986). No listener key: WinRM is not set up, the
+// defaults only. Any other failure to read them is an error.
+func winRMPorts(ws hostenv.WinSource) (map[int]bool, error) {
+	ports := map[int]bool{5985: true, 5986: true}
+	ls, err := ws.RegSubkeys(hostenv.KeyWinRMListener)
+	if errors.Is(err, fs.ErrNotExist) {
+		return ports, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range ls {
+		v, err := ws.RegValues(hostenv.KeyWinRMListener + `\` + l)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		if p, ok := v["Port"]; ok && p.Int > 0 && p.Int < 65536 {
+			ports[int(p.Int)] = true
+		}
+	}
+	return ports, nil
+}
+
+// winSessionPeers are the addresses with an established SSH (port 22),
+// RDP (its configured port) or WinRM (5985, 5986 and its listeners'
+// ports) connection to this host: blocking them may cut off the operator.
 func winSessionPeers() (map[string]bool, error) {
 	ws, err := fwHost()
 	if err != nil {
@@ -793,13 +834,17 @@ func winSessionPeers() (map[string]bool, error) {
 	case !errors.Is(err, fs.ErrNotExist):
 		return nil, fmt.Errorf("the RDP port could not be read (%s), so active RDP sessions are not known", errText(err))
 	}
+	winrm, err := winRMPorts(ws)
+	if err != nil {
+		return nil, fmt.Errorf("WinRM's listeners could not be read from %s (%s), so active WinRM sessions are not known; run shentu as an administrator, or add your management network to [tools] admin_networks", hostenv.KeyWinRMListener, errText(err))
+	}
 	conns, err := winConns()
 	if err != nil {
-		return nil, fmt.Errorf("the TCP connection table could not be read (%s), so active SSH and RDP sessions are not known", errText(err))
+		return nil, fmt.Errorf("the TCP connection table could not be read (%s), so active SSH, RDP and WinRM sessions are not known", errText(err))
 	}
 	peers := map[string]bool{}
 	for _, c := range conns {
-		if c.State == "ESTABLISHED" && (c.Port == 22 || c.Port == rdp) && c.Remote != "" {
+		if c.State == "ESTABLISHED" && (c.Port == 22 || c.Port == rdp || winrm[c.Port]) && c.Remote != "" {
 			if ip := net.ParseIP(c.Remote); ip != nil {
 				peers[normIP(ip)] = true
 			}

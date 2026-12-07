@@ -2900,7 +2900,7 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 	default:
 		region = t[end:]
 	}
-	if lr := a.expandLits(st, region); cond != nil && (len(cond.when) > 0 && !a.when(cond.when, lr) || a.unlessIn(st, cond, lr)) {
+	if lr := a.expandLits(st, region); cond != nil && (len(cond.when) > 0 && !a.whenIn(cond, lr) || a.unlessIn(st, cond, lr)) {
 		return false
 	}
 	if cond != nil && len(cond.unlessAfter) > 0 && a.onlyAfter(st, cond.unlessAfter, region) {
@@ -3140,6 +3140,49 @@ func (a *analysis) when(ps []*pat, region []Token) bool {
 				continue
 			}
 			if v := optionValue(p, region, i); v == nil || !falsy(v) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// whenIn is when, looking only where cond.whenAt says: "top", as an argument
+// itself (Python's verify=False, a PHP named argument) or as an element or key
+// of a literal argument ({ rejectUnauthorized: false }), not inside what
+// either holds (json=dict(verify=False), headers=g(a, verify=False)).
+func (a *analysis) whenIn(cond *argCond, region []Token) bool {
+	if cond.whenAt == "" {
+		return a.when(cond.when, region)
+	}
+	args := splitTop(region, isComma)
+	if cond.arg != nil && *cond.arg > 0 {
+		k := *cond.arg - 1
+		if k >= len(args) {
+			return false
+		}
+		args = args[k : k+1]
+	}
+	at := func(el []Token) bool {
+		for _, p := range cond.when {
+			if p.at(el, 0, false) {
+				if v := optionValue(p, el, 0); v == nil || !falsy(v) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for _, arg := range args {
+		if at(arg) {
+			return true
+		}
+		arg = stripParens(arg)
+		if len(arg) < 2 || !isOpen(arg[0]) || closeOf(arg, 0) != len(arg)-1 {
+			continue // not a literal object or list: nothing at its top
+		}
+		for _, el := range splitTop(arg[1:len(arg)-1], isComma) {
+			if at(el) {
 				return true
 			}
 		}

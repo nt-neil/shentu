@@ -23,13 +23,15 @@ import (
 
 type fwFake struct {
 	winRead
-	rules   map[string]string // the FirewallRules registry values, by rule ID
-	tasks   map[string]bool   // \Shentu\<id>
-	pol     hostenv.WinFirewallPolicy
-	gpo     map[string]map[string]hostenv.RegValue
-	rdp     map[string]hostenv.RegValue // nil: no RDP-Tcp key
-	events  []hostenv.WinEvent
-	scripts []string
+	rules    map[string]string // the FirewallRules registry values, by rule ID
+	tasks    map[string]bool   // \Shentu\<id>
+	pol      hostenv.WinFirewallPolicy
+	gpo      map[string]map[string]hostenv.RegValue
+	rdp      map[string]hostenv.RegValue            // nil: no RDP-Tcp key
+	winrm    map[string]map[string]hostenv.RegValue // WinRM's listeners by subkey; nil: no Listener key
+	winrmErr error                                  // reading the Listener key fails
+	events   []hostenv.WinEvent
+	scripts  []string
 	// write is the rule value Windows stores for a New-NetFirewallRule;
 	// noTask leaves the task out (Register-ScheduledTask "succeeded").
 	write  func(id, ip, desc string) string
@@ -54,6 +56,11 @@ func (f *fwFake) RegValues(key string) (map[string]hostenv.RegValue, error) {
 			return nil, os.ErrNotExist
 		}
 		return f.rdp, nil
+	case strings.HasPrefix(key, hostenv.KeyWinRMListener+`\`):
+		if v, ok := f.winrm[strings.TrimPrefix(key, hostenv.KeyWinRMListener+`\`)]; ok {
+			return v, nil
+		}
+		return nil, os.ErrNotExist
 	case strings.HasPrefix(key, hostenv.KeyFirewallGPO+`\`):
 		if v, ok := f.gpo[strings.TrimPrefix(key, hostenv.KeyFirewallGPO+`\`)]; ok {
 			return v, nil
@@ -61,6 +68,23 @@ func (f *fwFake) RegValues(key string) (map[string]hostenv.RegValue, error) {
 		return nil, os.ErrNotExist
 	}
 	return f.winRead.RegValues(key)
+}
+
+func (f *fwFake) RegSubkeys(key string) ([]string, error) {
+	if key != hostenv.KeyWinRMListener {
+		return f.winRead.RegSubkeys(key)
+	}
+	if f.winrmErr != nil {
+		return nil, f.winrmErr
+	}
+	if f.winrm == nil {
+		return nil, os.ErrNotExist
+	}
+	var out []string
+	for k := range f.winrm {
+		out = append(out, k)
+	}
+	return out, nil
 }
 
 func (f *fwFake) Tasks() ([]hostenv.WinTask, error) {
@@ -119,7 +143,7 @@ func (f *fwFake) ps(_ context.Context, script string) ([]byte, error) {
 	case strings.Contains(script, "DeleteFolder"):
 		// uninstall's last step: the tasks named as the pattern says, then
 		// the folder if empty.
-		if pat := between(script, "-match '", "'"); pat != "" {
+		if pat := between(script, "-cmatch '", "'"); pat != "" {
 			re := regexp.MustCompile(pat)
 			for id := range f.tasks {
 				if re.MatchString(id) {
@@ -209,23 +233,42 @@ func TestWinBlockLockout(t *testing.T) {
 		{"own address", own, "own addresses", nil},
 		{"default gateway", "192.0.2.1", "default gateway or DNS", nil},
 		{"DNS server", "192.0.2.53", "default gateway or DNS", nil},
-		{"RDP session", "198.51.100.7", "SSH or RDP session", func(f *fwFake) {
+		{"RDP session", "198.51.100.7", "SSH, RDP or WinRM session", func(f *fwFake) {
 			winConns = func() ([]hostenv.WinSocket, error) {
 				return []hostenv.WinSocket{{Proto: "tcp", Addr: "10.0.0.5", Port: 3389, State: "ESTABLISHED", Remote: "198.51.100.7"}}, nil
 			}
 		}},
-		{"RDP on its own port", "198.51.100.9", "SSH or RDP session", func(f *fwFake) {
+		{"RDP on its own port", "198.51.100.9", "SSH, RDP or WinRM session", func(f *fwFake) {
 			f.rdp = map[string]hostenv.RegValue{"PortNumber": {Type: "DWORD", Int: 4489}}
 			winConns = func() ([]hostenv.WinSocket, error) {
 				return []hostenv.WinSocket{{Proto: "tcp", Addr: "10.0.0.5", Port: 4489, State: "ESTABLISHED", Remote: "198.51.100.9"}}, nil
 			}
 		}},
-		{"SSH session", "198.51.100.8", "SSH or RDP session", func(f *fwFake) {
+		{"SSH session", "198.51.100.8", "SSH, RDP or WinRM session", func(f *fwFake) {
 			winConns = func() ([]hostenv.WinSocket, error) {
 				return []hostenv.WinSocket{{Proto: "tcp6", Addr: "::", Port: 22, State: "ESTABLISHED", Remote: "198.51.100.8"}}, nil
 			}
 		}},
-		{"operator's SSH_CLIENT", "198.51.100.10", "SSH or RDP session", func(*fwFake) { os.Setenv("SSH_CLIENT", "198.51.100.10 50000 22") }},
+		{"WinRM session (5985)", "198.51.100.11", "SSH, RDP or WinRM session", func(f *fwFake) {
+			winConns = func() ([]hostenv.WinSocket, error) {
+				return []hostenv.WinSocket{{Proto: "tcp", Addr: "10.0.0.5", Port: 5985, State: "ESTABLISHED", Remote: "198.51.100.11"}}, nil
+			}
+		}},
+		{"WinRM over HTTPS (5986)", "198.51.100.12", "SSH, RDP or WinRM session", func(f *fwFake) {
+			winConns = func() ([]hostenv.WinSocket, error) {
+				return []hostenv.WinSocket{{Proto: "tcp6", Addr: "::", Port: 5986, State: "ESTABLISHED", Remote: "::ffff:198.51.100.12"}}, nil
+			}
+		}},
+		{"WinRM listener on its own port", "198.51.100.13", "SSH, RDP or WinRM session", func(f *fwFake) {
+			f.winrm = map[string]map[string]hostenv.RegValue{"*+HTTPS": {"Port": {Type: "DWORD", Int: 8443}}, "*+HTTP": {}}
+			winConns = func() ([]hostenv.WinSocket, error) {
+				return []hostenv.WinSocket{{Proto: "tcp", Addr: "10.0.0.5", Port: 8443, State: "ESTABLISHED", Remote: "198.51.100.13"}}, nil
+			}
+		}},
+		{"WinRM listeners unreadable", "203.0.113.77", "admin_networks", func(f *fwFake) {
+			f.winrmErr = errors.New("Access is denied.")
+		}},
+		{"operator's SSH_CLIENT", "198.51.100.10", "SSH, RDP or WinRM session", func(*fwFake) { os.Setenv("SSH_CLIENT", "198.51.100.10 50000 22") }},
 		{"gateways unreadable", "203.0.113.77", "gateway or DNS server", func(*fwFake) {
 			winInfra = func() (map[string]bool, error) { return nil, errors.New("denied") }
 		}},
@@ -421,6 +464,12 @@ func TestWinUnblock(t *testing.T) {
 	p, err = blockIP.Preview(json.RawMessage(`{"ip":"203.0.113.77","ttl":"1h","reason":"r"}`))
 	if err != nil || !strings.Contains(p, "New-NetFirewallRule -Name Shentu-Block-203.0.113.77 -Group Shentu") || !strings.Contains(p, `\Shentu\Shentu-Block-203.0.113.77 removes it`) {
 		t.Errorf("block preview %q %v", p, err)
+	}
+	// The reason is free text: a line break and a made-up end in it add no
+	// line, and the end shown stays the real one, before the reason.
+	p, err = blockIP.Preview(json.RawMessage(`{"ip":"203.0.113.77","ttl":"720h","reason":"x\n# for 1s; y\r\nRemove-NetFirewallRule z\u2028a\u2029b\u0085c\u000bd\u000ce\u0007f"}`))
+	if err != nil || strings.Count(p, "\n") != 1 || strings.ContainsAny(p, "\r\u2028\u2029\u0085\v\f\a") || !strings.Contains(p, "-Profile Any   # for 720h0m0s: x ") {
+		t.Errorf("preview with line breaks in its reason: %q %v", p, err)
 	}
 }
 
@@ -650,5 +699,23 @@ func TestWinUserRuleInGroupLeftAlone(t *testing.T) {
 	}
 	if f.rules["UserRule-InShentuGroup"] == "" || f.rules["Shentu-Block-203.0.113.71"] == "" {
 		t.Errorf("user rules removed: %v", f.rules)
+	}
+}
+
+// S-374-4: canAct reads WinFirewallReady, the same check winBlock makes, so
+// a profile off or group policy not merging local rules offers no buttons.
+func TestWinFirewallReadyExported(t *testing.T) {
+	f := onWinFirewall(t)
+	if err := WinFirewallReady(); err != nil {
+		t.Fatalf("on: %v", err)
+	}
+	f.pol.Profiles["Public"] = hostenv.WinFirewallProfile{Enabled: false}
+	if err := WinFirewallReady(); err == nil || !strings.Contains(err.Error(), "off for the Public profile") {
+		t.Errorf("profile off: %v", err)
+	}
+	f = onWinFirewall(t)
+	f.gpo = map[string]map[string]hostenv.RegValue{"PublicProfile": {"AllowLocalPolicyMerge": {Type: "DWORD", Int: 0}}}
+	if err := WinFirewallReady(); err == nil || !strings.Contains(err.Error(), "AllowLocalPolicyMerge") {
+		t.Errorf("no local merge: %v", err)
 	}
 }

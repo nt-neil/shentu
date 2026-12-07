@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -293,13 +294,17 @@ func legacyProcesses(src hostenv.Source, all bool) []Proc {
 	return out
 }
 
+// containerFixture: recorded in a container (the oldlinux workflow), which
+// runs a few processes only; the comparison still holds for them.
+var containerFixture = map[string]bool{"debian11-root": true, "ubuntu2004-root": true, "rocky8-root": true, "alma8-root": true}
+
 func TestLegacyProcesses(t *testing.T) {
 	for name, rp := range fixtures(t) {
 		src := commOverlay{rp}
 		withHost(t, src)
 		for _, all := range []bool{true, false} {
 			got, want := Processes(all), legacyProcesses(src, all)
-			if all && len(want) < 50 {
+			if all && len(want) < 50 && !containerFixture[name] {
 				t.Fatalf("%s: legacy saw only %d processes", name, len(want))
 			}
 			if !reflect.DeepEqual(got, want) {
@@ -718,6 +723,9 @@ func TestLegacySSHD(t *testing.T) {
 		withHost(t, rp)
 		ws, wh, wu := legacySSHD(rp, "/etc/ssh/sshd_config")
 		gs, gh, gu := sshdSettings()
+		gs = maps.Clone(gs)
+		delete(gs, "kbdinteractiveauthentication") // read since the legacy parser: its keys only compared
+		delete(gs, "usepam")
 		if !reflect.DeepEqual(gs, ws) || gh != wh || !reflect.DeepEqual(gu, wu) {
 			t.Errorf("%s:\n got %v %s %q\nwant %v %s %q", name, gs, gh, gu, ws, wh, wu)
 		}

@@ -153,6 +153,12 @@ type Args struct {
 	// one), not inside what it holds: TypeORM's { relations: [...] }, not
 	// { projection: { relations: 1 } }. Empty: anywhere among the arguments.
 	UnlessAt string `toml:"unless_at"`
+	// WhenAt narrows where when looks: "top", only as an argument itself
+	// (arg, or any one: Python's verify=False, a PHP named argument) or as an
+	// element or key of a literal argument ({ rejectUnauthorized: false }),
+	// not inside what either holds (json=dict(verify=False), g(a, verify=False)).
+	// Empty: anywhere among the arguments.
+	WhenAt string `toml:"when_at"`
 	// UnlessContentType: the call is not a sink once the response's
 	// Content-Type was set to one of these on every path before it, in the
 	// same function (res.setHeader("Content-Type", "text/event-stream"),

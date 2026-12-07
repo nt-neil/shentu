@@ -1,0 +1,68 @@
+name: macos-facts
+
+# macOS M2 (plan 743e09, 3): host facts read as root on a clean GitHub
+# macos-15 runner (fixtures are recorded only on runners and VMs, never on
+# a work Mac): listeners complete, connections and screen sharing known,
+# auth_events from the unified log; the fixture is uploaded for review,
+# not committed automatically.
+on:
+  push:
+    branches: [plat-v06-mac-m2]
+  pull_request:
+    branches: [integ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  facts:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.3" # go.mod's toolchain line
+      - name: build hostfacts
+        run: go build -trimpath -o hostfacts ./cmd/hostfacts
+      - name: one failed SSH login, so auth_events has something to count
+        run: |
+          sudo launchctl enable system/com.openssh.sshd
+          sudo launchctl kickstart -k system/com.openssh.sshd || sudo launchctl load -w /System/Library/LaunchDaemons/ssh.plist
+          for i in 1 2 3 4 5 6 7 8 9 10; do nc -z 127.0.0.1 22 && break; sleep 1; done
+          nc -z 127.0.0.1 22 || { echo "FAIL: sshd is not listening on 22"; exit 1; }
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=5 nosuchuser@127.0.0.1 true || true
+      - name: facts as root, recorded
+        run: |
+          sudo ./hostfacts -record fixture > live.json
+          sudo chown -R "$(id -un)" fixture live.json
+          ./hostfacts -replay fixture > replayed.json
+          # Replay is compared on these fields only: privilege, the listeners'
+          # status and count, the connections' status and count, screen
+          # sharing and auth events. The rest of the documents differs by
+          # design (masked names and addresses) and is not compared here.
+          for f in live.json replayed.json; do
+            jq -c '{privilege: .privilege.value, listeners: [.listeners.status, .listeners.detail, (.listeners.value|length)],
+              connections: [.connections.status, .connections.detail, .connections.value.established],
+              screen_sharing: .remote_access.screen_sharing, auth_events: [.auth_events.status, .auth_events.reason, .auth_events.detail, .auth_events.value]}' "$f" > "$f.fields"
+            echo "--- $f"; cat "$f.fields"
+          done
+          diff live.json.fields replayed.json.fields
+          jq -e '.privilege.value.elevated == true' live.json
+          jq -e '.listeners.status == "ok"' live.json
+          jq -e '.connections.status == "ok" and (.connections.value.established | type == "number")' live.json
+          jq -e '.remote_access.screen_sharing.status == "ok"' live.json
+          jq -e '.auth_events.status == "ok" or .auth_events.status == "partial"' live.json
+          # the failed login made above is counted
+          jq -e '.auth_events.value.failed_by_source["127.0.0.1"] >= 1' live.json
+          # the connections fact carries counts and addresses only
+          jq -e '[.connections.value | paths | map(tostring) | join(".")] | all(test("^(established|by_remote|other_remote|by_local_port|other_local_port|outbound)"))' live.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: macos15-runner-root-fixture
+          path: |
+            fixture/
+            live.json
+            replayed.json
+          retention-days: 3
