@@ -104,6 +104,9 @@ func loadConfig(path string) (*Config, error) {
 		c.Tools.LogPaths = []string{"/var/log/system.log", "/var/log/install.log"}
 		c.Tools.WatchPaths = []string{"/private/etc", "/usr/local/bin", "/usr/local/sbin", "/opt/homebrew/bin", "/Library/LaunchDaemons", "/Library/LaunchAgents", "/var/root/.ssh"}
 	}
+	if runtime.GOOS == "freebsd" { // F4: syslog's auth.log (sshd), the default nginx and Apache logs
+		c.Tools.LogPaths = []string{"/var/log/auth.log", "/var/log/messages", "/var/log/nginx/*.log", "/var/log/httpd-*.log"}
+	}
 	c.Tools.WebUsers = []string{"www-data", "apache", "nginx", "http"}
 	c.Tools.AppPaths = []string{"/var/www", "/srv", "/opt", "/home", "/root"}
 	c.Patrol.SSHThreshold = 10

@@ -207,6 +207,14 @@ func (LinuxCollector) ScanAuthLogs(ctx context.Context, src Source, logPaths []s
 		}
 		return "none (no auth log readable and " + why + ")", false, jerr
 	}
+	return scanAuthText(src, files, since, sink, jerr, why)
+
+}
+
+// scanAuthText reads the text auth logs files for ScanAuthLogs: jerr and
+// why are what kept journald from being the source (on FreeBSD, which has
+// none, errNoJournal and why syslog is read).
+func scanAuthText(src Source, files []string, since time.Time, sink func() func(line string), jerr error, why string) (source string, verified bool, err error) {
 	fn := sink()
 	var used, unread []string
 	var cut, uerr error

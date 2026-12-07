@@ -124,6 +124,8 @@ func osName(goos string) string {
 		return "Windows"
 	case "linux":
 		return "Linux"
+	case "freebsd":
+		return "FreeBSD"
 	}
 	return goos
 }
