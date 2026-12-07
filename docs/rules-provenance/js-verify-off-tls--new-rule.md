@@ -40,7 +40,7 @@ Kind: cve
   outside the code (a command line, a `.env` file).
 - Tier `info`: a check turned off in a test, a fixture or a development script is common, so the
   rule says where it is and leaves the call to the reader.
-- The cves set: this case takes it to 124 (cap 140).
+- The cves set: this case takes it to 132 (cap 150), on integ with #367 merged.
 
 ## Probes
 The rule's samples, on base f3a40e16 and on this change:
@@ -68,4 +68,31 @@ The rule's samples, on base f3a40e16 and on this change:
   findings sampled by hand, those in test files and scripts counted apart.
 
 ## Measurement
-MEASUREMENT
+A/B in a throwaway Linux VM on the Mac mini (`tools/vmbench.sh`), base 057af12d, head b2f7466f
+(this rule before the integ merge), 12-07; every segment valid (the mini's load at most 3.78).
+
+| set | base caught | head caught | base at sink line | head at sink line |
+|---|---|---|---|---|
+| cves (base 117 cases, head 118: the basis case added) | 31 | 32 | 37 | 38 |
+| holdout (53) | 5 | 5 | 6 | 6 |
+| cves-ts (18) | 1 | 1 | 1 | 1 |
+
+- Nothing the base reports is lost, in any set.
+- cves: the head adds 2 findings, both in the basis case's vulnerable release
+  (executor-legacy-ws 1.1.34, `cjs/index.js:30` and `esm/index.js:25`); the fixed release 1.1.35 is
+  not reported.
+- holdout: no difference.
+- E7: the four outputs are identical (md5); the express corpus writes no check turned off.
+- cves-ts: caught unchanged; the head adds 66 findings, 33 places in 7 packages, each reported in both
+  the vulnerable and the fixed release (the places are not the cases' flaws). Read one by one, every
+  one is a literal `rejectUnauthorized: false`; none is a value other than `false` read as one.
+  - 15 places are in test files (Budibase specs and test utils, angular-cli specs and e2e tests, an
+    astro test util). Test files are reported, as `python-verify-off-tls` does (one in GeoNode's
+    `tests/pavement.py`); tier `info` leaves the call to the reader.
+  - 18 places are product code: an `https.Agent` and a mail transport in Budibase; Flowise's Redis
+    with TLS on but unchecked, Elasticsearch, and a data source given a CA with the check still off;
+    8 in n8n, most of them in the branch taken when the user ticks "allow unauthorized certificates"
+    (Webhook, HTTP Request, EmailSend, Postgres), Rundeck's written out; one in nocodb; nuxt's dev
+    server connection to itself.
+  - The n8n and Flowise places chosen by the user in a setting are reported as written: the switch is
+    in the code, the choice is not visible to the rule.
