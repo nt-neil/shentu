@@ -77,5 +77,3 @@ not reported (`not_literal`): such a string cannot bring in an external entity, 
 after that change (lockq): both still caught (reference), neither reported in its fixed release;
 svglib's findings 17 / 16 → 8 / 7. Three of svglib's test calls are still reported: they write the
 document as adjacent strings ('...' '...'), which are not read as written out yet (a known issue).
-
-MEASUREMENT
