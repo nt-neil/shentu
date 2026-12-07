@@ -40,6 +40,8 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - MCP server：工具的參數由呼叫工具的模型決定，現在對指令、SQL、程式碼這三類規則算是輸入（路徑、抓取網址等其他規則不算：讀檔或抓網址的工具本來就會讀模型給的路徑或網址）。JavaScript 和 TypeScript：`McpServer` 的 `tool()`、`registerTool()` 的 handler（第一個參數，解構的寫法也算），以及 `setRequestHandler(CallToolRequestSchema, ...)` handler 裡的 `request.params.arguments`，從參數讀或在參數直接解構都算（`({ params: { arguments } })`；`request.params.name` 和其他請求的 handler 不算）。Python：FastMCP `@mcp.tool()` 函式的每個參數，但註記成 `int`、`float`、`bool`、`Literal[...]`、`Context` 或檔案裡宣告的 enum 的參數不算；以及 `@server.call_tool()` 函式的 `arguments`。這類發現的路由沒有 HTTP 方法和網址。
 - JavaScript，所有規則：從一個路徑解構出名稱時（`const { cmd } = cfg`、`const { arguments: args } = request.params`，巢狀和有預設值的也算），如果那個欄位帶著輸入、整個物件沒有，解出的名稱會拿到那個欄位的值；之前什麼都沒拿到。請求物件本身的解構（`const { headers } = req`）照舊處理。
 - Python，FastAPI 和 FastMCP：參數註記成檔案裡宣告的 enum（`class Color(str, Enum)`、`level: Color`）時不算輸入：FastAPI 和 FastMCP 在 handler 執行前會檢查值是不是 enum 裡的一個。Flask 和 Django 不檢查，所以不變。
+- MCP server（JavaScript、TypeScript）把工具放在表或類別裡的寫法：物件字面值同時有 `name`、`schema` 或 `inputSchema`、`handler`／`run`／`execute`（函式或方法）；或類別設定了 `inputSchema`（欄位，或建構子裡的 `this.inputSchema`），它的 `run`、`execute` 或 `handler` 方法。第一個參數就是工具的參數，對指令、SQL、程式碼規則算輸入。放工具的檔案本身不用提到 SDK，只要專案裡另一個檔案出現 `McpServer` 或 `CallToolRequestSchema`；單獨掃一個檔案時，這個檔案要出現其中一個。類別的 `static` 欄位和寫成 arrow 欄位的 `run`（`run = async (p) => {}`）也算；TypeScript 帶型別和 `readonly` 的欄位也算。
+- JavaScript，所有規則：用方法呼叫的 schema 檢查（zod 的 `Args.parse(x)`、`Args.safeParse(x).data`、`await Args.parseAsync(x)`）只檢查型別，字串原樣傳回，所以結果傳給專案裡的函式時仍然算輸入，同一個檔案或別的檔案都一樣（`const { branch } = Args.parse(args); runGit(branch)`，`runGit` 執行 `execSync`）。之前只有直接接 sink 時才會報。小寫的接收者、連續呼叫（`z.object({...}).parse(x)`）和 `this.schema.parse(x)` 也算。常見的解析器照舊，依接收者判斷：`JSON`、`Date`、`Number`、`BigInt`、`Math`、`path`、`url`、`querystring`、`qs`、`URLSearchParams`、`ipaddr`、`semver`、`uuid`、`bytes`、`acorn`、`esprima`、`espree`、`parse5`、`chrono`。
 
 ### 升級說明
 
@@ -73,10 +75,15 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - 片段 sink 照寫法比對：加引號的 key（`'rejectUnauthorized': false`）和中括號寫法（`process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0'`）不會報。
 - `receiver_from`（method sink 和片段 sink 都一樣）不追用中括號寫的接收者（`a[b] = requests.Session()`）、有型別註記的指派（`s: requests.Session = ...`）和 `:=`。tuple 指派時，最後一個名稱拿到等號後面的全部：`s, t = requests.Session(), 1` 會漏報，`t, s = requests.Session(), Other()` 則會把 `s` 當成 session。名稱只要指派過那個類別的物件，之後改指派成別的值仍然算。
 - PHP 透過屬性呼叫（`$this->c->m()`）時，這幾種情況不追：屬性宣告在上層類別或 trait 裡、型別是 union 或 intersection（`A|B`、`A&B`）、類別只寫在註解裡（`/** @var C */`）或用 `use` 的別名（`use X\C as K; private K $c;`）、類別本身沒有 `m`（只有上層類別有），以及掃描的檔案呼叫到另一個檔案的方法，而呼叫寫在那個方法裡。類別裡用 `new class` 寫的類別，用 `$this->c` 提到的屬性也不追（那個 `$this` 是 `new class` 的物件）；一個檔案有多個 namespace 時，沒有完整寫出（`\X\C`），或去掉 namespace 後的名稱在檔案裡宣告兩次的類別也不追。之前這幾種情況可能接到錯的類別的方法。
-- MCP：handler 放在表或類別裡的工具（`tools[name].handler(args)`、`toolMap.get(name).run(args)`）還不會追進去；TypeScript 工具的參數用 zod 宣告成數字、`boolean` 或 `enum`（`z.number()`、`z.enum([...])`）時仍然算輸入；Python 參數註記成 `Optional[Color]`、`Color | None` 或別的檔案的 enum 時仍然算輸入，enum 的名稱在檔案裡也被另一個類別使用或從別處 import 時也一樣；檔案裡要出現 `McpServer`、`CallToolRequestSchema`、`FastMCP` 或 `mcp`（`from mcp ...`），它的工具才會被讀到。
+- MCP：放在表或類別裡的工具，不論有沒有請求會呼叫到，都會當成工具讀（server 沒有列出的工具也算），而且只限 JavaScript 和 TypeScript：Python 只支援 FastMCP 的 decorator 和 `@server.call_tool()`；TypeScript 工具的參數用 zod 宣告成數字、`boolean` 或 `enum`（`z.number()`、`z.enum([...])`）時仍然算輸入；Python 參數註記成 `Optional[Color]`、`Color | None` 或別的檔案的 enum 時仍然算輸入，enum 的名稱在檔案裡也被另一個類別使用或從別處 import 時也一樣；檔案裡要出現 `McpServer`、`CallToolRequestSchema`、`FastMCP` 或 `mcp`（`from mcp ...`），它的工具才會被讀到。
+- JavaScript 的 schema 檢查：排除的解析器只看接收者的名稱，所以用別的寫法呼叫（`globalThis.JSON.parse(x)`、換了名稱 import 的解析器）時，結果傳進函式仍算輸入，`contentType.parse(req).type` 也算輸入；`JSON.parse` 和 `querystring.parse` 的結果傳進函式時照舊不追。
+- MCP 工具宣告還讀不到的寫法：handler 是從別的檔案 import 的函式（`handler: runLog`，`runLog` 是 import 進來的），或寫成成員、bind 過的函式（`impl.fn`、`fn.bind(this)`）；`inputSchema` 或 `run` 寫在被繼承的類別、class expression，以及在建構子參數裡宣告的 `inputSchema`。用了 SDK 的專案裡，有 `name`、schema 和 `handler` 但不是 MCP 工具的物件（CLI 指令表、job 表）也會當成工具；只有測試檔、`.d.ts` 或屬性名稱提到 `McpServer`，也會讓整個專案算成用了 SDK。
 - JavaScript 從路徑解構、欄位帶輸入的情況，以下寫法還不會追：`...rest`、computed key 或字串 key（`{ ["arguments"]: a }`、`{ "arguments": a }`）、不帶宣告的指派（`({ arguments: a } = request.params)`）、`request.params ?? {}`，以及先取出上一層物件再讀欄位（`const { params } = request`、`const p = request.params`，之後讀 `.arguments`）：這些名稱什麼都拿不到。路由 handler 和註冊它的呼叫不在同一個檔案時不會讀（Express 也一樣）。
 - Flask 和 Django：參數註記成 `int` 時被當成框架檢查過而排除，但這兩個框架傳進來的是原始字串。
 - Python：SQLAlchemy 的 `text(` 只寫名稱時，不論 `text` 是什麼都會比對：檔案自己定義的函式，不管寫在最上層還是另一個函式裡（例如工具自己用來組回覆的 `def text(message)`），以及沒有 import SQLAlchemy 的檔案。
+- JavaScript：用 regex 的 replace 只留下安全字元（`s.replace(/[^a-z0-9-]/gi, '')`）不算清理，之後到達的路徑等 sink 仍然會報。
+- 工具本來就是要讀寫模型指定的檔案和網址的 MCP server（例如檔案管理、抓取網址的工具），這些讀寫也會被報出來；這些報告屬於設計如此，不是 server 的漏洞。
+- `setRequestHandler(CallToolRequestSchema, ...)` 的 handler 參數叫 `request` 或 `req` 時，仍和以前一樣也被當成 HTTP 請求：工具參數對所有規則都算輸入，包括路徑和抓取網址的規則。參數用其他名稱時，只對指令、SQL、程式碼規則算輸入。
 
 ## v0.5.9 — 2026-11-30
 
