@@ -134,17 +134,20 @@ func TestOpenBSDPkgUpdatesNotUnderstood(t *testing.T) {
 			t.Errorf("%s: taken: %d checked, %+v", name, u.Checked, u.Updates)
 		}
 	}
-	// S-403-4: a package whose name starts with "Error" is no failure:
-	// its progress line, or a message of its own
-	for name, extra := range map[string]string{
-		"progress line": "ErrorProne-0.62->0.62 (processing)(pretending) \n",
-		"message":       "Errors are logged to /var/log/errorprone.log\n",
-	} {
+	// S-403-4: a package whose name starts with "Error" is no failure in
+	// its dry-run progress lines; a line of its own starting "Error" is
+	// still taken as one (cannot tell: the safe side)
+	for _, extra := range []string{"ErrorProne-0.62->0.62 (processing)(pretending) \n", "ErrorProne-0.62 (extracting)(pretending)\n"} {
 		h := o2Host(t, "78-syspatch-l", "78-syspatch-c", "78-pkg_info-q", "78-pkg_add-u-n-v")
 		h.cmds[argvKey(pkgUpdateArgv)] = CmdResult{Stdout: []byte(whole + extra)}
 		if u, err := OpenBSDPkgUpdates(ctx, h); err != nil || len(u.Updates) != 1 {
-			t.Errorf("%s: %v %+v", name, err, u.Updates)
+			t.Errorf("progress %q: %v %+v", extra, err, u.Updates)
 		}
+	}
+	h1 := o2Host(t, "78-syspatch-l", "78-syspatch-c", "78-pkg_info-q", "78-pkg_add-u-n-v")
+	h1.cmds[argvKey(pkgUpdateArgv)] = CmdResult{Stdout: []byte(whole + "Errors are logged to /var/log/errorprone.log\n")}
+	if _, err := OpenBSDPkgUpdates(ctx, h1); err == nil {
+		t.Error("a line starting Errors: taken")
 	}
 	// a mirror URL with credentials in it is not repeated in the error
 	pw := "mirror" + "pass" + "word" // made at run time: no secret-looking literal

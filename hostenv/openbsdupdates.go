@@ -125,7 +125,11 @@ func OpenBSDPkgUpdates(ctx context.Context, src Source) (PkgUpdates, error) {
 		case reURLLine.MatchString(l), strings.HasPrefix(l, "Couldn't"),
 			// S-403-1: failures written another way than the ones measured
 			strings.HasSuffix(l, ": no such dir"), strings.HasSuffix(l, ": empty"),
-			strings.HasPrefix(l, "signify:"), strings.HasPrefix(l, "Error from "): // S-403-4: not a package named Error...
+			strings.HasPrefix(l, "signify:"),
+			// S-403-4: a dry run's progress line ("ErrorProne-0.62->0.62
+			// (processing)(pretending)") is no failure; any other line
+			// starting "Error" still is, a package's own message too
+			strings.HasPrefix(l, "Error") && !strings.HasSuffix(l, "(pretending)"):
 			return u, fmt.Errorf("pkg_add could not read every package directory: %s", CutString(MaskSecrets(l), 200))
 		case strings.Contains(l, "should be run as root"):
 			return u, errors.New("pkg_add -u -n needs root")
