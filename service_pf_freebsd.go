@@ -15,12 +15,14 @@ import (
 
 // block_ip on FreeBSD blocks in pf's anchor "shentu" (F4 of plan 743e09).
 // pf is the user's to turn on: `shentu service install --pf` is the
-// consent. It names the anchor in /etc/pf.conf (a file of that one line
-// when there is none, else two lines added at its end), checks the file
-// with pfctl -n, sets pf_enable=YES with sysrc and starts pf (or reloads
-// it when on). What it found is kept in bsdPfState, and uninstall --pf
-// puts it back: the lines or the file removed, pf_enable as it was, pf
-// stopped if it was off. Nothing else of pf.conf is changed.
+// consent. It names the anchor in pf's rules file, the one rc.d loads
+// (pf_rules, /etc/pf.conf by default; a file of that one line when there
+// is none and pf is off, else two lines added at its end), checks the
+// file with pfctl -n, sets pf_enable=YES with sysrc and starts pf (or
+// reloads it, with pf_flags, when on). What it found is kept in
+// bsdPfState, and uninstall --pf puts it back: the lines or the file
+// removed, pf_enable as it was, pf stopped if it was off. Nothing else of
+// the rules file is changed.
 
 const (
 	bsdPfAnchorLine = `anchor "shentu"`
@@ -28,7 +30,6 @@ const (
 )
 
 var (
-	bsdPfConf    = "/etc/pf.conf"
 	bsdPfEnabled = tools.PFEnabled
 	bsdPfCheck   = func() error { return tools.PFCheck() }
 	bsdPfRemove  = tools.RemovePfBlocks
@@ -42,6 +43,32 @@ type pfState struct {
 	EnableValue string `json:"pf_enable_value"` // and its value
 	Conf        string `json:"pf_conf"`         // "created", "appended" or "" (named already)
 	WasOn       bool   `json:"pf_was_on"`
+	Rules       string `json:"pf_rules"` // the rules file (rc.conf's pf_rules)
+	Flags       string `json:"pf_flags"` // and pf_flags, as rc.d loads it
+}
+
+// bsdPfRules is the rules file rc.d loads and the flags it loads it with
+// (N-396-1): sysrc answers pf_rules from rc.conf or its default.
+func bsdPfRules(ctx context.Context) (rules, flags string, err error) {
+	out, err := bsdRun(ctx, "/usr/sbin/sysrc", "-n", "pf_rules")
+	rules = strings.TrimSpace(string(out))
+	if err != nil || !filepath.IsAbs(rules) || strings.ContainsAny(rules, "\n\x00") {
+		return "", "", fmt.Errorf("pf's rules file (sysrc -n pf_rules) could not be read: %v %q", err, rules)
+	}
+	out, err = bsdRun(ctx, "/usr/sbin/sysrc", "-n", "-i", "pf_flags")
+	if err != nil {
+		return "", "", fmt.Errorf("sysrc -n pf_flags: %v %s", err, strings.TrimSpace(string(out)))
+	}
+	return rules, strings.TrimSpace(string(out)), nil
+}
+
+// pfLoad is pfctl -f rules with pf_flags (-n: only checked), as rc.d does.
+func pfLoad(ctx context.Context, st *pfState, check bool) error {
+	args := []string{"-f", st.Rules}
+	if check {
+		args = append([]string{"-n"}, args...)
+	}
+	return bsdRunErr(ctx, "/sbin/pfctl", append(args, strings.Fields(st.Flags)...)...)
 }
 
 func readPfState() (*pfState, error) {
@@ -70,12 +97,20 @@ func installBSDPf(ctx context.Context) error {
 	if st, err := readPfState(); err != nil {
 		return err
 	} else if st != nil { // installed: check it is still so
-		return bsdPfCheck()
+		if err := bsdPfCheck(); err != nil { // S-396-5: an install that did not finish
+			return fmt.Errorf("%v\nan earlier install --pf did not finish or pf was changed since: run %s service uninstall --pf, then install --pf again", err, freebsdShentu)
+		}
+		return nil
 	}
 	if err := bsdLogFolder(); err != nil {
 		return err
 	}
 	var st pfState
+	rules, flags, err := bsdPfRules(ctx)
+	if err != nil {
+		return err
+	}
+	st.Rules, st.Flags = rules, flags
 	// pf_enable is "set" only when an rc.conf file sets it: sysrc -n
 	// alone answers /etc/defaults/rc.conf's NO too, which uninstall must
 	// not write into rc.conf (seen in the F4 VM).
@@ -95,17 +130,21 @@ func installBSDPf(ctx context.Context) error {
 	} else if _, serr := os.Stat("/dev/pf"); !errors.Is(serr, fs.ErrNotExist) {
 		return fmt.Errorf("whether pf is on could not be read: %v", err)
 	} // no /dev/pf: pf's module is not loaded, so pf is off
-	conf, err := os.ReadFile(bsdPfConf)
+	conf, err := os.ReadFile(st.Rules)
 	switch {
+	case errors.Is(err, fs.ErrNotExist) && st.WasOn:
+		// pf runs rules from somewhere else: a file of the anchor alone,
+		// loaded, would replace them all (N-396-1)
+		return fmt.Errorf("pf is on but its rules file %s (pf_rules) is not there, so the rules it runs were not loaded from it; nothing was changed: set pf_rules to the file pf loads, or add the line %s to it and reload pf", st.Rules, bsdPfAnchorLine)
 	case errors.Is(err, fs.ErrNotExist):
-		if err := writeRootFile(bsdPfConf, []byte(bsdPfAnchorLine+"\n")); err != nil {
+		if err := writeRootFile(st.Rules, []byte(bsdPfAnchorLine+"\n")); err != nil {
 			return err
 		}
 		st.Conf = "created"
 	case err != nil:
 		return err
 	case !hasLine(string(conf), bsdPfAnchorLine):
-		f, err := os.OpenFile(bsdPfConf, os.O_WRONLY|os.O_APPEND, 0)
+		f, err := os.OpenFile(st.Rules, os.O_WRONLY|os.O_APPEND, 0)
 		if err != nil {
 			return err
 		}
@@ -118,10 +157,13 @@ func installBSDPf(ctx context.Context) error {
 		}
 		st.Conf = "appended"
 	}
-	undoConf := func() { restorePfConf(st.Conf) }
-	if err := bsdRunErr(ctx, "/sbin/pfctl", "-n", "-f", bsdPfConf); err != nil {
+	undoConf := func() { restorePfConf(&st) }
+	if err := pfLoad(ctx, &st, true); err != nil {
 		undoConf()
-		return fmt.Errorf("%s does not load with shentu's anchor, so it was left as it was: %v", bsdPfConf, err)
+		return fmt.Errorf("%s does not load with shentu's anchor, so it was left as it was: %v", st.Rules, err)
+	}
+	if !st.WasOn && st.Conf != "created" { // S-396-2: its rules start applying too
+		fmt.Printf("pf was off: the %d rules already in %s apply from now on too, as well as block_ip's anchor\n", pfRuleCount(conf), st.Rules)
 	}
 	b, _ := json.Marshal(st)
 	if err := writeRootFile(bsdPfState(), b); err != nil {
@@ -132,14 +174,28 @@ func installBSDPf(ctx context.Context) error {
 		return err
 	}
 	if st.WasOn {
-		err = bsdRunErr(ctx, "/sbin/pfctl", "-f", bsdPfConf)
+		err = pfLoad(ctx, &st, false)
 	} else {
 		err = bsdRunErr(ctx, "/usr/sbin/service", "pf", "start")
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("%v\nrun %s service uninstall --pf to put pf back as it was", err, freebsdShentu)
 	}
 	return bsdPfCheck()
+}
+
+// pfRuleCount counts the lines of a rules file that are not blank or a
+// comment (a rule continued with \ counts once).
+func pfRuleCount(conf []byte) int {
+	n, cont := 0, false
+	for _, l := range strings.Split(string(conf), "\n") {
+		l = strings.TrimSpace(l)
+		if !cont && l != "" && !strings.HasPrefix(l, "#") && l != bsdPfAnchorLine {
+			n++
+		}
+		cont = strings.HasSuffix(l, "\\")
+	}
+	return n
 }
 
 func uninstallBSDPf(ctx context.Context) error {
@@ -151,7 +207,10 @@ func uninstallBSDPf(ctx context.Context) error {
 	if err := bsdPfRemove(ctx); err != nil {
 		errs = append(errs, err)
 	}
-	if err := restorePfConf(st.Conf); err != nil {
+	if st.Rules == "" { // a state written before pf_rules was kept
+		st.Rules = "/etc/pf.conf"
+	}
+	if err := restorePfConf(st); err != nil {
 		errs = append(errs, err)
 	}
 	if st.EnableSet {
@@ -163,7 +222,7 @@ func uninstallBSDPf(ctx context.Context) error {
 		errs = append(errs, err)
 	}
 	if st.WasOn {
-		err = bsdRunErr(ctx, "/sbin/pfctl", "-f", bsdPfConf)
+		err = pfLoad(ctx, st, false)
 	} else {
 		err = bsdRunErr(ctx, "/usr/sbin/service", "pf", "onestop")
 	}
@@ -179,10 +238,12 @@ func uninstallBSDPf(ctx context.Context) error {
 	return nil
 }
 
-// restorePfConf undoes what install did to pf.conf: the file it made, if
-// it is still that one line; else only its lines.
-func restorePfConf(how string) error {
-	b, err := os.ReadFile(bsdPfConf)
+// restorePfConf undoes what install did to the rules file: the file it
+// made, if it is still that one line; else only its lines. Run again, or
+// after the user removed them, it finds nothing to undo (N-396-2): only
+// shentu's anchor line still there, its lines changed, is an error.
+func restorePfConf(st *pfState) error {
+	b, err := os.ReadFile(st.Rules)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
@@ -190,29 +251,35 @@ func restorePfConf(how string) error {
 		return err
 	}
 	s := string(b)
-	switch how {
+	switch st.Conf {
 	case "created":
 		if s == bsdPfAnchorLine+"\n" {
-			return os.Remove(bsdPfConf)
+			return os.Remove(st.Rules)
+		}
+		if !strings.Contains(s, bsdPfAnchorLine+"\n") {
+			return nil // removed already
 		}
 		s = strings.Replace(s, bsdPfAnchorLine+"\n", "", 1)
 	case "appended":
-		if strings.Contains(s, bsdPfAdded) {
+		switch {
+		case strings.Contains(s, bsdPfAdded):
 			s = strings.Replace(s, bsdPfAdded, "", 1)
-		} else {
-			return fmt.Errorf("%s no longer ends with shentu's lines as added; remove the line %s yourself", bsdPfConf, bsdPfAnchorLine)
+		case !hasLine(s, bsdPfAnchorLine):
+			return nil // removed already, by an earlier uninstall or the user
+		default:
+			return fmt.Errorf("the lines shentu added to %s were changed; remove the line %s yourself, then run uninstall --pf again", st.Rules, bsdPfAnchorLine)
 		}
 	default:
 		return nil
 	}
-	fi, err := os.Stat(bsdPfConf)
+	fi, err := os.Stat(st.Rules)
 	if err != nil {
 		return err
 	}
-	if err := writeRootFile(bsdPfConf, []byte(s)); err != nil {
+	if err := writeRootFile(st.Rules, []byte(s)); err != nil {
 		return err
 	}
-	return os.Chmod(bsdPfConf, fi.Mode().Perm()) // as it was
+	return os.Chmod(st.Rules, fi.Mode().Perm()) // as it was
 }
 
 func hasLine(s, line string) bool {
@@ -235,5 +302,5 @@ func bsdPfStatus() string {
 	if err := bsdPfCheck(); err != nil {
 		return "pf: installed, but " + err.Error()
 	}
-	return "pf: installed, on, with anchor \"shentu\" in " + bsdPfConf
+	return "pf: installed, on, with anchor \"shentu\" in " + st.Rules
 }

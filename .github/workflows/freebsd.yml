@@ -226,3 +226,30 @@ jobs:
             cmp before.pfconf after.pfconf
             cmp before.pfon after.pfon
             [ ! -e /var/log/shentu/.pf-state ] || { echo "FAIL: pf state left"; exit 1; }
+            # N-396-1, S-396-1: pf already on, with the user's rules in
+            # another file (pf_rules) and pf_enable set in rc.conf: install
+            # adds the anchor to that file and keeps its rules running;
+            # /etc/pf.conf is not made; uninstall leaves pf on as it was.
+            O=/usr/local/etc/pf-own.conf
+            printf 'pass all\nblock drop in quick proto tcp from any to any port 9999\n' > "$O"
+            chmod 600 "$O"
+            sysrc pf_rules="$O" pf_enable=YES
+            service pf start
+            pfctl -s rules | grep -q 'port = 9999'
+            snap2() { cp /etc/rc.conf "$1.rc2"; cp "$O" "$1.own"; stat -f %Lp "$O" > "$1.ownmode"; [ ! -e /etc/pf.conf ] || { echo "FAIL: /etc/pf.conf made"; exit 1; }; }
+            snap2 before
+            "$S" service install --pf
+            pfctl -s rules | grep -q 'port = 9999' || { echo "FAIL: the user's rule went"; exit 1; }
+            pfctl -s rules | grep -x 'anchor "shentu" all'
+            tail -3 "$O"
+            [ ! -e /etc/pf.conf ] || { echo "FAIL: /etc/pf.conf made"; exit 1; }
+            "$S" service uninstall --pf
+            "$S" service uninstall --pf # again: nothing left to do
+            pfctl -s info | grep 'Status: Enabled'
+            pfctl -s rules | grep -q 'port = 9999' || { echo "FAIL: the user's rule went"; exit 1; }
+            if pfctl -s rules | grep -q 'anchor "shentu"'; then echo "FAIL: anchor left"; exit 1; fi
+            snap2 after
+            diff before.rc2 after.rc2
+            cmp before.own after.own
+            cmp before.ownmode after.ownmode
+            [ ! -e /var/log/shentu/.pf-state ] || { echo "FAIL: pf state left"; exit 1; }

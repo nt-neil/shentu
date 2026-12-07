@@ -269,13 +269,13 @@ func installBSDBot(ctx context.Context) error {
 func uninstallBSDPatrol(ctx context.Context) error {
 	// The patrol ends blocks past their end: without it pf's would stay,
 	// so pf goes back as it was too.
-	if err := uninstallBSDPf(ctx); err != nil {
-		return err
-	}
+	// Its failing does not keep the patrol: cron goes all the same, and
+	// the error is told at the end (N-396-2).
+	pfErr := uninstallBSDPf(ctx)
 	if err := removeBSDFile(bsdCronFile); err != nil {
-		return err
+		return errors.Join(pfErr, err)
 	}
-	return bsdCleanup()
+	return errors.Join(pfErr, bsdCleanup())
 }
 
 func uninstallBSDBot(ctx context.Context) error {
