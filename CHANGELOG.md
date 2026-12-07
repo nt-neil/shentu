@@ -388,7 +388,11 @@ Chinese for the zh-TW pages; keep the two in step.
 
 - Python, the receiver conditions: every assignment of a name in the file counts, in any function and
   in any order: `env = jinja2.Environment()` in one function makes `env` a Jinja environment in
-  another, and a later `env = Engine()` does not undo it.
+  another, and a later `env = Engine()` does not undo it. A name given by a function the file does
+  not place (`db = get_db()`, `with get_db() as db`, `db, n = get_db(), 0`) is not a MongoDB
+  collection, so `python-nosqli-mongo-query` does not report `db.users.find_one(q)` there. `mod.Class()`
+  is always an object of another class, also when it wraps one a rule names: after
+  `session = aiohttp_retry.RetryClient()`, `session.get(u, ssl=False)` is not reported by its name.
 - `python-verify-off-tls` does not read a check turned off by an assignment
   (`session.verify = False`, `ctx.verify_mode = ssl.CERT_NONE`,
   `ssl._create_default_https_context = ssl._create_unverified_context`), a call through a
@@ -506,10 +510,8 @@ Chinese for the zh-TW pages; keep the two in step.
 - A fragment sink is matched as written: a quoted key (`'rejectUnauthorized': false`) and an index
   (`process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0'`) are not reported.
 - `receiver_from` (method and fragment sinks alike) does not follow a receiver written with an index
-  (`a[b] = requests.Session()`), an assignment with a type (`s: requests.Session = ...`) or `:=`. In
-  a tuple assignment the last name takes the whole right side: `s, t = requests.Session(), 1` is
-  missed, and `t, s = requests.Session(), Other()` makes `s` a session. A name made by the class once
-  still counts after it is assigned something else.
+  (`a[b] = requests.Session()`), an assignment with a type (`s: requests.Session = ...`) or `:=`. A
+  name made by the class once still counts after it is assigned something else.
 - PHP, a call through a property (`$this->c->m()`) is not followed when the property is declared in
   a parent class or a trait, when its type is a union or an intersection (`A|B`, `A&B`), when its
   class is given only in a docblock (`/** @var C */`) or under a `use` alias (`use X\C as K;
