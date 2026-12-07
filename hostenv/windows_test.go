@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -620,6 +621,33 @@ func TestParseSocketTable(t *testing.T) {
 	}
 	if _, err := ParseSocketTable("tcp", b[:30]); err == nil {
 		t.Error("a short table must fail, not read past the end")
+	}
+}
+
+// A connection row (WinTCPConnections, for block_ip's session check)
+// carries its peer; a listener row does not.
+func TestParseSocketTableRemote(t *testing.T) {
+	b := make([]byte, 4+tcp4RowSize)
+	binary.LittleEndian.PutUint32(b, 1)
+	r := b[4:]
+	binary.LittleEndian.PutUint32(r, 5) // ESTABLISHED
+	copy(r[4:], []byte{10, 0, 0, 5})
+	binary.BigEndian.PutUint16(r[8:], 3389)
+	copy(r[12:], []byte{198, 51, 100, 7})
+	binary.LittleEndian.PutUint32(r[20:], 1044)
+	got, err := ParseSocketTable("tcp", b)
+	if err != nil || len(got) != 1 || got[0] != (WinSocket{Proto: "tcp", Addr: "10.0.0.5", Port: 3389, State: "ESTABLISHED", OwnerPID: 1044, Remote: "198.51.100.7"}) {
+		t.Errorf("tcp: %v %+v", err, got)
+	}
+	b6 := make([]byte, 4+tcp6RowSize)
+	binary.LittleEndian.PutUint32(b6, 1)
+	r = b6[4:]
+	binary.BigEndian.PutUint16(r[20:], 22)
+	copy(r[24:], net.ParseIP("2001:db8::7").To16())
+	binary.LittleEndian.PutUint32(r[48:], 5)
+	got, err = ParseSocketTable("tcp6", b6)
+	if err != nil || len(got) != 1 || got[0].Remote != "2001:db8::7" || got[0].Port != 22 {
+		t.Errorf("tcp6: %v %+v", err, got)
 	}
 }
 

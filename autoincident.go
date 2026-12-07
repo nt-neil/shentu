@@ -58,7 +58,7 @@ const (
 	autoSkipQueueFull     = "queue_full"     // autoPendingMax were already waiting
 	autoSkipExpired       = "expired"        // waited longer than autoWindow
 	autoSkipArchive       = "archive"        // the dispatch archive could not be read: its count is unknown
-	autoSkipPlatform      = "platform"       // not Linux: the incident role's tools do not work here
+	autoSkipPlatform      = "platform"       // not Linux, Windows or macOS: the incident role's tools do not work here
 )
 
 var autoSkipOrder = []string{autoSkipNoBudget, autoSkipBudget, autoSkipBudgetUnknown, autoSkipDailyCap, autoSkipGroup, autoSkipUnverified,
@@ -199,7 +199,7 @@ func autoReserve(cfg *Config, cands []autoCandidate, now time.Time) (*autoPendin
 			}
 			st.Pending = nil
 		}
-		if hostGOOS != "linux" { // no slot taken for a role that would not run
+		if hostGOOS != "linux" && hostGOOS != "windows" && hostGOOS != "darwin" { // no slot taken for a role that would not run
 			dropAll(autoSkipPlatform)
 			return
 		}

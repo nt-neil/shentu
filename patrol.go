@@ -293,6 +293,14 @@ func uncheckedVulns(what string, r map[string]any, err error, zh bool) string {
 		return fmt.Sprintf(dt(zh, "vuln_failed"), what, cutLine(mask(err.Error())), dnsHint(err, zh))
 	}
 	var lines []string
+	if e, ok := r["end_of_support"].(tools.EndOfSupport); ok {
+		// Past its support, none found is not none (plan 743e09, 2 A2).
+		key := "vuln_eol"
+		if n, _ := r["total_vulns"].(int); n > 0 {
+			key = "vuln_eol_some"
+		}
+		lines = append(lines, fmt.Sprintf(dt(zh, key), e.Release, e.Ended, e.Source))
+	}
 	if p, ok := r["partial"]; ok {
 		// The images' lines are each their own, never cut away behind the
 		// site-packages' (N-244-1); containerd's store is under what this
@@ -452,13 +460,21 @@ func patrolCodeFindings(audit tools.CodeAudit, showChecked, zh bool) ([]finding,
 			shown = append(shown, f)
 		}
 		audit.Findings = shown
-		return codeAuditFindings(audit), ""
+		return codeAuditFindings(audit), viaNote(audit, zh)
 	}
 	note := ""
 	if audit.InjectionChecked > 0 {
 		note = fmt.Sprintf(dt(zh, "code_checked"), audit.InjectionChecked)
 	}
-	return codeAuditFindings(audit), note
+	return codeAuditFindings(audit), note + viaNote(audit, zh)
+}
+
+// viaNote says what the "; via" of a finding is, once, when one has it.
+func viaNote(audit tools.CodeAudit, zh bool) string {
+	if slices.ContainsFunc(audit.Findings, func(f tools.CodeFinding) bool { return len(f.Via) > 0 }) {
+		return dt(zh, "code_via")
+	}
+	return ""
 }
 
 // codeAuditFindings turns the code audit into patrol findings. An injection
@@ -485,6 +501,13 @@ func codeAuditFindings(audit tools.CodeAudit) []finding {
 		detail := f.Detail
 		if f.Rule != "" {
 			detail = fmt.Sprintf("%s (%s, rule %s)", f.Detail, f.CWE, f.Rule)
+		}
+		if len(f.Via) > 0 {
+			via := make([]string, len(f.Via))
+			for i, s := range f.Via {
+				via[i] = fmt.Sprintf("%s:%d", s.Path, s.Line)
+			}
+			detail += "; via " + strings.Join(via, ", ")
 		}
 		out = append(out, finding{key, f.Severity, fmt.Sprintf("%s: %s; fix: %s", where, detail, f.Fix), f, "", ""})
 	}
@@ -648,6 +671,16 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 	}()
 	zh := isZh(cfg)
 	all, sshUnchecked := checks(ctx, cfg, env, st, daily)
+	// Windows: blocks past their time, should their own task not have
+	// run (block_ip, winfirewall.go). Elsewhere nothing.
+	if _, err := tools.SweepWinBlocks(ctx); err != nil {
+		sshUnchecked += fmt.Sprintf(dt(zh, "winblock_sweep"), cutLine(mask(err.Error())))
+	}
+	// macOS: pf has no timeout per address; blocks past their time are
+	// removed here (block_ip, pffirewall.go).
+	if _, err := tools.SweepPfBlocks(ctx, time.Now()); err != nil {
+		sshUnchecked += fmt.Sprintf(dt(zh, "pfblock_sweep"), cutLine(mask(err.Error())))
+	}
 	unchecked := uncheckedSection(st.Profile.Risks, zh) + notYetSection(st.Profile.Risks, zh) + sshUnchecked // listed in every report, never pushed
 	if daily {
 		// Once a day: installed packages with vulnerabilities that are being exploited now.

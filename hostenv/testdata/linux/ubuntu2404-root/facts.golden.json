@@ -13634,16 +13634,20 @@
       "value": {
         "config_path": "/etc/ssh/sshd_config",
         "settings": {
+          "kbdinteractiveauthentication": "no",
           "passwordauthentication": "no",
           "permitemptypasswords": "no",
           "permitrootlogin": "prohibit-password",
           "port": "22",
           "pubkeyauthentication": "yes",
+          "usepam": "yes",
           "x11forwarding": "yes"
         },
         "hash": "bae64b7fd03f6fde",
         "set": [
+          "kbdinteractiveauthentication",
           "passwordauthentication",
+          "usepam",
           "x11forwarding"
         ],
         "match": "none"

@@ -20,7 +20,7 @@ New	byID	1	b96b02b90757		value level	SAFE	max over yielders: commutative while y
 New	byID	2	8a35339161b4		value level	SAFE	Memoized longest-path levels on an acyclic graph are the same whatever key is started first (same caveat: cycles forbidden by rules_test). The call not followed is the local closure level, which writes only yieldLevel.
 compileRule	maps.Values(c.args)	1				SAFE	The collected conditions are only read to set c.leading = true when one has a URL context; an OR over them, so order does not matter.
 compileRule	c.argsMore	1	9fb24ba553d6			SAFE	all is only scanned to set c.leading = true (any); no order-sensitive use.
-fileFuncs.varClasses	ff.byKey	1	ba40361159bc			SAFE	A name assigned two different classes anywhere ends in `two` and is deleted; every other name has a single class, so the final map is order-independent.
+fileFuncs.varClasses	ff.byKey	1	760b59889ec2			SAFE	A name assigned two different classes anywhere (assignedClasses) ends in `two` and is deleted; every other name has a single class, so the final map is order-independent.
 fileFuncs.varClasses	two	1	39747031b482			SAFE	Deletes from vcls; order-independent.
 fileFuncs.descendants	ff.classes()	1	0b54d6ddbdcd			SORTED	desc[a] lists are in map order, but their only user, this(), filters them with pure memoized checks (callsParent) and slices.Sort(subs) before building the union key and infos.
 fileFuncs.classes	ff.byKey	1	6a7d6e78d16d			SAFE	Builds a class set.
@@ -67,3 +67,6 @@ Project.ownMethodOnly	p.pkgs	1	8f7f0d76eb92			SAFE	Returns false when any packag
 Project.ownMethodOnly	p.files	1	a06671a0bdd3			SAFE	Adds each class's methods to the set p.methods; the set is the same in any order.
 Project.memberWritten	p.files	1	da2c7f9b1c7e			SAFE	Builds the set of names any file writes as a member; a set union does not depend on the order.
 Project.shadowed	p.funcs["php"]	1	206fe525b25e			SAFE	Returns true as soon as any key is name or ends with \\name (lower case); whether one does is the same in any order.
+Project.declUsed	p.files	1	ed899de65098			SAFE	Builds the set of declaration route models whose requires some file names; a set union does not depend on the order.
+Engine.scan	routeFns	1	91a939f2b053			SAFE	Sets viaProject when any handler comes from a declaration model the file's own names do not meet; whether any does is the same in every order.
+enumClasses	other	1	5b505ffd2ce1			SAFE	Deletes from out each name the file also declares otherwise or imports; set difference does not depend on the order.

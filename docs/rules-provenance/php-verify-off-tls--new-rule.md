@@ -55,4 +55,17 @@ The rule's samples, on base and on this change:
 - Not reviewed yet.
 
 ## Measurement
+VM A/B (12-07, base 057af12d, head fcc35ab7, each segment valid):
+- cves 31 → 32 caught (the new case, nukeviet), holdout 5 → 5, cves-ts 1 → 1; no report lost.
+- Reports of this rule outside its case, read by hand: 101 in 11 packages (each place in both
+  releases): froxlor, nukeviet's other files, houzez-property-feed, masterstudy-lms and motors
+  (the same bundled Mailchimp library), usc-e-shop (with its bundled tcpdf),
+  wp-ultimate-csv-importer, yeswiki, wp-event-aggregator, phpMyFAQ and composer. Every one is
+  `CURLOPT_SSL_VERIFYPEER`/`VERIFYHOST` set to `false` or `0`, or `'verify_peer' => false` in a
+  `stream_context_create` array, written in the code; none reads the switch from a variable.
+- E7: 131 → 134. The three are WordPress's bundled Requests library
+  (`wp-includes/Requests/src/Transport/Curl.php:194`, `:195`, `:202`), which turns the check off
+  only when its caller passes `verify => false` or `verifyname => false`: the library doing what
+  its caller asked, reported as written.
+- A check turned off in a test file is reported too, as for `python-verify-off-tls` (tier `info`).
 MEASUREMENT

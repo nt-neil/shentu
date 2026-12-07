@@ -305,7 +305,7 @@ var errNoLoginIndex = errors.New("no login index here")
 // entry read twice changes nothing judged.
 func updateLoginIndex(ctx context.Context) (*loginIndex, error) {
 	dir := attackStateDir
-	if !KeepLoginIndex || dir == "" || !journalAll() {
+	if !KeepLoginIndex || dir == "" || HostGOOS != "linux" || !journalAll() { // journald's index: Linux only
 		return nil, errNoLoginIndex
 	}
 	loginIndexMu.Lock()

@@ -122,7 +122,9 @@ agent, the folder, and whether it runs at load or is kept alive), `cron` (also p
 `version_fmt` `vr` means OSV spells rpm versions without a `0:` epoch. `alas` is matched against
 the release's public `updateinfo.xml` (cdn.amazonlinux.com), streamed. An unknown distribution has
 no `feed`; neither has Amazon Linux 1 (2018.03), past its end of life, so `package_vulns` answers
-cannot tell.
+cannot tell. RHEL itself, CentOS and Oracle Linux (`rhel`, `centos`, `ol`) have no feed yet either:
+`package_vulns` answers "cannot tell: … has no security data source here, so its packages are not
+checked (Rocky Linux and AlmaLinux are)", never that nothing was found.
 
 On Windows, `firewall.profiles` maps `Domain`, `Private` and `Public` to whether that profile is
 on, and `extra.active_profiles` lists the profiles in force now, comma-separated.
@@ -170,7 +172,7 @@ How detect uses them: [attack-detection.md](attack-detection.md#log-trust).
 
 ## macOS
 
-The darwin collector reads, as whoever runs it and never with sudo:
+The darwin collector reads, as whoever runs it (the launchd daemons run it as root):
 
 | fact | source |
 |---|---|
@@ -180,12 +182,15 @@ The darwin collector reads, as whoever runs it and never with sudo:
 | `services` | launchd jobs in `/Library/LaunchDaemons`, `/Library/LaunchAgents` and each login account's `~/Library/LaunchAgents` (wherever the home is; a link anywhere below the home is not followed); `/System` is Apple's sealed volume and is not reported. `exe` is `Program` or the first of `ProgramArguments`, whole; a daemon runs as its `UserName` (root when none); launchctl's overrides decide `disabled`: `/var/db/com.apple.xpc.launchd/disabled.plist` a daemon's, `disabled.<uid>.plist` that user's agents' (both readable by every user); one that cannot be read is said in the detail. With accounts unknown (dscl failed), user LaunchAgents are listed as not read. At most 64 arguments and 512 bytes of a command are kept (partial when cut) |
 | `processes` | `ps` (`comm` is the executable, `args` the masked command line, `etime` gives the start time); `partial` when the command lines were cut short or could not be read |
 | `accounts` | `dscl . -list /Users` (UniqueID, UserShell, NFSHomeDirectory) and the `admin` group; `partial`, saying which, when one of these queries fails |
-| `listeners` | `netstat -anv`; macOS may hide every Internet socket from a program's `netstat`, and then `lsof` lists this user's processes and the fact is `partial`; output past the cap is kept as far as read, `partial` |
+| `listeners` | `netstat -anv`; macOS may hide every Internet socket from a program's `netstat`, and then `lsof` lists them: every process's run as root (`ok`), this user's otherwise (`partial`); output past the cap is kept as far as read, `partial` |
+| `connections` (macOS only) | established TCP connections from the same `netstat -anv -p tcp` (`lsof -iTCP -sTCP:ESTABLISHED` when netstat shows no socket, `partial` unless root), counted: `established`, `by_remote` (the 50 busiest remote addresses), `other_remote` (connections to the rest), `by_local_port` (connections to a TCP listener's port, by that port: the 50 busiest named, `other_local_port` the rest), `outbound` (the others, from a temporary port: made from this Mac). Without the listeners nothing is told inbound: `partial`, all `outbound`. As root, `lsof` exiting 1 with errors, or address lines not understood, make it `partial` (the same for the listeners) |
+| `auth_events` | sshd's failed logins by source over 24 hours from the unified log, as `ssh_logins` reads it (`log show --info`, root's `sshd-session` and `sshd` only); `partial` (`output_truncated`) when events could not be read or log show's output was cut; not root and not an admin, `unknown` |
 | `persistence` | launchd jobs, `/etc/crontab`, `/usr/lib/cron/tabs` (root), periodic scripts, `/etc/periodic.conf(.local)` and `/etc/daily.local`, `weekly.local`, `monthly.local` listed line by line as `periodic_conf` (every line but blanks and plain comments: a `#` line with no quote, `$` or backtick, as a heredoc runs those; no shell is simulated), the files `periodic_conf_files` names (also when exported), `/etc/defaults/periodic.conf` left out only when it is a stock file (sha256 of Apple's published versions), the folders `local_periodic` names (also `export local_periodic=`), at jobs in `/usr/lib/cron/jobs` (`at_job`, root), `/Library/Security/SecurityAgentPlugins` (`security_agent_plugin`), `/Library/StartupItems` (`startup_item`), LoginHook and LogoutHook in `com.apple.loginwindow` (`login_hook`), sudoers (root), authorized_keys. Login items are not read at all (the Background Task Management store is not parsed, as root either), so the fact is always `partial` and says so; every location that could not be read is listed in the detail |
 | `firewall` | `socketfilterfw` (`backend`, `enabled`; `extra.block_all`, `extra.stealth`, `extra.mode`), `pfctl -s info` (`extra.pf` only: pf enabled with rules unread does not make the firewall enabled; `unknown` without root) |
 | `protections` | `csrutil status` (SIP), `spctl --status` (Gatekeeper), `fdesetup status` (FileVault) |
 | `antimalware` | XProtect: the newer of its two bundles gives version and signature age; `real_time` is assumed (macOS has no switch to turn XProtect off) and the detail says so. The `antimalware.stale_signatures` check allows XProtect 30 days |
 | `remote_access.ssh` | `/etc/ssh/sshd_config`, the Linux parser |
+| `remote_access.screen_sharing` (macOS only) | from the listeners and processes above, no command of its own: `screen_sharing` when tcp 5900 listens (launchd holds it while Screen Sharing is on), `remote_management` when `ARDAgent` runs or 3283 listens. Any program listening on tcp 5900 counts, so a VNC server the user runs there reads as Screen Sharing on. `partial` when the listeners are partial (off may be on) or the processes unknown (Remote Management judged by its port alone); `unknown` when the listeners are |
 
 `system_profiler` and `ioreg` are never on the allowlist: they print the serial number and the
 hardware UUID.
