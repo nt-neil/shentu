@@ -423,8 +423,9 @@ Chinese for the zh-TW pages; keep the two in step.
   (`s`, `get_session()`); httpx given a context whose check is off
   (`httpx.Client(verify=ctx)` after `ctx.verify_mode = ssl.CERT_NONE`); and urllib3's
   `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`.
-- `php-verify-off-tls` reads options kept in a variable only as an array literal written out in the
-  same function (`$opts = array(CURLOPT_SSL_VERIFYPEER => false); curl_setopt_array($ch, $opts)`).
+- `php-verify-off-tls` reads a variable only for a value written out in the same function: a whole
+  array (`$opts = array(CURLOPT_SSL_VERIFYPEER => false); curl_setopt_array($ch, $opts)`) or a
+  single value (`$verify = false; curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $verify)`).
   It does not read options set one index at a time (`$opts[CURLOPT_SSL_VERIFYPEER] = false`),
   passed in from another function (`function open($url, $opts)`) or kept in a class property
   (`stream_context_create($this->opts)`), WordPress's `'sslverify' => false` or Guzzle's
