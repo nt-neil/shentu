@@ -81,3 +81,12 @@ func TestCloudInitSudoWithSSHPassword(t *testing.T) {
 		}
 	}
 }
+
+// FreeBSD's sshd defaults are known: its stock config (nothing set) takes
+// passwords through PAM, so cloud-init's sudo rule pairs with yes (S-390-3).
+func TestSSHPasswordLoginFreeBSDDefaults(t *testing.T) {
+	c := hostenv.SSHConfig{Settings: hostenv.FreeBSDSSHDDefaults(), Match: "none"}
+	if got := sshPasswordLogin(c, "freebsd"); got != "yes" {
+		t.Errorf("freebsd stock: %s", got)
+	}
+}

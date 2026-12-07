@@ -163,6 +163,7 @@ type argCond struct {
 	minLen         int    // literal: the shortest string that counts
 	exclude        []*regexp.Regexp
 	unlessAt       string   // where unless looks: "" anywhere, "start", "top" (rules.Args.UnlessAt)
+	whenAt         string   // where when looks: "" anywhere, "top" (rules.Args.WhenAt)
 	receiver       []*pat   // a method sink counts only on a receiver these name (receiver.go)
 	handle         int      // with receiver, for a function sink: the argument (from 1) holding the handle (handle.go)
 	handleRecv     []string // with handle: receiver as written, one per pattern of receiver
@@ -340,7 +341,7 @@ func compileRule(r rules.Rule) (*crule, error) {
 		}
 	}
 	for _, a := range r.Args {
-		ac := &argCond{arg: a.Arg, name: a.Name, whole: a.Whole, leading: a.Leading, literal: a.Literal, notLiteral: a.NotLiteral, fixedExt: a.FixedExt, notArray: a.NotArray, recvNames: a.ReceiverNames, identPh: a.IdentPlaceholder, key: a.Key, keys: a.Keys, minLen: a.MinLen, unlessAt: a.UnlessAt,
+		ac := &argCond{arg: a.Arg, name: a.Name, whole: a.Whole, leading: a.Leading, literal: a.Literal, notLiteral: a.NotLiteral, fixedExt: a.FixedExt, notArray: a.NotArray, recvNames: a.ReceiverNames, identPh: a.IdentPlaceholder, key: a.Key, keys: a.Keys, minLen: a.MinLen, unlessAt: a.UnlessAt, whenAt: a.WhenAt,
 			unlessImports: a.UnlessImports, importsNot: a.UnlessImportsNot, markup: a.Markup, handle: a.Handle}
 		if a.Handle > 0 {
 			ac.handleRecv = a.Receiver
@@ -350,6 +351,10 @@ func compileRule(r rules.Rule) (*crule, error) {
 			return nil, fmt.Errorf("args: unless_at %q is not start or top", a.UnlessAt)
 		case a.UnlessAt != "" && len(a.Unless) == 0:
 			return nil, fmt.Errorf("args: unless_at needs unless")
+		case a.WhenAt != "" && a.WhenAt != "top":
+			return nil, fmt.Errorf("args: when_at %q is not top", a.WhenAt)
+		case a.WhenAt != "" && len(a.When) == 0:
+			return nil, fmt.Errorf("args: when_at needs when")
 		case len(a.UnlessImportsNot) > 0 && len(a.UnlessImports) == 0:
 			return nil, fmt.Errorf("args: unless_imports_not needs unless_imports")
 		case a.Markup && len(a.Context) == 0:
@@ -581,16 +586,23 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 	}
 	tree := parse(base, toks, b)
 	ff := newFileFuncs(collectFuncs(tree, base), base)
-	routeFns := e.handlers(base, toks, tree, ff) // functions a framework calls with request data (routes.go)
+	routeFns := e.handlers(base, toks, tree, ff, proj) // functions a framework calls with request data (routes.go)
 	local := len(routeFns)
 	routeFns = e.projectHandlers(proj, path, ff, routeFns) // ... registered in another file (urls.py, routes/web.php)
 	viaProject := len(routeFns) > local
+	for _, sd := range routeFns { // a declaration model this file's own names do not meet: the project's do (Project.declUsed)
+		if sd.route != nil && sd.route.r.Declares() && !namesAny(toks, sd.route.requires) {
+			viaProject = true
+			break
+		}
+	}
 	var hooks []hookRef
 	var retCls map[string]string
 	var props map[string]map[string]string
 	if base == "php" {
 		hooks = hookRefs(tree)                                        // add_filter / add_action: apply_filters and do_action call these (hooks.go)
 		retCls, props = retClasses(toks, ff.byKey), propClasses(toks) // receivers typed by what a call returns or a property holds (rettypes.go)
+		ff.props = props
 	}
 	mws := koaMiddleware(base, toks, tree, ff, proj) // Koa's app.use(fn): fn's context is followed as a handler's (reqalias.go)
 	defs := phpDefines(base, toks)

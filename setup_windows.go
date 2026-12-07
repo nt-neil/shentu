@@ -349,4 +349,4 @@ var settingsWhere = [2]string{`%ProgramData%\Shentu\ (secrets in its env file, S
 	`%ProgramData%\Shentu\（機密在其中的 env 檔，只有 SYSTEM 和 Administrators 能讀）`}
 
 // firewallNote: Windows Firewall is always there.
-func firewallNote(*wiz) string { return "" }
+func firewallNote(context.Context, *wiz, *bufio.Reader, *Config) string { return "" }

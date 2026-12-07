@@ -1,13 +1,18 @@
 package hostenv
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"path"
+	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -67,7 +72,9 @@ var (
 	// volume ids) and email addresses (Apple ID, iCloud) identify a machine
 	// or a person whatever the user and host lists say.
 	dotLocalRe = regexp.MustCompile(`\b[A-Za-z0-9][A-Za-z0-9.-]*\.local\b`)
-	uuidRe     = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
+	// vuxmlURL is a whole VuXML advisory address, as pkg audit writes it.
+	vuxmlURL = regexp.MustCompile(`^https://vuxml\.FreeBSD\.org/freebsd/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.html$`)
+	uuidRe   = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 	// A path in a person's home names their projects and clients; only the
 	// parts the collectors read keep their names.
 	// The rest of a home path runs to the end of the field: a name may hold
@@ -93,6 +100,33 @@ func skipIP(e *entry) bool {
 	return e.Path == "/lib/apk/db/installed" || strings.HasSuffix(e.Path, "os-release")
 }
 
+// macVersionDir: below Homebrew's Cellar and Caskroom, folders are named
+// by version (Cellar/openjdk/27.0.1.1). Only the path and the names in a
+// folder keep four dotted numbers; what files hold is masked as any.
+func macVersionDir(p string) bool {
+	return strings.Contains(p, "/Cellar/") || strings.Contains(p, "/Caskroom/")
+}
+
+// macVersionPlist: a bundle's Info.plist and SystemVersion.plist, whose
+// version keys (macVersionKeys) keep four dotted numbers; their other
+// values are masked as any.
+func macVersionPlist(p string) bool {
+	return strings.HasSuffix(p, "/Contents/Info.plist") || strings.HasSuffix(p, "/SystemVersion.plist")
+}
+
+var macVersionKeys = map[string]bool{
+	"CFBundleShortVersionString": true, "CFBundleVersion": true,
+	"ProductVersion": true, "ProductBuildVersion": true, "ProductUserVisibleVersion": true,
+	"LSMinimumSystemVersion": true, "MinimumOSVersion": true, "BuildMachineOSBuild": true,
+	"DTPlatformVersion": true, "DTPlatformBuild": true, "DTSDKBuild": true, "DTXcode": true, "DTXcodeBuild": true,
+}
+
+// unmaskable is what a binary plist that could not be decoded, or written
+// back masked, is kept as: its bytes are never masked as text (names its
+// length bytes join to, "Vrunner", slip past), and a replay reads it as
+// not recorded.
+const unmaskable = "shentu: a binary plist that could not be masked\n"
+
 // skipUser lists contents where a user-name match would mangle facts
 // (a user called "rocky" on Rocky Linux).
 func skipUser(e *entry) bool { return e.Op == "file" && strings.HasSuffix(e.Path, "os-release") }
@@ -109,7 +143,7 @@ func (m *Masker) init() {
 				list = append(list, n)
 			}
 		}
-		sort.Slice(list, func(i, j int) bool { return len(list[i]) > len(list[j]) }) // longest first: FQDN before short
+		sort.SliceStable(list, func(i, j int) bool { return len(list[i]) > len(list[j]) }) // longest first: FQDN before short; ties as given
 		for i, n := range list {
 			m.repl = append(m.repl, pair{regexp.MustCompile(`\b` + regexp.QuoteMeta(n) + `\b`), fmt.Sprintf("%s%d", prefix, i+1), hwIDRe.MatchString(n)})
 		}
@@ -119,6 +153,9 @@ func (m *Masker) init() {
 }
 
 func (m *Masker) apply(entries []*entry) []*entry {
+	// Sorted first, so names found in the entries (Windows) are numbered
+	// the same way at every recording of the same data.
+	sort.Slice(entries, func(i, j int) bool { return entries[i].key() < entries[j].key() })
 	m.Users = append(m.Users, winMaskPrep(entries)...)
 	m.init()
 	if m.DropArgs {
@@ -129,12 +166,12 @@ func (m *Masker) apply(entries []*entry) []*entry {
 	sort.Slice(entries, func(i, j int) bool { return entries[i].key() < entries[j].key() })
 	for _, e := range entries {
 		isSudoers := e.Op == "file" && sudoers[e.Path]
-		e.Path = m.text(e.Path, !winSkipIP(e), true)
+		e.Path = m.text(e.Path, !winSkipIP(e) && !macVersionDir(e.Path), true)
 		for i := range e.Argv {
 			e.Argv[i] = m.text(e.Argv[i], true, true)
 		}
 		for i := range e.Names {
-			e.Names[i] = m.text(e.Names[i], true, true)
+			e.Names[i] = m.text(e.Names[i], !macVersionDir(e.Path), true)
 		}
 		e.Target = m.text(e.Target, true, true)
 		e.Stderr = m.text(e.Stderr, true, true)
@@ -143,6 +180,25 @@ func (m *Masker) apply(entries []*entry) []*entry {
 		}
 		if e.data == nil {
 			continue
+		}
+		// Masked as text, a binary plist breaks (its offsets move) and keeps
+		// names its length bytes join to ("Vrunner"): its strings are masked
+		// one by one and it is kept as an XML plist, or, when that cannot be
+		// done, not kept at all. A version plist is decoded too, XML or
+		// not, for its version keys.
+		binary, versions := bytes.HasPrefix(e.data, []byte("bplist00")), e.Op == "file" && macVersionPlist(e.Path)
+		if binary || versions {
+			if v, err := ParsePlist(e.data); err == nil {
+				if b, err := encodePlistXML(m.plistValue(v, !skipIP(e), !skipUser(e), versions)); err == nil {
+					e.data = b
+					continue
+				}
+			}
+			if binary {
+				e.data, e.Err = []byte(unmaskable), "unmaskable"
+				continue
+			}
+			// An XML version plist not understood: masked as text, versions too.
 		}
 		s := string(e.data)
 		switch {
@@ -155,9 +211,16 @@ func (m *Masker) apply(entries []*entry) []*entry {
 		case e.Op == "cmd" && baseName(e.Argv[0]) == "lsof" && strings.Contains(strings.Join(e.Argv, " "), "-F"):
 			s = m.lsofFields(s) // "n192.0.2.1:22": the field letter hides the address from \b
 		}
-		if isSudoers {
+		switch {
+		case isSudoers:
 			s = m.textWith(MaskSudoers, s, !skipIP(e), !skipUser(e)) // sudo's tags kept in its rules
-		} else {
+		case e.Op == "cmd" && slices.Equal(e.Argv, pkgAuditArgv):
+			s = m.pkgAudit(s, !skipIP(e), !skipUser(e))
+		case e.Op == "file" && e.Path == "/etc/nsswitch.conf":
+			// S-388-2: "passwd: files" names a database, not a password;
+			// hosts, users and addresses are still masked.
+			s = m.textWith(func(t string) string { return t }, s, !skipIP(e), !skipUser(e))
+		default:
 			s = m.text(s, !skipIP(e), !skipUser(e))
 		}
 		e.data = []byte(s)
@@ -184,6 +247,10 @@ func (m *Masker) textWith(maskSecrets func(string) string, s string, ips, users 
 		}
 		return m.same(t, "user%d@example.com")
 	})
+	// Every 8-4-4-4-12 hex run is masked, wherever it sits (S-392-4,
+	// N-394-1): \b kept one right after a letter, digit or _, and a check
+	// for hex around it kept "1<id>" and "<id>deadbeef". A public name of
+	// that shape (a firmware file) is masked too.
 	s = uuidRe.ReplaceAllStringFunc(s, func(t string) string { return m.same(strings.ToUpper(t), "00000000-0000-0000-0000-%012d") })
 	// Names that hold an id's shape go first, whole; then the ids, so a
 	// short name (f3) can no longer split one; then the other names.
@@ -706,4 +773,147 @@ func sudoersFiles(entries []*entry) map[string]bool {
 		}
 	}
 	return files
+}
+
+// plistValue masks every string of a decoded property list, keys too;
+// with versions, the values of macVersionKeys keep four dotted numbers.
+func (m *Masker) plistValue(v any, ips, users, versions bool) any {
+	switch t := v.(type) {
+	case string:
+		return m.text(t, ips, users)
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, x := range t {
+			out[m.text(k, ips, users)] = m.plistValue(x, ips && !(versions && macVersionKeys[k]), users, versions)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, x := range t {
+			out[i] = m.plistValue(x, ips, users, versions)
+		}
+		return out
+	case []byte:
+		return []byte(m.text(string(t), ips, users))
+	}
+	return v
+}
+
+// pkgAudit masks pkg audit's JSON answer string by string, keys too, but
+// keeps an issue's url that is a whole VuXML address: the id names a
+// published advisory, not this machine (N-392-1). The same text anywhere
+// else is masked. An answer that is not one JSON object, or names a key
+// twice in an object (the value decoding drops would go unread: N-392-2),
+// is masked as text. Kept as written only when nothing was masked and the
+// text, less the urls kept, has nothing the text masking would change.
+func (m *Masker) pkgAudit(s string, ips, users bool) string {
+	if !JSONUniqueKeys([]byte(s)) {
+		return m.text(s, ips, users)
+	}
+	dec := json.NewDecoder(strings.NewReader(s))
+	dec.UseNumber()
+	var top any
+	if dec.Decode(&top) != nil || dec.Decode(new(any)) != io.EOF {
+		return m.text(s, ips, users)
+	}
+	if _, ok := top.(map[string]any); !ok {
+		return m.text(s, ips, users)
+	}
+	var kept []string
+	var walk func(v any, path []string) any
+	walk = func(v any, path []string) any {
+		switch x := v.(type) {
+		case string:
+			if len(path) == 5 && path[0] == "packages" && path[2] == "issues" && path[4] == "url" && vuxmlURL.MatchString(x) {
+				kept = append(kept, x)
+				return x
+			}
+			return m.text(x, ips, users)
+		case map[string]any:
+			out := make(map[string]any, len(x))
+			for k, e := range x {
+				out[m.text(k, ips, users)] = walk(e, append(slices.Clip(path), k))
+			}
+			return out
+		case []any:
+			out := make([]any, len(x))
+			for i, e := range x {
+				out[i] = walk(e, append(slices.Clip(path), "[]"))
+			}
+			return out
+		}
+		return v
+	}
+	masked := walk(top, nil)
+	if reflect.DeepEqual(masked, top) {
+		rest := s
+		for _, u := range kept {
+			rest = strings.ReplaceAll(rest, u, "")
+		}
+		if m.text(rest, ips, users) == rest { // a second look, at the text as written
+			return s
+		}
+	}
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(masked) != nil {
+		return m.text(s, ips, users)
+	}
+	return strings.TrimSuffix(b.String(), "\n") + s[len(strings.TrimRight(s, "\n")):]
+}
+
+// JSONUniqueKeys says whether b is JSON in which no object names a key
+// twice. Decoding keeps the last of a repeated key and drops the others
+// unseen: a reader that must see every value refuses such input.
+func JSONUniqueKeys(b []byte) bool {
+	type frame struct {
+		obj     bool
+		wantKey bool
+		keys    map[string]bool
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var st []*frame
+	valueDone := func() {
+		if n := len(st); n > 0 && st[n-1].obj {
+			st[n-1].wantKey = true
+		}
+	}
+	for {
+		t, err := dec.Token()
+		if err == io.EOF {
+			return len(st) == 0
+		}
+		if err != nil {
+			return false
+		}
+		if n := len(st); n > 0 && st[n-1].obj && st[n-1].wantKey {
+			if d, ok := t.(json.Delim); ok && d == '}' {
+				st = st[:n-1]
+				valueDone()
+				continue
+			}
+			k, ok := t.(string)
+			if !ok || st[n-1].keys[k] {
+				return false
+			}
+			st[n-1].keys[k], st[n-1].wantKey = true, false
+			continue
+		}
+		switch t {
+		case json.Delim('{'):
+			st = append(st, &frame{obj: true, wantKey: true, keys: map[string]bool{}})
+		case json.Delim('['):
+			st = append(st, &frame{})
+		case json.Delim(']'):
+			if len(st) == 0 {
+				return false
+			}
+			st = st[:len(st)-1]
+			valueDone()
+		default:
+			valueDone()
+		}
+	}
 }

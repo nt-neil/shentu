@@ -22,12 +22,22 @@ var windowsSupported = map[string]bool{
 // empty, which must not pass for clean. The platform's own readers are
 // for later.
 var darwinSupported = map[string]bool{
-	"package_vulns": true, "app_vulns": true, "app_code_audit": true, "site_profile": true, "notify": true,
+	"attack_attempts": true, // M4: what detection kept from Homebrew's web logs (unverified)
+	"package_vulns":   true, "app_vulns": true, "app_code_audit": true, "site_profile": true, "notify": true,
 	"listening_ports": true, "processes": true, // M0: hostenv's darwin collector (netstat/lsof, ps)
 	"accounts_audit": true,                      // M0: dscl, authorized_keys, sudoers when readable
 	"file_changes":   true, "cert_expiry": true, // M0: ctime and owners on macOS; Homebrew's certbot
-	"log_search": true, // M0: macOS's and Homebrew's text logs (not the unified log)
-	"ssh_logins": true, // M0: sshd's events in the unified log (log show; root or the admin group)
+	"log_search": true,                     // M0: macOS's and Homebrew's text logs (not the unified log)
+	"ssh_logins": true,                     // M0: sshd's events in the unified log (log show; root or the admin group)
+	"block_ip":   true, "unblock_ip": true, // M3: pf, anchor com.apple/shentu (pffirewall.go)
+}
+
+// freebsdSupported are the tools with a real result on FreeBSD so far.
+var freebsdSupported = map[string]bool{
+	"package_vulns": true,                     // F2: pkg audit against the host's VuXML (freebsdvulns.go)
+	"ssh_logins":    true,                     // F4: sshd's lines in /var/log/auth.log (unverified, as Linux's text logs)
+	"block_ip":      true, "unblock_ip": true, // F4: pf, anchor "shentu" (pffirewall.go)
+	"attack_attempts": true, // F4: what detection kept from the default nginx and Apache logs (unverified)
 }
 
 // SupportedOn says whether tool name gives a real result on goos.
@@ -39,6 +49,8 @@ func SupportedOn(name, goos string) bool {
 		return windowsSupported[name]
 	case "darwin":
 		return darwinSupported[name]
+	case "freebsd":
+		return freebsdSupported[name]
 	}
 	return false
 }

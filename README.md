@@ -133,8 +133,10 @@ macOS 15 and later (Apple silicon and Intel), checked on GitHub-hosted macos-15 
 `sudo ./install.sh` in the unpacked `shentu_darwin_arm64.tar.gz` (or `_amd64`). It puts `shentu` in
 `/usr/local/shentu/bin` and starts `sudo /usr/local/shentu/bin/shentu setup`, which turns on the
 patrol, the daily report and the bot as LaunchDaemons. Run it with sudo by that full path:
-`/usr/local/bin` may belong to a user (Homebrew), who could replace the link there. The read-only survey, patrol, daily report and bot work; blocking IPs
-and web attack detection are not available on macOS yet. The binary is not signed or notarized.
+`/usr/local/bin` may belong to a user (Homebrew), who could replace the link there. The read-only survey, patrol, daily report and bot work, and blocking IPs
+with pf (setup asks to turn pf on; a block is lifted up to 30 minutes late);
+web attack detection reads Homebrew's nginx and Apache logs, as unverified sources (reported, never enough
+alone to block). The binary is not signed or notarized.
 Step by step: [packaging/macos/INSTALL.md](packaging/macos/INSTALL.md).
 
 **Which model should I use?** [Choosing a model](docs/models.md) compares 14 models on the same

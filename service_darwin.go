@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/nt-neil/shentu/tools"
 )
@@ -26,6 +25,7 @@ type launchJob struct {
 	args  []string // after the binary
 	log   string   // in launchLogDir
 	when  string   // the plist keys that say when it runs
+	prog  string   // the program, when not Shentu's binary
 }
 
 const labelPrefix = "com.github.nt-neil.shentu."
@@ -33,15 +33,15 @@ const labelPrefix = "com.github.nt-neil.shentu."
 var (
 	patrolJobs = []launchJob{
 		{labelPrefix + "patrol", []string{"patrol"}, "patrol.log",
-			"\t<key>StartInterval</key>\n\t<integer>1800</integer>\n\t<key>ProcessType</key>\n\t<string>Background</string>\n"},
+			"\t<key>StartInterval</key>\n\t<integer>1800</integer>\n\t<key>ProcessType</key>\n\t<string>Background</string>\n", ""},
 		{labelPrefix + "daily", []string{"patrol", "--daily"}, "daily.log",
-			"\t<key>StartCalendarInterval</key>\n\t<dict>\n\t\t<key>Hour</key>\n\t\t<integer>9</integer>\n\t\t<key>Minute</key>\n\t\t<integer>0</integer>\n\t</dict>\n\t<key>ProcessType</key>\n\t<string>Background</string>\n"},
+			"\t<key>StartCalendarInterval</key>\n\t<dict>\n\t\t<key>Hour</key>\n\t\t<integer>9</integer>\n\t\t<key>Minute</key>\n\t\t<integer>0</integer>\n\t</dict>\n\t<key>ProcessType</key>\n\t<string>Background</string>\n", ""},
 	}
 	// The bot is started at load and again 30 seconds after it fails, as
 	// shentu-bot.service is (Restart=on-failure, RestartSec=30).
 	botJobs = []launchJob{
 		{labelPrefix + "bot", []string{"bot"}, "bot.log",
-			"\t<key>RunAtLoad</key>\n\t<true/>\n\t<key>KeepAlive</key>\n\t<dict>\n\t\t<key>SuccessfulExit</key>\n\t\t<false/>\n\t</dict>\n\t<key>ThrottleInterval</key>\n\t<integer>30</integer>\n"},
+			"\t<key>RunAtLoad</key>\n\t<true/>\n\t<key>KeepAlive</key>\n\t<dict>\n\t\t<key>SuccessfulExit</key>\n\t\t<false/>\n\t</dict>\n\t<key>ThrottleInterval</key>\n\t<integer>30</integer>\n", ""},
 	}
 )
 
@@ -63,7 +63,7 @@ const newsyslogLine = "# Shentu's launchd logs (shentu service install)\n" +
 
 const serviceUsage = "usage: sudo " + darwinShentu + " service install|uninstall|start|stop|status [--bot]"
 
-func serviceCommand(ctx context.Context, _ *Config, _ *tools.Env, args []string) error {
+func serviceCommand(ctx context.Context, cfg *Config, _ *tools.Env, args []string) error {
 	jobs := patrolJobs
 	if len(args) == 2 && args[1] == "--bot" {
 		jobs, args = botJobs, args[:1]
@@ -83,7 +83,14 @@ func serviceCommand(ctx context.Context, _ *Config, _ *tools.Env, args []string)
 	switch args[0] {
 	case "install":
 		return installJobs(ctx, jobs)
+	case "pf-on": // pfJob, at every start (pfboot_darwin.go)
+		return pfOn(ctx, cfg)
 	case "uninstall":
+		if jobs[0].label == patrolJobs[0].label { // block_ip's blocks and pf go with the patrol
+			if err := uninstallPf(ctx, cfg); err != nil {
+				return err
+			}
+		}
 		return uninstallJobs(ctx, jobs)
 	case "start":
 		for _, j := range jobs {
@@ -124,6 +131,9 @@ func (j launchJob) plist(exe string) []byte {
 	b.WriteString("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n")
 	fmt.Fprintf(&b, "\t<key>Label</key>\n\t<string>%s</string>\n", j.label)
 	b.WriteString("\t<key>ProgramArguments</key>\n\t<array>\n")
+	if j.prog != "" {
+		exe = j.prog
+	}
 	for _, a := range append([]string{exe}, j.args...) {
 		fmt.Fprintf(&b, "\t\t<string>%s</string>\n", esc(a))
 	}
@@ -134,32 +144,6 @@ func (j launchJob) plist(exe string) []byte {
 	fmt.Fprintf(&b, "\t<key>Umask</key>\n\t<integer>63</integer>\n\t<key>StandardOutPath</key>\n\t<string>%s</string>\n\t<key>StandardErrorPath</key>\n\t<string>%s</string>\n", log, log)
 	b.WriteString("</dict>\n</plist>\n")
 	return b.Bytes()
-}
-
-// trustedBinary: launchd runs exe as root, so exe and every folder above it
-// must be root's alone (owner root, no write for group or others), or the
-// user who could replace it would run code as root. Homebrew's
-// /usr/local/bin on Intel Macs is a user's: install.sh puts Shentu in
-// /usr/local/shentu/bin instead.
-func trustedBinary(exe string) error {
-	for p := exe; ; p = filepath.Dir(p) {
-		fi, err := os.Lstat(p)
-		if err != nil {
-			return err
-		}
-		st, ok := fi.Sys().(*syscall.Stat_t)
-		switch {
-		case fi.Mode()&fs.ModeSymlink != 0:
-			return fmt.Errorf("%s is a link", p)
-		case !ok || st.Uid != 0:
-			return fmt.Errorf("%s is not owned by root", p)
-		case fi.Mode().Perm()&0o022 != 0:
-			return fmt.Errorf("%s may be written by its group or others (mode %v)", p, fi.Mode().Perm())
-		}
-		if p == "/" || p == filepath.Dir(p) {
-			return nil
-		}
-	}
 }
 
 // installJobs writes the jobs' plists (root's, 0644, as launchd requires)
@@ -198,27 +182,6 @@ func installJobs(ctx context.Context, jobs []launchJob) error {
 		}
 	}
 	return nil
-}
-
-// writeRootFile replaces p with b, mode 0644, by a rename in its folder.
-func writeRootFile(p string, b []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(p), ".shentu-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(b); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(0o644); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), p)
 }
 
 // loadJob loads j into launchd's system domain if it is not, and enables it.
