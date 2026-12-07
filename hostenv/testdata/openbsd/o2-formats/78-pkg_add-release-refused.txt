@@ -1,0 +1,25 @@
+$ env PKG_PATH=https://cdn.openbsd.org/pub/OpenBSD/7.8/packages-stable/amd64/:http://127.0.0.1:9/pub/OpenBSD/7.8/packages/amd64/ /usr/sbin/pkg_add -u -n -v
+http://127.0.0.1:9/pub/OpenBSD/7.8/packages/amd64/: ftp: connect: Connection refused
+http://127.0.0.1:9/pub/OpenBSD/7.8/packages/amd64/: empty
+Update candidates: anubis-1.22.0v0 -> anubis-1.24.0v0
+anubis-1.22.0v0->1.24.0v0 (processing)(pretending) 
+anubis-1.22.0v0 (hashing)(pretending) 
+anubis-1.24.0v0 (tieing)(pretending) 
+anubis-1.24.0v0 (extracting)(pretending) 
+anubis-1.24.0v0 (skipping)(pretending) 
+anubis-1.22.0v0 (deleting)(pretending) 
+anubis-1.24.0v0 (installing)(pretending) 
+The existing file /etc/anubis.env has NOT been changed
+(but it seems to match the sample file /usr/local/share/examples/anubis/anubis.env.default)
+Adding anubis-1.22.0v0->1.24.0v0(pretending) 
+Update candidates: libffi-3.5.2p0 -> libffi-3.5.2p0
+libffi-3.5.2p0->3.5.2p0 (processing)(pretending) 
+Update candidates: python-3.12.13 -> python-3.12.13
+python-3.12.13->3.12.13 (processing)(pretending) 
+Update candidates: xz-5.8.3 -> xz-5.8.3
+python-3.12.13:xz-5.8.3->5.8.3 (processing)(pretending) 
+Update candidates: sqlite3-3.50.7p0 -> sqlite3-3.50.7p0
+python-3.12.13:sqlite3-3.50.7p0->3.50.7p0 (processing)(pretending) 
+python-3.12.13->3.12.13 (processing)(pretending) 
+Couldn't find updates for bzip2-1.0.8p0 gettext-runtime-0.23.1 glib2-2.84.4 libb2-0.98.1v0 libiconv-1.17 lz4-1.10.0 pcre2-10.44 py3-packaging-25.0 rsync-3.4.1 sshfs-fuse-2.10 tree-0.62 updatedb-0p0 zstd-1.5.7p0
+exit=1
