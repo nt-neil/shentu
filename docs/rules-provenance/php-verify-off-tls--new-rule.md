@@ -31,8 +31,18 @@ Kind: cve
     out too (round 1 of review, N-402-1; the four-argument form is N-402-2).
 - Not reported: a switch read from configuration (`(bool) $config['verify_peer_ssl']`), the
   checks on, other options set to false (`CURLOPT_SSL_VERIFYSTATUS`).
-- Known limits: options kept in a variable (`$opts = [...]`, `curl_setopt_array($ch, $opts)`)
-  are not read; WordPress's `'sslverify' => false` and Guzzle's `'verify' => false` are not
+- Options kept in a variable (`rules/engine/phpverifyofftls_test.go` pins each form):
+  - written out in the same function and passed by name is read, as written in the call:
+    `$opts = array(CURLOPT_SSL_VERIFYPEER => false); curl_setopt_array($ch, $opts)`,
+    `$opts = ['ssl' => ['verify_peer' => false]]; stream_context_create($opts)`, and
+    `$verify = false; curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $verify)`;
+  - a name set again later (`$verify = false;` then `$verify = true;` under a condition) is not
+    reported, nor is `$config['verify_ssl'] ?? false`;
+  - passed in as a parameter from another function (`function open($url, $opts)`) is not read (a
+    known limit);
+  - read from configuration (`'verify_peer' => $config['verify_ssl']`, `get_option(...)`) is not
+    reported.
+- Known limits: options passed in from another function, as above; WordPress's `'sslverify' => false` and Guzzle's `'verify' => false` are not
   in this rule (not in the case); a mixed case other than these three (`fAlSe`) is not read.
 - Known false positive: the ssl option is read wherever it is in the array, so
   `stream_context_create(['http' => ['verify_peer' => false]])`, which turns nothing off, is
@@ -71,6 +81,14 @@ VM A/B (12-07, base 057af12d, head fcc35ab7, each segment valid):
   wp-ultimate-csv-importer, yeswiki, wp-event-aggregator, phpMyFAQ and composer. Every one is
   `CURLOPT_SSL_VERIFYPEER`/`VERIFYHOST` set to `false` or `0`, or `'verify_peer' => false` in a
   `stream_context_create` array, written in the code; none reads the switch from a variable.
+- After review round 1 (VM A/B 12-08, base ad7d99cc, head 1a964dd2, each segment valid, the
+  mini's load at most 3.59): cves 32 → 33 caught (nukeviet), holdout 6 → 6, cves-ts 1 → 1; no
+  report lost, against the base or against fcc35ab7. The head adds 10 reports to fcc35ab7's, 6
+  places in both releases, all written in capitals: wp-ultimate-csv-importer (`curl_setopt` and
+  `curl_setopt_array` with `FALSE`), zero-bs-crm (four `stream_context_create` arrays for Dompdf,
+  `'verify_peer' => FALSE`, `'allow_self_signed' => TRUE`) and wp2leads, whose array is written
+  out in the same function and passed as `stream_context_create($contextOptions)`. No
+  four-argument `stream_context_set_option` is in the corpus. E7 as above (134).
 - E7: 131 → 134. The three are WordPress's bundled Requests library
   (`wp-includes/Requests/src/Transport/Curl.php:194`, `:195`, `:202`), which turns the check off
   only when its caller passes `verify => false` or `verifyname => false`: the library doing what
