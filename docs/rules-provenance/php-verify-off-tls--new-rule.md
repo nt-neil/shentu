@@ -32,18 +32,26 @@ Kind: cve
 - Not reported: a switch read from configuration (`(bool) $config['verify_peer_ssl']`), the
   checks on, other options set to false (`CURLOPT_SSL_VERIFYSTATUS`).
 - Options kept in a variable (`rules/engine/phpverifyofftls_test.go` pins each form):
-  - written out in the same function and passed by name is read, as written in the call:
+  - an array literal written out in the same function and passed by name is read, as written in
+    the call:
     `$opts = array(CURLOPT_SSL_VERIFYPEER => false); curl_setopt_array($ch, $opts)`,
     `$opts = ['ssl' => ['verify_peer' => false]]; stream_context_create($opts)`, and
     `$verify = false; curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $verify)`;
   - a name set again later (`$verify = false;` then `$verify = true;` under a condition) is not
     reported, nor is `$config['verify_ssl'] ?? false`;
-  - passed in as a parameter from another function (`function open($url, $opts)`) is not read (a
-    known limit);
+  - set one index at a time (`$opts = array(); $opts[CURLOPT_SSL_VERIFYPEER] = false;
+    curl_setopt_array($ch, $opts)`) is not read (a known limit, review 2 N-402-3);
+  - an array literal with `false` later set to `true` by index (`$opts[CURLOPT_SSL_VERIFYPEER] =
+    true;`) is still reported (a known false positive, S-402-5);
+  - passed in from elsewhere, as a parameter from another function (`function open($url, $opts)`)
+    or a class property (`stream_context_create($this->opts)`), is not read (a known limit,
+    S-402-6);
   - read from configuration (`'verify_peer' => $config['verify_ssl']`, `get_option(...)`) is not
     reported.
-- Known limits: options passed in from another function, as above; WordPress's `'sslverify' => false` and Guzzle's `'verify' => false` are not
+- Known limits: options set one index at a time, or passed in from another function or a class
+  property, as above; WordPress's `'sslverify' => false` and Guzzle's `'verify' => false` are not
   in this rule (not in the case); a mixed case other than these three (`fAlSe`) is not read.
+- Known false positive: `false` in an array literal later set to `true` by index, as above.
 - Known false positive: the ssl option is read wherever it is in the array, so
   `stream_context_create(['http' => ['verify_peer' => false]])`, which turns nothing off, is
   reported, as `python-verify-off-tls` reports a nested `verify=False`.
@@ -71,6 +79,11 @@ The rule's samples, on base and on this change:
 - Round 1 (第二期審查, cc78fd94): B0 N2 S3. Fixed: `FALSE`/`TRUE` in capitals (N-402-1), the
   four-argument `stream_context_set_option` (N-402-2); the `'http'` false positive and the known
   issues written in the CHANGELOG (S-402-1, S-402-3); a stray marker removed (S-402-2).
+- Round 2 (17ec1350, after the VM run and the integ merge): B0 N1 S3, documents and tests only (the
+  rule and the engine unchanged, so the VM run stands). Options set one index at a time written as a
+  known limit (N-402-3); `false` later set to `true` by index as a known false positive (S-402-5); a
+  class property joined to options passed in from elsewhere (S-402-6); each pinned in
+  `rules/engine/phpverifyofftls_test.go`. The test keeps `e.Scan` (S-402-7).
 
 ## Measurement
 VM A/B (12-07, base 057af12d, head fcc35ab7, each segment valid):

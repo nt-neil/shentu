@@ -9,7 +9,9 @@ import (
 // TestPHPVerifyOffTLSOptionsVariable pins how php-verify-off-tls reads options kept in a variable,
 // as its provenance's known limits describe them: written out in the same function and then passed
 // by name (read), passed in as a parameter (not read), or read from configuration, also when a
-// name holding false may be set again (not reported).
+// name holding false may be set again (not reported). Options set one index at a time and a class
+// property are not read (known limits); false written out and then set to true by index is still
+// reported (a known false positive).
 func TestPHPVerifyOffTLSOptionsVariable(t *testing.T) {
 	rs, err := rules.Load()
 	if err != nil {
@@ -63,6 +65,32 @@ function fetch($url, $config) {
     $verify = $config['verify_ssl'] ?? false;
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $verify);
     return curl_exec($ch);
+}
+`, false},
+		{"curl_setopt_array, options set one index at a time (a known limit)", `<?php
+function fetch($url) {
+    $ch = curl_init($url);
+    $opts = array();
+    $opts[CURLOPT_SSL_VERIFYPEER] = false;
+    curl_setopt_array($ch, $opts);
+    return curl_exec($ch);
+}
+`, false},
+		{"curl_setopt_array, false written out then set to true by index (a known false positive)", `<?php
+function fetch($url) {
+    $ch = curl_init($url);
+    $opts = array(CURLOPT_SSL_VERIFYPEER => false);
+    $opts[CURLOPT_SSL_VERIFYPEER] = true;
+    curl_setopt_array($ch, $opts);
+    return curl_exec($ch);
+}
+`, true},
+		{"stream_context_create, options kept in a class property", `<?php
+class Client {
+    private $opts = ['ssl' => ['verify_peer' => false]];
+    public function fetch($url) {
+        return file_get_contents($url, false, stream_context_create($this->opts));
+    }
 }
 `, false},
 		{"curl_setopt_array, array passed in as a parameter", `<?php
