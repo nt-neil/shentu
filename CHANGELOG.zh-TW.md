@@ -44,6 +44,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - Python，FastAPI 和 FastMCP：參數註記成檔案裡宣告的 enum（`class Color(str, Enum)`、`level: Color`）時不算輸入：FastAPI 和 FastMCP 在 handler 執行前會檢查值是不是 enum 裡的一個。Flask 和 Django 不檢查，所以不變。
 - MCP server（JavaScript、TypeScript）把工具放在表或類別裡的寫法：物件字面值同時有 `name`、`schema` 或 `inputSchema`、`handler`／`run`／`execute`（函式或方法）；或類別設定了 `inputSchema`（欄位，或建構子裡的 `this.inputSchema`），它的 `run`、`execute` 或 `handler` 方法。第一個參數就是工具的參數，對指令、SQL、程式碼規則算輸入。放工具的檔案本身不用提到 SDK，只要專案裡另一個檔案出現 `McpServer` 或 `CallToolRequestSchema`；單獨掃一個檔案時，這個檔案要出現其中一個。類別的 `static` 欄位和寫成 arrow 欄位的 `run`（`run = async (p) => {}`）也算；TypeScript 帶型別和 `readonly` 的欄位也算。
 - JavaScript，所有規則：用方法呼叫的 schema 檢查（zod 的 `Args.parse(x)`、`Args.safeParse(x).data`、`await Args.parseAsync(x)`）只檢查型別，字串原樣傳回，所以結果傳給專案裡的函式時仍然算輸入，同一個檔案或別的檔案都一樣（`const { branch } = Args.parse(args); runGit(branch)`，`runGit` 執行 `execSync`）。之前只有直接接 sink 時才會報。小寫的接收者、連續呼叫（`z.object({...}).parse(x)`）和 `this.schema.parse(x)` 也算。常見的解析器照舊，依接收者判斷：`JSON`、`Date`、`Number`、`BigInt`、`Math`、`path`、`url`、`querystring`、`qs`、`URLSearchParams`、`ipaddr`、`semver`、`uuid`、`bytes`、`acorn`、`esprima`、`espree`、`parse5`、`chrono`。
+- Python：透過模組呼叫的 `abort(...)`，和直接寫 `abort(...)` 一樣會結束這次請求：`bottle.abort(400)`、`flask.abort(403)`、`werkzeug.exceptions.abort(404)`，以及 `from werkzeug import exceptions` 之後的 `exceptions.abort(404)`，所以用它擋下的檢查會保護後面的程式。前面的名稱必須是檔案 import 進來的那個模組：其他物件的 `abort`、被重新指定過的名稱，或專案自己的模組都不算。`from flask import Flask` 不再被當成重新指定 `flask` 這個名稱，這對透過模組呼叫的清理輸入的函式也一樣。所有結束請求的呼叫（`abort(...)`、`die()`、`wp_die(...)`、`bottle.abort(...)`、`sys.exit(...)`、`process.exit(...)`、Koa 的 `ctx.throw(...)`）都必須是整個敘述才算（後面接 `;` 或註解也算）：`abort(403) if x else None`、`process.exit(1) || f()`、`ctx.throw(400) ? a : b` 不再算。
 
 ### 升級說明
 
@@ -51,6 +52,8 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ### 已知問題
 
+- Python：透過以別名 import 的模組呼叫 `abort(...)`（`import flask as fl` 之後的 `fl.abort(403)`），不會被當成結束請求：別名會被當成重新指定過的名稱，和透過別名呼叫清理輸入的函式時一樣。
+- Python：只掃單一檔案時，看不出專案自己有和框架同名的模組（專案裡的 `flask.py`），所以那裡的 `flask.abort(...)` 會當成 Flask 的，和透過這種模組呼叫清理輸入的函式時一樣；掃整個專案時分得出來。
 - FreeBSD 的 `package_vulns` 目前只認得 pkg 2.x 在 FreeBSD 14.5 上的輸出格式，其他格式會回報無法判斷。
 - 錄製主機資料供測試使用時，所有 UUID 形狀的字串都會遮掉，公開的檔名也可能被遮掉。
 - FreeBSD：還沒有發行檔和 `install.sh`（請自行把程式放到 `/usr/local/shentu/bin`）；`shentu setup` 目前只支援 Linux、macOS 和 Windows。

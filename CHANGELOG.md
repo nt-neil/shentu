@@ -321,6 +321,16 @@ Chinese for the zh-TW pages; keep the two in step.
   `execSync`). Before, only a sink right after it was reported. A receiver written in lower case,
   a chain (`z.object({...}).parse(x)`) and `this.schema.parse(x)` count. The well-known parsers
   are as before, named by their receiver: `JSON`, `Date`, `Number`, `BigInt`, `Math`, `path`, `url`, `querystring`, `qs`, `URLSearchParams`, `ipaddr`, `semver`, `uuid`, `bytes`, `acorn`, `esprima`, `espree`, `parse5`, `chrono`.
+- Python: `abort(...)` called through its module ends the request as `abort(...)` does:
+  `bottle.abort(400)`, `flask.abort(403)`, `werkzeug.exceptions.abort(404)` and
+  `exceptions.abort(404)` after `from werkzeug import exceptions`, so a check that rejects with it
+  guards what follows. The name before it must be the file's import of that module: another object's
+  `abort`, a name assigned again, or a module of the project is not one. `from flask import Flask` no
+  longer counts as binding the name `flask` again, for this and for a sanitizer called through its
+  module. Every exit call (`abort(...)`, `die()`, `wp_die(...)`, `bottle.abort(...)`, `sys.exit(...)`,
+  `process.exit(...)`, Koa's `ctx.throw(...)`) ends the request only when it is the whole statement
+  (a `;` or a comment after it is fine): `abort(403) if x else None`, `process.exit(1) || f()` and
+  `ctx.throw(400) ? a : b` no longer do.
 
 ### Upgrade notes
 
@@ -333,6 +343,12 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- Python: `abort(...)` through a module imported under another name (`import flask as fl`,
+  `fl.abort(403)`) is not taken as ending the request: the alias reads as a name bound again, as it
+  does for a sanitizer called through it.
+- Python: a file scanned on its own cannot see a module of the project named like a framework (a
+  `flask.py` of the project), so `flask.abort(...)` there is taken as Flask's, as a sanitizer called
+  through such a module is; a project scan tells them apart.
 - FreeBSD `package_vulns` knows only the answer pkg 2.x gives on FreeBSD 14.5; any other format is
   said to be one it cannot tell.
 - Recording host facts for tests masks every string of a UUID's shape, so a public file name of that

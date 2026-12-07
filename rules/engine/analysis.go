@@ -727,16 +727,39 @@ func (a *analysis) exitOf(t []Token) uint8 {
 			return hardExit
 		}
 	}
-	if len(t) > 1 && t[1].op("(") && exitCalls[t[0].Text] {
-		return hardExit
+	if len(t) > 1 && t[1].op("(") && exitCalls[t[0].Text] && closers(t)[1] == len(t)-1 {
+		return hardExit // the call is the statement: not abort(403) if x else None, die() or f()
 	}
-	if len(t) > 3 && (t[0].Text == "sys" || t[0].Text == "process") && t[1].op(".") && t[2].word("exit") {
-		return hardExit
+	if len(t) > 3 && (t[0].Text == "sys" || t[0].Text == "process") && t[1].op(".") && t[2].word("exit") && t[3].op("(") && closers(t)[3] == len(t)-1 {
+		return hardExit // the call is the statement, as for exitCalls
 	}
-	if a.js && len(t) > 3 && (t[0].Text == "ctx" || t[0].Text == "this") && t[1].op(".") && t[2].word("throw") && t[3].op("(") {
+	if a.py && a.moduleAbort(t) {
+		return hardExit // bottle.abort(400), werkzeug.exceptions.abort(404)
+	}
+	if a.js && len(t) > 3 && (t[0].Text == "ctx" || t[0].Text == "this") && t[1].op(".") && t[2].word("throw") && t[3].op("(") && closers(t)[3] == len(t)-1 {
 		return hardExit // Koa: ctx.throw(400) throws, ending the request
 	}
 	return noExit
+}
+
+// abortModules are the modules whose abort(...) raises, ending the request.
+var abortModules = map[string]bool{"bottle": true, "flask": true, "werkzeug.exceptions": true}
+
+// moduleAbort reports whether a Python statement is a call of abort through
+// the module it comes from (bottle.abort(400), werkzeug.exceptions.abort(403)),
+// the name before it resolved through the file's imports: not a value's
+// abort (resp.abort(), bottle = Obj()), nor a module of the project; and the
+// call is the whole statement, as for exitCalls.
+func (a *analysis) moduleAbort(t []Token) bool {
+	k := 0
+	for k+2 < len(t) && t[k].Kind == Ident && t[k+1].op(".") {
+		k += 2
+	}
+	if k == 0 || k+1 >= len(t) || !t[k].word("abort") || !t[k+1].op("(") || closers(t)[k+1] != len(t)-1 {
+		return false // the call is the statement: not flask.abort(403) if x else None
+	}
+	mod, ok := a.importedModuleCall(t, k)
+	return ok && abortModules[mod]
 }
 
 // ---- assignments ----
