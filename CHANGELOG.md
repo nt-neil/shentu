@@ -467,13 +467,11 @@ Chinese for the zh-TW pages; keep the two in step.
   (`from requests import get`, `import ssl as s`), or options kept in a variable
   (`requests.get(u, **opts)`). `ssl=False` on an aiohttp session is still read anywhere among the
   call's arguments (`session.post(u, json=dict(ssl=False))` is reported). It misses `ssl=False` on an
-  aiohttp session bound by `with` or `async with` (`async with aiohttp.ClientSession() as s`), or one
-  passed in or returned by a function under another name (`s`, `get_session()`); and urllib3's
-  `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`. Where a receiver was made (aiohttp's
+  aiohttp session passed in or returned by a function under another name (`s`, `get_session()`), and
+  urllib3's `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`. Where a receiver was made (aiohttp's
   `ssl=False`, a requests session's `.verify = False`) is read from the file's assignments, so some
-  forms are missed or wrongly counted: a subscript receiver (`sessions[k].verify = False`), a tuple
-  assignment (`s, r = requests.Session(), redis.Redis()`), a name assigned more than once (any of
-  its assignments counts, not the last), an annotated assignment
+  forms are missed or wrongly counted: a subscript receiver (`sessions[k].verify = False`), a name
+  assigned more than once (any of its assignments counts, not the last), an annotated assignment
   (`s: Session = requests.Session()`) and an assignment expression (`(s := requests.Session())`).
 
 - A line one file's calls pass reports in another file, past the cap of 20 findings of one rule in

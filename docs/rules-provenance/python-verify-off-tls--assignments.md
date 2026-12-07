@@ -1,5 +1,5 @@
 # python-verify-off-tls: checks turned off by an assignment, verify=False at the top only
-Kind: design
+Kind: precision
 
 ## Case
 - No new case. The known issues of the rule's first version (#367): a check turned off by an
@@ -22,8 +22,9 @@ Kind: design
   block of the same sinks, and `when_at` would then look at that argument only. `ssl=False` there is
   still read anywhere in the call (a known issue).
 - Known issues added: where a receiver was made is read from the file's assignments, so a subscript
-  receiver, a tuple assignment, a name assigned more than once, an annotated assignment and an
-  assignment expression are missed or wrongly counted (the engine's wording, #370).
+  receiver, a name assigned more than once, an annotated assignment and an assignment expression are
+  missed or wrongly counted (the engine's wording, #370). A tuple assignment and a name bound by
+  `with` are read since #381 (integ 818b3d58); two samples check the tuple form.
 
 ## Probes
 The rule's samples, on #367's head 057af12d and on this change:
@@ -42,6 +43,23 @@ The rule's samples, on #367's head 057af12d and on this change:
 - Rule engine: fragment sinks and `when_at` (#370), and the receiver forms it does not follow.
 - Commander: the follow-up after #367 and #370 are merged, on integ.
 
+## Measured on
+Designed from the first version's known issues (#367), no case; measured on every `bench/cves/` and
+`bench/cves-ts/` case in the VM run below. The lines that changed are all in `bench/cves/` (cves-ts
+unchanged), each in both the vulnerable and the fixed release:
+
+| case | package | lines added (each release) | lines lost |
+|---|---|---|---|
+| CVE-2026-61668 | DIRAC | 2: `TornadoBaseClient.py:669` `session.verify = False`, `OpenNebulaEndpoint.py:81` `CERT_NONE` | 0 |
+| CVE-2026-44305 | lemur | 1: `common/utils.py:453` `CERT_NONE` | 0 |
+| CVE-2025-54140 | pyload-ng | 1: `ClickNLoad.py:191` `CERT_NONE` | 0 |
+| CVE-2026-88029 | pymongo | 12, all in `test/` | 0 |
+| CVE-2025-67724 | tornado | 4: 3 in `tornado/test/`, `simple_httpclient.py:469` | 0 |
+
+## Holdout check
+The hold-out set, base 20c74a38 against head ef27f593 in the same VM run: 5 caught on both sides, no
+finding added or lost.
+
 ## Measurement
 A/B in a throwaway Linux VM on the Mac mini (`tools/vmbench.sh`), base 20c74a38, head ef27f593
 (this change before the integ merge), 12-07; every segment valid (the mini's load below 3.8). The
@@ -50,10 +68,9 @@ head adds no case.
 | set | base caught | head caught |
 |---|---|---|
 | cves (117) | 31 | 31 |
-| holdout (53) | 5 | 5 |
 | cves-ts (18) | 1 | 1 |
 
-- Nothing the base reports is lost, in any set: counting `verify=False` only at the call's top
+- Nothing the base reports is lost, in either set: counting `verify=False` only at the call's top
   removed no finding.
 - E7: the four outputs are identical (md5).
 - The head adds 40 findings, all `python-verify-off-tls`, 20 places in 5 packages, each reported in

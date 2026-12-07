@@ -305,3 +305,29 @@ def context(ssl):
     ctx.verify_mode = ssl.CERT_REQUIRED
     return ctx
 '''
+
+[[samples]]
+kind = "vulnerable"
+note = "a session made in a tuple assignment, its check turned off"
+code = '''
+import redis
+import requests
+
+def clients():
+    s, r = requests.Session(), redis.Redis()
+    s.verify = False
+    return s, r
+'''
+
+[[samples]]
+kind = "safe"
+note = "a tuple assignment: the redis client beside the session is not one"
+code = '''
+import redis
+import requests
+
+def clients():
+    s, r = requests.Session(), redis.Redis()
+    r.verify = False
+    return s, r
+'''
