@@ -29,6 +29,12 @@ cap pkg_info-q /usr/sbin/pkg_info -q
 cap pkg_info /usr/sbin/pkg_info
 cap sshd-T /usr/sbin/sshd -T
 cap sshd_config cat /etc/ssh/sshd_config
+# sshd's built-in defaults: the image changed sshd_config (root login,
+# empty passwords), so ask sshd with an empty file and keep the stock file
+: > /tmp/empty_sshd_config
+cap sshd-T-empty /usr/sbin/sshd -T -f /tmp/empty_sshd_config
+cap sshd_config-stock tar -xzOf /var/sysmerge/etc.tgz ./etc/ssh/sshd_config
+cap sysmerge ls -l /var/sysmerge
 cap passwd cat /etc/passwd
 cap group cat /etc/group
 cap logs ls -l /var/log
