@@ -231,6 +231,11 @@ type analysis struct {
 	// reqs: JavaScript names holding a route handler's request or a part of
 	// it, and the paths they stand for (reqalias.go), per function.
 	reqs map[string][]string
+	// mcp: JavaScript names holding an MCP tool handler's parameter, the
+	// tool's arguments (fnMCP), per function. They are no HTTP request,
+	// whatever they are named: the rules' request sources (request.params,
+	// req.body) do not match at them.
+	mcp map[string]bool
 }
 
 // loc is a place a sink is reached: a line of a file.
@@ -610,9 +615,9 @@ func (a *analysis) function(f *fn, st state) {
 		a.types = maps.Clone(types)
 	}
 	a.paramTypes(f)
-	reqs := a.reqs
-	a.reqs = a.fnReqs(f, reqs)
-	defer func() { a.cls, a.parent, a.fname, a.types, a.reqs = cls, parent, fname, types, reqs }()
+	reqs, mcp := a.reqs, a.mcp
+	a.reqs, a.mcp = a.fnReqs(f, reqs), a.fnMCP(f, mcp)
+	defer func() { a.cls, a.parent, a.fname, a.types, a.reqs, a.mcp = cls, parent, fname, types, reqs, mcp }()
 	a.depth++
 	a.nested++
 	a.block(f.body, x)
@@ -1834,6 +1839,9 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 // with source_args is input only when its argument says so (Joomla's
 // ->get($k, $d, 'raw')); written another way, or left out, it is not.
 func (a *analysis) srcMatch(s *pat, t []Token, i int) (int, bool) {
+	if i < len(t) && t[i].Kind == Ident && a.mcp[t[i].Text] && (i == 0 || !memberOp(false, t[i-1]) && !t[i-1].op("?.")) {
+		return 0, false // an MCP tool's arguments, named request or req: no request (fnMCP)
+	}
 	end, ok := a.srcMatchAt(s, t, i)
 	if ok || a.reqs == nil || len(s.toks) == 0 || !s.toks[0].word("req") && !s.toks[0].word("ctx") && !s.toks[0].word("headers") {
 		return end, ok

@@ -56,9 +56,12 @@ Chinese for the zh-TW pages; keep the two in step.
   CVE for an erratum and publishes no vulnerability list for packages, so neither is checked against
   the CISA KEV list. Both ask the mirror in `/etc/installurl` and need root. A failed or
   unrecognized answer is "cannot tell", never "up to date"; that includes `pkg_add` exiting 0 after
-  one package directory failed, which drops that directory's updates. Known limits: a kernel erratum
-  installed by syspatch counts as installed before the reboot that puts it in effect; only the mirror
-  in `/etc/installurl` is asked, not other sources a `PKG_PATH` names.
+  one package directory failed, which drops that directory's updates. Kernel errata changed after
+  the last boot (installed by syspatch, or taken out with `syspatch -r`) are told as waiting for a
+  reboot (`kernel_reboot_needed`: the ctime of the kernel relink objects' `vers.o` and the mtime of
+  `/var/syspatch` against init's start). The first boot after an install or upgrade unpacks those
+  objects again, and does not count. Known limit: only the mirror in
+  `/etc/installurl` is asked, not other sources a `PKG_PATH` names.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.
@@ -315,6 +318,9 @@ Chinese for the zh-TW pages; keep the two in step.
   in it (`({ params: { arguments } })`; not `request.params.name`, nor another request's handler). Python: each parameter of a FastMCP `@mcp.tool()` function, except one
   annotated `int`, `float`, `bool`, `Literal[...]`, `Context` or an enum the file declares, and the
   `arguments` of an `@server.call_tool()` function. Such a finding's route has no method or URL.
+  The parameter of a JavaScript tool handler that `tool()`, `registerTool()` or `setRequestHandler`
+  registers holds the tool's arguments whatever it is named: named `request` or `req`, it is no
+  HTTP request, and the rules' request sources (`request.params`, `req.body`) do not match it.
 - JavaScript, every rule: a name destructured from a path (`const { cmd } = cfg`,
   `const { arguments: args } = request.params`, nested and with a default) holds the value of
   that member when the member holds input and the object as a whole does not; before, it held
@@ -374,6 +380,14 @@ Chinese for the zh-TW pages; keep the two in step.
   `jinja2`). So
   `with Engine() as env: env.from_string(s)` and `fh.find(x)` after `with open(p) as fh` are no
   longer reported, and `with jinja2.Environment() as e: e.from_string(s)` now is.
+- Rules: `php-verify-off-tls` (`verify-off`, CWE-295, tier `info`), the PHP form: `curl_setopt` and
+  `curl_setopt_array` with `CURLOPT_SSL_VERIFYPEER` or `CURLOPT_SSL_VERIFYHOST` set to `false` or
+  `0`, and `stream_context_create` or `stream_context_set_option` with `'verify_peer' => false`,
+  `'verify_peer_name' => false` or `'allow_self_signed' => true`, as an array or as
+  `stream_context_set_option($ctx, 'ssl', 'verify_peer', false)`; `false` and `true` in any of
+  their usual spellings (`FALSE`, `False`). A switch read from configuration is not reported. One
+  new bench case, nukeviet (CVE-2026-61832), caught.
+- cvebench: a github case may be PHP, for a project whose releases Packagist does not hold.
 - Rules: `js-verify-off-tls` (`verify-off`, CWE-295, tier `info`), the JavaScript and TypeScript
   form: `rejectUnauthorized: false` written in an object literal, wherever the literal is (an option
   of `new https.Agent`, a WebSocket, `tls.connect`, a database driver's `ssl`), and
@@ -394,10 +408,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 - Python, the receiver conditions: every assignment of a name in the file counts, in any function and
   in any order: `env = jinja2.Environment()` in one function makes `env` a Jinja environment in
-  another, and a later `env = Engine()` does not undo it. A name given by a function the file does
-  not place (`db = get_db()`, `with get_db() as db`, `db, n = get_db(), 0`) is not a MongoDB
-  collection, so `python-nosqli-mongo-query` does not report `db.users.find_one(q)` there. `mod.Class()`
-  is always an object of another class, also when it wraps one a rule names: after
+  another, and a later `env = Engine()` does not undo it. A name a function returns, also a function
+  of the file (`db = get_db()`, `with get_db() as db`, `db, n = get_db(), 0`), is not a MongoDB
+  collection, so `python-nosqli-mongo-query` does not report `db.users.find_one(q)` there.
+  `mod.Class()` is always an object of another class, also when it wraps one a rule names: after
   `session = aiohttp_retry.RetryClient()`, `session.get(u, ssl=False)` is not reported by its name.
 - `python-verify-off-tls` does not read a check turned off by an assignment
   (`session.verify = False`, `ctx.verify_mode = ssl.CERT_NONE`,
@@ -409,6 +423,14 @@ Chinese for the zh-TW pages; keep the two in step.
   (`s`, `get_session()`); httpx given a context whose check is off
   (`httpx.Client(verify=ctx)` after `ctx.verify_mode = ssl.CERT_NONE`); and urllib3's
   `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`.
+- `php-verify-off-tls` reads options kept in a variable only as an array literal written out in the
+  same function (`$opts = array(CURLOPT_SSL_VERIFYPEER => false); curl_setopt_array($ch, $opts)`).
+  It does not read options set one index at a time (`$opts[CURLOPT_SSL_VERIFYPEER] = false`),
+  passed in from another function (`function open($url, $opts)`) or kept in a class property
+  (`stream_context_create($this->opts)`), WordPress's `'sslverify' => false` or Guzzle's
+  `'verify' => false`. It still reports such an array literal when a later
+  `$opts[CURLOPT_SSL_VERIFYPEER] = true` turns the check back on. It reports `'verify_peer' => false` wherever it is in the array, also under
+  `'http'`, where it turns nothing off (`stream_context_create(['http' => ['verify_peer' => false]])`).
 - `js-verify-off-tls` does not read the value through a variable (`const insecure = false;
   { rejectUnauthorized: insecure }`) or spread from one (`{ ...tlsOptions }`), the option written
   with a quoted key (`{ 'rejectUnauthorized': false }`), the request library's
@@ -567,10 +589,10 @@ Chinese for the zh-TW pages; keep the two in step.
 - MCP servers whose tools exist to read or write the files and URLs the model gives them (a file
   manager, a fetch tool) are reported for doing so: such findings are by design, not a flaw of the
   server.
-- A `setRequestHandler(CallToolRequestSchema, ...)` handler whose parameter is named `request` or
-  `req` is still read as an HTTP request too, as before: its tool arguments are input for every rule,
-  path and fetch rules included. Under any other name they count for the command, SQL and code rules
-  only.
+- A JavaScript MCP tool declared in a table or a class, its handler's parameter named `request` or
+  `req`, is still read as an HTTP request too: its arguments are input for every rule, path and
+  fetch rules included. An HTTP route can be declared the same way (Fastify's
+  `route({ name, url, schema, handler })`), and its request must stay input.
 
 ## v0.5.9 — 2026-11-30
 
