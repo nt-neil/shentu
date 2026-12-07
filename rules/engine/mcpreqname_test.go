@@ -44,3 +44,33 @@ func TestMCPHandlerParamName(t *testing.T) {
 		}
 	}
 }
+
+// TestMCPHandlerBesideExpress: an Express handler in the same file as an MCP
+// CallTool handler is still an HTTP request's, named req or request: its
+// request sources match for every rule, path rules included.
+func TestMCPHandlerBesideExpress(t *testing.T) {
+	e := engineForTest(t)
+	for _, n := range []string{"req", "request"} {
+		src := "import express from \"express\";\nimport { CallToolRequestSchema } from \"@modelcontextprotocol/sdk/types.js\";\nimport { readFileSync } from \"fs\";\nimport { exec } from \"child_process\";\nconst app = express();\n" +
+			"app.get(\"/f\", (" + n + ", res) => {\n  res.send(readFileSync(\"/srv/\" + " + n + ".query.f));\n  exec(\"ls \" + " + n + ".params.d);\n});\n" +
+			"server.setRequestHandler(CallToolRequestSchema, async (" + n + ") => {\n  readFileSync(\"/srv/\" + " + n + ".params.arguments.f);\n  exec(\"ls \" + " + n + ".params.arguments.d);\n});\n"
+		fs, _, _ := e.ScanTimed(LangOf("a.ts"), "a.ts", []byte(src))
+		var got []string
+		for _, f := range taintOnly(fs) {
+			got = append(got, fmt.Sprintf("%s:%d", f.RuleID, f.Line))
+		}
+		slices.Sort(got)
+		got = slices.Compact(got)
+		for _, w := range []string{"js-cmdi-exec:8", "js-cmdi-exec:12"} {
+			if !slices.Contains(got, w) {
+				t.Errorf("named %s: %v, want %s among them", n, got, w)
+			}
+		}
+		if !slices.ContainsFunc(got, func(g string) bool { return strings.HasSuffix(g, ":7") && strings.Contains(g, "path") }) {
+			t.Errorf("named %s: %v, want a path rule at the Express handler's line 7", n, got)
+		}
+		if slices.ContainsFunc(got, func(g string) bool { return strings.HasSuffix(g, ":11") }) {
+			t.Errorf("named %s: %v, want nothing at the tool's file read, line 11", n, got)
+		}
+	}
+}
