@@ -5359,11 +5359,13 @@
       "value": {
         "config_path": "/etc/ssh/sshd_config",
         "settings": {
+          "kbdinteractiveauthentication": "unknown",
           "passwordauthentication": "unknown",
           "permitemptypasswords": "unknown",
           "permitrootlogin": "unknown",
           "port": "unknown",
           "pubkeyauthentication": "unknown",
+          "usepam": "unknown",
           "x11forwarding": "unknown"
         },
         "unread": [

@@ -21,6 +21,8 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"ssh_failed": {"\n\nNot checked: SSH logins (%q).\n", "\n\n沒檢查到：SSH 登入（%q）。\n"},
 	"winblock_sweep": {"\n\nNot done: removing the expired Windows Firewall blocks (%q); each block's own scheduled task still removes it at its time.\n",
 		"\n\n沒做到：移除已到期的 Windows 防火牆封鎖（%q）；每筆封鎖到期時，它自己的排程工作仍會移除它。\n"},
+	"pfblock_sweep": {"\n\nNot done: removing the expired pf blocks (%q); the next patrol tries again.\n",
+		"\n\n沒做到：移除已到期的封鎖（%q）；下一輪巡邏會再試一次。\n"},
 	"ssh_cut":     {"a login log was cut short or could not be read", "有登入紀錄被截斷或讀不到"},
 	"ssh_partial": {"\n\nNot checked in full: SSH logins (%q); the failed logins counted are a lower bound%s.\n", "\n\n沒有全部檢查到：SSH 登入（%q）；算到的登入失敗次數只是下限%s。\n"},
 	"ssh_root":    {" (run Shentu as root to read every log)", "（用 root 執行神荼才讀得到所有紀錄）"},
@@ -37,6 +39,8 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"vuln_app":          {"application dependencies", "應用程式相依套件"},
 	"vuln_failed":       {"\n\nNot checked for vulnerabilities: %s (%q)%s.\n", "\n\n沒有檢查漏洞：%s（%q）%s。\n"},
 	"vuln_dns":          {"; the name lookup failed: check this host's DNS (the resolver in /etc/resolv.conf) against `getent hosts %s`", "；網域名稱查詢失敗：請用 `getent hosts %s` 檢查這台主機的 DNS（/etc/resolv.conf 裡的解析器）"},
+	"vuln_eol":          {"- no known vulnerability found, but %s is past its support (ended %s, %s): vulnerabilities found since may have no fix data", "- 沒查到已知漏洞，但 %s 已經停止支援（%s 結束，%s），之後的漏洞可能沒有修補資料"},
+	"vuln_eol_some":     {"- %s is past its support (ended %s, %s): vulnerabilities found since may be missing or have no fix data", "- %s 已經停止支援（%s 結束，%s）：之後的漏洞可能查不到，也可能沒有修補資料"},
 	"vuln_partly":       {"- partly checked: %q", "- 只查了一部分：%q"},
 	"vuln_nokev":        {"- not checked against the CISA KEV list, so exploited ones are not marked: %q", "- 沒有比對 CISA KEV 清單，所以正在被利用的漏洞沒有標出來：%q"},
 	"vuln_kevleft":      {"- %d vulnerabilities not checked against the CISA KEV list (lookups failed or over the cap)", "- 有 %d 個漏洞沒有比對 CISA KEV 清單（查詢失敗或超過上限）"},
@@ -80,7 +84,7 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"auto_notsaved":   {"- not saved to the dispatch archive: %d (the slot still counts; see the audit log)\n", "- 沒存進派遣紀錄：%d 次（名額仍然算數；請看稽核日誌）\n"},
 	"auto_skipped":    {"- not dispatched: %s\n", "- 沒有派遣：%s\n"},
 	"auto_useunknown": {"- the month's AI use could not be read (log.jsonl): none were made\n", "- 讀不到本月的 AI 用量（log.jsonl）：一次都沒做\n"},
-	"auto_platform":   {"- automatic incident checks run on Linux only for now: none were made, and no daily slot was used\n", "- 自動事件調查目前只在 Linux 上執行：一次都沒做，也沒有占用今天的名額\n"},
+	"auto_platform":   {"- automatic incident checks run on Linux, Windows and macOS only for now: none were made, and no daily slot was used\n", "- 自動事件調查目前只在 Linux、Windows 和 macOS 上執行：一次都沒做，也沒有占用今天的名額\n"},
 	"auto_budgetstop": {"- the month's AI budget reached %d%%: automatic checks stopped until next month\n", "- 本月 AI 預算已用到 %d%%：自動調查暫停到下個月\n"},
 	"auto_pending":    {"- waiting for a later round: %d\n", "- 等之後的輪次：%d 個\n"},
 	"auto_untrusted":  {"- stopped: the dispatch archive (%s) cannot be trusted (%s); none are made until its owner and mode are fixed (0700, files 0600, this service's user)\n", "- 已停止：派遣紀錄（%s）不可信（%s）；在修好擁有者和權限之前（目錄 0700、檔案 0600、擁有者是這個服務的使用者）一次都不會做\n"},
@@ -113,9 +117,9 @@ var dailyText = map[string][2]string{ // English, Chinese
 
 func dt(zh bool, key string) string {
 	if zh {
-		return dailyText[key][1]
+		return onServer(dailyText[key][1])
 	}
-	return dailyText[key][0]
+	return onServer(dailyText[key][0])
 }
 
 // Enumerations the reports count by, in Chinese (enumWord keeps the
