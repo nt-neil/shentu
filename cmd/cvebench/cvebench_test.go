@@ -27,7 +27,7 @@ func TestCases(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The upper bound is a sanity check on the set, not a cap on it: raised from 120 to 150 when
-	// bench/cves reached 121 cases (CVE-2026-77309); no case was taken out to fit.
+	// bench/cves grew past 120 cases; no case was taken out to fit.
 	if len(cases) < 40 || len(cases) > 150 {
 		t.Errorf("%d cases, want 40 to 150", len(cases))
 	}
