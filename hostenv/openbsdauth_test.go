@@ -215,10 +215,22 @@ func TestRecorderOpenGzipKeepsText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := rp.byK[(&entry{Op: "gunzip", Path: p}).key()]; e == nil || !strings.Contains(string(e.data), "from 198.51.100.") || strings.Contains(string(e.data), "203.0.113.9") {
-		t.Errorf("kept: %+v", e)
+	// by op and name: the path is kept as recorded (C:\ on Windows)
+	var gz, raw *entry
+	for _, e := range rp.byK {
+		if strings.HasSuffix(e.Path, "secure.1.gz") {
+			switch e.Op {
+			case "gunzip":
+				gz = e
+			case "file":
+				raw = e
+			}
+		}
 	}
-	if e := rp.byK[(&entry{Op: "file", Path: p}).key()]; e != nil {
-		t.Errorf("compressed bytes kept: % x", e.data[:min(len(e.data), 8)])
+	if gz == nil || !strings.Contains(string(gz.data), "from 198.51.100.") || strings.Contains(string(gz.data), "203.0.113.9") {
+		t.Errorf("kept: %+v", gz)
+	}
+	if raw != nil {
+		t.Errorf("compressed bytes kept: % x", raw.data[:min(len(raw.data), 8)])
 	}
 }
