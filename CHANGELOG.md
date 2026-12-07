@@ -427,6 +427,16 @@ Chinese for the zh-TW pages; keep the two in step.
 - Python: SQLAlchemy's `text(` written as a bare name is matched whatever `text` is: a function the
   file defines, at the top or inside another function (a tool's own `def text(message)` that builds
   its reply), and in a file that does not import SQLAlchemy.
+- JavaScript: a name or path cut down to safe characters with a regular-expression replace
+  (`s.replace(/[^a-z0-9-]/gi, '')`) is not read as cleaned: a path or other sink it reaches is still
+  reported.
+- MCP servers whose tools exist to read or write the files and URLs the model gives them (a file
+  manager, a fetch tool) are reported for doing so: such findings are by design, not a flaw of the
+  server.
+- A `setRequestHandler(CallToolRequestSchema, ...)` handler whose parameter is named `request` or
+  `req` is still read as an HTTP request too, as before: its tool arguments are input for every rule,
+  path and fetch rules included. Under any other name they count for the command, SQL and code rules
+  only.
 
 ## v0.5.9 — 2026-11-30
 

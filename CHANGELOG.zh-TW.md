@@ -79,6 +79,9 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - JavaScript 從路徑解構、欄位帶輸入的情況，以下寫法還不會追：`...rest`、computed key 或字串 key（`{ ["arguments"]: a }`、`{ "arguments": a }`）、不帶宣告的指派（`({ arguments: a } = request.params)`）、`request.params ?? {}`，以及先取出上一層物件再讀欄位（`const { params } = request`、`const p = request.params`，之後讀 `.arguments`）：這些名稱什麼都拿不到。路由 handler 和註冊它的呼叫不在同一個檔案時不會讀（Express 也一樣）。
 - Flask 和 Django：參數註記成 `int` 時被當成框架檢查過而排除，但這兩個框架傳進來的是原始字串。
 - Python：SQLAlchemy 的 `text(` 只寫名稱時，不論 `text` 是什麼都會比對：檔案自己定義的函式，不管寫在最上層還是另一個函式裡（例如工具自己用來組回覆的 `def text(message)`），以及沒有 import SQLAlchemy 的檔案。
+- JavaScript：用 regex 的 replace 只留下安全字元（`s.replace(/[^a-z0-9-]/gi, '')`）不算清理，之後到達的路徑等 sink 仍然會報。
+- 工具本來就是要讀寫模型指定的檔案和網址的 MCP server（例如檔案管理、抓取網址的工具），這些讀寫也會被報出來；這些報告屬於設計如此，不是 server 的漏洞。
+- `setRequestHandler(CallToolRequestSchema, ...)` 的 handler 參數叫 `request` 或 `req` 時，仍和以前一樣也被當成 HTTP 請求：工具參數對所有規則都算輸入，包括路徑和抓取網址的規則。參數用其他名稱時，只對指令、SQL、程式碼規則算輸入。
 
 ## v0.5.9 — 2026-11-30
 
