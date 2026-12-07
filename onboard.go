@@ -138,7 +138,7 @@ notify:
 	for _, r := range p.Risks {
 		fmt.Printf("  [%s] %s\n", r.Severity, r.Summary)
 	}
-	if n := firewallNote(w); n != "" {
+	if n := firewallNote(ctx, w, in, cfg); n != "" {
 		fmt.Println(n)
 	}
 

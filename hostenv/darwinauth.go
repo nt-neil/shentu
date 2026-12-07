@@ -28,10 +28,11 @@ import (
 const unifiedSSHPredicate = `(processImagePath == "/usr/libexec/sshd-session" AND senderImagePath == "/usr/libexec/sshd-session") OR ` +
 	`(processImagePath == "/usr/sbin/sshd" AND senderImagePath == "/usr/sbin/sshd")`
 
-// UnifiedSSHArgv reads those events since a local time ("--start" is
-// read in the Mac's time zone, VM macos-pr186 check 3; an hour early, for
-// the hour a DST change repeats: the counts filter on since, S-186-2), one
-// JSON object a line (ndjson: userID is in it, syslog style has none).
+// UnifiedSSHArgv reads those events since a time in UTC, its zone written
+// out ("+0000": log show reads a bare time in the Mac's time zone, VM
+// macos-pr186 check 3), so a replay on a Mac in another zone asks the same
+// command the recording did; an hour early (S-186-2), one JSON object a
+// line (ndjson: userID is in it, syslog style has none).
 // /usr/bin/log in full: in zsh, macOS's shell, "log" is a builtin.
 var UnifiedSSHArgv = []string{"/usr/bin/log", "show", "--info", "--style", "ndjson", "--predicate", unifiedSSHPredicate, "--start", SlotTime}
 
@@ -119,6 +120,21 @@ func UnifiedToAuthLine(l string) (line, drop string) {
 	return fmt.Sprintf("%sT%s localhost %s[%d]: %s", m[1], m[2], name, e.ProcessID, msg), ""
 }
 
+// AuthEvents counts the last 24 hours of sshd's failed logins by source
+// from the unified log (root's sshd only, as ScanAuthLogs reads it), as
+// LinuxCollector.AuthEvents does from auth.log and the journal (M2, plan
+// 743e09 item 3).
+func (c DarwinCollector) AuthEvents(ctx context.Context, src Source, at time.Time) Obs[AuthEvents] {
+	since := at.Add(-24 * time.Hour)
+	var aggs []*SSHLogins
+	source, verified, err := c.ScanAuthLogs(ctx, src, since, func() func(string) {
+		a := NewSSHLogins(since, at, "")
+		aggs = append(aggs, a)
+		return a.Add
+	})
+	return authEventsFrom(aggs, source, verified, err)
+}
+
 // ScanAuthLogs streams sshd's login events since since from the unified
 // log to a consumer from sink, as auth.log lines. A user outside the
 // admin group is refused (fs.ErrPermission): root or an admin reads them.
@@ -130,7 +146,7 @@ func (DarwinCollector) ScanAuthLogs(ctx context.Context, src Source, since time.
 	defer cancel()
 	fn := sink()
 	argv := append([]string(nil), UnifiedSSHArgv...)
-	argv[len(argv)-1] = since.Add(-time.Hour).Local().Format("2006-01-02 15:04:05")
+	argv[len(argv)-1] = since.Add(-time.Hour).UTC().Format("2006-01-02 15:04:05") + "+0000"
 	drops := map[string]int{}
 	ended := false // the closing line was the last one
 	res, err := RunLinesUnmasked(ctx, src, argv, func(l string) {

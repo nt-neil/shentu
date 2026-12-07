@@ -170,6 +170,7 @@ type fileFuncs struct {
 	desc     map[string][]string          // class → the classes of the file under it, worked out once
 	callsUp  map[string]bool              // memo of callsParent(): key + "\x00" + name
 	vcls     map[string]string            // names given one class's new object (varClasses)
+	top      []string                     // methods the top-level code calls on such a name (topCalls)
 	props    map[string]map[string]string // PHP: each class's properties' classes (propClasses), for $this->p->m()
 	tails    map[string]bool              // every part of a key after a "::" (hasTail)
 }
@@ -560,6 +561,29 @@ func (ff *fileFuncs) key(t []Token, i int, cls, parent, caller string) string {
 	return name
 }
 
+// callableKey resolves, at a call of a PHP builtin that calls a callable it is
+// given (call_user_func, call_user_func_array, array_map, ...), that callable
+// when it is written as a value: 'f', 'C::m', [$this, 'm'], array('C', 'm'),
+// f(...) (callableCall). Otherwise "".
+func (ff *fileFuncs) callableKey(t []Token, i int, cls, parent, caller string) string {
+	if !ff.php || t[i].Kind != Ident || i+1 >= len(t) || !t[i+1].op("(") || i > 0 && (memberOp(true, t[i-1]) || t[i-1].op("::")) {
+		return ""
+	}
+	cb, ok := callableBuiltins[strings.ToLower(t[i].Text)]
+	if !ok {
+		return ""
+	}
+	args := callArgs(t, i+1)
+	if cb.pos >= len(args) {
+		return ""
+	}
+	call := callableCall(args[cb.pos])
+	if call == nil {
+		return ""
+	}
+	return ff.key(call, len(call)-3, cls, parent, caller)
+}
+
 // instanceOf is the class of the object a method call at t[i] is made on, as
 // far as the file says without following values: made in place (Repo().m(),
 // new Repo().m(), (new Repo())->m()), or a name the file assigns an object of
@@ -612,33 +636,70 @@ func (ff *fileFuncs) varClasses() map[string]string {
 	two := map[string]bool{}
 	for _, infos := range ff.byKey {
 		for _, fi := range infos {
-			walkToks(fi.f.body, 0, func(t []Token) {
-				for k := 0; k+3 < len(t); k++ {
-					if (t[k].Kind != Ident && t[k].Kind != Var) || !t[k+1].op("=") || k > 0 && memberOp(ff.php, t[k-1]) {
-						continue
-					}
-					cls := ""
-					switch {
-					case t[k+2].word("new") && t[k+3].Kind == Ident:
-						cls = t[k+3].Text
-					case !ff.php && t[k+2].Kind == Ident && t[k+3].op("(") && t[k+2].Text[0] >= 'A' && t[k+2].Text[0] <= 'Z':
-						cls = t[k+2].Text
-					}
-					if cls == "" {
-						continue
-					}
-					if old, ok := ff.vcls[t[k].Text]; ok && old != cls {
-						two[t[k].Text] = true
-					}
-					ff.vcls[t[k].Text] = cls
-				}
-			})
+			walkToks(fi.f.body, 0, func(t []Token) { ff.assignedClasses(t, ff.vcls, two) })
 		}
 	}
 	for n := range two {
 		delete(ff.vcls, n)
 	}
 	return ff.vcls
+}
+
+// assignedClasses adds to m the names t assigns one class's new object to
+// (repo = Repo(), $r = new Repo()), and to two those given objects of two.
+func (ff *fileFuncs) assignedClasses(t []Token, m map[string]string, two map[string]bool) {
+	for k := 0; k+3 < len(t); k++ {
+		if (t[k].Kind != Ident && t[k].Kind != Var) || !t[k+1].op("=") || k > 0 && memberOp(ff.php, t[k-1]) {
+			continue
+		}
+		cls := ""
+		switch {
+		case t[k+2].word("new") && t[k+3].Kind == Ident:
+			cls = t[k+3].Text
+		case !ff.php && t[k+2].Kind == Ident && t[k+3].op("(") && t[k+2].Text[0] >= 'A' && t[k+2].Text[0] <= 'Z':
+			cls = t[k+2].Text
+		}
+		if cls == "" {
+			continue
+		}
+		if old, ok := m[t[k].Text]; ok && old != cls {
+			two[t[k].Text] = true
+		}
+		m[t[k].Text] = cls
+	}
+}
+
+// topCalls are the methods the file's top-level code calls on a name it gives
+// one class's new object ($c = new C(); $c->m(), r = R(); r.m()), a class of
+// the file, in the order they are written; worked out once for the file.
+func (ff *fileFuncs) topCalls(tree []*stmt) []string {
+	if ff.top != nil {
+		return ff.top
+	}
+	ff.top = []string{}
+	cls, two := map[string]string{}, map[string]bool{}
+	walkToks(tree, 0, func(t []Token) { ff.assignedClasses(t, cls, two) })
+	seen := map[string]bool{}
+	walkToks(tree, 0, func(t []Token) {
+		for i := 2; i+1 < len(t); i++ {
+			if !t[i+1].op("(") || t[i].Kind != Ident || !memberOp(ff.php, t[i-1]) || i >= 3 && memberOp(ff.php, t[i-3]) {
+				continue
+			}
+			c := cls[t[i-2].Text]
+			if c == "" || two[t[i-2].Text] || !ff.hasClass(ff.norm(c)) {
+				continue
+			}
+			name := t[i].Text
+			if ff.php {
+				name = strings.ToLower(name)
+			}
+			if k := ff.method(ff.norm(c), name, 0); k != "" && !seen[k] {
+				seen[k] = true
+				ff.top = append(ff.top, k)
+			}
+		}
+	})
+	return ff.top
 }
 
 // callee is the function a call names, for resolving it in another file: name,
@@ -886,7 +947,7 @@ func (ff *fileFuncs) components(b *budget) {
 	}
 	slices.Sort(keys)
 	for _, k := range keys {
-		seen := map[string]bool{}
+		seen, byCallable := map[string]bool{}, map[string]bool{}
 		for _, fi := range ff.byKey[k] {
 			walkToks(fi.f.body, 0, func(t []Token) {
 				if !b.charge(len(t)) {
@@ -896,6 +957,15 @@ func (ff *fileFuncs) components(b *budget) {
 					if c := ff.key(t, i, fi.f.class, fi.f.parent, fi.f.name); c != "" && !seen[c] {
 						seen[c] = true
 						edges[k] = append(edges[k], c)
+						if !byCallable[c] {
+							ff.callers[c] = append(ff.callers[c], k)
+						}
+					} else if c := ff.callableKey(t, i, fi.f.class, fi.f.parent, fi.f.name); c != "" && !seen[c] && !byCallable[c] {
+						// call_user_func([$this, 'm'], $x): m has a caller, for
+						// crossNeeded only (callers); the graph's edges, which
+						// order the summaries, stay those of calls written out,
+						// a later one included
+						byCallable[c] = true
 						ff.callers[c] = append(ff.callers[c], k)
 					}
 				}
@@ -1223,6 +1293,8 @@ func (a *analysis) crossNeeded(tree []*stmt) bool {
 		for i := 0; i < len(t) && !found; i++ {
 			if k := sc.ff.key(t, i, "", "", ""); k != "" && a.relevant(k) {
 				found = true
+			} else if k := sc.ff.callableKey(t, i, "", "", ""); k != "" && a.relevant(k) {
+				found = true // call_user_func('f', $x), call_user_func(array('C', 'm'), $x)
 			} else if a.php && a.hookAt(t, i) {
 				found = true // apply_filters / do_action of a hook some callback is registered for (hooks.go)
 			} else if k == "" && a.proj != nil && i+1 < len(t) && t[i+1].op("(") && t[i].Kind == Ident &&
@@ -1232,6 +1304,16 @@ func (a *analysis) crossNeeded(tree []*stmt) bool {
 		}
 	}
 	walkToks(tree, 0, look)
+	if !found {
+		// $c = new C(); $c->m($x) in the file's top-level code (varClasses reads
+		// the functions only)
+		for _, k := range sc.ff.topCalls(tree) {
+			if a.relevant(k) {
+				found = true
+				break
+			}
+		}
+	}
 	if a.proj != nil {
 		// and inside the file's functions, for calls into other files, in a fixed
 		// order: what relevant() reads first stays the same. No test pins this

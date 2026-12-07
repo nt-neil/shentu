@@ -77,6 +77,11 @@ func TestWinFirewallLive(t *testing.T) {
 	ps("Start-Service WinRM; New-Item -Path WSMan:\\localhost\\Listener -Transport HTTP -Address '" + lsnAddr + "' -Port 15985 -Force | Out-Null")
 	t.Cleanup(func() {
 		runPowerShell(ctx, "Get-ChildItem WSMan:\\localhost\\Listener | Where-Object { $_.Keys -contains 'Address="+lsnAddr+"' } | Remove-Item -Recurse -Force")
+		// S-374-9: read back that the listener is gone.
+		if ports, err := winRMPorts(ws); err != nil || ports[15985] {
+			t.Errorf("WinRM listener on 15985 left after cleanup: %v %v", ports, err)
+		}
+		step("WinRM listener removed")
 		if !wasRunning {
 			runPowerShell(ctx, "Stop-Service WinRM -Force")
 		}

@@ -8,6 +8,90 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- FreeBSD, a first step: host facts on FreeBSD 14 (platform, memory and load, pkg's packages,
+  accounts, processes, listening sockets from `sockstat`, sshd's settings and authorized keys).
+  Patches, services, pf and sign-in events are said not collected yet. There is no FreeBSD release
+  archive yet. sshd settings not in its config are FreeBSD's own defaults (no root login, no
+  `PasswordAuthentication`). Not run as root, processes and listeners are said partial (other users'
+  may be hidden). An answer from pkg, sockstat, freebsd-version or ps that is empty or not understood
+  is said unknown or partial, never read as none.
+- FreeBSD: `package_vulns` checks the installed packages with `pkg audit` against FreeBSD's
+  vulnerability database (VuXML) as the host keeps it, and marks those on CISA's KEV list. When pkg is
+  missing, the database is missing, more than 7 days old (`pkg audit -F` fetches it; FreeBSD's daily
+  security run does), not a regular file, under 1 MB or dated ahead of the clock, or pkg's answer is
+  not understood, it says it cannot tell, never that nothing is vulnerable. The base system's patches
+  are not checked yet.
+- FreeBSD: `shentu service install|uninstall|start|stop|status [--bot]`, run as root. Cron runs the
+  patrol every 30 minutes and the daily report at 09:00 (`/usr/local/etc/cron.d/shentu`); the bot runs
+  under daemon(8) from rc.d (`/usr/local/etc/rc.d/shentu_bot`), started again 30 seconds after it
+  ends. Logs go to `/var/log/shentu` (root's alone), rotated by newsyslog. The only system setting
+  changed is `shentu_bot_enable` in `/etc/rc.conf`, written and removed with sysrc; uninstall removes
+  the rest and keeps the logs. The binary must be root's alone, with every folder above it
+  (`/usr/local/shentu/bin/shentu`), or install refuses it.
+- macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
+  unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
+  memory available is not read, and its 0 means not known.
+- SSH passwords through PAM: sshd is said to take passwords when `PasswordAuthentication` is yes, or
+  when `KbdInteractiveAuthentication` (or its old name `ChallengeResponseAuthentication`) is yes with
+  `UsePAM` yes, as PAM then asks for the password. Before, only `PasswordAuthentication` was read, so
+  a host with it off and keyboard-interactive left at OpenSSH's default of yes under PAM (FreeBSD's
+  stock sshd, a file that sets only `PasswordAuthentication no`) was not reported. The same rule
+  judges each Match block: one that turns passwords on for some users is reported, and one that cannot
+  be judged (an Include in it, or an Include path with a `%` token) is said cannot-tell, naming it.
+  Settings a file does not set take OpenSSH's defaults (keyboard-interactive yes, `UsePAM` no),
+  FreeBSD's both yes; Windows' sshd has no PAM. Debian's and Ubuntu's files set keyboard-interactive
+  off. On every recorded host the findings and survey risks are unchanged; on a distribution not
+  known, a file that sets neither key now leaves the cloud-init sudo pairing unknown instead of no
+  (still info).
+- macOS: a release archive (`shentu_darwin_arm64.tar.gz`, `shentu_darwin_amd64.tar.gz`, not signed or
+  notarized) and `install.sh` for it: `shentu` goes in `/usr/local/shentu/bin`, root's alone, with a
+  link in `/usr/local/bin`; settings in `/etc/shentu`, state in `/var/db/shentu`. The patrol every 30
+  minutes, the daily report at 09:00 and the bot are LaunchDaemons run as root
+  (`com.github.nt-neil.shentu.patrol`, `.daily`, `.bot`), installed by `shentu setup` or
+  `sudo /usr/local/shentu/bin/shentu service install|uninstall|start|stop|status [--bot]` (on macOS
+  commands run with sudo are written with that full path, since `/usr/local/bin` may be a user's,
+  and install.sh leaves its mode as it is); the bot is started again 30 seconds
+  after it fails. `service install` refuses a binary that is not root's alone with every folder above
+  it (group or others could write, or a link), since launchd runs it as root. Their output goes to
+  `/var/log/shentu` (root only), rotated by newsyslog. Run as root on macOS, shentu refuses a
+  configuration folder that is a link, not root's, or writable by group or others. Setup on macOS reads
+  the memory with sysctl, asks to start the Ollama app instead of installing Ollama, and says that
+  blocking IPs is not available there; so do `block_ip`'s refusal, its description and the survey's
+  `firewall:none` risk on macOS (they named nftables). See `packaging/macos/INSTALL.md`.
+- macOS host facts: `auth_events` counts sshd's failed logins by source over 24 hours from the unified
+  log (root's sshd only, as `ssh_logins` reads it; it said not collected), asked from a time in UTC
+  with its zone, so a recording replays the same on a Mac in another time zone. Run as root (the launchd
+  daemons), the listeners lsof lists are every process's, so the fact is complete, not `partial`. Two
+  facts only macOS has for now: `connections`, the established TCP connections counted by remote
+  address (the 50 busiest named), the inbound ones by listener port and the rest as outbound, with
+  no process, command line or user; and `remote_access.screen_sharing`, whether Screen Sharing (tcp
+  5900, whatever program listens there) and Remote Management (ARDAgent, 3283) are on, read from the
+  listeners and processes. As root, lsof reporting errors, or address lines not understood, make
+  the listeners and connections `partial`. Linux and Windows facts are unchanged.
+- macOS: web attack detection reads Homebrew's nginx and Apache logs at their default paths (both
+  prefixes), as unverified sources: Homebrew's folders are a user's, so attempts are reported but a
+  block cannot be approved from Telegram on their word alone. Every role of the agent runs on macOS
+  (patrol, attack and incident too), and `attack_attempts` works there. Homebrew's logs are
+  unverified, so they never start the automatic incident check; verified sources, such as failed
+  SSH logins from the unified log, work as on Linux and Windows. Read as root, a log is read only as a regular file with one
+  link owned by its Homebrew folder's owner (checked on the file opened), so a link there to another
+  file is not read, nor is a log written as root (a server started with sudo). A log written elsewhere by the configuration is not read.
+- macOS: `block_ip` and `unblock_ip` work, with pf, in an anchor of their own (`com.apple/shentu`,
+  tables `shentu_block4` and `shentu_block6`; `/etc/pf.conf` is not changed). pf has no expiry per
+  address, so the patrol removes a block at its first round after its end: up to 30 minutes late,
+  as the bot's reply and the notice say; blocking an address again never ends its block sooner. The
+  connections already made with a blocked address are cut, both ways. Never blocked: the Mac's
+  gateways, the DNS servers of every resolver (`scutil --dns`: a VPN's and split DNS too), addresses
+  with an SSH, Screen Sharing or Remote Management connection to it, `[tools] admin_networks`; when
+  those connections cannot be read, nor anything else. With pf off, block_ip refuses and says how to
+  turn it on; setup asks whether to turn it on now and at every start (a LaunchDaemon,
+  `com.github.nt-neil.shentu.pf`; only on a typed yes, so not with `--yes`), loading `/etc/pf.conf`
+  only when pf was off. Uninstalling the patrol removes the blocks and that daemon and gives back
+  shentu's hold on pf (`pfctl -X`): pf goes off only if nothing else, a VPN or Internet Sharing, holds
+  it on. A hold taken before the last restart is never given back (its number may be another
+  program's by then); when it is not, or its record is missing, uninstall says how to turn pf off. The bot answers at
+  interaction 3 and above when pf is on, and the attack role may propose a block on macOS. The SSH
+  login check before a block reads the unified log, where only root's sshd's own events count.
 - Windows: `block_ip` and `unblock_ip` work. A block is one Windows Firewall rule in the rule group
   `Shentu`, named `Shentu-Block-<address>`, inbound, on every profile, and a one-time scheduled task
   `\Shentu\Shentu-Block-<address>`, run as SYSTEM (and at the next start if the host was off), that
@@ -77,6 +161,25 @@ Chinese for the zh-TW pages; keep the two in step.
   configuration, naming the entry, as does an IPv4-mapped network shorter than /96. Write IPv4 and
   IPv6 networks separately: `::/0` does not cover IPv4. `0.0.0.0/0` or `::/0` is loaded with a
   warning, since no address of that family can then be blocked.
+- `admin_networks`: an IPv4-mapped network is warned about as the IPv4 network it is read as, so
+  `::ffff:0:0/96` (every IPv4 address) is warned about like `0.0.0.0/0`.
+- Linux: `block_ip` runs nft as `/usr/sbin/nft`, never one found first on `PATH`. Where it is not
+  installed (Ubuntu 20.04 ships without nftables), `block_ip` and `unblock_ip` refuse before any
+  check and name the command that installs it; setup and `install.sh` say the same.
+- `package_vulns` on RHEL itself, CentOS and Oracle Linux: says it cannot tell and that the packages
+  are not checked (no security data source for them yet; Rocky Linux and AlmaLinux are checked),
+  never that nothing was found.
+- `package_vulns` and the daily report on a release past its support (Debian 11 since 2026-08-31,
+  the end of its LTS, which published fixes until then; Ubuntu 20.04 LTS since 2025-05-31; the date
+  read in UTC): OSV is still asked and what it lists is reported, but finding nothing no longer reads
+  as no vulnerabilities. Both say the release's support ended, on which date, with the vendor's
+  announcement, since vulnerabilities found later may have no fix data; with some found, that more
+  may be missing. Amazon Linux 1, which has no feed here, now says its end date (2023-12-31) and AWS's
+  page too.
+- Debian 11, Ubuntu 20.04, Rocky Linux 8 and AlmaLinux 8 are checked in containers on every pull
+  request: the release packages install, the units pass `systemd-analyze verify`, `block_ip`'s nft
+  commands work with their nft, and each package feed is the right one. Their systemd and journald
+  are not checked yet.
 - `shentu setup` removes, when it starts, the new files an earlier run left in the configuration
   folder when it stopped before renaming them (`env.<digits>.tmp` may hold an older key): only
   regular files with those names that root (on Windows SYSTEM or Administrators) owns.
@@ -146,7 +249,21 @@ Chinese for the zh-TW pages; keep the two in step.
   end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
   text, and a self-closing element never closed: the rest of the file was not analysed, and code
   after the element, a sink too, was not reported.
-
+- PHP, JavaScript, Python: a function or method reached only through a callable written as a value
+  and given to a PHP builtin that calls it (`call_user_func('f', $x)`,
+  `call_user_func(array($this, 'm'), $x)`, `[$this, 'm']`, `array('C', 'm')`, `'C::m'`, also with
+  `call_user_func_array`, `array_map` and the like), or only through an object the file's top-level
+  code makes from one of its own classes (`$c = new C(); $c->m($_GET['x'])`; `r = R()` then
+  `r.m(...)`; `const r = new R()` then `r.m(...)` in a route callback), is now followed, when the file
+  is scanned on its own and on the product path. Before, nothing in the file seemed to call it, so
+  the file's calls were not followed and a sink inside it was not reported.
+- Rules: `[[args]]` takes `when_at = "top"`, which makes `when` look only at the top of the call's
+  arguments: an argument itself (`verify=False`) or an element or key of a literal argument
+  (`{ rejectUnauthorized: false }`), not inside what either holds (`json=dict(verify=False)`,
+  `headers=g(a, verify=False)`, `{ tls: { rejectUnauthorized: false } }`). A rule without sources
+  can name a code fragment that is not a call as a sink: an assignment (`.verify = False`,
+  `process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'`) or an option in an object literal
+  (`rejectUnauthorized: false`); the rules README now describes it.
 - PHP: a method no code calls that calls through a property whose class the same file declares
   (`private C $c;`, a constructor's `private C $c` parameter, or a private untyped property the
   constructor sets with `new C()`) is followed into that class's method: `$this->c->m($_GET['x'])`
@@ -164,6 +281,17 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- FreeBSD `package_vulns` knows only the answer pkg 2.x gives on FreeBSD 14.5; any other format is
+  said to be one it cannot tell.
+- Recording host facts for tests masks every string of a UUID's shape, so a public file name of that
+  shape is masked too.
+- FreeBSD: there is no release archive or `install.sh` yet (put the binary in
+  `/usr/local/shentu/bin` yourself), and `shentu setup` is for Linux, macOS and Windows.
+- FreeBSD: the bot runs as root under daemon(8), as under launchd on macOS; on Linux systemd runs it
+  as a user of its own (DynamicUser), with its hardening.
+- SSH passwords: each Match block is judged alone, against the global settings. A `Match all` block
+  that turns passwords off while the global setting is yes still reports passwords accepted (said
+  too much, never too little).
 - `block_ip` on Windows, as on Linux: the address in `SSH_CLIENT` is compared as written (not
   normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and a
   session opened between the connection table's read and the rule being written is not protected.
@@ -222,8 +350,27 @@ Chinese for the zh-TW pages; keep the two in step.
   (`ReflectionProperty::setValue`) or `unserialize` is taken for the class its writes in the file
   make. A method
   called on a typed receiver in a file that has no other call of it is not followed when the file is
-  scanned on its own (`$c = new C(); $c->m($_GET['x'])` too); on the product path the project pass
-  follows it from other files.
+  scanned on its own (`$c = new C(); $c->m($_GET['x'])` too, when `C` is declared in another file);
+  on the product path the project pass follows it from other files.
+- A function or method reached only through a callable kept in a variable
+  (`$cb = [$this, 'm']; call_user_func($cb, $x)`) or passed in as a parameter
+  (`function run($cb, $x) { call_user_func($cb, $x); }`), or only through a top-level name the file
+  gives objects of two classes (`$c = new A(); $c = new B(); $c->m($x)`), is still not followed when
+  nothing else in the file calls it.
+- A sink written as an option (`rejectUnauthorized: false`) also matches a conditional expression
+  that reads the same way (`a ? rejectUnauthorized : false`). `receiver_from` does not follow a
+  receiver bound by `with ... as s` or `async with ... as s`: `s.verify = False` there is not
+  reported, while after `s = requests.Session()` it is.
+- `when_at = "top"` does not count a literal spread into the call (`**{'verify': False}`) or a PHP
+  `array(...)` (`[...]` counts), and of flags joined by `|` takes the first only
+  (`LIBXML_DTDLOAD | LIBXML_NOENT`).
+- A fragment sink is matched as written: a quoted key (`'rejectUnauthorized': false`) and an index
+  (`process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0'`) are not reported.
+- `receiver_from` (method and fragment sinks alike) does not follow a receiver written with an index
+  (`a[b] = requests.Session()`), an assignment with a type (`s: requests.Session = ...`) or `:=`. In
+  a tuple assignment the last name takes the whole right side: `s, t = requests.Session(), 1` is
+  missed, and `t, s = requests.Session(), Other()` makes `s` a session. A name made by the class once
+  still counts after it is assigned something else.
 - PHP, a call through a property (`$this->c->m()`) is not followed when the property is declared in
   a parent class or a trait, when its type is a union or an intersection (`A|B`, `A&B`), when its
   class is given only in a docblock (`/** @var C */`) or under a `use` alias (`use X\C as K;

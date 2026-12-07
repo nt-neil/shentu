@@ -124,7 +124,8 @@ func hasSlot(argv []string) bool {
 // shape, not for any text: it lets "journalctl --since <time>" be allowed
 // without allowing every argument. Slots are only matched, never split.
 const (
-	// SlotTime is "2006-01-02 15:04:05", optionally followed by " UTC".
+	// SlotTime is "2006-01-02 15:04:05", optionally followed by " UTC" or
+	// "+0000".
 	SlotTime = "\x00slot:time"
 	// SlotPath is an absolute path of plain components (a file whose owning
 	// package is asked): it starts with "/", so it is never an option.
@@ -135,7 +136,7 @@ const (
 )
 
 var slotShapes = map[string]*regexp.Regexp{
-	SlotTime: regexp.MustCompile(`^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?: UTC)?$`),
+	SlotTime: regexp.MustCompile(`^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?: UTC|\+0000)?$`),
 	SlotPath: regexp.MustCompile(`^(/[A-Za-z0-9_+@][A-Za-z0-9._+@-]*)+$`),
 	SlotPkg:  regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}(:[a-z0-9]+)?$`),
 }
