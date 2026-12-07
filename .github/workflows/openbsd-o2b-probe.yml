@@ -27,10 +27,10 @@ jobs:
           usesh: true
           sync: rsync
           run: |
-            sh .probe/openbsd-o2b-formats.sh
+            sh .probe/openbsd-o2b-formats2.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
-          name: openbsd${{ matrix.release }}-o2b-formats
+          name: openbsd${{ matrix.release }}-o2b-formats2
           path: formats/
           retention-days: 3
