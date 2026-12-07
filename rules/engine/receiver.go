@@ -7,11 +7,15 @@ import (
 
 // recvDefs maps, for one file, a name to what the code says it holds: the
 // right side of each assignment to it (x = ..., self.x = ..., with or without
-// an annotation) and the annotation of a parameter or variable of that name
-// (db: Database). self.x and cls.x are kept as "self.x". The receiver
-// condition of [[args]] follows a receiver back through these.
+// an annotation), the annotation of a parameter or variable of that name
+// (db: Database), and what a with statement binds it to (with X() as x,
+// async with too). A tuple target (a, b = X, Y) takes the item at its place
+// when both sides have as many items, and nothing otherwise (a, b = f()).
+// self.x and cls.x are kept as "self.x". The receiver condition of [[args]]
+// follows a receiver back through these.
 func recvDefs(toks []Token) map[string][][]Token {
 	defs := map[string][][]Token{}
+	tupled := map[int]bool{}      // targets of a tuple assignment, read where the line starts
 	stmt := func(i int) []Token { // the rest of the line, or of the bracketed expression
 		depth := 0
 		j := i
@@ -71,7 +75,26 @@ func recvDefs(toks []Token) map[string][][]Token {
 			}
 			continue
 		}
-		if i+2 >= len(toks) || toks[i].Kind != Ident {
+		if toks[i].word("with") && (lineStart(toks, i) || i > 0 && toks[i-1].word("async") && lineStart(toks, i-1)) {
+			// with A() as a, B() as b: ... (the header ends at the colon)
+			line := stmt(i + 1)
+			for j, t := range line {
+				if t.op(":") && splitTopEnd(line, j) {
+					line = line[:j]
+					break
+				}
+			}
+			for _, part := range splitTop(stripParens(line), isComma) {
+				if n := len(part); n > 2 && part[n-1].Kind == Ident && part[n-2].word("as") {
+					defs[part[n-1].Text] = append(defs[part[n-1].Text], part[:n-2])
+				}
+			}
+			continue
+		}
+		if (toks[i].Kind == Ident || toks[i].op("(") || toks[i].op("[")) && lineStart(toks, i) {
+			tupleDefs(toks, i, stmt, defs, tupled)
+		}
+		if i+2 >= len(toks) || toks[i].Kind != Ident || tupled[i] {
 			continue
 		}
 		key, k := toks[i].Text, i+1
@@ -106,6 +129,81 @@ func recvDefs(toks []Token) map[string][][]Token {
 		}
 	}
 	return defs
+}
+
+// splitTopEnd reports whether the colon at line[j] is outside brackets.
+func splitTopEnd(line []Token, j int) bool {
+	depth := 0
+	for _, t := range line[:j] {
+		switch {
+		case isOpen(t):
+			depth++
+		case isClose(t):
+			depth--
+		}
+	}
+	return depth == 0
+}
+
+// tupleDefs reads a tuple assignment at a line's start, a, b = X, Y (also
+// self.a, b = ..., (a, b) = (X, Y), [a, b] = [X, Y]): each name takes the
+// item at its place when both sides have as many, none otherwise. The targets
+// are marked in tupled, so the last of them is not read again as b = X, Y.
+func tupleDefs(toks []Token, i int, stmt func(int) []Token, defs map[string][][]Token, tupled map[int]bool) {
+	var keys []string
+	var at []int
+	j, end := i, -1 // end: the bracket that closes (a, b)
+	if toks[i].op("(") || toks[i].op("[") {
+		end = closeOf(toks, i)
+		if end+1 >= len(toks) || !toks[end+1].op("=") {
+			return
+		}
+		j = i + 1
+	}
+	for j < len(toks) {
+		switch {
+		case (toks[j].Text == "self" || toks[j].Text == "cls") && j+2 < len(toks) && toks[j+1].op(".") && toks[j+2].Kind == Ident:
+			keys, at = append(keys, "self."+toks[j+2].Text), append(at, j)
+			j += 3
+		case toks[j].Kind == Ident && !toks[j].word("self") && !toks[j].word("cls") && !(j+1 < len(toks) && toks[j+1].op(".")):
+			keys, at = append(keys, toks[j].Text), append(at, j)
+			j++
+		default:
+			return
+		}
+		if j >= len(toks) || toks[j].Line != toks[i].Line {
+			return
+		}
+		if end >= 0 && j == end || end < 0 && toks[j].op("=") {
+			break
+		}
+		if !toks[j].op(",") {
+			return
+		}
+		if j++; end >= 0 && j == end {
+			break // (a, b,) =
+		}
+	}
+	if end >= 0 {
+		j = end + 1
+	}
+	if len(keys) < 2 || j+1 >= len(toks) || !toks[j].op("=") {
+		return
+	}
+	for _, k := range at {
+		tupled[k] = true
+	}
+	rhs := stripParens(stmt(j + 1))
+	if len(rhs) >= 2 && rhs[0].op("[") && closeOf(rhs, 0) == len(rhs)-1 {
+		rhs = rhs[1 : len(rhs)-1]
+	}
+	items := splitTop(rhs, isComma)
+	if len(items) != len(keys) {
+		return
+	}
+	for n, key := range keys {
+		defs[key] = append(defs[key], items[n])
+	}
 }
 
 // fileRecvDefs is recvDefs for a Python file kept by a project, so an analysis
@@ -208,6 +306,20 @@ func (a *analysis) recvMadeBy(from []*pat, names []string, recv []Token) bool {
 		}
 		if len(t) > 1 && t[1].op(".") && !(self && len(t) == 3) && !slices.ContainsFunc(t, func(x Token) bool { return x.op("(") || x.op("[") }) {
 			return false, false // app.jinja_env: an attribute, whatever its root holds
+		}
+		if memberClassCall(t) {
+			// mylib.Engine(): an object of another class, made through its
+			// module; unless the module is one the rule names, under another
+			// name (import jinja2 as j2; j2.Environment()).
+			if depth < 4 && !seen[key] {
+				seen[key] = true
+				for _, d := range a.rdefs[key] {
+					if m, _ := walk(d, depth+1); m {
+						return true, false
+					}
+				}
+			}
+			return false, true
 		}
 		call := len(t) > 1 && t[1].op("(")
 		class := call && t[0].Text[0] >= 'A' && t[0].Text[0] <= 'Z'
@@ -436,3 +548,19 @@ var notMongo = words("os posixpath ntpath re json sys io pathlib shutil glob fnm
 	"queue struct codecs gettext locale difflib pprint shlex platform signal weakref heapq bisect array " +
 	"django flask werkzeug jinja2 markupsafe starlette fastapi pydantic sqlalchemy requests httpx urllib3 " +
 	"bs4 lxml yaml rest_framework celery numpy pandas PIL")
+
+// memberClassCall reports whether t is the call of a capitalised member and
+// nothing else: mod.Engine(...), pkg.mod.Engine(...).
+func memberClassCall(t []Token) bool {
+	p := slices.IndexFunc(t, func(x Token) bool { return x.op("(") })
+	if p < 3 || closeOf(t, p) != len(t)-1 {
+		return false
+	}
+	for k := 0; k < p; k++ {
+		if k%2 == 0 && t[k].Kind != Ident || k%2 == 1 && !t[k].op(".") {
+			return false
+		}
+	}
+	last := t[p-1].Text
+	return p%2 == 1 && last[0] >= 'A' && last[0] <= 'Z'
+}

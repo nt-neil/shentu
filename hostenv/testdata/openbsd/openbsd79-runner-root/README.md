@@ -3,12 +3,16 @@
 Recorded by the `openbsd` workflow (`./hostfacts -record fixture` as root) in
 an OpenBSD 7.9 amd64 VM (GENERIC.MP) that `vmactions/openbsd-vm` (pinned
 commit f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3, tag v1.4.9) starts with
-QEMU on a GitHub ubuntu-24.04 runner, at the head of PR #401 (32bea1fd),
-run 47751388611.
+QEMU on a GitHub ubuntu-24.04 runner, at the head of PR #403 (7ea1e74d),
+run 47881762596.
 Before recording the job started `nc` copied as `/tmp/my daemon`, listening
 on TCP 4446 (IPv4), TCP 4447 (IPv6) and UDP 4448, so fstat lists a name with
 a space. The VM was renamed `shentu-ci` before recording: its image name
 `openbsd`, masked as a host name, would also rename the collector's paths.
+Before recording the job also installed `png` from the release directory
+(png-1.6.58; -stable has 1.6.59), so `pkg_add -u -n -v` names one update;
+the image lacks errata 040 to 065, which `syspatch -c` lists. Both ask the
+mirror (cdn.openbsd.org) and are recorded as answered.
 The job also wrote one failed SSH login to authlog with logger, from a
 documentation address (203.0.113.9); the fixture holds it masked
 (198.51.100.7), and the job checks that neither the manifest nor any blob

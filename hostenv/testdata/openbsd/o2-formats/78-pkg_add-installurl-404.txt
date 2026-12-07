@@ -1,0 +1,4 @@
+$ /usr/sbin/pkg_add -u -n -v
+https://cdn.openbsd.org/pub/OpenBSD-nosuch/7.8/packages/amd64/: no such dir
+Couldn't find any update
+exit=1

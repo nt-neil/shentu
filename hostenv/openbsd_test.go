@@ -239,23 +239,32 @@ func TestOpenBSDAuthEvents(t *testing.T) {
 // is no answer, and fstat's TCP sockets are listed, partial; netstat
 // naming no TCP socket in LISTEN while fstat holds bound ones is partial.
 func TestOpenBSDListenersNetstatNotUnderstood(t *testing.T) {
+	const tcpHeader = "Proto   Recv-Q Send-Q  Local Address          Foreign Address        TCP-State\n"
 	for name, c := range map[string]struct{ v4, v6 string }{
 		"both empty":        {"", ""},
 		"v6 empty":          {openbsdNetstat4, ""},
 		"no header":         {strings.SplitN(openbsdNetstat4, "\n", 2)[1], openbsdNetstat6},
 		"other format":      {"Proto Local Foreign State\ntcp4 0.0.0.0:22 *:* LISTEN\n", "Proto Local Foreign State\n"},
-		"header, no LISTEN": {"Proto   Recv-Q Send-Q  Local Address          Foreign Address        TCP-State\n", "Proto   Recv-Q Send-Q  Local Address          Foreign Address        TCP-State\n"},
+		"header, no LISTEN": {tcpHeader, tcpHeader},
+		// S-401-2: one family's answer names no LISTEN, the other's does
+		"v4 header, no LISTEN": {tcpHeader, openbsdNetstat6},
+		"v6 header, no LISTEN": {openbsdNetstat4, tcpHeader},
 	} {
 		h := openbsdHost()
 		h.cmds[argvKey(netstatInet4Argv)] = CmdResult{Stdout: []byte(c.v4)}
 		h.cmds[argvKey(netstatInet6Argv)] = CmdResult{Stdout: []byte(c.v6)}
 		got := (OpenBSDCollector{}).Listeners(context.Background(), h, nil)
-		ssh := false
+		ssh, ssh6 := false, false
 		for _, l := range got.Value {
 			ssh = ssh || (l.Port == 22 && l.Proto == "tcp")
+			ssh6 = ssh6 || (l.Port == 22 && l.Proto == "tcp6")
 		}
-		if got.Status != StatusPartial || !ssh {
-			t.Errorf("%s: %s %q, sshd on 22 listed %v", name, got.Status, got.Detail, ssh)
+		if got.Status != StatusPartial || !ssh || !ssh6 {
+			t.Errorf("%s: %s %q, sshd on 22 listed: IPv4 %v, IPv6 %v", name, got.Status, got.Detail, ssh, ssh6)
+		}
+		// S-403-2: both families without LISTEN are both named
+		if name == "header, no LISTEN" && (!strings.Contains(got.Detail, "no tcp socket") || !strings.Contains(got.Detail, "no tcp6 socket")) {
+			t.Errorf("%s: detail names one family only: %q", name, got.Detail)
 		}
 	}
 }
