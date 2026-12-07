@@ -201,7 +201,7 @@ jobs:
             install -d -o root -g wheel -m 755 /usr/local/shentu /usr/local/shentu/bin
             install -o root -g wheel -m 755 shentu /usr/local/shentu/bin/shentu
             S=/usr/local/shentu/bin/shentu
-            snap() { find /etc /usr/local/etc -print | sort > "$1.files"; sha256 -q /etc/rc.conf > "$1.rcconf"; if [ -e /etc/pf.conf ]; then sha256 -q /etc/pf.conf; else echo none; fi > "$1.pfconf"; if pfctl -s info 2>/dev/null | grep -q 'Status: Enabled'; then echo on; else echo off; fi > "$1.pfon"; }
+            snap() { find /etc /usr/local/etc -print | sort > "$1.files"; cp /etc/rc.conf "$1.rcconf"; if [ -e /etc/pf.conf ]; then sha256 -q /etc/pf.conf; else echo none; fi > "$1.pfconf"; if pfctl -s info 2>/dev/null | grep -q 'Status: Enabled'; then echo on; else echo off; fi > "$1.pfon"; }
             snap before
             cat before.pfconf before.pfon
             "$S" service status --pf
@@ -220,7 +220,8 @@ jobs:
             snap after
             cat after.pfconf after.pfon
             diff before.files after.files
-            cmp before.rcconf after.rcconf
+            od -c before.rcconf | tail -3
+            diff before.rcconf after.rcconf || { od -c after.rcconf | tail -3; exit 1; }
             cmp before.pfconf after.pfconf
             cmp before.pfon after.pfon
             [ ! -e /var/log/shentu/.pf-state ] || { echo "FAIL: pf state left"; exit 1; }
