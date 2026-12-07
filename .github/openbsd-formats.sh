@@ -7,6 +7,7 @@ O=formats
 mkdir -p "$O"
 cap() { n="$1"; shift; { echo "\$ $*"; "$@" < /dev/null; echo "exit=$?"; } > "$O/$n.txt" 2>&1; }
 hostname shentu-ci
+useradd -m shentuprobe
 # listeners: a name with a space, IPv4 and IPv6, TCP and UDP
 cp /usr/bin/nc "/tmp/my daemon"
 "/tmp/my daemon" -d -l 4446 < /dev/null > /dev/null 2>&1 &
@@ -33,8 +34,22 @@ cap sshd_config cat /etc/ssh/sshd_config
 # empty passwords), so ask sshd with an empty file and keep the stock file
 : > /tmp/empty_sshd_config
 cap sshd-T-empty /usr/sbin/sshd -T -f /tmp/empty_sshd_config
-cap sshd_config-stock tar -xzOf /var/sysmerge/etc.tgz ./etc/ssh/sshd_config
-cap sysmerge ls -l /var/sysmerge
+cap sshd_config-stock sh -c "tar -tzf /var/sysmerge/etc.tgz | grep ssh"
+# Does keyboard-interactive take a password (BSD Auth) with
+# PasswordAuthentication no? Logged in with a throwaway password made here.
+pw="probe-$(date +%s)-$$"
+usermod -p "$(echo "$pw" | encrypt)" shentuprobe
+printf '#!/bin/sh\necho "%s"\n' "$pw" > /tmp/askpass && chmod 700 /tmp/askpass
+tryssh() { # name, KbdInteractiveAuthentication, method
+  /usr/sbin/sshd -f /tmp/empty_sshd_config -o Port=2222 -o PidFile=/tmp/sshd2222.pid -o PasswordAuthentication=no -o KbdInteractiveAuthentication="$2"
+  sleep 1
+  cap "$1" env SSH_ASKPASS=/tmp/askpass SSH_ASKPASS_REQUIRE=force DISPLAY=:0 ssh -p 2222 -o BatchMode=no -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PubkeyAuthentication=no -o PreferredAuthentications="$3" shentuprobe@127.0.0.1 id
+  kill "$(cat /tmp/sshd2222.pid)"
+  sleep 1
+}
+tryssh ssh-kbd-yes yes keyboard-interactive
+tryssh ssh-kbd-no no keyboard-interactive,password
+rm -f /tmp/askpass
 cap passwd cat /etc/passwd
 cap group cat /etc/group
 cap logs ls -l /var/log
@@ -42,7 +57,6 @@ cap authlog tail -20 /var/log/authlog
 cap syslog.conf cat /etc/syslog.conf
 cap newsyslog.conf cat /etc/newsyslog.conf
 # what an ordinary user sees
-useradd -m shentuprobe
 cap user-ps su -m shentuprobe -c '/bin/ps -axww -o pid=,ppid=,uid=,user=,etime=,comm=' < /dev/null
 cap user-fstat-n su -m shentuprobe -c '/usr/bin/fstat -n' < /dev/null
 cap user-authlog su -m shentuprobe -c 'cat /var/log/authlog' < /dev/null
