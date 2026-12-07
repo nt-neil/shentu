@@ -277,6 +277,32 @@ type Route struct {
 	Refs         []string            `toml:"refs"`
 	Samples      []Sample            `toml:"samples"`
 
+	// FirstNames: the call counts only when its first argument is one of these
+	// names, written as a name (CallToolRequestSchema, types.CallToolRequestSchema),
+	// not a string (not with path or hooks).
+	FirstNames []string `toml:"first_names"`
+	// Classes: the model's input is for rules of these classes only (an MCP
+	// tool's arguments: cmdi, sqli, code-eval); empty: every rule it takes.
+	Classes []string `toml:"classes"`
+	// ChecksTypes: the framework checks each argument against its parameter's
+	// annotation before the handler runs (FastAPI, FastMCP), so a parameter
+	// annotated with an enum the file declares holds one of its values. Flask
+	// and Django pass the raw string whatever the annotation says.
+	ChecksTypes bool `toml:"checks_types"`
+
+	// A declaration model (JavaScript) finds a handler by what declares it, not
+	// by a call registering it (an MCP tool kept in a table or a class, called
+	// through it by name). ObjectKeys: an object literal holding a key of each
+	// entry ("schema|inputSchema": either), whose ObjectHandlers key holds the
+	// handler, a function or a method. ClassMembers: a class setting each of
+	// these (a field, or this.x = in its constructor), whose ClassMethods are
+	// handlers. Requires is then met by a name in any file of the project (a
+	// file scanned on its own: in it): the server and its tools may be apart.
+	ObjectKeys     []string `toml:"object_keys"`
+	ObjectHandlers []string `toml:"object_handlers"`
+	ClassMembers   []string `toml:"class_members"`
+	ClassMethods   []string `toml:"class_methods"`
+
 	File string `toml:"-"`
 }
 
@@ -288,13 +314,40 @@ func (r Route) check() error {
 	if len(r.Hooks) > 0 && len(r.Register) == 0 {
 		return fmt.Errorf("hooks without register")
 	}
+	if len(r.FirstNames) > 0 && (r.Path || len(r.Hooks) > 0) {
+		return fmt.Errorf("first_names, path and hooks all name the first argument; use one")
+	}
+	if len(r.FirstNames) > 0 && len(r.Register) == 0 {
+		return fmt.Errorf("first_names without register")
+	}
 	for _, h := range r.Hooks {
 		if strings.TrimSpace(h) == "" || h != strings.TrimSpace(h) {
 			return fmt.Errorf("hooks: %q is not a hook name", h)
 		}
 	}
+	if (len(r.ObjectKeys) > 0) != (len(r.ObjectHandlers) > 0) {
+		return fmt.Errorf("object_keys and object_handlers go together")
+	}
+	if (len(r.ClassMembers) > 0) != (len(r.ClassMethods) > 0) {
+		return fmt.Errorf("class_members and class_methods go together")
+	}
+	if r.Declares() {
+		if r.Lang != "js" {
+			return fmt.Errorf("declarations are read in JavaScript only")
+		}
+		if len(r.Register) > 0 || len(r.Decorator) > 0 || r.Extends != "" {
+			return fmt.Errorf("a declaration model registers nothing: no register, decorator or extends")
+		}
+		if len(r.Requires) == 0 {
+			return fmt.Errorf("a declaration model needs requires: any table with a handler key would do otherwise")
+		}
+	}
 	return nil
 }
+
+// Declares reports whether the model finds handlers by declaration
+// (object_keys, class_members).
+func (r Route) Declares() bool { return len(r.ObjectKeys) > 0 || len(r.ClassMembers) > 0 }
 
 // LoadRoutes parses the route models. As with rules, unknown keys are an error.
 func LoadRoutes() ([]Route, error) {
@@ -326,5 +379,39 @@ func LoadRoutes() ([]Route, error) {
 		out = append(out, f.Route...)
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	return out, checkRouteClasses(out)
+}
+
+// checkRouteClasses refuses a route model whose classes name no class of a
+// rule of its language (a typo would silently give the model's input to no
+// rule), as an unknown when_at is refused.
+func checkRouteClasses(rs []Route) error {
+	var known map[string]map[string]bool // lang → classes
+	for _, r := range rs {
+		if len(r.Classes) == 0 {
+			continue
+		}
+		if known == nil {
+			all, err := Load()
+			if err != nil {
+				return err
+			}
+			known = map[string]map[string]bool{}
+			for _, x := range all {
+				if known[x.Lang] == nil {
+					known[x.Lang] = map[string]bool{}
+				}
+				known[x.Lang][x.Class] = true
+			}
+		}
+		for _, c := range r.Classes {
+			if !known[r.Lang][c] {
+				return fmt.Errorf("%s: route %s: classes: no %s rule is of class %q", r.File, r.ID, r.Lang, c)
+			}
+		}
+	}
+	return nil
 }

@@ -84,7 +84,7 @@ func TestSSHSummaryMacUnifiedLog(t *testing.T) {
 		!strings.HasSuffix(s, "; events not counted: "+hostenv.UnifiedDropNotRoot+" 2, "+hostenv.UnifiedDropNotSSHD+" 1") || r["error"] != nil {
 		t.Errorf("summary: %v", r)
 	}
-	if len(m.argv) == 0 || m.argv[0] != "/usr/bin/log" || m.argv[4] != "ndjson" || m.argv[len(m.argv)-1] != since.Add(-time.Hour).Local().Format("2006-01-02 15:04:05") {
+	if len(m.argv) == 0 || m.argv[0] != "/usr/bin/log" || m.argv[4] != "ndjson" || m.argv[len(m.argv)-1] != since.Add(-time.Hour).UTC().Format("2006-01-02 15:04:05")+"+0000" {
 		t.Errorf("ran %q", m.argv)
 	}
 }

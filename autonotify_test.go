@@ -21,7 +21,7 @@ func TestAutoNotifyMissingWarned(t *testing.T) {
 	cfg.Agents.AutoIncident = true
 	cfg.Budget.MonthlyTokens = 1_000_000
 	w := autoNotifyWarning(cfg, false)
-	if !strings.Contains(w, "[notify] url") || !strings.Contains(w, "telegram://") || !strings.Contains(w, "sudo shentu setup") {
+	if !strings.Contains(w, "[notify] url") || !strings.Contains(w, "telegram://") || !strings.Contains(w, onServer("sudo shentu setup")) {
 		t.Errorf("warning: %q", w)
 	}
 	if s := autoIncidentSection(cfg, time.Now()); !strings.Contains(s, "- "+w) {

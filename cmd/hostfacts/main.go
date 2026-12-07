@@ -89,7 +89,8 @@ func run(record, replay string, runChecks, dropArgs bool, users, hosts []string)
 }
 
 // humanUsers are the accounts people made: uid 1000 and up on Linux, 501
-// and up on macOS (below that are the system's own).
+// and up on macOS (below that are the system's own), and not OpenBSD's
+// nobody (32767, among people's uids).
 func humanUsers(f *hostenv.Facts) []string {
 	first := 1000
 	if f.Platform.Value.OS == "darwin" {
@@ -97,6 +98,9 @@ func humanUsers(f *hostenv.Facts) []string {
 	}
 	var out []string
 	for _, a := range f.Accounts.Value {
+		if f.Platform.Value.OS == "openbsd" && a.UID == "32767" {
+			continue
+		}
 		if uid, err := strconv.Atoi(a.UID); err == nil && uid >= first && uid < 60000 {
 			out = append(out, a.Name)
 		}

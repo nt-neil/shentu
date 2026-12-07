@@ -65,7 +65,8 @@ Kind: cve
 - Tier `info`: a check turned off in a test or a one-off script is common, so the rule says
   where it is and leaves the call to the reader.
 - The class label on the site now reads "Signature or certificate check turned off".
-- The cves set may hold up to 140 cases (it was 120): these three take it to 123.
+- The cves set may hold up to 150 cases (it was 120; bench/README.md says why); with these three and
+  the cases added since, it holds 131.
 
 ## Probes
 The rule's samples, on base a48ff35c and on this change:
@@ -131,8 +132,14 @@ CVE bench, three groups, and E7, base a48ff35c against this change 4fa5f5b2, on 
   corpus is PHP; it is not: E7 also scans django, flask and express. None of their Python files holds
   `verify=False`, `CERT_NONE` or `_create_unverified_context`, grep 0 lines, so the rule has nothing
   to report there.)
-- Every report of this rule outside the cases it was designed from, read by hand (7 reports,
-  4 places, none in a test file):
+- Every report of this rule outside the cases it was designed from, read by hand. First run
+  (7 reports, 4 places), in the table below; the final VM run on integ (8473b77e → 0072d960),
+  with the cases added since, has 19 reports in 11 places: these 4, minus DIRAC's script (now
+  counted with its own case), plus GeoNode 5.0.1 / 5.0.2 (`geofence.py` 4 calls, `wms.py`,
+  `pavement.py`, `tests/pavement.py`, all `verify=False` written in the call) and potato 2.14.0 /
+  2.14.1 in holdout (`deploy/remote.py:204`, `verify=False`). One of the 11 is in a test file
+  (`tests/pavement.py`): a check turned off in a test is reported too, as written, which is what
+  tier `info` is for (see the reason above).
 
 | release | place | what it is | verdict |
 |---|---|---|---|

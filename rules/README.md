@@ -367,7 +367,10 @@ analysed. Next.js route and page `params` are not sources yet (that needs the
 route model).
 
 A route handler's request is read by the rules' `req.` and `ctx.` sources
-whatever it is called (reqalias.go). The names that hold it in a function are
+whatever it is called (reqalias.go), for a route model that names the request's
+roots (`applies`, Express's): a model without `applies` (an MCP tool's handler,
+which takes the tool's arguments, no request) gets no `req` or `ctx`, so
+`call.params.name` there is not `req.params`. The names that hold it in a function are
 followed: the handler's request parameter (`(r, s) => r.hostname`,
 `r.get('host')`; a parameter used as a Koa context, `c.request` or
 `c.body = ...`, stands for `ctx`, any other for `req`; a destructured one taking
@@ -750,7 +753,11 @@ rule of its language.
    calling one that does); recursion is recomputed until it settles. Input that
    only went through a call the engine does not know (`get_post($_GET['id'])`)
    still reports inside its own function, as before, but does not cross into
-   another function's sinks, and neither does an argument of `wp_send_json`,
+   another function's sinks (in JavaScript, a schema check called as a method
+   does: `X.parse`, `X.safeParse`, `X.parseAsync`, `X.safeParseAsync`, on any
+   receiver, a lower-case one, a chain such as `z.object({...}).parse(x)` or
+   `this.schema.parse(x)` included, except the well-known parsers named by
+   the chain's first name: `JSON`, `Date`, `Number`, `BigInt`, `Math`, `path`, `url`, `querystring`, `qs`, `URLSearchParams`, `ipaddr`, `semver`, `uuid`, `bytes`, `acorn`, `esprima`, `espree`, `parse5`, `chrono`), and neither does an argument of `wp_send_json`,
    `wp_send_json_success` or `wp_send_json_error` in a rule that lists it as a
    sanitizer (it echoes JSON and ends the request; the XSS rules list them).
    Other sanitizer names are followed into their bodies as any function. Depth (32), body analyses per rule and file (4000)
