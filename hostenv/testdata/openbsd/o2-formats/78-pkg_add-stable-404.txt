@@ -1,0 +1,40 @@
+$ env PKG_PATH=https://cdn.openbsd.org/pub/OpenBSD/7.8/packages-nosuch/amd64/:https://cdn.openbsd.org/pub/OpenBSD/7.8/packages/amd64/ /usr/sbin/pkg_add -u -n -v
+https://cdn.openbsd.org/pub/OpenBSD/7.8/packages-nosuch/amd64/: no such dir
+Update candidates: quirks-7.147 -> quirks-7.147
+quirks-7.147->7.147 (processing)(pretending) 
+Update candidates: updatedb-0p0 -> updatedb-0p0
+quirks-7.147:updatedb-0p0->0p0 (processing)(pretending) 
+quirks-7.147->7.147 (processing)(pretending) 
+quirks-7.147 signed on 2025-10-10T23:15:26Z
+Update candidates: anubis-1.22.0v0 -> anubis-1.22.0v0
+anubis-1.22.0v0->1.22.0v0 (processing)(pretending) 
+Update candidates: bzip2-1.0.8p0 -> bzip2-1.0.8p0
+bzip2-1.0.8p0->1.0.8p0 (processing)(pretending) 
+Update candidates: gettext-runtime-0.23.1 -> gettext-runtime-0.23.1
+gettext-runtime-0.23.1->0.23.1 (processing)(pretending) 
+Update candidates: libiconv-1.17 -> libiconv-1.17
+gettext-runtime-0.23.1:libiconv-1.17->1.17 (processing)(pretending) 
+gettext-runtime-0.23.1->0.23.1 (processing)(pretending) 
+Update candidates: glib2-2.84.4 -> glib2-2.84.4
+glib2-2.84.4->2.84.4 (processing)(pretending) 
+Update candidates: pcre2-10.44 -> pcre2-10.44
+glib2-2.84.4:pcre2-10.44->10.44 (processing)(pretending) 
+Update candidates: py3-packaging-25.0 -> py3-packaging-25.0
+glib2-2.84.4:py3-packaging-25.0->25.0 (processing)(pretending) 
+glib2-2.84.4->2.84.4 (processing)(pretending) 
+Update candidates: libb2-0.98.1v0 -> libb2-0.98.1v0
+libb2-0.98.1v0->0.98.1v0 (processing)(pretending) 
+Update candidates: lz4-1.10.0 -> lz4-1.10.0
+lz4-1.10.0->1.10.0 (processing)(pretending) 
+Update candidates: rsync-3.4.1 -> rsync-3.4.1
+rsync-3.4.1->3.4.1 (processing)(pretending) 
+Update candidates: zstd-1.5.7p0 -> zstd-1.5.7p0
+rsync-3.4.1:zstd-1.5.7p0->1.5.7p0 (processing)(pretending) 
+rsync-3.4.1->3.4.1 (processing)(pretending) 
+Update candidates: sshfs-fuse-2.10 -> sshfs-fuse-2.10
+sshfs-fuse-2.10->2.10 (processing)(pretending) 
+Update candidates: tree-0.62 -> tree-0.62
+tree-0.62->0.62 (processing)(pretending) 
+Update candidates: updatedb-0p0 -> updatedb-0p0
+updatedb-0p0->0p0 (processing)(pretending) 
+exit=0

@@ -40,6 +40,12 @@ var freebsdSupported = map[string]bool{
 	"attack_attempts": true, // F4: what detection kept from the default nginx and Apache logs (unverified)
 }
 
+// openbsdSupported are the tools with a real result on OpenBSD so far.
+var openbsdSupported = map[string]bool{
+	"ssh_logins":    true, // O1: sshd's lines in /var/log/authlog (unverified)
+	"package_vulns": true, // O2: errata not installed (syspatch), packages with a newer build (openbsdvulns.go)
+}
+
 // SupportedOn says whether tool name gives a real result on goos.
 func SupportedOn(name, goos string) bool {
 	switch goos {
@@ -51,6 +57,8 @@ func SupportedOn(name, goos string) bool {
 		return darwinSupported[name]
 	case "freebsd":
 		return freebsdSupported[name]
+	case "openbsd":
+		return openbsdSupported[name]
 	}
 	return false
 }

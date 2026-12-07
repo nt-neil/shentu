@@ -120,17 +120,19 @@ type Recorder struct {
 	info  SourceInfo
 	mu    sync.Mutex
 	got   map[string]*entry
-	ran   map[string]ranResult // a command's first answer, as returned
+	ran   map[string]*ranCall // a command's one run, as returned
 }
 
-// ranResult is what Run or RunUnmasked returned the first time.
-type ranResult struct {
-	res CmdResult
-	err error
+// ranCall is a command's one run: callers that come while it runs wait
+// for it (S-397-1), so the fixture keeps the answer every caller got.
+type ranCall struct {
+	done chan struct{}
+	res  CmdResult
+	err  error
 }
 
 func NewRecorder(inner Source) *Recorder {
-	return &Recorder{Inner: inner, info: inner.Info(), got: map[string]*entry{}, ran: map[string]ranResult{}}
+	return &Recorder{Inner: inner, info: inner.Info(), got: map[string]*entry{}, ran: map[string]*ranCall{}}
 }
 
 // put keeps the first answer to a request: the facts returned from a
@@ -253,20 +255,18 @@ func (r *Recorder) Readlink(path string) (string, error) {
 func (r *Recorder) once(ctx context.Context, argv []string, raw bool, run func() (CmdResult, error), keep func(CmdResult, error)) (CmdResult, error) {
 	k := fmt.Sprint(raw, "\x00", (&entry{Op: "cmd", Argv: argv}).key())
 	r.mu.Lock()
-	if rr, ok := r.ran[k]; ok {
+	if c, ok := r.ran[k]; ok {
 		r.mu.Unlock()
-		return rr.res, rr.err
+		<-c.done
+		return c.res, c.err
 	}
+	c := &ranCall{done: make(chan struct{})}
+	r.ran[k] = c
 	r.mu.Unlock()
-	res, err := run()
-	keep(res, err)
-	r.mu.Lock()
-	if _, ok := r.ran[k]; !ok {
-		r.ran[k] = ranResult{res, err}
-	}
-	rr := r.ran[k]
-	r.mu.Unlock()
-	return rr.res, rr.err
+	defer close(c.done)
+	c.res, c.err = run()
+	keep(c.res, c.err)
+	return c.res, c.err
 }
 
 func (r *Recorder) Run(ctx context.Context, argv []string) (CmdResult, error) {
