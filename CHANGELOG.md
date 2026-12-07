@@ -391,10 +391,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 - Python, the receiver conditions: every assignment of a name in the file counts, in any function and
   in any order: `env = jinja2.Environment()` in one function makes `env` a Jinja environment in
-  another, and a later `env = Engine()` does not undo it. A name given by a function the file does
-  not place (`db = get_db()`, `with get_db() as db`, `db, n = get_db(), 0`) is not a MongoDB
-  collection, so `python-nosqli-mongo-query` does not report `db.users.find_one(q)` there. `mod.Class()`
-  is always an object of another class, also when it wraps one a rule names: after
+  another, and a later `env = Engine()` does not undo it. A name a function returns, also a function
+  of the file (`db = get_db()`, `with get_db() as db`, `db, n = get_db(), 0`), is not a MongoDB
+  collection, so `python-nosqli-mongo-query` does not report `db.users.find_one(q)` there.
+  `mod.Class()` is always an object of another class, also when it wraps one a rule names: after
   `session = aiohttp_retry.RetryClient()`, `session.get(u, ssl=False)` is not reported by its name.
 - `python-verify-off-tls` does not read a check turned off by an assignment
   (`session.verify = False`, `ctx.verify_mode = ssl.CERT_NONE`,
