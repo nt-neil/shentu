@@ -90,3 +90,22 @@ func TestSSHPasswordLoginFreeBSDDefaults(t *testing.T) {
 		t.Errorf("freebsd stock: %s", got)
 	}
 }
+
+// OpenBSD's sshd defaults are known (sshd -T, measured): its stock config
+// takes passwords; with PasswordAuthentication no, keyboard-interactive
+// asked for none (no PAM), so the answer is no.
+func TestSSHPasswordLoginOpenBSDDefaults(t *testing.T) {
+	c := hostenv.SSHConfig{Settings: hostenv.OpenBSDSSHDDefaults(), Match: "none"}
+	if got := sshPasswordLogin(c, "openbsd"); got != "yes" {
+		t.Errorf("openbsd stock: %s", got)
+	}
+	s := hostenv.OpenBSDSSHDDefaults()
+	s["passwordauthentication"] = "no"
+	c = hostenv.SSHConfig{Settings: s, Set: []string{"passwordauthentication"}, Match: "none"}
+	if got := sshPasswordLogin(c, "openbsd"); got != "no" {
+		t.Errorf("openbsd, passwords off: %s", got)
+	}
+	if !SupportedOn("ssh_logins", "openbsd") || SupportedOn("block_ip", "openbsd") {
+		t.Error("openbsd tools")
+	}
+}

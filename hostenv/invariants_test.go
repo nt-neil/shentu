@@ -22,6 +22,8 @@ func TestInvariantNoShellNoStrayExec(t *testing.T) {
 			t.Fatal(err)
 		}
 		src := string(b)
+		// syspatch -c lists the errata not installed: an option, no shell
+		src = strings.ReplaceAll(src, `"/usr/sbin/syspatch", "-c"`, "")
 		for _, bad := range []string{`"-c"`, `"/c"`, `"-Command"`, `"sh"`, `"bash"`, `powershell.exe"`} {
 			if name == "exec.go" && (bad == `"sh"` || bad == `"bash"`) {
 				continue // the interpreter denylist names them

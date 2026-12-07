@@ -43,6 +43,22 @@ Chinese for the zh-TW pages; keep the two in step.
   `/etc/resolv.conf`, an address with an SSH session (sockstat) or one in `admin_networks`; when one
   of these cannot be read, it refuses. A block cuts the address's open connections, and the patrol
   ends it up to 30 minutes late.
+- OpenBSD, a first step: host facts on OpenBSD 7.9 and 7.8 (platform, memory and load, pkg_info's
+  packages, accounts, processes, listening sockets from `fstat` with `netstat` saying which TCP
+  sockets listen, sshd's settings and authorized keys, and sshd's failed logins in `/var/log/authlog`,
+  not verified). sshd settings not in its config are OpenSSH's own defaults (root by key only,
+  passwords yes), as `sshd -T` says on OpenBSD. Patches, services and pf are said not collected yet.
+  There is no OpenBSD release archive yet. An answer from fstat, netstat, pkg_info or sysctl that is
+  empty or not understood is said unknown or partial, never read as none. `ssh_logins` reads
+  `/var/log/authlog` (not verified).
+- OpenBSD: `package_vulns` lists the errata out for the release but not installed (`syspatch -c`)
+  and the installed packages with a newer build out (`pkg_add -u -n`), by version: OpenBSD names no
+  CVE for an erratum and publishes no vulnerability list for packages, so neither is checked against
+  the CISA KEV list. Both ask the mirror in `/etc/installurl` and need root. A failed or
+  unrecognized answer is "cannot tell", never "up to date"; that includes `pkg_add` exiting 0 after
+  one package directory failed, which drops that directory's updates. Known limits: a kernel erratum
+  installed by syspatch counts as installed before the reboot that puts it in effect; only the mirror
+  in `/etc/installurl` is asked, not other sources a `PKG_PATH` names.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.
@@ -353,6 +369,14 @@ Chinese for the zh-TW pages; keep the two in step.
   files. The first three are known by their module, imported under any name; `submit` and
   `run_in_executor` count only when the function is a `def` of the file, a name it imports,
   `self.m`/`cls.m` or an imported module's function.
+- Python, the receiver conditions (`receiver`, `receiver_from`): a name bound by a `with` statement
+  (`with jinja2.Environment() as env`, `async with` too) holds what the statement names; a tuple
+  assignment gives each name the item at its place (`env, n = Engine(), 0`, `(env, n) = (...)`,
+  `env, n = [...]`), where the last name took the whole right side; and `mylib.Engine()` is an object
+  of another class, as `Engine()` is (`j2.Environment()` after `import jinja2 as j2` still names
+  `jinja2`). So
+  `with Engine() as env: env.from_string(s)` and `fh.find(x)` after `with open(p) as fh` are no
+  longer reported, and `with jinja2.Environment() as e: e.from_string(s)` now is.
 
 ### Upgrade notes
 
@@ -365,15 +389,21 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- Python, the receiver conditions: every assignment of a name in the file counts, in any function and
+  in any order: `env = jinja2.Environment()` in one function makes `env` a Jinja environment in
+  another, and a later `env = Engine()` does not undo it. A name given by a function the file does
+  not place (`db = get_db()`, `with get_db() as db`, `db, n = get_db(), 0`) is not a MongoDB
+  collection, so `python-nosqli-mongo-query` does not report `db.users.find_one(q)` there. `mod.Class()`
+  is always an object of another class, also when it wraps one a rule names: after
+  `session = aiohttp_retry.RetryClient()`, `session.get(u, ssl=False)` is not reported by its name.
 - `python-verify-off-tls` does not read a check turned off by an assignment
   (`session.verify = False`, `ctx.verify_mode = ssl.CERT_NONE`,
   `ssl._create_default_https_context = ssl._create_unverified_context`), a call through a
   from-import or an import alias (`from requests import get`, `import ssl as s`), or options kept in
   a variable (`requests.get(u, **opts)`). It reports `verify=False` also when it is nested in another
   argument (`requests.post(u, json=dict(verify=False))`), not only as the call's own keyword. It
-  misses `ssl=False` on an aiohttp session bound by `with` or `async with`
-  (`async with aiohttp.ClientSession() as s`), or one passed in or returned by a function under
-  another name (`s`, `get_session()`); httpx given a context whose check is off
+  misses `ssl=False` on an aiohttp session passed in or returned by a function under another name
+  (`s`, `get_session()`); httpx given a context whose check is off
   (`httpx.Client(verify=ctx)` after `ctx.verify_mode = ssl.CERT_NONE`); and urllib3's
   `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`.
 - Python deferred calls are not followed when the function is passed some other way (a lambda, a
@@ -476,19 +506,15 @@ Chinese for the zh-TW pages; keep the two in step.
   gives objects of two classes (`$c = new A(); $c = new B(); $c->m($x)`), is still not followed when
   nothing else in the file calls it.
 - A sink written as an option (`rejectUnauthorized: false`) also matches a conditional expression
-  that reads the same way (`a ? rejectUnauthorized : false`). `receiver_from` does not follow a
-  receiver bound by `with ... as s` or `async with ... as s`: `s.verify = False` there is not
-  reported, while after `s = requests.Session()` it is.
+  that reads the same way (`a ? rejectUnauthorized : false`).
 - `when_at = "top"` does not count a literal spread into the call (`**{'verify': False}`) or a PHP
   `array(...)` (`[...]` counts), and of flags joined by `|` takes the first only
   (`LIBXML_DTDLOAD | LIBXML_NOENT`).
 - A fragment sink is matched as written: a quoted key (`'rejectUnauthorized': false`) and an index
   (`process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0'`) are not reported.
 - `receiver_from` (method and fragment sinks alike) does not follow a receiver written with an index
-  (`a[b] = requests.Session()`), an assignment with a type (`s: requests.Session = ...`) or `:=`. In
-  a tuple assignment the last name takes the whole right side: `s, t = requests.Session(), 1` is
-  missed, and `t, s = requests.Session(), Other()` makes `s` a session. A name made by the class once
-  still counts after it is assigned something else.
+  (`a[b] = requests.Session()`), an assignment with a type (`s: requests.Session = ...`) or `:=`. A
+  name made by the class once still counts after it is assigned something else.
 - PHP, a call through a property (`$this->c->m()`) is not followed when the property is declared in
   a parent class or a trait, when its type is a union or an intersection (`A|B`, `A&B`), when its
   class is given only in a docblock (`/** @var C */`) or under a `use` alias (`use X\C as K;

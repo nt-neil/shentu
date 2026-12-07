@@ -1,0 +1,2 @@
+$ /usr/sbin/syspatch -c
+exit=0
