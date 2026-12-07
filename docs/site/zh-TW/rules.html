@@ -37,7 +37,7 @@
   <label>語言 <select id="fl"><option value="">全部</option><option value="php">PHP</option><option value="python">Python</option><option value="js">JavaScript / TypeScript</option></select></label>
   <label>類別 <select id="fc"><option value="">全部</option><option value="cmdi">命令注入</option><option value="code-eval">程式碼執行</option><option value="crlf">CRLF 換行注入</option><option value="deserialization">不安全的反序列化</option><option value="file-upload">危險的檔案上傳</option><option value="hardcoded-secret">寫死的憑證</option><option value="ldapi">LDAP 注入</option><option value="nosqli">NoSQL 注入</option><option value="open-redirect">開放重新導向</option><option value="path-traversal">路徑穿越</option><option value="sqli">SQL 注入</option><option value="ssrf">伺服器端請求偽造（SSRF）</option><option value="verify-off">跳過簽章或憑證驗證</option><option value="weak-crypto">弱加密</option><option value="xss">跨站腳本（XSS）</option><option value="xxe">XML 外部實體（XXE）</option></select></label>
   <label>嚴重度 <select id="fs"><option value="">全部</option><option value="critical">極危</option><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
-  <p class="count" aria-live="polite"><strong id="shown">137</strong> / 137 條規則</p>
+  <p class="count" aria-live="polite"><strong id="shown">138</strong> / 138 條規則</p>
 </form>
 <section class="routes">
   <h2>路由模型</h2>
@@ -996,6 +996,36 @@ class ProductImageController extends Controller
 }</code></pre></div>
     </div>
     <p class="fix"><strong>修法</strong> These functions follow http:// and ftp:// URLs (get_headers() also follows redirects): accept only URLs from a fixed list (in_array($url, $allowed, true)), build the URL from a fixed host and an id, or take only a local file name joined to a fixed directory.</p>
+  </details>
+  
+</section>
+
+<section class="group" data-lang="php" data-class="verify-off">
+  <h2><span class="g-lang">PHP</span> 跳過簽章或憑證驗證</h2>
+  
+  <details class="rule" id="php-verify-off-tls" data-rule-id="php-verify-off-tls" data-lang="php" data-class="verify-off" data-sev="high" data-text="php-verify-off-tls CWE-295 TLS certificate verification turned off in the code (anyone on the network path can read or change the connection)">
+    <summary><span class="sev high"><i aria-hidden="true">高</i><b>高</b></span><span class="head"><code class="rid">php-verify-off-tls</code> <span class="cwe">CWE-295</span><span class="title">TLS certificate verification turned off in the code (anyone on the network path can read or change the connection)</span></span></summary>
+    
+    <div class="samples">
+      <div class="sample bad-s"><h3 class="bad">會報出</h3><p class="note">a cURL download that checks no certificate</p><pre><code>&lt;?php
+function fetch($url) {
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+    return curl_exec($ch);
+}</code></pre></div>
+      <div class="sample good-s"><h3 class="good">修正後</h3><p class="note">a switch from a variable or a constant named in capitals</p><pre><code>&lt;?php
+function fetch($url, $VERIFY) {
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $VERIFY);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, SSL_HOST_CHECK);
+    $ctx = stream_context_create();
+    stream_context_set_option($ctx, &#39;ssl&#39;, &#39;verify_peer&#39;, VERIFY_PEER);
+    stream_context_set_option($ctx, &#39;ssl&#39;, &#39;verify_peer&#39;, true);
+    return curl_exec($ch);
+}</code></pre></div>
+    </div>
+    <p class="fix"><strong>修法</strong> Keep certificate verification on (CURLOPT_SSL_VERIFYPEER true, CURLOPT_SSL_VERIFYHOST 2, &#39;verify_peer&#39; =&gt; true); for a private CA, give its bundle (CURLOPT_CAINFO, &#39;cafile&#39;) instead of turning the check off.</p>
   </details>
   
 </section>
