@@ -121,7 +121,12 @@ func TestOpenBSDPkgUpdatesNotUnderstood(t *testing.T) {
 		"two candidates":               {Stdout: []byte(strings.Replace(noStable, "tree-0.62 -> tree-0.62", "tree-0.62 -> tree-0.62 tree-0.63", 1))},
 		"another package offered":      {Stdout: []byte(strings.Replace(noStable, "tree-0.62 -> tree-0.62", "tree-0.62 -> bush-0.63", 1))},
 		"nothing":                      {},
-		"exit 1, updates listed":       {Stdout: []byte(whole), ExitCode: 1},
+		// S-403-1: failures written without a URL in front
+		"path, no such dir":      {Stdout: []byte(noStable), Stderr: "/usr/ports/packages/amd64/all/: no such dir\n"},
+		"mirror, empty":          {Stdout: []byte(noStable), Stderr: "mirror.example/pub/OpenBSD/7.8/packages-stable/amd64/: empty\n"},
+		"signify":                {Stdout: []byte(noStable), Stderr: "signify: signature verification failed\n"},
+		"Error":                  {Stdout: []byte(noStable), Stderr: "Error from cdn.openbsd.org: 503 Service Unavailable\n"},
+		"exit 1, updates listed": {Stdout: []byte(whole), ExitCode: 1},
 	} {
 		h := o2Host(t, "78-syspatch-l", "78-syspatch-c", "78-pkg_info-q", "78-pkg_add-u-n-v")
 		h.cmds[argvKey(pkgUpdateArgv)] = c

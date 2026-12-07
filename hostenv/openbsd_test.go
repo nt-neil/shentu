@@ -262,5 +262,9 @@ func TestOpenBSDListenersNetstatNotUnderstood(t *testing.T) {
 		if got.Status != StatusPartial || !ssh || !ssh6 {
 			t.Errorf("%s: %s %q, sshd on 22 listed: IPv4 %v, IPv6 %v", name, got.Status, got.Detail, ssh, ssh6)
 		}
+		// S-403-2: both families without LISTEN are both named
+		if name == "header, no LISTEN" && (!strings.Contains(got.Detail, "no tcp socket") || !strings.Contains(got.Detail, "no tcp6 socket")) {
+			t.Errorf("%s: detail names one family only: %q", name, got.Detail)
+		}
 	}
 }

@@ -216,6 +216,7 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 	// bound ones is not taken as nothing listening; S-401-2: judged for
 	// IPv4 and IPv6 apart, as each is its own netstat answer.
 	if lerr == nil {
+		var none []string // S-403-2: every family missing its LISTEN, named
 		for _, p := range []string{"tcp", "tcp6"} {
 			listed := false
 			for k := range listen {
@@ -225,9 +226,11 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 				}
 			}
 			if !listed && slices.ContainsFunc(socks, func(l Listener) bool { return l.Proto == p }) {
-				lwhy, lerr = ReasonParse, errors.New("netstat lists no "+p+" socket in LISTEN")
-				break
+				none = append(none, "netstat lists no "+p+" socket in LISTEN")
 			}
+		}
+		if len(none) > 0 {
+			lwhy, lerr = ReasonParse, errors.New(strings.Join(none, "; "))
 		}
 	}
 	out := []Listener{}
