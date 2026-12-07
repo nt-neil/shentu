@@ -35,9 +35,9 @@
 <form class="filters" onsubmit="return false" role="search">
   <label>篩選 <input id="q" type="search" placeholder="id、CWE 或關鍵字"></label>
   <label>語言 <select id="fl"><option value="">全部</option><option value="php">PHP</option><option value="python">Python</option><option value="js">JavaScript / TypeScript</option></select></label>
-  <label>類別 <select id="fc"><option value="">全部</option><option value="cmdi">命令注入</option><option value="code-eval">程式碼執行</option><option value="crlf">CRLF 換行注入</option><option value="deserialization">不安全的反序列化</option><option value="file-upload">危險的檔案上傳</option><option value="hardcoded-secret">寫死的憑證</option><option value="ldapi">LDAP 注入</option><option value="nosqli">NoSQL 注入</option><option value="open-redirect">開放重新導向</option><option value="path-traversal">路徑穿越</option><option value="sqli">SQL 注入</option><option value="ssrf">伺服器端請求偽造（SSRF）</option><option value="verify-off">跳過簽章驗證</option><option value="weak-crypto">弱加密</option><option value="xss">跨站腳本（XSS）</option><option value="xxe">XML 外部實體（XXE）</option></select></label>
+  <label>類別 <select id="fc"><option value="">全部</option><option value="cmdi">命令注入</option><option value="code-eval">程式碼執行</option><option value="crlf">CRLF 換行注入</option><option value="deserialization">不安全的反序列化</option><option value="file-upload">危險的檔案上傳</option><option value="hardcoded-secret">寫死的憑證</option><option value="ldapi">LDAP 注入</option><option value="nosqli">NoSQL 注入</option><option value="open-redirect">開放重新導向</option><option value="path-traversal">路徑穿越</option><option value="sqli">SQL 注入</option><option value="ssrf">伺服器端請求偽造（SSRF）</option><option value="verify-off">跳過簽章或憑證驗證</option><option value="weak-crypto">弱加密</option><option value="xss">跨站腳本（XSS）</option><option value="xxe">XML 外部實體（XXE）</option></select></label>
   <label>嚴重度 <select id="fs"><option value="">全部</option><option value="critical">極危</option><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
-  <p class="count" aria-live="polite"><strong id="shown">136</strong> / 136 條規則</p>
+  <p class="count" aria-live="polite"><strong id="shown">137</strong> / 137 條規則</p>
 </form>
 <section class="routes">
   <h2>路由模型</h2>
@@ -1770,7 +1770,7 @@ def weather():
 </section>
 
 <section class="group" data-lang="python" data-class="verify-off">
-  <h2><span class="g-lang">Python</span> 跳過簽章驗證</h2>
+  <h2><span class="g-lang">Python</span> 跳過簽章或憑證驗證</h2>
   
   <details class="rule" id="python-verify-off-jwt-unverified" data-rule-id="python-verify-off-jwt-unverified" data-lang="python" data-class="verify-off" data-sev="high" data-text="python-verify-off-jwt-unverified CWE-347 A JWT decoded with its signature check turned off (its claims can be anything the sender wrote)">
     <summary><span class="sev high"><i aria-hidden="true">高</i><b>高</b></span><span class="head"><code class="rid">python-verify-off-jwt-unverified</code> <span class="cwe">CWE-347</span><span class="title">A JWT decoded with its signature check turned off (its claims can be anything the sender wrote)</span></span></summary>
@@ -1784,6 +1784,24 @@ def weather():
     return jwt.decode(token, secret, algorithms=[&#34;HS256&#34;])[&#34;sub&#34;]</code></pre></div>
     </div>
     <p class="fix"><strong>修法</strong> Decode the token with the key and a fixed list of algorithms (jwt.decode(token, key, algorithms=[&#39;RS256&#39;])); read the unverified header only to choose the key, never the claims.</p>
+  </details>
+  
+  <details class="rule" id="python-verify-off-tls" data-rule-id="python-verify-off-tls" data-lang="python" data-class="verify-off" data-sev="high" data-text="python-verify-off-tls CWE-295 TLS certificate verification turned off in the code (anyone on the network path can read or change the connection)">
+    <summary><span class="sev high"><i aria-hidden="true">高</i><b>高</b></span><span class="head"><code class="rid">python-verify-off-tls</code> <span class="cwe">CWE-295</span><span class="title">TLS certificate verification turned off in the code (anyone on the network path can read or change the connection)</span></span></summary>
+    
+    <div class="samples">
+      <div class="sample bad-s"><h3 class="bad">會報出</h3><p class="note">a file downloaded over a context that checks no certificate</p><pre><code>import ssl
+from urllib.request import urlopen
+
+def fetch(url):
+    context = ssl._create_unverified_context()
+    return urlopen(url, timeout=10, context=context).read()</code></pre></div>
+      <div class="sample good-s"><h3 class="good">修正後</h3><p class="note">a private CA bundle instead of turning the check off</p><pre><code>import requests
+
+def exchange(url, token):
+    return requests.post(url, headers={&#34;Authorization&#34;: &#34;Bearer &#34; &#43; token}, verify=&#34;/etc/ssl/private-ca.pem&#34;, timeout=10).json()</code></pre></div>
+    </div>
+    <p class="fix"><strong>修法</strong> Keep certificate verification on; for a private CA, give its bundle (verify=&#39;/path/ca.pem&#39;, ssl.create_default_context(cafile=...), OPT_X_TLS_DEMAND with OPT_X_TLS_CACERTFILE) instead of turning the check off.</p>
   </details>
   
 </section>
@@ -2609,7 +2627,7 @@ app.get(&#34;/thumb/:id&#34;, async (req, res) =&gt; {
 </section>
 
 <section class="group" data-lang="js" data-class="verify-off">
-  <h2><span class="g-lang">JavaScript / TypeScript</span> 跳過簽章驗證</h2>
+  <h2><span class="g-lang">JavaScript / TypeScript</span> 跳過簽章或憑證驗證</h2>
   
   <details class="rule" id="js-verify-off-alg-from-token" data-rule-id="js-verify-off-alg-from-token" data-lang="js" data-class="verify-off" data-sev="high" data-text="js-verify-off-alg-from-token CWE-347 jwt.verify is given the algorithm the token&#39;s own unverified header names (alg none or a swapped algorithm passes)">
     <summary><span class="sev high"><i aria-hidden="true">高</i><b>高</b></span><span class="head"><code class="rid">js-verify-off-alg-from-token</code> <span class="cwe">CWE-347</span><span class="title">jwt.verify is given the algorithm the token&#39;s own unverified header names (alg none or a swapped algorithm passes)</span></span></summary>
