@@ -316,6 +316,9 @@ Chinese for the zh-TW pages; keep the two in step.
   in it (`({ params: { arguments } })`; not `request.params.name`, nor another request's handler). Python: each parameter of a FastMCP `@mcp.tool()` function, except one
   annotated `int`, `float`, `bool`, `Literal[...]`, `Context` or an enum the file declares, and the
   `arguments` of an `@server.call_tool()` function. Such a finding's route has no method or URL.
+  The parameter of a JavaScript tool handler that `tool()`, `registerTool()` or `setRequestHandler`
+  registers holds the tool's arguments whatever it is named: named `request` or `req`, it is no
+  HTTP request, and the rules' request sources (`request.params`, `req.body`) do not match it.
 - JavaScript, every rule: a name destructured from a path (`const { cmd } = cfg`,
   `const { arguments: args } = request.params`, nested and with a default) holds the value of
   that member when the member holds input and the object as a whole does not; before, it held
@@ -367,6 +370,14 @@ Chinese for the zh-TW pages; keep the two in step.
   files. The first three are known by their module, imported under any name; `submit` and
   `run_in_executor` count only when the function is a `def` of the file, a name it imports,
   `self.m`/`cls.m` or an imported module's function.
+- Python, the receiver conditions (`receiver`, `receiver_from`): a name bound by a `with` statement
+  (`with jinja2.Environment() as env`, `async with` too) holds what the statement names; a tuple
+  assignment gives each name the item at its place (`env, n = Engine(), 0`, `(env, n) = (...)`,
+  `env, n = [...]`), where the last name took the whole right side; and `mylib.Engine()` is an object
+  of another class, as `Engine()` is (`j2.Environment()` after `import jinja2 as j2` still names
+  `jinja2`). So
+  `with Engine() as env: env.from_string(s)` and `fh.find(x)` after `with open(p) as fh` are no
+  longer reported, and `with jinja2.Environment() as e: e.from_string(s)` now is.
 
 ### Upgrade notes
 
@@ -379,15 +390,21 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- Python, the receiver conditions: every assignment of a name in the file counts, in any function and
+  in any order: `env = jinja2.Environment()` in one function makes `env` a Jinja environment in
+  another, and a later `env = Engine()` does not undo it. A name a function returns, also a function
+  of the file (`db = get_db()`, `with get_db() as db`, `db, n = get_db(), 0`), is not a MongoDB
+  collection, so `python-nosqli-mongo-query` does not report `db.users.find_one(q)` there.
+  `mod.Class()` is always an object of another class, also when it wraps one a rule names: after
+  `session = aiohttp_retry.RetryClient()`, `session.get(u, ssl=False)` is not reported by its name.
 - `python-verify-off-tls` does not read a check turned off by an assignment
   (`session.verify = False`, `ctx.verify_mode = ssl.CERT_NONE`,
   `ssl._create_default_https_context = ssl._create_unverified_context`), a call through a
   from-import or an import alias (`from requests import get`, `import ssl as s`), or options kept in
   a variable (`requests.get(u, **opts)`). It reports `verify=False` also when it is nested in another
   argument (`requests.post(u, json=dict(verify=False))`), not only as the call's own keyword. It
-  misses `ssl=False` on an aiohttp session bound by `with` or `async with`
-  (`async with aiohttp.ClientSession() as s`), or one passed in or returned by a function under
-  another name (`s`, `get_session()`); httpx given a context whose check is off
+  misses `ssl=False` on an aiohttp session passed in or returned by a function under another name
+  (`s`, `get_session()`); httpx given a context whose check is off
   (`httpx.Client(verify=ctx)` after `ctx.verify_mode = ssl.CERT_NONE`); and urllib3's
   `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`.
 - Python deferred calls are not followed when the function is passed some other way (a lambda, a
@@ -490,19 +507,15 @@ Chinese for the zh-TW pages; keep the two in step.
   gives objects of two classes (`$c = new A(); $c = new B(); $c->m($x)`), is still not followed when
   nothing else in the file calls it.
 - A sink written as an option (`rejectUnauthorized: false`) also matches a conditional expression
-  that reads the same way (`a ? rejectUnauthorized : false`). `receiver_from` does not follow a
-  receiver bound by `with ... as s` or `async with ... as s`: `s.verify = False` there is not
-  reported, while after `s = requests.Session()` it is.
+  that reads the same way (`a ? rejectUnauthorized : false`).
 - `when_at = "top"` does not count a literal spread into the call (`**{'verify': False}`) or a PHP
   `array(...)` (`[...]` counts), and of flags joined by `|` takes the first only
   (`LIBXML_DTDLOAD | LIBXML_NOENT`).
 - A fragment sink is matched as written: a quoted key (`'rejectUnauthorized': false`) and an index
   (`process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0'`) are not reported.
 - `receiver_from` (method and fragment sinks alike) does not follow a receiver written with an index
-  (`a[b] = requests.Session()`), an assignment with a type (`s: requests.Session = ...`) or `:=`. In
-  a tuple assignment the last name takes the whole right side: `s, t = requests.Session(), 1` is
-  missed, and `t, s = requests.Session(), Other()` makes `s` a session. A name made by the class once
-  still counts after it is assigned something else.
+  (`a[b] = requests.Session()`), an assignment with a type (`s: requests.Session = ...`) or `:=`. A
+  name made by the class once still counts after it is assigned something else.
 - PHP, a call through a property (`$this->c->m()`) is not followed when the property is declared in
   a parent class or a trait, when its type is a union or an intersection (`A|B`, `A&B`), when its
   class is given only in a docblock (`/** @var C */`) or under a `use` alias (`use X\C as K;
@@ -547,10 +560,10 @@ Chinese for the zh-TW pages; keep the two in step.
 - MCP servers whose tools exist to read or write the files and URLs the model gives them (a file
   manager, a fetch tool) are reported for doing so: such findings are by design, not a flaw of the
   server.
-- A `setRequestHandler(CallToolRequestSchema, ...)` handler whose parameter is named `request` or
-  `req` is still read as an HTTP request too, as before: its tool arguments are input for every rule,
-  path and fetch rules included. Under any other name they count for the command, SQL and code rules
-  only.
+- A JavaScript MCP tool declared in a table or a class, its handler's parameter named `request` or
+  `req`, is still read as an HTTP request too: its arguments are input for every rule, path and
+  fetch rules included. An HTTP route can be declared the same way (Fastify's
+  `route({ name, url, schema, handler })`), and its request must stay input.
 
 ## v0.5.9 — 2026-11-30
 
