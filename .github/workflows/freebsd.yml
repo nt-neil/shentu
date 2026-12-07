@@ -100,7 +100,11 @@ jobs:
           # source address is masked in the fixture and in the replay
           jq -e '.auth_events.status != "not_collected" and .auth_events.value.failed_by_source["203.0.113.9"] >= 1' live.json
           jq -e '.auth_events.value.failed_by_source["203.0.113.9"] == null' replayed.json
-          if grep -rl '203\.0\.113\.9' fixture; then echo "FAIL: auth.log's source address in the fixture"; exit 1; fi
+          # the blobs are inside blobs.tgz: grep sees nothing in gzip, so the
+          # check reads them unpacked (N-400-1), and fails when none came out
+          b="$RUNNER_TEMP/fixture-blobs" && mkdir -p "$b" && tar -xzf fixture/blobs.tgz -C "$b"
+          test "$(find "$b" -type f | wc -l)" -gt 10
+          if grep -rl '203\.0\.113\.9' fixture "$b"; then echo "FAIL: auth.log's source address in the fixture"; exit 1; fi
           # F2: pkg audit found the old sudo, CVE-2021-3156 among its entries
           jq -e '.packages.sudo.version == "1.8.31" and (.packages.sudo.issues | tostring | test("CVE-2021-3156"))' audit.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

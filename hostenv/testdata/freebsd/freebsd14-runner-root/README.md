@@ -13,7 +13,8 @@ masked as a host name, also changed `/bin/freebsd-version` in the command
 keys.
 Before recording the job also wrote one failed SSH login to auth.log with
 logger, from a documentation address (203.0.113.9); the fixture holds it
-masked (198.51.100.1), and the job checks the fixture has no 203.0.113.9.
+masked (198.51.100.1), and the job checks that neither the manifest nor
+any blob (unpacked from blobs.tgz) holds 203.0.113.9.
 auth.log's other lines are the image's: its own host name `freebsd`, the
 action's logins from the VM's gateway (masked as 10.0.0.x) and the
 fingerprint of the action's own SSH key (not ours, not GitHub's).
