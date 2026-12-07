@@ -65,7 +65,7 @@ jobs:
             env PKG_PATH="$(cat /etc/installurl)/${{ matrix.release }}/packages/amd64/" pkg_add -I png < /dev/null
             /usr/sbin/pkg_add -u -n -v < /dev/null > pkgupdate.txt 2> pkgupdate.err
             /usr/sbin/syspatch -c < /dev/null > syspatch-c.txt 2> syspatch-c.err
-            (cd tools && env SHENTU_OPENBSD_VM=1 ../tools.test -test.run 'OpenBSD' -test.count=1 -test.v)
+            (cd tools && env SHENTU_OPENBSD_VM=1 ../tools.test -test.run 'OpenBSDVulnsLive' -test.count=1 -test.v) # the replay checks run in ci.yml, against the fixture this records
             ./hostfacts -record fixture < /dev/null > live.json
             ./hostfacts -replay fixture < /dev/null > replayed.json
             kill "$p1" "$p2" "$p3"
