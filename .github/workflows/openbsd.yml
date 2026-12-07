@@ -34,7 +34,7 @@ jobs:
             set -x
             O=formats
             mkdir -p "$O"
-            r() { n="$1"; shift; { echo "\$ $*"; "$@"; echo "exit=$?"; } > "$O/$n.txt" 2>&1; }
+            cap() { n="$1"; shift; { echo "\$ $*"; "$@"; echo "exit=$?"; } > "$O/$n.txt" 2>&1; }
             hostname shentu-ci
             # listeners: a name with a space, IPv4 and IPv6, TCP and UDP
             cp /usr/bin/nc "/tmp/my daemon"
@@ -44,31 +44,31 @@ jobs:
             sleep 1
             logger -p auth.info -t 'sshd[4242]' 'Failed password for invalid user nosuch from 203.0.113.9 port 50000 ssh2'
             sleep 1
-            r uname uname -a
-            r sysctl /sbin/sysctl kern.osrelease kern.version hw.physmem hw.usermem vm.loadavg kern.boottime
-            r sysctl-n /sbin/sysctl -n kern.osrelease hw.physmem vm.loadavg
-            r ps /bin/ps -axww -o pid=,ppid=,uid=,user=,etime=,comm=
-            r ps-sep /bin/ps -axww -o pid= -o ppid= -o uid= -o user= -o etime= -o comm=
-            r ps-args /bin/ps -axww -o pid=,args=
-            r fstat-n /usr/bin/fstat -n
-            r fstat /usr/bin/fstat
-            r netstat-inet /usr/bin/netstat -an -f inet
-            r netstat-inet6 /usr/bin/netstat -an -f inet6
-            r pkg_info-q /usr/sbin/pkg_info -q
-            r pkg_info /usr/sbin/pkg_info
-            r sshd-T /usr/sbin/sshd -T
-            r sshd_config cat /etc/ssh/sshd_config
-            r passwd cat /etc/passwd
-            r group cat /etc/group
-            r logs ls -l /var/log
-            r authlog tail -20 /var/log/authlog
-            r syslog.conf cat /etc/syslog.conf
-            r newsyslog.conf cat /etc/newsyslog.conf
+            cap uname uname -a
+            cap sysctl /sbin/sysctl kern.osrelease kern.version hw.physmem hw.usermem vm.loadavg kern.boottime
+            cap sysctl-n /sbin/sysctl -n kern.osrelease hw.physmem vm.loadavg
+            cap ps /bin/ps -axww -o pid=,ppid=,uid=,user=,etime=,comm=
+            cap ps-sep /bin/ps -axww -o pid= -o ppid= -o uid= -o user= -o etime= -o comm=
+            cap ps-args /bin/ps -axww -o pid=,args=
+            cap fstat-n /usr/bin/fstat -n
+            cap fstat /usr/bin/fstat
+            cap netstat-inet /usr/bin/netstat -an -f inet
+            cap netstat-inet6 /usr/bin/netstat -an -f inet6
+            cap pkg_info-q /usr/sbin/pkg_info -q
+            cap pkg_info /usr/sbin/pkg_info
+            cap sshd-T /usr/sbin/sshd -T
+            cap sshd_config cat /etc/ssh/sshd_config
+            cap passwd cat /etc/passwd
+            cap group cat /etc/group
+            cap logs ls -l /var/log
+            cap authlog tail -20 /var/log/authlog
+            cap syslog.conf cat /etc/syslog.conf
+            cap newsyslog.conf cat /etc/newsyslog.conf
             # what an ordinary user sees
             useradd -m shentuprobe
-            r user-ps su -m shentuprobe -c '/bin/ps -axww -o pid=,ppid=,uid=,user=,etime=,comm='
-            r user-fstat-n su -m shentuprobe -c '/usr/bin/fstat -n'
-            r user-authlog su -m shentuprobe -c 'cat /var/log/authlog'
+            cap user-ps su -m shentuprobe -c '/bin/ps -axww -o pid=,ppid=,uid=,user=,etime=,comm='
+            cap user-fstat-n su -m shentuprobe -c '/usr/bin/fstat -n'
+            cap user-authlog su -m shentuprobe -c 'cat /var/log/authlog'
             chmod -R a+rX "$O"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
