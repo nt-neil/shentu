@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/nt-neil/shentu/tools"
 )
 
 // Config is /etc/shentu/shentu.toml.
@@ -47,6 +49,9 @@ type Config struct {
 		CertTargets []string `toml:"cert_targets"`
 		WebUsers    []string `toml:"web_users"`
 		AppPaths    []string `toml:"app_paths"`
+		// The networks this server is managed from (CIDR or single
+		// addresses): block_ip never blocks an address in them.
+		AdminNetworks []string `toml:"admin_networks"`
 		// app_code_audit's memory (MB) and files scanned at once; 0 sizes them to
 		// the machine. The service's systemd MemoryMax= and CPUQuota= still apply.
 		AuditMaxMemoryMB int `toml:"audit_max_memory_mb"`
@@ -99,6 +104,12 @@ func loadConfig(path string) (*Config, error) {
 		c.Tools.LogPaths = []string{"/var/log/system.log", "/var/log/install.log"}
 		c.Tools.WatchPaths = []string{"/private/etc", "/usr/local/bin", "/usr/local/sbin", "/opt/homebrew/bin", "/Library/LaunchDaemons", "/Library/LaunchAgents", "/var/root/.ssh"}
 	}
+	if runtime.GOOS == "freebsd" { // F4: syslog's auth.log (sshd), the default nginx and Apache logs
+		c.Tools.LogPaths = []string{"/var/log/auth.log", "/var/log/messages", "/var/log/nginx/*.log", "/var/log/httpd-*.log"}
+	}
+	if runtime.GOOS == "openbsd" { // O1: syslog's authlog (sshd); web logs are O3's
+		c.Tools.LogPaths = []string{"/var/log/authlog", "/var/log/messages"}
+	}
 	c.Tools.WebUsers = []string{"www-data", "apache", "nginx", "http"}
 	c.Tools.AppPaths = []string{"/var/www", "/srv", "/opt", "/home", "/root"}
 	c.Patrol.SSHThreshold = 10
@@ -117,6 +128,12 @@ func loadConfig(path string) (*Config, error) {
 		if _, err := time.ParseDuration(d); err != nil {
 			return nil, fmt.Errorf("%s: invalid duration %q", path, d)
 		}
+	}
+	if err := tools.SetAdminNetworks(c.Tools.AdminNetworks); err != nil {
+		return nil, fmt.Errorf("%s: [tools] admin_networks: %w", path, err)
+	}
+	for _, w := range tools.AdminNetworkWarnings(c.Tools.AdminNetworks) {
+		fmt.Fprintf(os.Stderr, "shentu: warning: %s: [tools] admin_networks: %s\n", path, w)
 	}
 	for _, v := range []*int{&c.Bot.Interaction, &c.Bot.Answers, &c.Bot.Confirm, &c.Bot.Protection} {
 		*v = min(max(*v, 1), 4)

@@ -1,0 +1,81 @@
+[[route]]
+id = "mcp-fastmcp-tool"
+lang = "python"
+framework = "mcp"
+title = "A FastMCP tool's parameters are the arguments the model calling the tool chose"
+decorator = ["*.tool"]
+requires = ["FastMCP"]
+exclude = ["Context", "int", "float", "bool", "Literal"]
+classes = ["cmdi", "sqli", "code-eval"]
+checks_types = true
+note = "@mcp.tool() on a function of a FastMCP server: each parameter is one of the tool's arguments, except the request Context. A parameter annotated int, float, bool, Literal[...] or an enum the file declares holds one of the values the schema allows."
+refs = ["https://modelcontextprotocol.io/specification/2025-06-18/server/tools", "https://github.com/modelcontextprotocol/python-sdk"]
+
+[[route.samples]]
+kind = "vulnerable"
+code = '''
+import os
+from mcp.server.fastmcp import FastMCP
+mcp = FastMCP("files")
+
+@mcp.tool()
+def list_dir(path: str) -> str:
+    return os.popen("ls -la " + path).read()
+'''
+
+[[route.samples]]
+kind = "safe"
+note = "numbers, choices and an enum the file declares cannot carry a command"
+code = '''
+import os
+from enum import Enum
+from typing import Literal
+from mcp.server.fastmcp import FastMCP
+mcp = FastMCP("logs")
+
+class Level(str, Enum):
+    info = "info"
+    error = "error"
+
+@mcp.tool()
+def tail(n: int, unit: Literal["app", "web"], level: Level) -> str:
+    return os.popen("tail -n " + str(n) + " /var/log/" + unit + "-" + level + ".log").read()
+'''
+
+[[route]]
+id = "mcp-call-tool-py"
+lang = "python"
+framework = "mcp"
+title = "An MCP server's call_tool handler takes the arguments the model calling the tool chose"
+decorator = ["*.call_tool"]
+requires = ["mcp"]
+params = [2]
+classes = ["cmdi", "sqli", "code-eval"]
+note = "@server.call_tool() on async def handler(name, arguments): arguments holds the tool's arguments; name only picks the tool."
+refs = ["https://modelcontextprotocol.io/specification/2025-06-18/server/tools", "https://github.com/modelcontextprotocol/python-sdk"]
+
+[[route.samples]]
+kind = "vulnerable"
+code = '''
+import os
+from mcp.server import Server
+server = Server("files")
+
+@server.call_tool()
+async def call_tool(name, arguments):
+    os.system("ls -la " + arguments["path"])
+    return []
+'''
+
+[[route.samples]]
+kind = "safe"
+code = '''
+import subprocess
+from mcp.server import Server
+server = Server("files")
+
+@server.call_tool()
+async def call_tool(name, arguments):
+    subprocess.run(["ls", "-la", "--", arguments["path"]])
+    return []
+'''

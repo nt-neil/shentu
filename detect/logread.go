@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"io/fs"
 	"path"
 	"regexp"
 	"sort"
@@ -106,6 +107,9 @@ type ReadOpts struct {
 	// lines are unverified.
 	Want  *hostenv.LogSource
 	Trust TrustFunc
+	// Before, if set, is given the opened file and the offset the read of
+	// it starts at, before anything is read (the W3C field order then).
+	Before func(f io.ReadSeeker, start int64)
 }
 
 // rootUID is who alone may write a verified log: root. (Tests, run as a
@@ -128,6 +132,20 @@ func opened(st hostenv.FileStat, judgedID string, judgedUID int) (bool, hostenv.
 	return true, ""
 }
 
+// openedWin is opened for a Windows log (IIS): Windows has no owner uid
+// or mode bits to check again; its ACLs were judged on the path when the
+// log was listed (hostenv.WebLogs), and the file opened must be the one
+// judged.
+func openedWin(st hostenv.FileStat, judgedID string) (bool, hostenv.Reason) {
+	switch {
+	case judgedID == "" || st.ID == "" || st.ID != judgedID:
+		return false, hostenv.ReasonUnverified
+	case !st.Mode.IsRegular():
+		return false, hostenv.ReasonNotRegular
+	}
+	return true, ""
+}
+
 // ReadLog reads p's lines added since cur (nil: none, a first run), giving
 // each to fn, and returns the cursor to keep. When p is no longer the file
 // cur was in (renamed by logrotate, copied and truncated, compressed), the
@@ -137,14 +155,23 @@ func opened(st hostenv.FileStat, judgedID string, judgedUID int) (bool, hostenv.
 // On an error opening p the old cursor is returned unchanged.
 func ReadLog(src hostenv.Source, p string, cur *Cursor, b *Budget, opts ReadOpts, fn LineFunc) (Cursor, ReadResult, error) {
 	var res ReadResult
-	f, err := hostenv.OpenLog(src, p)
+	open := hostenv.OpenLog
+	if opts.Want != nil && opts.Want.OwnerUID != nil { // in a user's tree: no link, even to the user's own files (S-387-2)
+		open = hostenv.OpenLogNoFollow
+	}
+	f, err := open(src, p)
 	if err != nil {
 		return keep(cur), res, err
 	}
 	defer f.Close()
 	st := f.Stat()
+	if err := ownedOnly(st, opts.Want); err != nil {
+		return keep(cur), res, &fs.PathError{Op: "read", Path: p, Err: err}
+	}
 	res.Reason = hostenv.ReasonUnverified
-	if opts.Want != nil && opts.Want.Verified {
+	if opts.Want != nil && opts.Want.Verified && opts.Want.Server == "iis" {
+		res.Verified, res.Reason = openedWin(st, opts.Want.FileID)
+	} else if opts.Want != nil && opts.Want.Verified {
 		res.Verified, res.Reason = opened(st, opts.Want.FileID, opts.Want.FileUID)
 	} else if opts.Want != nil && opts.Want.Reason != "" {
 		res.Reason = opts.Want.Reason
@@ -187,6 +214,9 @@ func ReadLog(src hostenv.Source, p string, cur *Cursor, b *Budget, opts ReadOpts
 		skip = cur.MidLine
 	} else if cur == nil && start > 0 {
 		skip = !newlineBefore(f, start)
+	}
+	if opts.Before != nil {
+		opts.Before(f, start)
 	}
 	if _, err := f.Seek(start, io.SeekStart); err != nil {
 		return keep(cur), res, err
@@ -437,6 +467,9 @@ func readRest(src hostenv.Source, c string, gz, byID bool, cur *Cursor, b *Budge
 	}
 	defer f.Close()
 	st := f.Stat()
+	if ownedOnly(st, want) != nil {
+		return rf, false
+	}
 	if byID && st.ID != cur.ID { // swapped since the stat
 		return rf, false
 	}
@@ -582,4 +615,22 @@ func readLines(br *bufio.Reader, l Line, off int64, b *Budget, final bool, res *
 		off += n
 		fn(l)
 	}
+}
+
+// errNotOwned: a log with an owner set (LogSource.OwnerUID) whose opened
+// file is not a regular file of that owner's with one link, or whose
+// owner could not be told or is root (never read through a user's tree)
+// unless root is meant (OwnerRoot).
+var errNotOwned = errors.New("not a regular file with one link owned by the owner of its folders: not read")
+
+// ownedOnly checks the file as opened (so a swap after the listing does
+// not matter) against want's OwnerUID; nothing to check without one.
+func ownedOnly(st hostenv.FileStat, want *hostenv.LogSource) error {
+	if want == nil || want.OwnerUID == nil {
+		return nil
+	}
+	if *want.OwnerUID < 0 || (*want.OwnerUID == 0 && !want.OwnerRoot) || !st.Mode.IsRegular() || st.UID != *want.OwnerUID || st.NLink == nil || *st.NLink != 1 {
+		return errNotOwned
+	}
+	return nil
 }

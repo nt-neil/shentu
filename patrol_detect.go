@@ -172,12 +172,32 @@ func buildSurface(audit tools.CodeAudit, apps []tools.AppResult, osVulns []detec
 
 // Seams for tests.
 var (
-	detectSource                 = func() (hostenv.Source, error) { return hostenv.NewLive(hostenv.ForOS("linux").Allowlist()) }
-	detectSources detect.Sources = hostenv.LinuxCollector{}
+	detectSource                 = func() (hostenv.Source, error) { return hostenv.NewLive(hostenv.ForOS(detectOS).Allowlist()) }
+	detectSources detect.Sources = detectSourcesFor(runtime.GOOS)
 	detectNotify                 = tools.Notify
 	detectOS                     = runtime.GOOS
 	detectSigs                   = sig.Load
 )
+
+// detectOn: attack detection reads this OS's web logs (Linux: nginx and
+// Apache; Windows: IIS; macOS: Homebrew's nginx and Apache, unverified;
+// FreeBSD: the packages' default nginx and Apache logs, unverified).
+func detectOn(goos string) bool {
+	return goos == "linux" || goos == "windows" || goos == "darwin" || goos == "freebsd"
+}
+
+// detectSourcesFor is where an OS's web logs are listed.
+func detectSourcesFor(goos string) detect.Sources {
+	switch goos {
+	case "windows":
+		return hostenv.WindowsCollector{}
+	case "darwin":
+		return hostenv.DarwinCollector{}
+	case "freebsd":
+		return hostenv.FreeBSDCollector{}
+	}
+	return hostenv.LinuxCollector{}
+}
 
 // detectSummary is what a round gives the daily report.
 type detectSummary struct {
@@ -217,7 +237,7 @@ type detectRun struct {
 // state's lock by detect.LockTries). Its sum says what failed.
 func detectJudge(ctx context.Context, cfg *Config, now time.Time, daily, dryRun bool) *detectRun {
 	r := &detectRun{cfg: cfg, now: now, daily: daily, dryRun: dryRun}
-	if detectOS != "linux" {
+	if !detectOn(detectOS) {
 		return r
 	}
 	surface, roots, notes := loadSurface(cfg.StateDir, now)
@@ -592,8 +612,8 @@ func detectSection(s detectSummary, zh bool) string {
 // since (addresses in full: this is the server's own terminal) and the
 // round's notices.
 func detectCommand(ctx context.Context, cfg *Config, since time.Duration, asJSON bool, out io.Writer) error {
-	if detectOS != "linux" {
-		return errors.New("attack detection reads Linux web logs; this host is " + detectOS)
+	if !detectOn(detectOS) {
+		return errors.New("attack detection reads Linux web logs (nginx, Apache), Windows IIS logs, Homebrew's nginx and Apache logs on macOS and the default nginx and Apache logs on FreeBSD; this host is " + detectOS)
 	}
 	now := time.Now()
 	surface, roots, notes := loadSurface(cfg.StateDir, now)

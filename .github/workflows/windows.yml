@@ -52,7 +52,7 @@ jobs:
           go test -v -run 'TestVtableSlotsMatchSDK|TestCollectLeavesHostUnchanged|TestFirewallPolicyLive' ./hostenv/
           go test ./hostenv/ ./checks/ ./internal/msrc/ ./internal/osutil/
           SHENTU_SNAPSHOT_WATCH=2m go test -v -count=1 -run 'TestSnapshotNoise' -timeout 10m ./hostenv/ # after collections: delayed writes
-          go test -v -run 'TestSecureDir|TestSecureDirRefusesSquatted|TestTrustConfig|TestTrustConfigMissingAndLinks|TestSkillsNeedTrustedFolder|TestStateReadyRefusesForeignState|TestCheckTrustedACETypes|TestSetupNotOnWindows|TestSecureDirRepairOnlyAtInstall|TestStateDirParentsChecked|TestStateDirParentsForms|TestAppendBadWindows|TestOpaqueDoError' .
+          go test -v -run 'TestSecureDir|TestSecureDirRefusesSquatted|TestTrustConfig|TestTrustConfigMissingAndLinks|TestSkillsNeedTrustedFolder|TestStateReadyRefusesForeignState|TestCheckTrustedACETypes|TestSetupFilesProtected|TestSecureDirRepairOnlyAtInstall|TestStateDirParentsChecked|TestStateDirParentsForms|TestAppendBadWindows|TestOpaqueDoError' .
           # Telegram bot, offline: a fake Bot API and a fake model (httptest).
           go test -run 'Bot|TOTP|MarkdownToTelegram|Welcome|Schedule|NextDaily' .
           # Known Windows failures, by exact name and class: .github/windows-known-failures.txt.
@@ -76,6 +76,11 @@ jobs:
         env:
           SHENTU_LIVE_FIREWALL: "1"
         run: go test -v -count=1 -run '^TestWinFirewallLive$' -timeout 10m ./tools/
+      - name: attack detection from IIS logs (live; installs IIS on this runner, so runners only)
+        if: ${{ !cancelled() }}
+        env:
+          SHENTU_LIVE_IIS: "1"
+        run: go test -v -count=1 -run '^TestIISLive$' -timeout 10m ./detect/
       - name: fuzz VARIANT / SAFEARRAY decoding
         if: ${{ !cancelled() }}
         run: |
@@ -172,6 +177,13 @@ jobs:
           st=$("$dest/shentu.exe" service status)
           echo "after stop: $st"
           [ "$st" = stopped ]
+          # shentu setup's last step against the service manager: starts
+          # the stopped service, leaves it running, restarts it; restarts it
+          # when setup runs again; Manual set back to Automatic; a restart
+          # while starting; another binary behind the service refused.
+          SHENTU_LIVE_SETUP=1 go test -v -count=1 -run '^TestSetupServicesLive$' .
+          "$dest/shentu.exe" service stop
+          [ "$("$dest/shentu.exe" service status)" = stopped ]
           # ShentuBot beside it, with a fake token made here (never stored in
           # the repository). Telegram refuses it, so the bot stops with an
           # error: the event log must hold that error without the token, and
@@ -199,6 +211,8 @@ jobs:
           grep -q "ShentuBot stopped" "$RUNNER_TEMP/botlog.txt" || { echo "FAIL: the bot's error was not logged within 90 s"; exit 1; }
           echo "bot error logged, token absent from the log and the command line"
           "$dest/shentu.exe" service stop --bot > /dev/null 2>&1 || true
+          # notifications only: ShentuBot set to Disabled; on again: Automatic.
+          SHENTU_LIVE_SETUP=1 go test -v -count=1 -run '^TestSetupBotDisableLive$' .
           echo "bot: $("$dest/shentu.exe" service status --bot); patrol still: $("$dest/shentu.exe" service status)"
           [ "$("$dest/shentu.exe" service status)" = running ]
           "$dest/shentu.exe" service uninstall --bot
@@ -270,6 +284,9 @@ jobs:
             ext=${n##*.}
             tok=$(echo "$n" | grep -oE 'amd64|arm64|x86_64|aarch64' | head -1)
             new=$(find dist -maxdepth 1 -name "*${tok}*.${ext}" | head -1)
+            # Archives keep their names (shentu_<os>_<arch>.tar.gz): matched by
+            # name, so the darwin ones are never taken for Linux's.
+            [ "$ext" = gz ] && new=$(find dist -maxdepth 1 -name "$n" | head -1)
             [ -n "$new" ] || { echo "MISSING: $n"; fail=1; continue; }
             if diff <(list "$f") <(list "$new") > /dev/null; then
               echo "same: $n"
@@ -281,5 +298,9 @@ jobs:
             got=$(list "dist/shentu_windows_$a.zip" | tr '\n' ' ')
             echo "shentu_windows_$a.zip: $got"
             [ "$got" = "INSTALL.md LICENSE README.md shentu.exe shentu.toml " ] || fail=1
+            # macOS (new in this version, not in the base release)
+            got=$(list "dist/shentu_darwin_$a.tar.gz" | grep -v '/$' | tr '\n' ' ')
+            echo "shentu_darwin_$a.tar.gz: $got"
+            [ "$got" = "INSTALL.md LICENSE README.md install.sh packaging/shentu.toml shentu " ] || fail=1
           done
           exit $fail

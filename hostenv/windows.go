@@ -79,9 +79,15 @@ func RedactRegValues(v map[string]RegValue) map[string]RegValue {
 // target's, and Link is the link's own: whoever may change the link can
 // point it elsewhere.
 type WinFileSecurity struct {
-	Owner   string           `json:"owner"`
-	Writers []string         `json:"writers,omitempty"`
-	Link    *WinFileSecurity `json:"link,omitempty"`
+	Owner   string   `json:"owner"`
+	Writers []string `json:"writers,omitempty"`
+	// Replacers may delete, rename or re-permission the entry, or delete a
+	// folder's children (DELETE, FILE_DELETE_CHILD, WRITE_DAC, WRITE_OWNER,
+	// GENERIC_ALL): a subset of Writers, which is what matters for the
+	// folders above a trusted one (a drive root lets Users add entries,
+	// not replace the ones there).
+	Replacers []string         `json:"replacers,omitempty"`
+	Link      *WinFileSecurity `json:"link,omitempty"`
 	// Dangling: a link whose target is missing. Owner and Writers are then
 	// empty; Link is the link's own. Never trusted: whoever can create the
 	// target decides what is read.
@@ -103,6 +109,30 @@ func (s WinFileSecurity) Untrusted() []string {
 		out = append(out, "owner "+s.Owner)
 	}
 	for _, w := range s.Writers {
+		if !trustedSIDs[w] {
+			out = append(out, w)
+		}
+	}
+	if s.Link != nil {
+		for _, u := range s.Link.Untrusted() {
+			out = append(out, "link "+u)
+		}
+	}
+	return out
+}
+
+// UntrustedAbove is Untrusted for a folder above a trusted one: who,
+// besides SYSTEM, Administrators and TrustedInstaller, owns it or may
+// replace what is in it (Replacers, not every writer). A link is judged
+// as Untrusted: whoever may change it may point it elsewhere.
+func (s WinFileSecurity) UntrustedAbove() []string {
+	var out []string
+	if s.Dangling {
+		out = append(out, "a link to a missing target")
+	} else if !trustedSIDs[s.Owner] {
+		out = append(out, "owner "+s.Owner)
+	}
+	for _, w := range s.Replacers {
 		if !trustedSIDs[w] {
 			out = append(out, w)
 		}
@@ -259,6 +289,7 @@ const (
 	KeyRDPTcp         = `HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp`
 	KeyLanmanServer   = `HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters`
 	KeyWinRMService   = `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\WSMAN\Service`
+	KeyWinRMListener  = `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\WSMAN\Listener`
 	KeyWinRMPolicy    = `HKLM\SOFTWARE\Policies\Microsoft\Windows\WinRM\Service`
 	KeyFirewallPolicy = `HKLM\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy`
 	KeyFirewallGPO    = `HKLM\SOFTWARE\Policies\Microsoft\WindowsFirewall`
@@ -911,6 +942,16 @@ func regText(r RegValue) string {
 // winIISConfig is applicationHost.config under the system root.
 const winIISConfig = `\System32\inetsrv\config\applicationHost.config`
 
+// winSystemRoot is the host's system root (C:\Windows when unread).
+func winSystemRoot(ws WinSource) string {
+	if v, err := ws.RegValues(KeyCurrentVersion); err == nil {
+		if r := strings.TrimRight(regString(v, "SystemRoot"), `\`); r != "" { // masked: the root is output too (web roots, unread notes)
+			return r
+		}
+	}
+	return `C:\Windows`
+}
+
 // Accounts reports the local accounts alone, for the accounts_audit tool.
 func (WindowsCollector) Accounts(src Source) Obs[[]Account] {
 	ws, ok := src.(WinSource)
@@ -955,12 +996,7 @@ func (WindowsCollector) Web(src Source) Obs[Web] {
 // service means no IIS, which is an empty, known web fact (as on Linux
 // without nginx or Apache).
 func winWeb(ws WinSource, svcs []WinService, svcErr error) Obs[Web] {
-	root := `C:\Windows`
-	if v, err := ws.RegValues(KeyCurrentVersion); err == nil {
-		if r := strings.TrimRight(regString(v, "SystemRoot"), `\`); r != "" { // masked: the root is output too (web roots, unread notes)
-			root = r
-		}
-	}
+	root := winSystemRoot(ws)
 	path := root + winIISConfig
 	b, err := ws.ReadFile(path)
 	switch {
@@ -1202,6 +1238,7 @@ func winSSH(ws WinSource, svcs []WinService, svcErr error) Obs[SSHConfig] {
 		return *refused
 	}
 	cfg.Hash = hex.EncodeToString(h.Sum(nil))[:16]
+	cfg.Settings["usepam"] = "no" // Windows' sshd has no PAM: UsePAM is not supported there
 	if len(cfg.Unread) > 0 {
 		return Partial(cfg, reason, "some sshd config files or Include patterns could not be read; their settings are \"unknown\"")
 	}
