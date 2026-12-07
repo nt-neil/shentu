@@ -212,9 +212,22 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 		return Unknown[[]Listener](ReasonParse, "fstat's answer not understood (no header)")
 	}
 	// N-401-1: netstat naming no TCP socket in LISTEN while fstat holds
-	// bound ones is not taken as nothing listening.
-	if lerr == nil && len(listen) == 0 && slices.ContainsFunc(socks, func(l Listener) bool { return strings.HasPrefix(l.Proto, "tcp") }) {
-		lwhy, lerr = ReasonParse, errors.New("netstat lists no TCP socket in LISTEN")
+	// bound ones is not taken as nothing listening; S-401-2: judged for
+	// IPv4 and IPv6 apart, as each is its own netstat answer.
+	if lerr == nil {
+		for _, p := range []string{"tcp", "tcp6"} {
+			listed := false
+			for k := range listen {
+				if strings.HasPrefix(k, p+" ") {
+					listed = true
+					break
+				}
+			}
+			if !listed && slices.ContainsFunc(socks, func(l Listener) bool { return l.Proto == p }) {
+				lwhy, lerr = ReasonParse, errors.New("netstat lists no "+p+" socket in LISTEN")
+				break
+			}
+		}
 	}
 	out := []Listener{}
 	held := map[string]bool{}
