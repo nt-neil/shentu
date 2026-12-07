@@ -4,7 +4,7 @@
     "goos": "openbsd",
     "goarch": "amd64",
     "elevated": true,
-    "recorded_at": "2026-12-07T04:48:01.528501472Z"
+    "recorded_at": "2026-12-07T17:43:56.360467968Z"
   },
   "entries": [
     {
@@ -17,7 +17,7 @@
         "-o",
         "args="
       ],
-      "blob": "blobs/70a8c2d2a651b7f2"
+      "blob": "blobs/53e76f390ed96d76"
     },
     {
       "op": "cmd",
@@ -37,7 +37,7 @@
         "-o",
         "comm="
       ],
-      "blob": "blobs/1f73242c938794bc"
+      "blob": "blobs/28124f5f6af9f871"
     },
     {
       "op": "cmd",
@@ -48,7 +48,7 @@
         "hw.physmem",
         "vm.loadavg"
       ],
-      "blob": "blobs/1e25bd97e2a71807"
+      "blob": "blobs/eb5ae0949e66841f"
     },
     {
       "op": "cmd",
@@ -133,7 +133,7 @@
         "/usr/bin/fstat",
         "-n"
       ],
-      "blob": "blobs/0d38a1bedd8fee33"
+      "blob": "blobs/c57c4c1911ffe775"
     },
     {
       "op": "cmd",
@@ -143,7 +143,7 @@
         "-f",
         "inet"
       ],
-      "blob": "blobs/414c32964a27d784"
+      "blob": "blobs/fe9afbebdc7c0bf3"
     },
     {
       "op": "cmd",
@@ -153,7 +153,7 @@
         "-f",
         "inet6"
       ],
-      "blob": "blobs/5e6967510fe8cf58"
+      "blob": "blobs/95acf68378583022"
     },
     {
       "op": "cmd",
@@ -201,10 +201,36 @@
     {
       "op": "cmd",
       "argv": [
+        "/usr/sbin/pkg_add",
+        "-u",
+        "-n",
+        "-v"
+      ],
+      "blob": "blobs/79212a24c1a7d505"
+    },
+    {
+      "op": "cmd",
+      "argv": [
         "/usr/sbin/pkg_info",
         "-q"
       ],
-      "blob": "blobs/5b13a1430d68f3d9"
+      "blob": "blobs/0a4b957f83e6e498"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/sbin/syspatch",
+        "-c"
+      ],
+      "blob": "blobs/93b5f1f2b5a6c614"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/sbin/syspatch",
+        "-l"
+      ],
+      "blob": "blobs/44db4e7d6e2b90f9"
     },
     {
       "op": "dir",
@@ -639,6 +665,8 @@
         "gtester",
         "gtester-report",
         "iconv",
+        "libpng-config",
+        "libpng16-config",
         "lz4",
         "lz4c",
         "lz4cat",
@@ -657,6 +685,7 @@
         "pcre2-config",
         "pcre2grep",
         "pcre2test",
+        "png-fix-itxt",
         "printf_gettext",
         "printf_ngettext",
         "pydoc3",
@@ -1044,7 +1073,7 @@
     {
       "op": "file",
       "path": "/var/log/authlog",
-      "blob": "blobs/d3f3ddba76538845"
+      "blob": "blobs/d384c3ceb34f0224"
     },
     {
       "op": "link",
@@ -1252,6 +1281,20 @@
     },
     {
       "op": "stat",
+      "path": "/usr/sbin/syspatch",
+      "stat": {
+        "mode": 365,
+        "size": 9594,
+        "mtime": "2026-05-06T18:45:29.504309532Z",
+        "uid": 0,
+        "gid": 7,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-10-20T02:54:49.128067114Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
       "path": "/var/empty/.ssh/authorized_keys",
       "err": "not_exist"
     },
@@ -1265,12 +1308,12 @@
       "path": "/var/log/authlog",
       "stat": {
         "mode": 416,
-        "size": 6741,
-        "mtime": "2026-12-07T04:48:01.511231627Z",
+        "size": 6739,
+        "mtime": "2026-12-07T17:43:42.102740832Z",
         "uid": 0,
         "gid": 0,
         "born": "0001-01-01T00:00:00Z",
-        "ctime": "2026-12-07T04:48:01.511231627Z",
+        "ctime": "2026-12-07T17:43:42.102740832Z",
         "nlink": 1
       }
     },

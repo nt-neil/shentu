@@ -86,3 +86,22 @@ func TestOpenBSDVulnsCannotTell(t *testing.T) {
 		t.Errorf("both failed: %v %v", err, out)
 	}
 }
+
+// The recorded OpenBSD 7.9 runner (run 47881762596): errata 001 to 039 in,
+// 040 to 065 out; png 1.6.58 from the release directory, 1.6.59 in -stable;
+// the firmware and quirks not asked about.
+func TestOpenBSDVulnsReplay(t *testing.T) {
+	rp, err := hostenv.LoadReplay("../hostenv/testdata/openbsd/openbsd79-runner-root")
+	if err != nil {
+		t.Fatal(err)
+	}
+	withHost(t, rp)
+	out, surface, err := packageVulnsAll(context.Background(), nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out["os"] != "OpenBSD 7.9" || out["errata_installed"] != 39 || out["errata_missing"] != 26 || out["partial"] != nil ||
+		fmt.Sprint(out["outdated"]) != "[{png 1.6.58 1.6.59}]" || out["packages_checked"] != 18 || len(surface) != 0 {
+		t.Errorf("replay: %v, %d surface entries", out, len(surface))
+	}
+}
