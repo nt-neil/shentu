@@ -79,7 +79,13 @@ func flat(lists ...[][]*stmt) []*stmt {
 // fnMCP is the mcp names of a function: its enclosing function's for a
 // closure, none for a named or fresh one; without its parameters, which
 // shadow them; with the parameters an MCP route model makes the tool's
-// arguments (params = [1]), destructured or not, when it is a tool's handler.
+// arguments (params = [1]), destructured or not, when it is a tool's handler
+// a call registers (server.tool(...), setRequestHandler(CallToolRequestSchema,
+// ...)). A tool a model reads from a declaration (an object with a name, a
+// schema and a handler; a class with inputSchema and run) keeps the request
+// sources: an HTTP route can be written the same way (Fastify's
+// route({ name, url, schema, handler: (request, reply) => ... })), and its
+// request is input for every rule.
 func (a *analysis) fnMCP(f *fn, outer map[string]bool) map[string]bool {
 	if !a.js {
 		return nil
@@ -97,7 +103,7 @@ func (a *analysis) fnMCP(f *fn, outer map[string]bool) map[string]bool {
 		}
 	}
 	sd := a.routes[f]
-	if sd == nil || sd.route.r.Framework != "mcp" {
+	if sd == nil || sd.route.r.Framework != "mcp" || sd.route.r.Declares() {
 		return out
 	}
 	for i, p := range parts {
