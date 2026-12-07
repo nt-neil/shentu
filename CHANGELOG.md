@@ -51,6 +51,14 @@ Chinese for the zh-TW pages; keep the two in step.
   There is no OpenBSD release archive yet. An answer from fstat, netstat, pkg_info or sysctl that is
   empty or not understood is said unknown or partial, never read as none. `ssh_logins` reads
   `/var/log/authlog` (not verified).
+- OpenBSD: `package_vulns` lists the errata out for the release but not installed (`syspatch -c`)
+  and the installed packages with a newer build out (`pkg_add -u -n`), by version: OpenBSD names no
+  CVE for an erratum and publishes no vulnerability list for packages, so neither is checked against
+  the CISA KEV list. Both ask the mirror in `/etc/installurl` and need root. A failed or
+  unrecognized answer is "cannot tell", never "up to date"; that includes `pkg_add` exiting 0 after
+  one package directory failed, which drops that directory's updates. Known limits: a kernel erratum
+  installed by syspatch counts as installed before the reboot that puts it in effect; only the mirror
+  in `/etc/installurl` is asked, not other sources a `PKG_PATH` names.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.
@@ -363,6 +371,14 @@ Chinese for the zh-TW pages; keep the two in step.
   context, and `ssl._create_default_https_context = ssl._create_unverified_context`. `verify=False`
   counts only as the call's own keyword: `requests.post(u, json=dict(verify=False))` is no longer
   reported.
+- Python, the receiver conditions (`receiver`, `receiver_from`): a name bound by a `with` statement
+  (`with jinja2.Environment() as env`, `async with` too) holds what the statement names; a tuple
+  assignment gives each name the item at its place (`env, n = Engine(), 0`, `(env, n) = (...)`,
+  `env, n = [...]`), where the last name took the whole right side; and `mylib.Engine()` is an object
+  of another class, as `Engine()` is (`j2.Environment()` after `import jinja2 as j2` still names
+  `jinja2`). So
+  `with Engine() as env: env.from_string(s)` and `fh.find(x)` after `with open(p) as fh` are no
+  longer reported, and `with jinja2.Environment() as e: e.from_string(s)` now is.
 
 ### Upgrade notes
 
@@ -375,6 +391,13 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- Python, the receiver conditions: every assignment of a name in the file counts, in any function and
+  in any order: `env = jinja2.Environment()` in one function makes `env` a Jinja environment in
+  another, and a later `env = Engine()` does not undo it. A name given by a function the file does
+  not place (`db = get_db()`, `with get_db() as db`, `db, n = get_db(), 0`) is not a MongoDB
+  collection, so `python-nosqli-mongo-query` does not report `db.users.find_one(q)` there. `mod.Class()`
+  is always an object of another class, also when it wraps one a rule names: after
+  `session = aiohttp_retry.RetryClient()`, `session.get(u, ssl=False)` is not reported by its name.
 - Python deferred calls are not followed when the function is passed some other way (a lambda, a
   variable, a parameter, `(f)`), when `args` or `kwargs` are not one bracket written out (`args=a`,
   `kwargs=d`, `args=(a,) if x else ()`), on a call's result (`ThreadPoolExecutor().submit(f, a)`), in
@@ -487,19 +510,15 @@ Chinese for the zh-TW pages; keep the two in step.
   gives objects of two classes (`$c = new A(); $c = new B(); $c->m($x)`), is still not followed when
   nothing else in the file calls it.
 - A sink written as an option (`rejectUnauthorized: false`) also matches a conditional expression
-  that reads the same way (`a ? rejectUnauthorized : false`). `receiver_from` does not follow a
-  receiver bound by `with ... as s` or `async with ... as s`: `s.verify = False` there is not
-  reported, while after `s = requests.Session()` it is.
+  that reads the same way (`a ? rejectUnauthorized : false`).
 - `when_at = "top"` does not count a literal spread into the call (`**{'verify': False}`) or a PHP
   `array(...)` (`[...]` counts), and of flags joined by `|` takes the first only
   (`LIBXML_DTDLOAD | LIBXML_NOENT`).
 - A fragment sink is matched as written: a quoted key (`'rejectUnauthorized': false`) and an index
   (`process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0'`) are not reported.
 - `receiver_from` (method and fragment sinks alike) does not follow a receiver written with an index
-  (`a[b] = requests.Session()`), an assignment with a type (`s: requests.Session = ...`) or `:=`. In
-  a tuple assignment the last name takes the whole right side: `s, t = requests.Session(), 1` is
-  missed, and `t, s = requests.Session(), Other()` makes `s` a session. A name made by the class once
-  still counts after it is assigned something else.
+  (`a[b] = requests.Session()`), an assignment with a type (`s: requests.Session = ...`) or `:=`. A
+  name made by the class once still counts after it is assigned something else.
 - PHP, a call through a property (`$this->c->m()`) is not followed when the property is declared in
   a parent class or a trait, when its type is a union or an intersection (`A|B`, `A&B`), when its
   class is given only in a docblock (`/** @var C */`) or under a `use` alias (`use X\C as K;

@@ -203,11 +203,10 @@ def flag(options):
     return options.get("verify", False)
 '''
 
-# Not reported yet (a known issue): a session bound by async with is not traced to aiohttp, and its
-# name is not one of receiver_names.
+# A session bound by async with is traced to aiohttp, whatever its name.
 [[samples]]
-kind = "safe"
-note = "known issue, not reported yet: ssl=False on a session bound by async with"
+kind = "vulnerable"
+note = "ssl=False on a session bound by async with"
 code = '''
 import aiohttp
 
