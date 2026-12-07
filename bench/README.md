@@ -120,3 +120,9 @@ run. `-per-file` (`-scanpath per-file`) follows no calls across files.
   they came in, the three cases they added (ad-widget CVE-2017-20289, vanquish
   CVE-2026-122265, folders CVE-2024-2023) were all still reported on the same
   line of the fixed release, whose fix adds a check before the call.
+- with caller lines: caught and fixed FP again, a report of the class at a sink
+  in another file also counting when one of its `via` calls (the calls in the
+  scanned file that reach it) is within 10 lines of a changed range, in the
+  vulnerable and the fixed release. Shown next to the main verdict, never in its
+  place, and, as with sink lines, cited outside only with the main verdict. The
+  per-case column "at caller line" gives the same for each rule.

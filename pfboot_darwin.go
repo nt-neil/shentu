@@ -5,12 +5,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/nt-neil/shentu/tools"
+	"golang.org/x/sys/unix"
 )
 
 // macOS leaves pf off, and block_ip refuses then. On an explicit yes, setup
@@ -69,11 +72,17 @@ func firewallNote(ctx context.Context, w *wiz, in *bufio.Reader, cfg *Config) st
 	return w.t("  pf is on, and turned on at every start.", "  pf 已開啟，每次開機都會開啟。")
 }
 
-// pfOn takes a reference on pf and keeps its token, then gives back the
-// one kept before (none after a restart): taken first, so pf is never off
-// between. /etc/pf.conf is loaded only when pf was off.
+// pfOn takes a reference on pf and keeps its token with this start's
+// boot session, then gives back the one kept before: taken first, so pf is
+// never off between. A token kept in an earlier start is not given back:
+// pf's references are gone with a restart, and its number may now be
+// another program's (S-384-8). /etc/pf.conf is loaded only when pf was off.
 func pfOn(ctx context.Context, cfg *Config) error {
 	on, err := pfEnabled(ctx)
+	if err != nil {
+		return err
+	}
+	boot, err := pfBootTime()
 	if err != nil {
 		return err
 	}
@@ -82,40 +91,81 @@ func pfOn(ctx context.Context, cfg *Config) error {
 		return err
 	}
 	p := pfTokenPath(cfg)
-	old, _ := os.ReadFile(p)
-	if err := os.WriteFile(p+".tmp", []byte(token+"\n"), 0o600); err != nil {
+	old, oldBoot := readPfToken(p)
+	if err := os.WriteFile(p+".tmp", []byte(token+" "+boot+"\n"), 0o600); err != nil {
 		return err
 	}
 	if err := os.Rename(p+".tmp", p); err != nil {
 		return err
 	}
-	if o := strings.TrimSpace(string(old)); o != "" && o != token {
-		pfRelease(ctx, o) // gone with a restart: nothing to give back
+	if old != "" && old != token && oldBoot == boot {
+		pfRelease(ctx, old)
 	}
 	return nil
 }
 
+var reUUID = regexp.MustCompile(`^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$`)
+
+// pfWarn takes uninstall's warnings about pf.
+var pfWarn io.Writer = os.Stderr
+
+// pfBootTime names this start: kern.bootsessionuuid, new at every start
+// and not moved by a clock set (kern.boottime is, S-386-2).
+var pfBootTime = func() (string, error) {
+	u, err := unix.Sysctl("kern.bootsessionuuid")
+	if err != nil || u == "" {
+		return "", fmt.Errorf("kern.bootsessionuuid could not be read (%v)", err)
+	}
+	return u, nil
+}
+
+// readPfToken reads pfToken: the token and the start it was taken in
+// ("" for either when the file is missing or not understood).
+func readPfToken(p string) (token, boot string) {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return "", ""
+	}
+	f := strings.Fields(string(b))
+	if len(f) != 2 {
+		return "", ""
+	}
+	return f[0], f[1]
+}
+
 // uninstallPf removes block_ip's blocks and pfJob, and gives back shentu's
-// reference on pf.
+// reference on pf, when it was taken in this start.
 func uninstallPf(ctx context.Context, cfg *Config) error {
 	if err := pfRemoveBlocks(ctx); err != nil {
 		return fmt.Errorf("the blocks block_ip made were not removed: %v; remove them with sudo pfctl -a com.apple/shentu -F all", err)
 	}
+	_, jerr := os.Lstat(plistPath(pfJob))
+	hadJob := jerr == nil
 	if err := uninstallJobs(ctx, []launchJob{pfJob}); err != nil {
 		return err
 	}
+	const off = "; pf may still be on: turn it off with sudo pfctl -d if nothing else (a VPN, Internet Sharing) needs it"
 	p := pfTokenPath(cfg)
-	b, err := os.ReadFile(p)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if t := strings.TrimSpace(string(b)); t != "" {
-		if err := pfRelease(ctx, t); err != nil {
-			fmt.Fprintln(os.Stderr, "warning: shentu's reference on pf was not given back ("+err.Error()+"); pf stays as it is: turn it off with sudo pfctl -d if nothing else needs it")
+	token, boot := readPfToken(p)
+	now, berr := pfBootTime()
+	switch {
+	case token == "":
+		if hadJob { // S-384-7
+			fmt.Fprintln(pfWarn, "warning: shentu's record of its reference on pf ("+p+") is missing or not understood"+off)
+		}
+	case berr != nil: // S-386-1
+		fmt.Fprintln(pfWarn, "warning: shentu's reference on pf was not given back: this start could not be told ("+berr.Error()+")"+off)
+	case !reUUID.MatchString(boot): // S-387-1: kern.boottime, before S-386-2
+		fmt.Fprintln(pfWarn, "warning: shentu's record of its reference on pf is in an older format, so it was not given back"+off)
+	case boot != now:
+		fmt.Fprintln(pfWarn, "warning: shentu's reference on pf was taken before the last restart, so it was not given back"+off)
+	default:
+		if err := pfRelease(ctx, token); err != nil {
+			fmt.Fprintln(pfWarn, "warning: shentu's reference on pf was not given back ("+err.Error()+")"+off)
 		}
 	}
-	return os.Remove(p)
+	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }

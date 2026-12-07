@@ -108,7 +108,7 @@ func TestRunnerExitCodeIsNotError(t *testing.T) {
 
 // Every collector's allowlist must pass the same rules NewRunner enforces.
 func TestCollectorAllowlists(t *testing.T) {
-	for _, goos := range []string{"linux", "windows", "darwin", "freebsd"} {
+	for _, goos := range []string{"linux", "windows", "darwin", "freebsd", "openbsd"} {
 		if _, err := NewRunner(ForOS(goos).Allowlist()); err != nil {
 			t.Errorf("%s allowlist: %v", goos, err)
 		}

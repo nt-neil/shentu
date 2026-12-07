@@ -8,6 +8,56 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- FreeBSD, a first step: host facts on FreeBSD 14 (platform, memory and load, pkg's packages,
+  accounts, processes, listening sockets from `sockstat`, sshd's settings and authorized keys).
+  Patches, services, pf and sign-in events are said not collected yet. There is no FreeBSD release
+  archive yet. sshd settings not in its config are FreeBSD's own defaults (no root login, no
+  `PasswordAuthentication`). Not run as root, processes and listeners are said partial (other users'
+  may be hidden). An answer from pkg, sockstat, freebsd-version or ps that is empty or not understood
+  is said unknown or partial, never read as none.
+- FreeBSD: `package_vulns` checks the installed packages with `pkg audit` against FreeBSD's
+  vulnerability database (VuXML) as the host keeps it, and marks those on CISA's KEV list. When pkg is
+  missing, the database is missing, more than 7 days old (`pkg audit -F` fetches it; FreeBSD's daily
+  security run does), not a regular file, under 1 MB or dated ahead of the clock, or pkg's answer is
+  not understood, it says it cannot tell, never that nothing is vulnerable. The base system's patches
+  are not checked yet.
+- FreeBSD: `shentu service install|uninstall|start|stop|status [--bot]`, run as root. Cron runs the
+  patrol every 30 minutes and the daily report at 09:00 (`/usr/local/etc/cron.d/shentu`); the bot runs
+  under daemon(8) from rc.d (`/usr/local/etc/rc.d/shentu_bot`), started again 30 seconds after it
+  ends. Logs go to `/var/log/shentu` (root's alone), rotated by newsyslog. The only system setting
+  changed is `shentu_bot_enable` in `/etc/rc.conf`, written and removed with sysrc; uninstall removes
+  the rest and keeps the logs. The binary must be root's alone, with every folder above it
+  (`/usr/local/shentu/bin/shentu`), or install refuses it.
+- FreeBSD: `ssh_logins` reads sshd's lines in `/var/log/auth.log` (not verified: anyone can add a line
+  to it with logger, as to Linux's text logs). Attack detection reads the default nginx and Apache
+  logs (`/var/log/nginx/access.log`, `/var/log/httpd-access.log`, and their error logs) when they and
+  every folder above them are root's alone, never verified. `block_ip` and `unblock_ip` block with pf,
+  in an anchor `shentu`: `sudo /usr/local/shentu/bin/shentu service install --pf` turns pf on (now and
+  at every start, with sysrc) after adding the line `anchor "shentu"` to pf's rules file (`pf_rules`,
+  `/etc/pf.conf` unless set; a file of that one line when there is none and pf is off; refused when pf
+  is on and the file is not there), checked with `pfctl -n` first and loaded with `pf_flags`, as rc.d
+  does. When pf was off, install says how many rules already in the file apply from then on.
+  `uninstall --pf`, and `uninstall`, put pf, `pf_enable` and the rules file back as they were, and can
+  be run again after a step failed or the line was removed by hand. block_ip is refused while pf is
+  off or its rules do not name the anchor, and never blocks the default gateways, the DNS servers in
+  `/etc/resolv.conf`, an address with an SSH session (sockstat) or one in `admin_networks`; when one
+  of these cannot be read, it refuses. A block cuts the address's open connections, and the patrol
+  ends it up to 30 minutes late.
+- macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
+  unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
+  memory available is not read, and its 0 means not known.
+- SSH passwords through PAM: sshd is said to take passwords when `PasswordAuthentication` is yes, or
+  when `KbdInteractiveAuthentication` (or its old name `ChallengeResponseAuthentication`) is yes with
+  `UsePAM` yes, as PAM then asks for the password. Before, only `PasswordAuthentication` was read, so
+  a host with it off and keyboard-interactive left at OpenSSH's default of yes under PAM (FreeBSD's
+  stock sshd, a file that sets only `PasswordAuthentication no`) was not reported. The same rule
+  judges each Match block: one that turns passwords on for some users is reported, and one that cannot
+  be judged (an Include in it, or an Include path with a `%` token) is said cannot-tell, naming it.
+  Settings a file does not set take OpenSSH's defaults (keyboard-interactive yes, `UsePAM` no),
+  FreeBSD's both yes; Windows' sshd has no PAM. Debian's and Ubuntu's files set keyboard-interactive
+  off. On every recorded host the findings and survey risks are unchanged; on a distribution not
+  known, a file that sets neither key now leaves the cloud-init sudo pairing unknown instead of no
+  (still info).
 - macOS: a release archive (`shentu_darwin_arm64.tar.gz`, `shentu_darwin_amd64.tar.gz`, not signed or
   notarized) and `install.sh` for it: `shentu` goes in `/usr/local/shentu/bin`, root's alone, with a
   link in `/usr/local/bin`; settings in `/etc/shentu`, state in `/var/db/shentu`. The patrol every 30
@@ -24,7 +74,8 @@ Chinese for the zh-TW pages; keep the two in step.
   blocking IPs is not available there; so do `block_ip`'s refusal, its description and the survey's
   `firewall:none` risk on macOS (they named nftables). See `packaging/macos/INSTALL.md`.
 - macOS host facts: `auth_events` counts sshd's failed logins by source over 24 hours from the unified
-  log (root's sshd only, as `ssh_logins` reads it; it said not collected). Run as root (the launchd
+  log (root's sshd only, as `ssh_logins` reads it; it said not collected), asked from a time in UTC
+  with its zone, so a recording replays the same on a Mac in another time zone. Run as root (the launchd
   daemons), the listeners lsof lists are every process's, so the fact is complete, not `partial`. Two
   facts only macOS has for now: `connections`, the established TCP connections counted by remote
   address (the 50 busiest named), the inbound ones by listener port and the rest as outbound, with
@@ -32,6 +83,14 @@ Chinese for the zh-TW pages; keep the two in step.
   5900, whatever program listens there) and Remote Management (ARDAgent, 3283) are on, read from the
   listeners and processes. As root, lsof reporting errors, or address lines not understood, make
   the listeners and connections `partial`. Linux and Windows facts are unchanged.
+- macOS: web attack detection reads Homebrew's nginx and Apache logs at their default paths (both
+  prefixes), as unverified sources: Homebrew's folders are a user's, so attempts are reported but a
+  block cannot be approved from Telegram on their word alone. Every role of the agent runs on macOS
+  (patrol, attack and incident too), and `attack_attempts` works there. Homebrew's logs are
+  unverified, so they never start the automatic incident check; verified sources, such as failed
+  SSH logins from the unified log, work as on Linux and Windows. Read as root, a log is read only as a regular file with one
+  link owned by its Homebrew folder's owner (checked on the file opened), so a link there to another
+  file is not read, nor is a log written as root (a server started with sudo). A log written elsewhere by the configuration is not read.
 - macOS: `block_ip` and `unblock_ip` work, with pf, in an anchor of their own (`com.apple/shentu`,
   tables `shentu_block4` and `shentu_block6`; `/etc/pf.conf` is not changed). pf has no expiry per
   address, so the patrol removes a block at its first round after its end: up to 30 minutes late,
@@ -44,7 +103,8 @@ Chinese for the zh-TW pages; keep the two in step.
   `com.github.nt-neil.shentu.pf`; only on a typed yes, so not with `--yes`), loading `/etc/pf.conf`
   only when pf was off. Uninstalling the patrol removes the blocks and that daemon and gives back
   shentu's hold on pf (`pfctl -X`): pf goes off only if nothing else, a VPN or Internet Sharing, holds
-  it on. The bot answers at
+  it on. A hold taken before the last restart is never given back (its number may be another
+  program's by then); when it is not, or its record is missing, uninstall says how to turn pf off. The bot answers at
   interaction 3 and above when pf is on, and the attack role may propose a block on macOS. The SSH
   login check before a block reads the unified log, where only root's sshd's own events count.
 - Windows: `block_ip` and `unblock_ip` work. A block is one Windows Firewall rule in the rule group
@@ -204,6 +264,73 @@ Chinese for the zh-TW pages; keep the two in step.
   end at their matching `>`. Before, their `>` ended the tag, so the attributes were read as element
   text, and a self-closing element never closed: the rest of the file was not analysed, and code
   after the element, a sink too, was not reported.
+- Code audit: a finding at a sink in another file now lists, under `via` (JSON `"via": [{"path",
+  "line"}]`), the calls in the scanned file that reach it, where the input enters and a fix often
+  goes: at most 8, by path and line, the calls of every file reaching it whatever order the files are
+  read in. The patrol text adds `; via path:line, ...` to such a finding and
+  says once what it is. A finding at a sink in the scanned file has no `via`, and its JSON is as
+  before. cvebench adds two columns, caught and fixed FP with caller lines, which also count a finding
+  whose `via` is at the fix; the main verdict and the other columns are unchanged.
+- PHP, JavaScript, Python: a function or method reached only through a callable written as a value
+  and given to a PHP builtin that calls it (`call_user_func('f', $x)`,
+  `call_user_func(array($this, 'm'), $x)`, `[$this, 'm']`, `array('C', 'm')`, `'C::m'`, also with
+  `call_user_func_array`, `array_map` and the like), or only through an object the file's top-level
+  code makes from one of its own classes (`$c = new C(); $c->m($_GET['x'])`; `r = R()` then
+  `r.m(...)`; `const r = new R()` then `r.m(...)` in a route callback), is now followed, when the file
+  is scanned on its own and on the product path. Before, nothing in the file seemed to call it, so
+  the file's calls were not followed and a sink inside it was not reported.
+- Rules: `[[args]]` takes `when_at = "top"`, which makes `when` look only at the top of the call's
+  arguments: an argument itself (`verify=False`) or an element or key of a literal argument
+  (`{ rejectUnauthorized: false }`), not inside what either holds (`json=dict(verify=False)`,
+  `headers=g(a, verify=False)`, `{ tls: { rejectUnauthorized: false } }`). A rule without sources
+  can name a code fragment that is not a call as a sink: an assignment (`.verify = False`,
+  `process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'`) or an option in an object literal
+  (`rejectUnauthorized: false`); the rules README now describes it.
+- PHP: a method no code calls that calls through a property whose class the same file declares
+  (`private C $c;`, a constructor's `private C $c` parameter, or a private untyped property the
+  constructor sets with `new C()`) is followed into that class's method: `$this->c->m($_GET['x'])`
+  in such a method reports a sink in `C::m`, on its own and in a project, as it did already when the
+  method was called or `C` was declared in another file.
+- MCP servers: a tool's arguments, which the model calling the tool chooses, are input for the
+  command, SQL and code rules (not for path, fetch or other rules: a file or fetch tool is meant
+  to read what it is given). JavaScript and TypeScript: the handler of `McpServer`'s `tool()` and
+  `registerTool()` (its first parameter, destructured too) and `request.params.arguments` in a
+  `setRequestHandler(CallToolRequestSchema, ...)` handler, read from the parameter or destructured
+  in it (`({ params: { arguments } })`; not `request.params.name`, nor another request's handler). Python: each parameter of a FastMCP `@mcp.tool()` function, except one
+  annotated `int`, `float`, `bool`, `Literal[...]`, `Context` or an enum the file declares, and the
+  `arguments` of an `@server.call_tool()` function. Such a finding's route has no method or URL.
+- JavaScript, every rule: a name destructured from a path (`const { cmd } = cfg`,
+  `const { arguments: args } = request.params`, nested and with a default) holds the value of
+  that member when the member holds input and the object as a whole does not; before, it held
+  nothing. A request's own destructuring (`const { headers } = req`) is read as before.
+- Python, FastAPI and FastMCP: a parameter annotated with an enum the file declares
+  (`class Color(str, Enum)`, `level: Color`) is not input: FastAPI and FastMCP check the value
+  against the enum before the handler runs. Flask and Django do not, and are unchanged.
+- MCP servers in JavaScript and TypeScript that keep their tools in a table or in classes: an object
+  literal with a `name`, a `schema` or `inputSchema` and a `handler`, `run` or `execute` (a function
+  or a method), and a class setting `inputSchema` (a field, or `this.inputSchema` in its
+  constructor), its `run`, `execute` or `handler` method: the first parameter holds the tool's
+  arguments, input for the command, SQL and code rules. A file of such tools need not name the SDK
+  when another file of the project names `McpServer` or `CallToolRequestSchema`; a file scanned on
+  its own must name one. A class's `static` field and a `run` written as an arrow field
+  (`run = async (p) => {}`) count; TypeScript's typed and `readonly` fields do too.
+- JavaScript, every rule: a schema check called as a method (zod's `Args.parse(x)`,
+  `Args.safeParse(x).data`, `await Args.parseAsync(x)`) returns its input checked for type, the
+  strings unchanged: what it returns is still the input when passed to a function of the project, in
+  the same file or another (`const { branch } = Args.parse(args); runGit(branch)`, `runGit` running
+  `execSync`). Before, only a sink right after it was reported. A receiver written in lower case,
+  a chain (`z.object({...}).parse(x)`) and `this.schema.parse(x)` count. The well-known parsers
+  are as before, named by their receiver: `JSON`, `Date`, `Number`, `BigInt`, `Math`, `path`, `url`, `querystring`, `qs`, `URLSearchParams`, `ipaddr`, `semver`, `uuid`, `bytes`, `acorn`, `esprima`, `espree`, `parse5`, `chrono`.
+- Python: `abort(...)` called through its module ends the request as `abort(...)` does:
+  `bottle.abort(400)`, `flask.abort(403)`, `werkzeug.exceptions.abort(404)` and
+  `exceptions.abort(404)` after `from werkzeug import exceptions`, so a check that rejects with it
+  guards what follows. The name before it must be the file's import of that module: another object's
+  `abort`, a name assigned again, or a module of the project is not one. `from flask import Flask` no
+  longer counts as binding the name `flask` again, for this and for a sanitizer called through its
+  module. Every exit call (`abort(...)`, `die()`, `wp_die(...)`, `bottle.abort(...)`, `sys.exit(...)`,
+  `process.exit(...)`, Koa's `ctx.throw(...)`) ends the request only when it is the whole statement
+  (a `;` or a comment after it is fine): `abort(403) if x else None`, `process.exit(1) || f()` and
+  `ctx.throw(400) ? a : b` no longer do.
 - Python: a function run later is followed as the call it makes: `gevent.spawn(f, a)`,
   `threading.Thread(target=f, args=(a,), kwargs={'k': b})` (or by place), `asyncio.to_thread(f, a)`,
   `executor.submit(f, a)` and `loop.run_in_executor(None, f, a)` count as `f(a)`, in the file or across
@@ -231,10 +358,35 @@ Chinese for the zh-TW pages; keep the two in step.
   (`t = Thread(target=f, args=(a,));`), or one written after the `:` of an `if` or `with` on the same
   line (`if x: Thread(target=f, args=(a,)).start()`). A file's own `submit`,
   `run_in_executor`, or a name it defines again over an import (`def spawn`), is the file's.
-- `block_ip` on Windows, as on Linux: the address in `SSH_CLIENT` is compared as written (not
-  normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and a
-  session opened between the connection table's read and the rule being written is not protected.
-  Both platforms are to be fixed together.
+- Python: `abort(...)` through a module imported under another name (`import flask as fl`,
+  `fl.abort(403)`) is not taken as ending the request: the alias reads as a name bound again, as it
+  does for a sanitizer called through it.
+- Python: a file scanned on its own cannot see a module of the project named like a framework (a
+  `flask.py` of the project), so `flask.abort(...)` there is taken as Flask's, as a sanitizer called
+  through such a module is; a project scan tells them apart.
+- FreeBSD `package_vulns` knows only the answer pkg 2.x gives on FreeBSD 14.5; any other format is
+  said to be one it cannot tell.
+- Recording host facts for tests masks every string of a UUID's shape, so a public file name of that
+  shape is masked too.
+- FreeBSD: there is no release archive or `install.sh` yet (put the binary in
+  `/usr/local/shentu/bin` yourself), and `shentu setup` is for Linux, macOS and Windows.
+- FreeBSD: the bot runs as root under daemon(8), as under launchd on macOS; on Linux systemd runs it
+  as a user of its own (DynamicUser), with its hardening.
+- FreeBSD: the web servers' configurations are not read: a log written elsewhere is not read, and none
+  is verified. newsyslog's rotated `auth.log.0.bz2` is not read. `anchor "shentu"` goes at the end of
+  an existing `/etc/pf.conf`: a `pass quick` rule before it lets an address through.
+- FreeBSD: a pf rules file that is a symbolic link, or is below one, is not supported: `service
+  install --pf` refuses it and changes nothing, and `uninstall --pf` leaves such a file as it is.
+- FreeBSD: `block_ip` keeps from blocking the default gateway `route -n get default` shows; another
+  FIB's gateway, or another path of a multipath route, is not protected (a block drops only packets
+  from the gateway itself).
+- SSH passwords: each Match block is judged alone, against the global settings. A `Match all` block
+  that turns passwords off while the global setting is yes still reports passwords accepted (said
+  too much, never too little).
+- `block_ip` on Windows and FreeBSD, as on Linux: the address in `SSH_CLIENT` is compared as written
+  (not normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and
+  a session opened between the connection table's read and the rule being written is not protected.
+  The platforms are to be fixed together.
 - `block_ip` on Windows checks that Windows Firewall is on and that group policy does not ignore local
   rules; a firewall policy set by MDM (Intune) is not checked, and under one a block rule may do
   nothing.
@@ -289,8 +441,75 @@ Chinese for the zh-TW pages; keep the two in step.
   (`ReflectionProperty::setValue`) or `unserialize` is taken for the class its writes in the file
   make. A method
   called on a typed receiver in a file that has no other call of it is not followed when the file is
-  scanned on its own (`$c = new C(); $c->m($_GET['x'])` too); on the product path the project pass
-  follows it from other files.
+  scanned on its own (`$c = new C(); $c->m($_GET['x'])` too, when `C` is declared in another file);
+  on the product path the project pass follows it from other files.
+- A function or method reached only through a callable kept in a variable
+  (`$cb = [$this, 'm']; call_user_func($cb, $x)`) or passed in as a parameter
+  (`function run($cb, $x) { call_user_func($cb, $x); }`), or only through a top-level name the file
+  gives objects of two classes (`$c = new A(); $c = new B(); $c->m($x)`), is still not followed when
+  nothing else in the file calls it.
+- A sink written as an option (`rejectUnauthorized: false`) also matches a conditional expression
+  that reads the same way (`a ? rejectUnauthorized : false`). `receiver_from` does not follow a
+  receiver bound by `with ... as s` or `async with ... as s`: `s.verify = False` there is not
+  reported, while after `s = requests.Session()` it is.
+- `when_at = "top"` does not count a literal spread into the call (`**{'verify': False}`) or a PHP
+  `array(...)` (`[...]` counts), and of flags joined by `|` takes the first only
+  (`LIBXML_DTDLOAD | LIBXML_NOENT`).
+- A fragment sink is matched as written: a quoted key (`'rejectUnauthorized': false`) and an index
+  (`process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0'`) are not reported.
+- `receiver_from` (method and fragment sinks alike) does not follow a receiver written with an index
+  (`a[b] = requests.Session()`), an assignment with a type (`s: requests.Session = ...`) or `:=`. In
+  a tuple assignment the last name takes the whole right side: `s, t = requests.Session(), 1` is
+  missed, and `t, s = requests.Session(), Other()` makes `s` a session. A name made by the class once
+  still counts after it is assigned something else.
+- PHP, a call through a property (`$this->c->m()`) is not followed when the property is declared in
+  a parent class or a trait, when its type is a union or an intersection (`A|B`, `A&B`), when its
+  class is given only in a docblock (`/** @var C */`) or under a `use` alias (`use X\C as K;
+  private K $c;`), when the class has no `m` of its own (only a
+  parent class has it), or in a method of another file that a call of the scanned file reaches. It is
+  not followed either for a property an anonymous class inside the class names as `$this->c` (that
+  `$this` is the anonymous object), nor, in a file of several namespaces, for a class not written in
+  full (`\X\C`) or whose short name the file declares twice; before, these could reach the wrong
+  class's method.
+- MCP: a tool declared in a table or a class is read as one whether or not a request reaches it
+  (a declared tool the server never lists still counts), and in JavaScript and TypeScript only:
+  Python tools are read through FastMCP's decorator and `@server.call_tool()` only; a TypeScript
+  tool's argument declared with a zod number, boolean or enum (`z.number()`, `z.enum([...])`) is
+  still input; a Python parameter
+  annotated `Optional[Color]`, `Color | None` or with an enum of another file is still input, and so
+  is one whose enum's name the file also gives another class or imports; a file must name
+  `McpServer`, `CallToolRequestSchema`, `FastMCP` or `mcp` (an import from it) for its tools to be read.
+- JavaScript schema checks: the parsers left out are named by the receiver only, so one reached
+  another way (`globalThis.JSON.parse(x)`, a parser imported under another name) passes its input
+  into functions, and `contentType.parse(req).type` is input; what `JSON.parse` and
+  `querystring.parse` return is still not followed into functions.
+- MCP tool declarations not read: a handler imported from another file (`handler: runLog`, `runLog`
+  imported) or written as a member or a bound function (`impl.fn`, `fn.bind(this)`); a class whose
+  `inputSchema` or `run` is its parent class's, a class expression, and `inputSchema` set as a
+  constructor parameter property. In a project naming the SDK, an object with a `name`, a schema and
+  a `handler` that is no MCP tool (a CLI command table, a job table) is read as one; a file under
+  test only, a `.d.ts` or a property naming `McpServer` makes the project count as using the SDK.
+- JavaScript destructuring from a path whose member holds input is not followed through `...rest`,
+  a computed or string key (`{ ["arguments"]: a }`, `{ "arguments": a }`), an assignment without a
+  declaration (`({ arguments: a } = request.params)`), `request.params ?? {}`, or a step through the
+  object above the member (`const { params } = request`, `const p = request.params`, then
+  `.arguments`): those names hold nothing. A route handler in another file than its registration
+  is not read (Express's too).
+- Flask and Django: a parameter annotated `int` is left out as if the framework checked it; it
+  passes the raw string.
+- Python: SQLAlchemy's `text(` written as a bare name is matched whatever `text` is: a function the
+  file defines, at the top or inside another function (a tool's own `def text(message)` that builds
+  its reply), and in a file that does not import SQLAlchemy.
+- JavaScript: a name or path cut down to safe characters with a regular-expression replace
+  (`s.replace(/[^a-z0-9-]/gi, '')`) is not read as cleaned: a path or other sink it reaches is still
+  reported.
+- MCP servers whose tools exist to read or write the files and URLs the model gives them (a file
+  manager, a fetch tool) are reported for doing so: such findings are by design, not a flaw of the
+  server.
+- A `setRequestHandler(CallToolRequestSchema, ...)` handler whose parameter is named `request` or
+  `req` is still read as an HTTP request too, as before: its tool arguments are input for every rule,
+  path and fetch rules included. Under any other name they count for the command, SQL and code rules
+  only.
 
 ## v0.5.9 — 2026-11-30
 

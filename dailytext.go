@@ -15,6 +15,8 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"findings_more": {"- (%d more finding(s), less severe, not listed: the next patrols send them; shentu chat lists them all)\n", "- （另外 %d 項較不嚴重的發現沒有列出：之後的巡邏會送出；shentu chat 可以看到全部）\n"},
 	"code_checked": {"\nCode audit: %d finding(s) moved to `checked`: following the calls into other files, every input reaching them stopped at the check named in `checked_by`, with nothing cut. `shentu patrol --dry-run --show-checked` lists them.\n",
 		"\n程式碼稽核：%d 條發現移到 `checked`：追進其他檔案後，每個輸入都停在 `checked_by` 寫的那個檢查，中間沒有截斷。`shentu patrol --dry-run --show-checked` 可以列出來。\n"},
+	"code_via": {"\nCode audit: `via` names the calls in the input's own file that reach a sink in another file; the fix often goes there.\n",
+		"\n程式碼稽核：`via` 列出輸入所在的檔案裡，把輸入交給其他檔案、最後到達發現那一行的那幾次呼叫；修補通常就加在那裡。\n"},
 	"dry_surface": {"\nAttack detection: --dry-run does not build the vulnerability surface (surface.json); `shentu patrol --daily` does.\n", "\n攻擊偵測：--dry-run 不會建立漏洞面（surface.json）；`shentu patrol --daily` 才會。\n"},
 	"det_err":     {"\nAttack detection: %s\n", "\n攻擊偵測：%s\n"},
 
@@ -84,7 +86,7 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"auto_notsaved":   {"- not saved to the dispatch archive: %d (the slot still counts; see the audit log)\n", "- 沒存進派遣紀錄：%d 次（名額仍然算數；請看稽核日誌）\n"},
 	"auto_skipped":    {"- not dispatched: %s\n", "- 沒有派遣：%s\n"},
 	"auto_useunknown": {"- the month's AI use could not be read (log.jsonl): none were made\n", "- 讀不到本月的 AI 用量（log.jsonl）：一次都沒做\n"},
-	"auto_platform":   {"- automatic incident checks run on Linux and Windows only for now: none were made, and no daily slot was used\n", "- 自動事件調查目前只在 Linux 和 Windows 上執行：一次都沒做，也沒有占用今天的名額\n"},
+	"auto_platform":   {"- automatic incident checks run on Linux, Windows and macOS only for now: none were made, and no daily slot was used\n", "- 自動事件調查目前只在 Linux、Windows 和 macOS 上執行：一次都沒做，也沒有占用今天的名額\n"},
 	"auto_budgetstop": {"- the month's AI budget reached %d%%: automatic checks stopped until next month\n", "- 本月 AI 預算已用到 %d%%：自動調查暫停到下個月\n"},
 	"auto_pending":    {"- waiting for a later round: %d\n", "- 等之後的輪次：%d 個\n"},
 	"auto_untrusted":  {"- stopped: the dispatch archive (%s) cannot be trusted (%s); none are made until its owner and mode are fixed (0700, files 0600, this service's user)\n", "- 已停止：派遣紀錄（%s）不可信（%s）；在修好擁有者和權限之前（目錄 0700、檔案 0600、擁有者是這個服務的使用者）一次都不會做\n"},
