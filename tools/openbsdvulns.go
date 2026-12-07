@@ -46,10 +46,12 @@ func openbsdVulns(ctx context.Context) (map[string]any, []detect.PackageVuln, er
 		} else {
 			out["kernel_reboot_needed"] = k.Pending
 			if k.Pending {
-				out["kernel"] = fmt.Sprintf("a kernel erratum was installed at %s, after the last boot (%s): the running kernel lacks it until a reboot",
-					k.InstalledAt.UTC().Format("2006-01-02 15:04 UTC"), k.Booted.UTC().Format("2006-01-02 15:04 UTC"))
+				// S-404-2: syspatch -r changes it too, so no "installed"
+				out["kernel"] = fmt.Sprintf("the kernel errata changed at %s, after the last boot (%s): the running kernel is not the one on disk until a reboot",
+					k.ChangedAt.UTC().Format("2006-01-02 15:04 UTC"), k.Booted.UTC().Format("2006-01-02 15:04 UTC"))
 			} else {
-				out["kernel"] = "the running kernel has every kernel erratum installed (none installed since the last boot)"
+				// N-404-2: says nothing of errata not installed (base_system does)
+				out["kernel"] = "no kernel erratum changed since the last boot"
 			}
 		}
 		if v := strings.ReplaceAll(rel, ".", ""); v != "" {
