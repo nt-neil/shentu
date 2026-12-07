@@ -104,7 +104,7 @@ func TestToolsSupportedOn(t *testing.T) {
 		{"processes", "windows", true}, {"processes", "darwin", true}, {"listening_ports", "darwin", true}, // M0
 		{"accounts_audit", "darwin", true}, {"log_search", "darwin", true}, {"package_vulns", "darwin", true}, // M0
 		{"cert_expiry", "darwin", true}, {"file_changes", "darwin", true}, {"ssh_logins", "darwin", true}, // M0
-		{"block_ip", "windows", true}, {"block_ip", "darwin", true}, {"block_ip", "freebsd", false}, // M3: pf {"processes", "plan9", false},
+		{"block_ip", "windows", true}, {"block_ip", "darwin", true}, {"block_ip", "freebsd", true}, {"block_ip", "openbsd", false}, // M3, F4: pf {"processes", "plan9", false},
 	} {
 		if got := tools.SupportedOn(c.name, c.goos); got != c.want {
 			t.Errorf("%s on %s: %v", c.name, c.goos, got)
@@ -121,8 +121,11 @@ func TestToolsSupportedOn(t *testing.T) {
 	if r, _, _ := roleFor("attack", "darwin"); !r.propose { // M3: pf
 		t.Error("no proposals on macOS, which blocks with pf")
 	}
-	if r, _, _ := roleFor("attack", "freebsd"); r.propose {
-		t.Error("proposals on FreeBSD (no block_ip there)")
+	if r, _, _ := roleFor("attack", "freebsd"); !r.propose { // F4: pf
+		t.Error("no proposals on FreeBSD, which blocks with pf")
+	}
+	if r, _, _ := roleFor("attack", "openbsd"); r.propose {
+		t.Error("proposals on OpenBSD (no block_ip there)")
 	}
 }
 

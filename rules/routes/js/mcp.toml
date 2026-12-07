@@ -1,0 +1,175 @@
+[[route]]
+id = "mcp-tool"
+lang = "js"
+framework = "mcp"
+title = "An MCP tool's handler takes the arguments the model calling the tool chose"
+register = ["*.tool", "*.registerTool"]
+requires = ["McpServer"]
+handler = -1
+params = [1]
+classes = ["cmdi", "sqli", "code-eval"]
+note = "McpServer.tool(name, [description,] schema, handler) and registerTool(name, config, handler): the handler's first parameter (destructured too) holds the tool's arguments. Only command, SQL and code rules take them: a file or fetch tool is meant to read the path or URL it is given."
+refs = ["https://modelcontextprotocol.io/specification/2025-06-18/server/tools", "https://github.com/modelcontextprotocol/typescript-sdk"]
+
+[[route.samples]]
+kind = "vulnerable"
+code = '''
+import { exec } from "child_process";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+const server = new McpServer({ name: "files", version: "1.0.0" });
+server.tool("list", { dir: z.string() }, async ({ dir }) => {
+  exec("ls -la " + dir);
+  return { content: [] };
+});
+'''
+
+[[route.samples]]
+kind = "safe"
+code = '''
+import { execFile } from "child_process";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+const server = new McpServer({ name: "files", version: "1.0.0" });
+server.registerTool("list", { inputSchema: { dir: z.string() } }, async ({ dir }) => {
+  execFile("ls", ["-la", "--", dir]);
+  return { content: [] };
+});
+'''
+
+[[route]]
+id = "mcp-call-tool"
+lang = "js"
+framework = "mcp"
+title = "An MCP server's CallTool handler takes the arguments the model calling the tool chose"
+register = ["*.setRequestHandler"]
+first_names = ["CallToolRequestSchema"]
+requires = ["CallToolRequestSchema"]
+handler = -1
+params = [1]
+members = ["params.arguments"]
+classes = ["cmdi", "sqli", "code-eval"]
+note = "Server.setRequestHandler(CallToolRequestSchema, handler): request.params.arguments holds the tool's arguments; request.params.name only picks the tool. A handler for another request (ListToolsRequestSchema) takes none."
+refs = ["https://modelcontextprotocol.io/specification/2025-06-18/server/tools", "https://github.com/modelcontextprotocol/typescript-sdk"]
+
+[[route.samples]]
+kind = "vulnerable"
+code = '''
+import { exec } from "child_process";
+import { CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+server.setRequestHandler(CallToolRequestSchema, async (call) => {
+  exec("git log " + call.params.arguments.ref);
+  return { content: [] };
+});
+'''
+
+[[route.samples]]
+kind = "safe"
+note = "the tool's name and another request's handler are not the tool's arguments"
+code = '''
+import { exec } from "child_process";
+import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+server.setRequestHandler(CallToolRequestSchema, async (call) => {
+  exec("logger called " + call.params.name);
+  return { content: [] };
+});
+server.setRequestHandler(ListToolsRequestSchema, async (call) => {
+  exec("git log " + call.params.arguments.ref);
+  return { tools: [] };
+});
+'''
+
+[[route]]
+id = "mcp-tool-object"
+lang = "js"
+framework = "mcp"
+title = "An MCP tool declared as an object, with a name, an input schema and a handler, gets the tool's arguments"
+object_keys = ["name", "schema|inputSchema"]
+object_handlers = ["handler", "run", "execute"]
+requires = ["McpServer", "CallToolRequestSchema"]
+params = [1]
+classes = ["cmdi", "sqli", "code-eval"]
+note = "A server that keeps its tools in a table ({ name, description, inputSchema, handler }) calls the one a request names with its arguments: tools[name].handler(request.params.arguments). The object must hold all three keys; the project must name McpServer or CallToolRequestSchema in some file (a file scanned on its own: in it), since the table is often in a file of its own. A declared tool no request reaches is still read as one."
+refs = ["https://modelcontextprotocol.io/specification/2025-06-18/server/tools", "https://github.com/modelcontextprotocol/typescript-sdk"]
+
+[[route.samples]]
+kind = "vulnerable"
+code = '''
+import { execSync } from "child_process";
+import { CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+export const TOOLS = [
+  {
+    name: "git_log",
+    description: "Shows the log of a branch",
+    schema: z.object({ branch: z.string() }),
+    handler: async (args) => {
+      const { branch } = schema.parse(args);
+      return execSync(`git log ${branch}`).toString();
+    },
+  },
+];
+server.setRequestHandler(CallToolRequestSchema, async (req) => TOOLS.find((t) => t.name === req.params.name).handler(req.params.arguments));
+'''
+
+[[route.samples]]
+kind = "safe"
+code = '''
+import { execFileSync } from "child_process";
+import { CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+export const TOOLS = [
+  {
+    name: "git_log",
+    inputSchema: { type: "object", properties: { branch: { type: "string" } } },
+    async run({ branch }) {
+      return execFileSync("git", ["log", "--", branch]).toString();
+    },
+  },
+];
+const ROUTES = [{ path: "/log", handler: (args) => execSync(`git log ${args.branch}`) }];
+'''
+
+[[route]]
+id = "mcp-tool-class"
+lang = "js"
+framework = "mcp"
+title = "An MCP tool declared as a class, with an input schema and a run method, gets the tool's arguments"
+class_members = ["inputSchema"]
+class_methods = ["run", "execute", "handler"]
+requires = ["McpServer", "CallToolRequestSchema"]
+params = [1]
+classes = ["cmdi", "sqli", "code-eval"]
+note = "A tool class sets inputSchema (a field, or this.inputSchema in its constructor) and is called through a map of instances: toolMap.get(name).run(request.params.arguments). Its run, execute or handler method's first parameter holds the tool's arguments. The project must name McpServer or CallToolRequestSchema in some file (a file scanned on its own: in it)."
+refs = ["https://modelcontextprotocol.io/specification/2025-06-18/server/tools", "https://github.com/modelcontextprotocol/typescript-sdk"]
+
+[[route.samples]]
+kind = "vulnerable"
+code = '''
+import { CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+export class DropTableTool {
+  constructor() {
+    this.name = "drop_table";
+    this.inputSchema = { type: "object", properties: { table: { type: "string" } } };
+  }
+  async run(params) {
+    const { table } = params;
+    await new sql.Request().query(`DROP TABLE ${table}`);
+  }
+}
+'''
+
+[[route.samples]]
+kind = "safe"
+code = '''
+import { CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+export class DropTableTool {
+  inputSchema = { type: "object", properties: { table: { type: "string" } } };
+  async run(params) {
+    const request = new sql.Request();
+    request.input("table", sql.NVarChar, params.table);
+    await request.query("DELETE FROM audit WHERE name = @table");
+  }
+}
+export class Job {
+  async run(params) {
+    await new sql.Request().query(`DROP TABLE ${params.table}`);
+  }
+}
+'''
