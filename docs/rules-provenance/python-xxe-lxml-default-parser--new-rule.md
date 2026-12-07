@@ -65,7 +65,15 @@ The rule's samples, on base 494a32c1 and on this change:
   given in the call, defusedxml, a parser assigned first), the reference tier, the fix wording.
 
 ## Measurement
-Single cases on the work Mac (lockq): both caught (reference), neither reported in its fixed release
-(svglib 17 / 16 findings, petl 3 / 3).
+VM A/B (12-07, base 494a32c1, head 262cada1): cves, holdout and cves-ts caught unchanged (the rule
+is reference); both cases caught (reference), neither reported in its fixed release; E7 identical.
+The rule added 28 reports: the two cases' lines, WsgiDAV's `etree.XML(text)` (holdout, a sqli case),
+and 24 in svglib's tests/test_basic.py, all a document written out in the call.
+
+Design: the document (the first argument) written out as a string is not reported
+(`not_literal`): such a string cannot bring in an external entity, in a test or not. Single cases
+after that change (lockq): both still caught (reference), neither reported in its fixed release;
+svglib's findings 17 / 16 → 8 / 7. Three of svglib's test calls are still reported: they write the
+document as adjacent strings ('...' '...'), which are not read as written out yet (a known issue).
 
 MEASUREMENT

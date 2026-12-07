@@ -37,7 +37,7 @@
   <label>語言 <select id="fl"><option value="">全部</option><option value="php">PHP</option><option value="python">Python</option><option value="js">JavaScript / TypeScript</option></select></label>
   <label>類別 <select id="fc"><option value="">全部</option><option value="cmdi">命令注入</option><option value="code-eval">程式碼執行</option><option value="crlf">CRLF 換行注入</option><option value="deserialization">不安全的反序列化</option><option value="file-upload">危險的檔案上傳</option><option value="hardcoded-secret">寫死的憑證</option><option value="ldapi">LDAP 注入</option><option value="nosqli">NoSQL 注入</option><option value="open-redirect">開放重新導向</option><option value="path-traversal">路徑穿越</option><option value="sqli">SQL 注入</option><option value="ssrf">伺服器端請求偽造（SSRF）</option><option value="verify-off">跳過簽章驗證</option><option value="weak-crypto">弱加密</option><option value="xss">跨站腳本（XSS）</option><option value="xxe">XML 外部實體（XXE）</option></select></label>
   <label>嚴重度 <select id="fs"><option value="">全部</option><option value="critical">極危</option><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
-  <p class="count" aria-live="polite"><strong id="shown">136</strong> / 136 條規則</p>
+  <p class="count" aria-live="polite"><strong id="shown">137</strong> / 137 條規則</p>
 </form>
 <section class="routes">
   <h2>路由模型</h2>
@@ -2051,6 +2051,24 @@ class BackLink(tornado.web.RequestHandler):
 
 <section class="group" data-lang="python" data-class="xxe">
   <h2><span class="g-lang">Python</span> XML 外部實體（XXE）</h2>
+  
+  <details class="rule" id="python-xxe-lxml-default-parser" data-rule-id="python-xxe-lxml-default-parser" data-lang="python" data-class="xxe" data-sev="medium" data-text="python-xxe-lxml-default-parser CWE-611 XML parsed with lxml without turning entity resolution off (external entities are resolved before lxml 5.0)">
+    <summary><span class="sev medium"><i aria-hidden="true">中</i><b>中</b></span><span class="head"><code class="rid">python-xxe-lxml-default-parser</code> <span class="cwe">CWE-611</span><span class="title">XML parsed with lxml without turning entity resolution off (external entities are resolved before lxml 5.0)</span></span></summary>
+    
+    <div class="samples">
+      <div class="sample bad-s"><h3 class="bad">會報出</h3><p class="note">a file parsed with lxml&#39;s default parser</p><pre><code>from lxml import etree
+
+def rows(path):
+    with open(path, &#34;rb&#34;) as f:
+        tree = etree.parse(f)
+    return tree.findall(&#34;row&#34;)</code></pre></div>
+      <div class="sample good-s"><h3 class="good">修正後</h3><p class="note">a parser built in the call with entity resolution off</p><pre><code>from lxml import etree
+
+def load(src):
+    return etree.parse(src, parser=etree.XMLParser(resolve_entities=False, no_network=True))</code></pre></div>
+    </div>
+    <p class="fix"><strong>修法</strong> Before lxml 5.0 a parser resolves external entities unless told not to; lxml 5.0 changed the default to internal entities only. Parse untrusted XML with defusedxml.lxml, or pass XMLParser(resolve_entities=False, no_network=True) whatever the lxml version.</p>
+  </details>
   
   <details class="rule" id="python-xxe-parser-entities" data-rule-id="python-xxe-parser-entities" data-lang="python" data-class="xxe" data-sev="high" data-text="python-xxe-parser-entities CWE-611 XML parser set up to resolve external entities">
     <summary><span class="sev high"><i aria-hidden="true">高</i><b>高</b></span><span class="head"><code class="rid">python-xxe-parser-entities</code> <span class="cwe">CWE-611</span><span class="title">XML parser set up to resolve external entities</span></span></summary>

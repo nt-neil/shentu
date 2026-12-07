@@ -151,7 +151,8 @@ Chinese for the zh-TW pages; keep the two in step.
   entities (no `resolve_entities=`). Before lxml 5.0 such a parser resolves external entities; lxml
   5.0 changed the default to internal entities only, and the rule cannot tell which lxml a project
   runs, hence the reference tier. A receiver that is not lxml's (the standard library's ElementTree,
-  defusedxml's wrapper) is not reported. Two bench cases now cite it, petl (CVE-2020-29128) and
+  defusedxml's wrapper) is not reported, nor is a document written out in the call as a string
+  (`etree.XML('<path id="W"/>')`), which cannot bring in an external entity. Two bench cases now cite it, petl (CVE-2020-29128) and
   svglib (CVE-2020-10799), both caught in the "with reference" columns, neither reported in its
   fixed release.
 
@@ -169,6 +170,8 @@ Chinese for the zh-TW pages; keep the two in step.
 - `python-xxe-lxml-default-parser` does not report `XMLParser(resolve_entities=x)` whatever `x` is:
   a name or a parameter that is `True` at run time (`def load(p, resolve=True)`) is not reported,
   and `python-xxe-parser-entities` reports only `True` written in the call.
+- `python-xxe-lxml-default-parser` reports a document written out as adjacent strings
+  (`etree.XML('<a>' '</a>')`): only one string is read as written out.
 - `block_ip` on Windows, as on Linux: the address in `SSH_CLIENT` is compared as written (not
   normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and a
   session opened between the connection table's read and the rule being written is not protected.
