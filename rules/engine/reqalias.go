@@ -78,7 +78,10 @@ func flat(lists ...[][]*stmt) []*stmt {
 
 // fnReqs is the reqs of a function: its enclosing function's for a closure,
 // none for a named or fresh one; without its parameters, which shadow them;
-// with its own request parameter when a route model makes it a handler.
+// with its own request parameter when a route model makes it a handler of an
+// HTTP request (its model names the request's roots, applies): an MCP tool's
+// handler takes the tool's arguments, no request, so call.params.name there is
+// not req.params.
 func (a *analysis) fnReqs(f *fn, outer map[string][]string) map[string][]string {
 	if !a.js {
 		return nil
@@ -96,6 +99,9 @@ func (a *analysis) fnReqs(f *fn, outer map[string][]string) map[string][]string 
 		}
 	}
 	sd := a.routes[f]
+	if sd != nil && len(sd.route.r.Applies) == 0 {
+		return out
+	}
 	if sd == nil {
 		if a.mws[f] && len(parts) > 0 && len(parts[0]) > 0 {
 			// Koa middleware, app.use(async (ctx, next) => ...): its context is
