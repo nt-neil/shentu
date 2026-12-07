@@ -40,7 +40,7 @@ Kind: cve
   outside the code (a command line, a `.env` file).
 - Tier `info`: a check turned off in a test, a fixture or a development script is common, so the
   rule says where it is and leaves the call to the reader.
-- The cves set: this case takes it to 132 (cap 150), on integ with #367 merged.
+- The cves set: this case takes it to 133 (cap 150), on integ 17764f71.
 
 ## Probes
 The rule's samples, on base f3a40e16 and on this change:
