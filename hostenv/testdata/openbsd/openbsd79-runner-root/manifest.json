@@ -4,7 +4,7 @@
     "goos": "openbsd",
     "goarch": "amd64",
     "elevated": true,
-    "recorded_at": "2026-12-07T17:43:56.360467968Z"
+    "recorded_at": "2026-12-07T19:12:21.005231057Z"
   },
   "entries": [
     {
@@ -17,7 +17,7 @@
         "-o",
         "args="
       ],
-      "blob": "blobs/53e76f390ed96d76"
+      "blob": "blobs/35ad3d90559fb10e"
     },
     {
       "op": "cmd",
@@ -37,7 +37,7 @@
         "-o",
         "comm="
       ],
-      "blob": "blobs/28124f5f6af9f871"
+      "blob": "blobs/a59b11006a1dcf77"
     },
     {
       "op": "cmd",
@@ -48,7 +48,16 @@
         "hw.physmem",
         "vm.loadavg"
       ],
-      "blob": "blobs/eb5ae0949e66841f"
+      "blob": "blobs/ba546266c22edebf"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/sbin/sysctl",
+        "-n",
+        "kern.osversion"
+      ],
+      "blob": "blobs/571e07047f778b1f"
     },
     {
       "op": "cmd",
@@ -133,7 +142,7 @@
         "/usr/bin/fstat",
         "-n"
       ],
-      "blob": "blobs/c57c4c1911ffe775"
+      "blob": "blobs/3a47f0e7a2dfc538"
     },
     {
       "op": "cmd",
@@ -143,7 +152,7 @@
         "-f",
         "inet"
       ],
-      "blob": "blobs/fe9afbebdc7c0bf3"
+      "blob": "blobs/894f83e09694523a"
     },
     {
       "op": "cmd",
@@ -153,7 +162,7 @@
         "-f",
         "inet6"
       ],
-      "blob": "blobs/95acf68378583022"
+      "blob": "blobs/c0b1360d334b5805"
     },
     {
       "op": "cmd",
@@ -1073,7 +1082,7 @@
     {
       "op": "file",
       "path": "/var/log/authlog",
-      "blob": "blobs/d384c3ceb34f0224"
+      "blob": "blobs/7ad4561f0e04cbf9"
     },
     {
       "op": "link",
@@ -1295,6 +1304,20 @@
     },
     {
       "op": "stat",
+      "path": "/usr/share/relink/kernel/GENERIC.MP/vers.o",
+      "stat": {
+        "mode": 420,
+        "size": 2872,
+        "mtime": "2026-10-19T08:26:40.046196004Z",
+        "uid": 0,
+        "gid": 21,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-10-20T03:10:38.970681505Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
       "path": "/var/empty/.ssh/authorized_keys",
       "err": "not_exist"
     },
@@ -1308,12 +1331,12 @@
       "path": "/var/log/authlog",
       "stat": {
         "mode": 416,
-        "size": 6739,
-        "mtime": "2026-12-07T17:43:42.102740832Z",
+        "size": 6537,
+        "mtime": "2026-12-07T19:12:06.182193845Z",
         "uid": 0,
         "gid": 0,
         "born": "0001-01-01T00:00:00Z",
-        "ctime": "2026-12-07T17:43:42.102740832Z",
+        "ctime": "2026-12-07T19:12:06.182193845Z",
         "nlink": 1
       }
     },
