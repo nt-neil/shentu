@@ -43,7 +43,7 @@ func FreeBSDSSHDDefaults() map[string]string {
 const FreeBSDPkg = "/usr/local/sbin/pkg"
 
 func (FreeBSDCollector) Allowlist() [][]string {
-	return [][]string{freebsdVersionArgv, freebsdSysctlArgv, sockstatListenArgv, pkgQueryArgv, freebsdPsArgv, freebsdPsArgsArgv, pkgAuditArgv}
+	return [][]string{freebsdVersionArgv, freebsdSysctlArgv, sockstatListenArgv, pkgQueryArgv, freebsdPsArgv, freebsdPsArgsArgv, pkgAuditArgv, bsdRouteDefault4Argv, bsdRouteDefault6Argv, sockstatConnArgv}
 }
 
 func (c FreeBSDCollector) Collect(ctx context.Context, src Source) *Facts {
@@ -102,7 +102,7 @@ func (c FreeBSDCollector) Collect(ctx context.Context, src Source) *Facts {
 	f.RemoteAccess.RDP = NotApplicable[RDPConfig]()
 	f.RemoteAccess.WinRM = NotApplicable[WinRMConfig]()
 	f.RemoteAccess.SMB = Unknown[SMBConfig](ReasonNotCollected, later("file sharing"))
-	f.AuthEvents = Unknown[AuthEvents](ReasonNotCollected, later("sign-in events"))
+	f.AuthEvents = c.AuthEvents(ctx, src, info.RecordedAt, nil)
 	f.Web = Unknown[Web](ReasonNotCollected, later("web servers"))
 	return f
 }

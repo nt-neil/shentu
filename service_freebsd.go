@@ -43,15 +43,21 @@ var (
 	}
 )
 
-const bsdServiceUsage = "usage: sudo " + freebsdShentu + " service install|uninstall|start|stop|status [--bot]"
+const bsdServiceUsage = "usage: sudo " + freebsdShentu + " service install|uninstall|start|stop|status [--bot|--pf]"
 
 func serviceCommand(ctx context.Context, _ *Config, _ *tools.Env, args []string) error {
-	bot := false
+	bot, pf := false, false
 	if len(args) == 2 && args[1] == "--bot" {
 		bot, args = true, args[:1]
+	} else if len(args) == 2 && args[1] == "--pf" && (args[0] == "install" || args[0] == "uninstall" || args[0] == "status") {
+		pf, args = true, args[:1]
 	}
 	if len(args) != 1 {
 		return errors.New(bsdServiceUsage)
+	}
+	if args[0] == "status" && pf {
+		fmt.Println(bsdPfStatus())
+		return nil
 	}
 	if args[0] == "status" {
 		fmt.Println(bsdStatus(ctx, bot))
@@ -61,6 +67,10 @@ func serviceCommand(ctx context.Context, _ *Config, _ *tools.Env, args []string)
 		return errors.New("shentu service " + args[0] + " changes cron and rc.d; run it as root")
 	}
 	switch {
+	case args[0] == "install" && pf:
+		return installBSDPf(ctx)
+	case args[0] == "uninstall" && pf:
+		return uninstallBSDPf(ctx)
 	case args[0] == "install" && bot:
 		return installBSDBot(ctx)
 	case args[0] == "install":
@@ -68,7 +78,7 @@ func serviceCommand(ctx context.Context, _ *Config, _ *tools.Env, args []string)
 	case args[0] == "uninstall" && bot:
 		return uninstallBSDBot(ctx)
 	case args[0] == "uninstall":
-		return uninstallBSDPatrol()
+		return uninstallBSDPatrol(ctx)
 	case (args[0] == "start" || args[0] == "stop") && bot:
 		if _, err := os.Lstat(bsdRcScript); err != nil {
 			return errors.New("the bot is not installed: " + freebsdShentu + " service install --bot")
@@ -149,16 +159,22 @@ const bsdNewsyslogText = "# Shentu's logs (shentu service install)\n" +
 
 // bsdPrepare makes the root-only log folder and the newsyslog file.
 func bsdPrepare() error {
+	if err := bsdLogFolder(); err != nil {
+		return err
+	}
+	return writeBSDFile(bsdNewsyslog, []byte(bsdNewsyslogText), 0o644)
+}
+
+// bsdLogFolder makes the root-only log folder, which also keeps the
+// service's notes (.made-folders, .pf-state).
+func bsdLogFolder() error {
 	if err := os.MkdirAll(bsdLogDir, 0o700); err != nil {
 		return err
 	}
 	if fi, err := os.Lstat(bsdLogDir); err != nil || !fi.IsDir() {
 		return fmt.Errorf("refusing %s: a link or not a folder", bsdLogDir)
 	}
-	if err := os.Chmod(bsdLogDir, 0o700); err != nil {
-		return err
-	}
-	return writeBSDFile(bsdNewsyslog, []byte(bsdNewsyslogText), 0o644)
+	return os.Chmod(bsdLogDir, 0o700)
 }
 
 // bsdMadeDirs lists, one per line, the folders install made because they
@@ -166,9 +182,17 @@ func bsdPrepare() error {
 // kept with the logs, which stay.
 func bsdMadeDirs() string { return filepath.Join(bsdLogDir, ".made-folders") }
 
+// bsdOwnDirs are the only folders install may make and uninstall may
+// remove: the three under /usr/local/etc holding its files. A line naming
+// any other folder is ignored (S-393-4): the list sits beside the logs,
+// root's alone, but it is no authority on what else to delete.
+func bsdOwnDirs() []string {
+	return []string{filepath.Dir(bsdCronFile), filepath.Dir(bsdRcScript), filepath.Dir(bsdNewsyslog)}
+}
+
 func readMadeDirs() []string {
 	b, _ := os.ReadFile(bsdMadeDirs())
-	return strings.Fields(string(b))
+	return slices.DeleteFunc(strings.Fields(string(b)), func(d string) bool { return !slices.Contains(bsdOwnDirs(), d) })
 }
 
 func writeMadeDirs(dirs []string) error {
@@ -185,11 +209,10 @@ func writeMadeDirs(dirs []string) error {
 // noting each folder made.
 func writeBSDFile(p string, b []byte, mode os.FileMode) error {
 	var missing []string
-	for d := filepath.Dir(p); ; d = filepath.Dir(d) {
-		if _, err := os.Lstat(d); err == nil || d == filepath.Dir(d) {
-			break
+	if d := filepath.Dir(p); slices.Contains(bsdOwnDirs(), d) {
+		if _, err := os.Lstat(d); err != nil {
+			missing = append(missing, d)
 		}
-		missing = append(missing, d)
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
@@ -243,11 +266,16 @@ func installBSDBot(ctx context.Context) error {
 	return nil
 }
 
-func uninstallBSDPatrol() error {
+func uninstallBSDPatrol(ctx context.Context) error {
+	// The patrol ends blocks past their end: without it pf's would stay,
+	// so pf goes back as it was too.
+	// Its failing does not keep the patrol: cron goes all the same, and
+	// the error is told at the end (N-396-2).
+	pfErr := uninstallBSDPf(ctx)
 	if err := removeBSDFile(bsdCronFile); err != nil {
-		return err
+		return errors.Join(pfErr, err)
 	}
-	return bsdCleanup()
+	return errors.Join(pfErr, bsdCleanup())
 }
 
 func uninstallBSDBot(ctx context.Context) error {
@@ -271,10 +299,7 @@ func removeBSDFile(p string) error {
 		return err
 	}
 	made := readMadeDirs()
-	for d := filepath.Dir(p); slices.Contains(made, d); d = filepath.Dir(d) {
-		if os.Remove(d) != nil { // only an empty folder goes
-			break
-		}
+	if d := filepath.Dir(p); slices.Contains(made, d) && os.Remove(d) == nil { // only an empty folder goes
 		made = slices.DeleteFunc(made, func(x string) bool { return x == d })
 	}
 	return writeMadeDirs(made)

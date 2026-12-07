@@ -59,8 +59,11 @@ type LogSource struct {
 	// in a tree a user owns (Homebrew on macOS) is read as root, so a link
 	// there to a file of root's or another user's is refused, however it
 	// got there (a directory swapped for a link, a hard link). Zero (root)
-	// or negative: nothing is read.
+	// or negative: nothing is read, unless OwnerRoot.
 	OwnerUID *int `json:"owner_uid,omitempty"`
+	// OwnerRoot: OwnerUID 0 is meant: the log is root's, in a tree only
+	// root can write (FreeBSD's default logs, F4).
+	OwnerRoot bool `json:"owner_root,omitempty"`
 	// Journal: nginx sends the log to journald (access_log
 	// syslog:server=unix:/dev/log): it is read from the entries of this
 	// unit tagged JournalTag, and an entry is verified only when journald
@@ -325,8 +328,11 @@ func LogTrust(src Source, p string, web WebAccounts) (verified bool, why Reason,
 // web accounts only make the reason precise.
 func JudgeLog(src Source, p string, web WebAccounts) TrustResult {
 	no := func(r Reason, d string) TrustResult { return TrustResult{Reason: r, Detail: d} }
-	if src.Info().GOOS == "darwin" { // rotated files too: never verified there (darwinLogWhy)
+	switch src.Info().GOOS { // rotated files too: never verified there
+	case "darwin":
 		return no(ReasonWebUserWritable, darwinLogWhy)
+	case "freebsd":
+		return no(ReasonWebUserWritable, freebsdLogWhy)
 	}
 	owner := func(uid int) bool { // root, or a server's own account
 		_, ok := web.ServerUIDs[web.judging][uid]
