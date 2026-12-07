@@ -27,8 +27,10 @@ func openbsdVulns(ctx context.Context) (map[string]any, []detect.PackageVuln, er
 	if rel != "" {
 		out["os"] = "OpenBSD " + rel
 	}
+	var partial []string // what could not be checked, as the other ecosystems say it
 	if serr != nil {
 		out["base_system"] = "cannot tell: " + serr.Error()
+		partial = append(partial, "base system errata (syspatch) not checked: "+serr.Error())
 	} else {
 		out["errata_installed"] = len(sp.Installed)
 		out["errata_missing"] = len(sp.Missing)
@@ -44,6 +46,7 @@ func openbsdVulns(ctx context.Context) (map[string]any, []detect.PackageVuln, er
 	}
 	if perr != nil {
 		out["packages"] = "cannot tell: " + perr.Error()
+		partial = append(partial, "packages not checked: "+perr.Error())
 	} else {
 		out["packages_checked"] = pu.Checked
 		out["outdated_packages"] = len(pu.Updates)
@@ -60,6 +63,9 @@ func openbsdVulns(ctx context.Context) (map[string]any, []detect.PackageVuln, er
 			out["outdated"] = list
 		}
 		out["packages"] = "OpenBSD publishes no vulnerability list for packages: those with a newer build out are listed by version (-stable builds are mostly security fixes)"
+	}
+	if len(partial) > 0 {
+		out["partial"] = strings.Join(partial, "; ")
 	}
 	return out, nil, nil
 }

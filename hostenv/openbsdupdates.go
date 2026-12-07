@@ -70,7 +70,7 @@ func syspatchLines(ctx context.Context, src Source, argv []string) ([]string, er
 		return nil, fmt.Errorf("%s: %w", strings.Join(argv, " "), cmdErr(err, r))
 	}
 	if e := strings.TrimSpace(r.Stderr); e != "" { // syspatch lists errata quietly
-		return nil, fmt.Errorf("%s: %s", strings.Join(argv, " "), CutString(e, 200))
+		return nil, fmt.Errorf("%s: %s", strings.Join(argv, " "), CutString(MaskSecrets(e), 200)) // run unmasked: masked for the message
 	}
 	out := []string{}
 	for _, l := range strings.Split(string(r.Stdout), "\n") {
@@ -78,7 +78,7 @@ func syspatchLines(ctx context.Context, src Source, argv []string) ([]string, er
 			continue
 		}
 		if !reErratum.MatchString(l) {
-			return nil, fmt.Errorf("%s: answer not understood: %q", strings.Join(argv, " "), l)
+			return nil, fmt.Errorf("%s: answer not understood: %q", strings.Join(argv, " "), CutString(MaskSecrets(l), 200))
 		}
 		out = append(out, l)
 	}
@@ -123,7 +123,7 @@ func OpenBSDPkgUpdates(ctx context.Context, src Source) (PkgUpdates, error) {
 		l = strings.TrimSpace(l)
 		switch {
 		case reURLLine.MatchString(l), strings.HasPrefix(l, "Couldn't"):
-			return u, fmt.Errorf("pkg_add could not read every package directory: %s", l)
+			return u, fmt.Errorf("pkg_add could not read every package directory: %s", CutString(MaskSecrets(l), 200))
 		case strings.Contains(l, "should be run as root"):
 			return u, errors.New("pkg_add -u -n needs root")
 		case strings.HasPrefix(l, "quirks-") && strings.Contains(l, " signed on "):
@@ -131,12 +131,12 @@ func OpenBSDPkgUpdates(ctx context.Context, src Source) (PkgUpdates, error) {
 		case strings.HasPrefix(l, "Update candidates:"):
 			f := strings.Fields(l)
 			if len(f) != 5 || f[3] != "->" {
-				return u, fmt.Errorf("pkg_add's answer not understood: %q", l)
+				return u, fmt.Errorf("pkg_add's answer not understood: %q", CutString(MaskSecrets(l), 200))
 			}
 			n, v, ok := splitOpenBSDPkg(f[2])
 			n2, v2, ok2 := splitOpenBSDPkg(f[4])
 			if !ok || !ok2 || n != n2 {
-				return u, fmt.Errorf("pkg_add's answer not understood: %q", l)
+				return u, fmt.Errorf("pkg_add's answer not understood: %q", CutString(MaskSecrets(l), 200))
 			}
 			asked[f[2]] = true
 			if v != v2 {

@@ -129,6 +129,19 @@ func TestOpenBSDPkgUpdatesNotUnderstood(t *testing.T) {
 			t.Errorf("%s: taken: %d checked, %+v", name, u.Checked, u.Updates)
 		}
 	}
+	// a mirror URL with credentials in it is not repeated in the error
+	pw := "mirror" + "pass" + "word" // made at run time: no secret-looking literal
+	h0 := o2Host(t, "78-syspatch-l", "78-syspatch-c", "78-pkg_info-q", "78-pkg_add-u-n-v")
+	h0.cmds[argvKey(pkgUpdateArgv)] = CmdResult{Stdout: []byte(noStable), Stderr: "https://user:" + pw + "@mirror.example/pub/OpenBSD/7.8/packages-stable/amd64/: empty\n"}
+	if _, err := OpenBSDPkgUpdates(ctx, h0); err == nil || strings.Contains(err.Error(), pw) {
+		t.Errorf("credentials in the error: %v", err)
+	}
+	h0 = o2Host(t, "78-syspatch-l", "78-syspatch-c", "78-pkg_info-q", "78-pkg_add-u-n-v")
+	h0.files[syspatchListArgv[0]] = ""
+	h0.cmds[argvKey(syspatchCheckArgv)] = CmdResult{Stdout: []byte("040_dbupdate\n"), Stderr: "syspatch: https://user:" + pw + "@mirror.example/x: slow\n"}
+	if _, err := OpenBSDSyspatch(ctx, h0); err == nil || strings.Contains(err.Error(), pw) {
+		t.Errorf("credentials in the syspatch error: %v", err)
+	}
 	// pkg_info not read: nothing to hold the candidates to
 	h := o2Host(t, "78-syspatch-l", "78-syspatch-c", "78-pkg_info-q", "78-pkg_add-u-n-v")
 	h.cmds[argvKey(pkgInfoArgv)] = CmdResult{ExitCode: 1, Stderr: "pkg_info: failed\n"}

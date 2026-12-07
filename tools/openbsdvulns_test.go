@@ -52,6 +52,9 @@ func TestOpenBSDVulns(t *testing.T) {
 		!strings.HasPrefix(out["base_system"].(string), "26 errata out") {
 		t.Errorf("base system: %v", out)
 	}
+	if out["partial"] != nil {
+		t.Errorf("partial: %v", out["partial"])
+	}
 	if out["packages_checked"] != 18 || out["outdated_packages"] != 1 || fmt.Sprint(out["outdated"]) != "[{anubis 1.22.0v0 1.24.0v0}]" {
 		t.Errorf("packages: %v", out)
 	}
@@ -66,13 +69,15 @@ func TestOpenBSDVulnsCannotTell(t *testing.T) {
 	// packages still are
 	withHost(t, openbsdUpdatesHost(t, "79-user-syspatch-c", "78-pkg_add-u-n-v"))
 	out, err := PackageVulns(ctx, nil, "")
-	if err != nil || !strings.HasPrefix(out["base_system"].(string), "cannot tell: ") || out["errata_missing"] != nil || out["outdated_packages"] != 1 {
+	if err != nil || !strings.HasPrefix(out["base_system"].(string), "cannot tell: ") || out["errata_missing"] != nil || out["outdated_packages"] != 1 ||
+		!strings.HasPrefix(fmt.Sprint(out["partial"]), "base system errata (syspatch) not checked: ") {
 		t.Errorf("syspatch refused: %v %v", err, out)
 	}
 	// -stable refused: the packages cannot be told (not "none outdated")
 	withHost(t, openbsdUpdatesHost(t, "79-syspatch-c", "78-pkg_add-stable-refused"))
 	out, err = PackageVulns(ctx, nil, "")
-	if err != nil || !strings.HasPrefix(out["packages"].(string), "cannot tell: ") || out["outdated_packages"] != nil || out["errata_missing"] != 26 {
+	if err != nil || !strings.HasPrefix(out["packages"].(string), "cannot tell: ") || out["outdated_packages"] != nil || out["errata_missing"] != 26 ||
+		!strings.HasPrefix(fmt.Sprint(out["partial"]), "packages not checked: ") {
 		t.Errorf("stable refused: %v %v", err, out)
 	}
 	// both: the tool cannot tell at all
