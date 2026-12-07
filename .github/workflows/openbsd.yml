@@ -56,7 +56,11 @@ jobs:
             "/tmp/my daemon" -d -u -l 4448 < /dev/null > /dev/null 2>&1 &
             p3=$!
             # one failed SSH login in authlog, from a documentation address
-            # (RFC 5737); the fixture must hold it masked
+            # (RFC 5737); the fixture must hold it masked. authlog is turned
+            # over first: the image's was last turned over long ago (it is
+            # weekly), so cron's hourly newsyslog would do it at the next
+            # full hour, the line with it (authlog.0.gz is not read)
+            newsyslog -F /var/log/authlog
             logger -p auth.info -t 'sshd[4242]' 'Failed password for invalid user nosuch from 203.0.113.9 port 50000 ssh2'
             sleep 1
             grep -c 203.0.113.9 /var/log/authlog
@@ -67,6 +71,7 @@ jobs:
             /usr/sbin/syspatch -c < /dev/null > syspatch-c.txt 2> syspatch-c.err
             (cd tools && env SHENTU_OPENBSD_VM=1 ../tools.test -test.run 'OpenBSD' -test.count=1 -test.v)
             ./hostfacts -record fixture < /dev/null > live.json
+            grep -q 203.0.113.9 /var/log/authlog || { echo "FAIL: authlog was turned over after the failed login was written (newsyslog?): the record has no line to count"; exit 1; }
             ./hostfacts -replay fixture < /dev/null > replayed.json
             kill "$p1" "$p2" "$p3"
             chmod -R a+rX fixture live.json replayed.json pkgupdate.txt pkgupdate.err syspatch-c.txt syspatch-c.err
