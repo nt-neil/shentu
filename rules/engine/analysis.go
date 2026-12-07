@@ -214,6 +214,7 @@ type analysis struct {
 	props  map[string]map[string]string // PHP: class (lower case) → property ($p) → its class (rettypes.go)
 
 	ftoks  []Token              // the file's tokens, for the receiver condition (receiver.go)
+	enums  map[string]bool      // classes the file declares as enums (routes.go enumTyped), made when first needed
 	fflags *fileFlags           // what ftoks says of the file, shared by every analysis of it (fileFlags)
 	rdefs  map[string][][]Token // what names of the file are assigned or annotated with, built on first use
 	hprops *handleProps         // the file's property table for the handle condition, built on first use (handle.go)
@@ -833,10 +834,56 @@ func (a *analysis) assign(st state, t []Token) (val, bool) {
 		}
 	}
 	a.reqAssign(st, lhs, rhs, t[k].Text)
+	if a.js && t[k].Text == "=" && !v.taint {
+		a.memberTargets(st, lhs, stripParens(rhs))
+	}
 	if a.js && t[k].Text == "=" && len(tl) > 0 {
 		a.assignFields(st, lhs, rhs) // const r = f(x): r.full is what f's result holds under full (retfields.go)
 	}
 	return v, sep
+}
+
+// memberTargets: const { name, arguments: args } = call.params gives args the
+// value of call.params.arguments when that member holds input and call.params
+// as a whole does not (an MCP tool's arguments, which a route model makes
+// input by member). Only an object pattern taken from a plain path is read so;
+// a nested pattern reads the member under it ({ params: { arguments } } = call).
+func (a *analysis) memberTargets(st state, lhs, rhs []Token) {
+	for len(lhs) > 0 && lhs[0].Kind == Ident && declWords[lhs[0].Text] {
+		lhs = lhs[1:]
+	}
+	if len(lhs) < 2 || !lhs[0].op("{") || closeOf(lhs, 0) != len(lhs)-1 {
+		return
+	}
+	if _, _, ok := a.pathKey(rhs); !ok {
+		return
+	}
+	for _, el := range splitTop(lhs[1:len(lhs)-1], isComma) {
+		if len(el) == 0 || el[0].Kind != Ident {
+			continue // ...rest, [computed]: no one member
+		}
+		member := append(append(append([]Token{}, rhs...), Token{Kind: Op, Text: "."}), el[0])
+		tg := el
+		if c := indexTop(el, 0, isOp(":")); c >= 0 {
+			tg = el[c+1:]
+		}
+		if d := indexTop(tg, 0, isOp("=")); d >= 0 {
+			tg = tg[:d]
+		}
+		if len(tg) > 0 && tg[0].op("{") {
+			a.memberTargets(st, tg, member)
+			continue
+		}
+		if len(tg) != 1 || tg[0].Kind != Ident {
+			continue
+		}
+		if len(a.reqs[tg[0].Text]) > 0 {
+			continue // const { headers } = r, r the request: an alias of r.headers (reqalias.go), route_not and all
+		}
+		if mv := a.expr(st, member, false); mv.taint {
+			a.setTarget(st, tg, mv, "=", false)
+		}
+	}
 }
 
 // sourceParts: after $f = $_FILES['doc'], with the source $_FILES[*]['name'],
@@ -1956,6 +2003,9 @@ func (a *analysis) aliasRewritten(name string) bool {
 // one of passFuncs: a bare call, or one on a module known to hold them
 // (base64.b64decode, urllib.parse.unquote, Buffer.from), not validator.trim().
 func (a *analysis) passes(t []Token, start, n int) bool {
+	if a.js && schemaParse(t, start, n) {
+		return true
+	}
 	if !passFuncs[a.lang()][t[n].Text] {
 		return false
 	}
@@ -1963,6 +2013,24 @@ func (a *analysis) passes(t []Token, start, n int) bool {
 }
 
 var passModules = words("base64 parse binascii codecs html Buffer")
+
+// schemaParse reports a JavaScript schema check called as a method (zod's
+// Args.parse(x), Args.safeParse(x), z.object({...}).parseAsync(x)): it
+// returns its input checked for type, the strings unchanged, so input through
+// it is still the input, followed into project functions (an MCP tool's
+// Args.parse(args) handed to a helper running execSync). A well-known parser
+// named by its usual receiver (knownParsers: JSON.parse, path.parse,
+// semver.parse, acorn.parse...) is not one: what it returns stays a guess, as
+// before. The receiver is the chain's first name, so this.schema.parse and
+// z.object({...}).parse count.
+func schemaParse(t []Token, start, n int) bool {
+	return schemaParseNames[t[n].Text] && n >= start+2 && memberOp(false, t[n-1]) && !knownParsers[t[start].Text]
+}
+
+var (
+	schemaParseNames = words("parse safeParse parseAsync safeParseAsync")
+	knownParsers     = words("JSON Date Number BigInt Math path url querystring qs URLSearchParams ipaddr semver uuid bytes acorn esprima espree parse5 chrono")
+)
 
 // arrayPassArgs are, for the PHP array functions among passFuncs, how many
 // leading arguments give the result its values and keys (0: all of them).
@@ -2853,7 +2921,7 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 	default:
 		region = t[end:]
 	}
-	if lr := a.expandLits(st, region); cond != nil && (len(cond.when) > 0 && !a.when(cond.when, lr) || a.unlessIn(st, cond, lr)) {
+	if lr := a.expandLits(st, region); cond != nil && (len(cond.when) > 0 && !a.whenIn(cond, lr) || a.unlessIn(st, cond, lr)) {
 		return false
 	}
 	if cond != nil && len(cond.unlessAfter) > 0 && a.onlyAfter(st, cond.unlessAfter, region) {
@@ -3093,6 +3161,49 @@ func (a *analysis) when(ps []*pat, region []Token) bool {
 				continue
 			}
 			if v := optionValue(p, region, i); v == nil || !falsy(v) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// whenIn is when, looking only where cond.whenAt says: "top", as an argument
+// itself (Python's verify=False, a PHP named argument) or as an element or key
+// of a literal argument ({ rejectUnauthorized: false }), not inside what
+// either holds (json=dict(verify=False), headers=g(a, verify=False)).
+func (a *analysis) whenIn(cond *argCond, region []Token) bool {
+	if cond.whenAt == "" {
+		return a.when(cond.when, region)
+	}
+	args := splitTop(region, isComma)
+	if cond.arg != nil && *cond.arg > 0 {
+		k := *cond.arg - 1
+		if k >= len(args) {
+			return false
+		}
+		args = args[k : k+1]
+	}
+	at := func(el []Token) bool {
+		for _, p := range cond.when {
+			if p.at(el, 0, false) {
+				if v := optionValue(p, el, 0); v == nil || !falsy(v) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for _, arg := range args {
+		if at(arg) {
+			return true
+		}
+		arg = stripParens(arg)
+		if len(arg) < 2 || !isOpen(arg[0]) || closeOf(arg, 0) != len(arg)-1 {
+			continue // not a literal object or list: nothing at its top
+		}
+		for _, el := range splitTop(arg[1:len(arg)-1], isComma) {
+			if at(el) {
 				return true
 			}
 		}

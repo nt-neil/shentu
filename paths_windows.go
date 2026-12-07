@@ -56,8 +56,9 @@ const stateSDDL = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FR;;;OW)"
 // (CreateDirectory with a security descriptor), leaving no moment in
 // which a user could slip a file in. An existing dir must already be
 // trusted (see checkTrusted): a folder a user created first, with whatever
-// they put inside, is refused rather than repaired. Its DACL is then set
-// again, in case an administrator loosened it.
+// they put inside, or one whose DACL was loosened, is refused rather than
+// repaired. With repair, the DACL of a trusted dir is then set again, so
+// its files inherit exactly stateSDDL.
 func secureDir(dir string, repair bool) error {
 	sd, err := windows.SecurityDescriptorFromString("O:BA" + stateSDDL)
 	if err != nil {

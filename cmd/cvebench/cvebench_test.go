@@ -21,8 +21,8 @@ import (
 	"github.com/nt-neil/shentu/rules/engine"
 )
 
-// minCases and maxCases bound the cves set; bench/README.md says why the top is 140.
-const minCases, maxCases = 40, 140
+// minCases and maxCases bound the cves set; bench/README.md says why the top is 150.
+const minCases, maxCases = 40, 150
 
 func TestCases(t *testing.T) {
 	cases, err := loadCases("../../bench/cves")
@@ -43,11 +43,13 @@ func TestCases(t *testing.T) {
 			wp++
 		}
 	}
-	// WordPress plugins are the bulk of the set: at least half of the first five
-	// classes (CVE-2023-41330, a Composer case, made it exactly half; the
-	// hold-out cases moved in for v0.5.8 brought five more and three others).
-	if 2*wp < n {
-		t.Errorf("%d of %d cases in the first five classes are WordPress plugins, want at least half", wp, n)
+	// WordPress plugins stay a large part of the set: at least 40% of the first five
+	// classes. Until 2026-12-07 this was at least half, which only reflected how cases
+	// were picked then, mostly WordPress on purpose (CVE-2023-41330, a Composer case,
+	// made it exactly half). From 2026-12-07 cases are picked by publication date, so
+	// the share follows what is published; the floor still stops a flood of other cases.
+	if 5*wp < 2*n {
+		t.Errorf("%d of %d cases in the first five classes are WordPress plugins, want at least 40%%", wp, n)
 	}
 }
 

@@ -158,9 +158,9 @@ func TestDetectRoundFailures(t *testing.T) {
 	if len(*out) != 1 || !strings.Contains((*out)[0].text, "漏洞面資料尚未建立") {
 		t.Errorf("stale surface not said: %+v", *out)
 	}
-	detectOS = "windows"
+	detectOS = "openbsd"
 	if sum = detectRound(context.Background(), cfg, nil, now, false, false); sum.Due != 0 || sum.Err != "" || sum.Levels != nil {
-		t.Errorf("not linux: %+v", sum)
+		t.Errorf("not linux, windows, macOS or FreeBSD: %+v", sum)
 	}
 }
 
@@ -407,5 +407,57 @@ func TestBuildSurfaceKeepsCheckedSinks(t *testing.T) {
 	}
 	if len(audit.Findings) != 1 || audit.Findings[0].Path != listed.Path {
 		t.Errorf("buildSurface changed the audit's findings: %+v", audit.Findings)
+	}
+}
+
+// Windows hosts are read too: IIS's logs, through WindowsCollector; and
+// FreeBSD's default nginx and Apache logs (F4), through FreeBSDCollector.
+func TestDetectOnWindows(t *testing.T) {
+	if _, ok := detectSourcesFor("freebsd").(hostenv.FreeBSDCollector); !ok {
+		t.Error("freebsd sources")
+	}
+	if !detectOn("windows") || !detectOn("linux") || !detectOn("darwin") || !detectOn("freebsd") || detectOn("openbsd") {
+		t.Error("detectOn")
+	}
+	if _, ok := detectSourcesFor("windows").(hostenv.WindowsCollector); !ok {
+		t.Error("Windows sources")
+	}
+	if _, ok := detectSourcesFor("linux").(hostenv.LinuxCollector); !ok {
+		t.Error("Linux sources")
+	}
+}
+
+// M4: on macOS a round reads Homebrew's nginx log (DarwinCollector) and
+// reports what it finds, as unverified: never a block from Telegram.
+func TestDetectRoundDarwin(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("as root the test's folders are root's, which a Homebrew log is never read from")
+	}
+	cfg, logs, out := detectSetup(t)
+	detectOS = "darwin"
+	detectSources = hostenv.DarwinCollector{}
+	brew := t.TempDir() // the whole prefix: its folders are looked at for their owner
+	logs = filepath.Join(brew, "var", "log", "nginx")
+	os.MkdirAll(logs, 0o755)
+	detectSource = func() (hostenv.Source, error) {
+		return &hostenv.Live{Remap: map[string]string{"/opt/homebrew": brew}}, nil
+	}
+	now := time.Now()
+	s := detect.Build([]detect.CodeSink{{Rule: "php-sqli", CWE: "CWE-89", Severity: "warning", Path: "app/x.php", Line: 12,
+		Routes: []engine.RouteRef{{Model: "m", Framework: "laravel", Method: "get", Pattern: "/marker/{id}", File: "r.php", Line: 3}}}}, nil)
+	if err := saveSurface(cfg.StateDir, s, nil, nil, now); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(logs, "access.log"), []byte(logLine("198.51.100.7", now, "/marker/5?q=marker-one")), 0o640)
+	sum := detectRound(context.Background(), cfg, nil, now, true, false)
+	if sum.Err != "" || sum.Due != 1 || sum.Sent != 1 {
+		t.Fatalf("round %+v, sent %+v", sum, *out)
+	}
+	if txt := (*out)[0].text; !strings.Contains(txt, "198.51.100.7") || !strings.Contains(txt, "來源可信度：未驗證") || !strings.Contains(txt, "web_user_writable") ||
+		!strings.Contains(txt, "封鎖："+detect.NoTelegramUnblock) {
+		t.Errorf("alert %+v", (*out)[0])
+	}
+	if _, ok := detectSourcesFor("darwin").(hostenv.DarwinCollector); !ok {
+		t.Error("macOS sources")
 	}
 }

@@ -74,6 +74,7 @@ type Project struct {
 	partAt               string                     // ... the rule the clock cut short
 	shadow               map[string]shadowState     // nameShadowed, by file, name and receiver
 	members              map[string]bool            // memberWritten: the Members of every file
+	declModels           map[string]bool            // declUsed: the Declared of every file
 	lexFile              string                     // tokensOf: the file last lexed again, and its tokens
 	lexToks              []Token                    // ...
 	stops                []Stop                     // stopAt: where flows were stopped (Stop n is stops[n-1])
@@ -146,7 +147,7 @@ const DefaultProjectWork = 1_500_000_000
 // 16: RetClass (rettypes.go).
 // 17: Uses keeps the alias of use Foo\Bar as Baz (it kept Bar), every item
 // of a group use and of use A, B; and no use function / use const; MultiNS.
-const indexVersion = "17"
+const indexVersion = "18"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
@@ -176,6 +177,7 @@ type fileIndex struct {
 	MemberOn []string          `json:"mo,omitempty"` // JavaScript: "name\x00module" for each member write, the module as written when the object is require('m') or a module the file imports whole, "" for any other object (jsMemberWriteModules)
 	Hooks    []hookRef         `json:"hk,omitempty"` // PHP: add_filter / add_action registrations with a literal hook and a named callback (hooks.go)
 	RetClass map[string]string `json:"rc,omitempty"` // PHP: function or method key → the class every return of it makes, qualified (rettypes.go)
+	Declared []string          `json:"dq,omitempty"` // JavaScript: declaration route models (object_keys, class_members) whose requires the file names (Project.declUsed)
 }
 
 type classIndex struct {
@@ -615,6 +617,11 @@ func indexFile(e *Engine, lang string, src []byte) *fileIndex {
 		indexJS(toks, fi)
 		fi.Members = memberWrites(toks)
 		fi.MemberOn = jsMemberWriteModules(toks, fi)
+		for _, c := range e.routes[lang] {
+			if c.r.Declares() && namesAny(toks, c.requires) {
+				fi.Declared = append(fi.Declared, c.r.ID)
+			}
+		}
 	}
 	if b.hit || b.limited {
 		fi.Limited = true

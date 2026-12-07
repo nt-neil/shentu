@@ -23,7 +23,7 @@ const (
 	BlockNoEvidence   BlockCode = "no_evidence"   // no group lists it and sshd logged no logins from it
 	BlockStateError   BlockCode = "state_error"   // the attack state or the logs could not be read
 	BlockTimeout      BlockCode = "timeout"       // the check ran out of time before it could tell
-	BlockUnsupported  BlockCode = "unsupported"   // block_ip does not work on this platform (nftables is Linux's)
+	BlockUnsupported  BlockCode = "unsupported"   // block_ip does not work on this platform (nftables on Linux, Windows Firewall on Windows)
 )
 
 // codedError is a refusal with its BlockCode; Error is the message as it

@@ -46,9 +46,9 @@ One file per vulnerability, `cves/<id>.toml` (TypeScript cases in `cves-ts/`, ru
 | `[[sinks]]` | optional, one per case: the call the fix protects, when it is not within 10 lines of a changed range (the engine reports a cross-file flow at the callee's sink): `path` from the package root, `vulnerable` and `fixed` (0 when the fix removed the call) its line in each release, `shared = true` for a helper or wrapper other flows reach too. A `# basis: ...` comment right above `[[sinks]]` says which upstream change protects that call and why it is the one; a shared one, and only a shared one, starts it with `shared helper: `. The tool fails a case without it |
 | `known_gap` | optional: why the rules cannot catch the case yet (its input is not a source they read, say). Such a case is still run, but it is left out of the catch and fixed-FP rates and listed under "Known gaps" in the report, so a known blind spot neither dilutes the rates nor gets forgotten: a gap that shows as caught there is a change to look at. |
 
-`cves/` holds 40 to 140 cases (a test checks). The limit was 120 until v0.6.0, when the
-first TLS verification cases took the set to 123; a run of 140 cases still ends in about
-15 minutes per side on the bench VM, and a case is not dropped to make room.
+`cves/` holds 40 to 150 cases (a test checks). The limit was 120 until v0.6.0, when the
+cases published from 2026-11 and the first TLS verification cases took the set past it; the
+bound is a sanity check, not a cap, and a case is not dropped to make room.
 
 Only cases with a public fix commit or changeset belong here. Open the fix and
 read it before filling in `fix_files`; keep only the hunks that fix this

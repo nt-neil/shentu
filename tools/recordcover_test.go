@@ -124,38 +124,48 @@ func TestRecordingCoversSurvey(t *testing.T) {
 // more, or one gone or changed, fails TestNoHostReadsBypass: a new one is
 // to go through hostSource or be listed here with its reason. hostenv
 // (the host source itself, Live) and detect (the logs it reads, its state)
-// are not scanned (a known issue).
+// are not scanned (a known issue). So block_ip's Windows readers winConns
+// and winInfra (hostenv.WinTCPConnections, WinGatewaysDNS: the connection
+// table and the adapters, read through no WinSource) are not listed: they
+// are read for an action on this machine, right before it, and a
+// recording or replay of another host has nothing to give them (S-366-6).
 var hostReadsBypass = map[string]struct {
 	N   int // the times the line is there
 	Why string
 }{
-	"tools/alas.go: if info, err := os.Stat(\"/var/lib/shentu\"); err == nil && info.IsDir() && os.Geteuid() == 0 {":      {1, "shentu's own cache of Amazon Linux advisories"},
-	"tools/alas.go: if c, err := os.Open(cached); err == nil {":                                                           {1, "shentu's own cache of Amazon Linux advisories"},
-	"tools/alas.go: f, err := os.Open(p)":                                                                                 {1, "shentu's own cache of Amazon Linux advisories"},
-	"tools/alas.go: return os.Open(path)":                                                                                 {1, "shentu's own cache of Amazon Linux advisories"},
-	"tools/alas.go: old, _ := filepath.Glob(filepath.Join(dir, \"alas-*\"))":                                              {1, "shentu's own cache of Amazon Linux advisories"},
-	"tools/alas.go: tmps, _ := filepath.Glob(filepath.Join(dir, \".alas-*\"))":                                            {1, "shentu's own cache of Amazon Linux advisories"},
-	"tools/alas.go: if st, err := os.Stat(f); err == nil && time.Since(st.ModTime()) > time.Hour {":                       {1, "shentu's own cache of Amazon Linux advisories"},
-	"tools/codeaudit.go: if info, err := os.Stat(\"/var/lib/shentu\"); err == nil && info.IsDir() && os.Geteuid() == 0 {": {1, "shentu's state directory"},
-	"tools/codecalls.go: if info, err := os.Stat(exe); err == nil {":                                                      {1, "shentu's kept audit results and its own executable"},
-	"tools/codecalls.go: b, err := os.ReadFile(name)":                                                                     {2, "shentu's kept audit results and its own executable"},
-	"tools/codecalls.go: names, _ := filepath.Glob(filepath.Join(dir, \"codecalls-*.json\"))":                             {1, "shentu's kept audit results and its own executable"},
-	"tools/codecalls.go: if info, err := os.Lstat(n); err == nil && info.Mode().IsRegular() {":                            {1, "shentu's kept audit results and its own executable"},
-	"tools/codecalls.go: if _, err := os.Lstat(f); errors.Is(err, fs.ErrNotExist) {":                                      {1, "shentu's kept audit results and its own executable"},
-	"tools/files.go: return filepath.EvalSymlinks(root)":                                                                  {1, "a Windows web root resolved on this machine, the host itself (watchRoot)"},
-	"tools/files.go: m, _ := filepath.Glob(g)":                                                                            {1, "certbot's certificates (cert_expiry): not recorded (known issue)"},
-	"tools/files.go: b, err := os.ReadFile(f)":                                                                            {1, "certbot's certificates (cert_expiry): not recorded (known issue)"},
-	"tools/firewall.go: if exec.CommandContext(ctx, \"nft\", \"list\", \"table\", \"inet\", nftTable).Run() == nil {":     {1, "nft on this machine: block_ip acts, it does not read the host"},
-	"tools/firewall.go: cmd := exec.CommandContext(ctx, \"nft\", \"-f\", \"-\")":                                          {1, "nft on this machine: block_ip acts, it does not read the host"},
-	"tools/firewall.go: if out, err := exec.CommandContext(ctx, \"nft\", args...).CombinedOutput(); err != nil {":         {1, "nft on this machine: block_ip acts, it does not read the host"},
-	"tools/imagepkgs.go: if _, err := os.Lstat(dockerDaemonJSON); err == nil {":                                           {1, "Docker's and containerd's image stores: not recorded (known issue)"},
-	"tools/imagepkgs.go: _, err := os.Lstat(content)":                                                                     {1, "Docker's and containerd's image stores: not recorded (known issue)"},
-	"tools/imagepkgs.go: st, err := os.Lstat(p)":                                                                          {1, "Docker's and containerd's image stores: not recorded (known issue)"},
-	"tools/imagepkgs.go: switch _, err := os.Lstat(root); {":                                                              {1, "Docker's and containerd's image stores: not recorded (known issue)"},
-	"tools/imagepkgs.go: if _, err := os.Lstat(p); errors.Is(err, fs.ErrNotExist) {":                                      {1, "Docker's and containerd's image stores: not recorded (known issue)"},
-	"tools/imagepkgs.go: err := filepath.WalkDir(d, func(p string, e fs.DirEntry, err error) error {":                     {1, "Docker's and containerd's image stores: not recorded (known issue)"},
-	"tools/overlay_linux.go: st, ok := fi.Sys().(*syscall.Stat_t)":                                                        {1, "an overlay layer's whiteout and opaque marks of the image stores: not recorded (known issue)"},
-	"tools/overlay_linux.go: if n, err := syscall.Getxattr(p, a, buf); err == nil && n == 1 && buf[0] == 'y' {":           {1, "an overlay layer's whiteout and opaque marks of the image stores: not recorded (known issue)"},
+	"tools/alas.go: if info, err := os.Stat(\"/var/lib/shentu\"); err == nil && info.IsDir() && os.Geteuid() == 0 {":  {1, "shentu's own cache of Amazon Linux advisories"},
+	"tools/alas.go: if c, err := os.Open(cached); err == nil {":                                                       {1, "shentu's own cache of Amazon Linux advisories"},
+	"tools/alas.go: f, err := os.Open(p)":                                                                             {1, "shentu's own cache of Amazon Linux advisories"},
+	"tools/alas.go: return os.Open(path)":                                                                             {1, "shentu's own cache of Amazon Linux advisories"},
+	"tools/alas.go: old, _ := filepath.Glob(filepath.Join(dir, \"alas-*\"))":                                          {1, "shentu's own cache of Amazon Linux advisories"},
+	"tools/alas.go: tmps, _ := filepath.Glob(filepath.Join(dir, \".alas-*\"))":                                        {1, "shentu's own cache of Amazon Linux advisories"},
+	"tools/alas.go: if st, err := os.Stat(f); err == nil && time.Since(st.ModTime()) > time.Hour {":                   {1, "shentu's own cache of Amazon Linux advisories"},
+	"tools/codeaudit.go: if info, err := os.Stat(state); err == nil && info.IsDir() && os.Geteuid() == 0 {":           {1, "shentu's state directory"},
+	"tools/codecalls.go: if info, err := os.Stat(exe); err == nil {":                                                  {1, "shentu's kept audit results and its own executable"},
+	"tools/codecalls.go: b, err := os.ReadFile(name)":                                                                 {2, "shentu's kept audit results and its own executable"},
+	"tools/codecalls.go: names, _ := filepath.Glob(filepath.Join(dir, \"codecalls-*.json\"))":                         {1, "shentu's kept audit results and its own executable"},
+	"tools/codecalls.go: if info, err := os.Lstat(n); err == nil && info.Mode().IsRegular() {":                        {1, "shentu's kept audit results and its own executable"},
+	"tools/codecalls.go: if _, err := os.Lstat(f); errors.Is(err, fs.ErrNotExist) {":                                  {1, "shentu's kept audit results and its own executable"},
+	"tools/files.go: return filepath.EvalSymlinks(root)":                                                              {1, "a Windows web root resolved on this machine, the host itself (watchRoot)"},
+	"tools/files.go: m, _ := filepath.Glob(g)":                                                                        {1, "certbot's certificates (cert_expiry): not recorded (known issue)"},
+	"tools/files.go: b, err := os.ReadFile(f)":                                                                        {1, "certbot's certificates (cert_expiry): not recorded (known issue)"},
+	"tools/firewall.go: if exec.CommandContext(ctx, nftPath, \"list\", \"table\", \"inet\", nftTable).Run() == nil {": {1, "nft on this machine: block_ip acts, it does not read the host"},
+	"tools/firewall.go: if _, err := os.Stat(nftPath); err != nil {":                                                  {1, "whether nft is installed on this machine, for block_ip to act; not a host read"},
+	"tools/firewall.go: cmd := exec.CommandContext(ctx, nftPath, \"-f\", \"-\")":                                      {1, "nft on this machine: block_ip acts, it does not read the host"},
+	"tools/firewall.go: if out, err := exec.CommandContext(ctx, nftPath, args...).CombinedOutput(); err != nil {":     {1, "nft on this machine: block_ip acts, it does not read the host"},
+	"tools/winfirewall.go: cmd := exec.CommandContext(ctx, exe, \"-NoProfile\", \"-NonInteractive\", \"-ExecutionPolicy\", \"Bypass\", \"-EncodedCommand\", psEncode(psWrap(script)))": {1, "Windows PowerShell on this machine: block_ip acts (Windows Firewall, Task Scheduler), it does not read the host"},
+	"tools/pffirewall.go: cmd := exec.CommandContext(ctx, pfctlPath, args...)":                                                                                                         {1, "pfctl on this machine: block_ip acts, it does not read the host"},
+	"tools/pffirewall.go: b, err := os.ReadFile(p)":                                                                                                                                    {1, "shentu's own record of the pf blocks it made (its state directory)"},
+	"tools/pffirewall.go: if _, serr := os.Lstat(p); errors.Is(serr, fs.ErrNotExist) {":                                                                                                {1, "whether shentu's own record of its pf blocks exists (its state directory)"},
+	"tools/winfirewall.go: b, err := os.ReadFile(p)":                                                                                                                                   {1, "shentu's own record of the Windows blocks it made (its state directory)"},
+	"tools/imagepkgs.go: if _, err := os.Lstat(dockerDaemonJSON); err == nil {":                                                                                                        {1, "Docker's and containerd's image stores: not recorded (known issue)"},
+	"tools/imagepkgs.go: _, err := os.Lstat(content)":                                                                                                                                  {1, "Docker's and containerd's image stores: not recorded (known issue)"},
+	"tools/imagepkgs.go: st, err := os.Lstat(p)":                                                                                                                                       {1, "Docker's and containerd's image stores: not recorded (known issue)"},
+	"tools/imagepkgs.go: switch _, err := os.Lstat(root); {":                                                                                                                           {1, "Docker's and containerd's image stores: not recorded (known issue)"},
+	"tools/imagepkgs.go: if _, err := os.Lstat(p); errors.Is(err, fs.ErrNotExist) {":                                                                                                   {1, "Docker's and containerd's image stores: not recorded (known issue)"},
+	"tools/imagepkgs.go: err := filepath.WalkDir(d, func(p string, e fs.DirEntry, err error) error {":                                                                                  {1, "Docker's and containerd's image stores: not recorded (known issue)"},
+	"tools/overlay_linux.go: st, ok := fi.Sys().(*syscall.Stat_t)":                                                                                                                     {1, "an overlay layer's whiteout and opaque marks of the image stores: not recorded (known issue)"},
+	"tools/overlay_linux.go: if n, err := syscall.Getxattr(p, a, buf); err == nil && n == 1 && buf[0] == 'y' {":                                                                        {1, "an overlay layer's whiteout and opaque marks of the image stores: not recorded (known issue)"},
 }
 
 var hostReadRe = regexp.MustCompile(`\bos\.(ReadFile|Open|OpenFile|ReadDir|Stat|Lstat|Readlink|DirFS)\(|\bexec\.(Command|CommandContext|LookPath)\(|\bfilepath\.(Walk|WalkDir|Glob|EvalSymlinks)\(|\bioutil\.|\bsyscall\.|\bunix\.`)

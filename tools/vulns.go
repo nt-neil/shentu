@@ -85,6 +85,8 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	case "darwin":
 		out, err := macOSVulns(ctx, hc)
 		return out, nil, err
+	case "freebsd":
+		return freebsdVulns(ctx, hc)
 	}
 	eco, feed, set, setPartial, err := installedSet(ctx)
 	if err != nil {
@@ -285,6 +287,18 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		}
 	}
 	out["total_vulns"], out["affected_packages"] = total, len(found)+len(newSources)
+	_, osr := hostPlatform()
+	if e := endOfSupportFor(osr); e != nil {
+		// Past its support: advisories since may be missing from the feed, so
+		// none found must not read as none (the daily report says so too).
+		// Said once the total is final (after the third-party upstreams).
+		out["end_of_support"] = *e
+		note := "no vulnerability found here does not mean none: "
+		if total > 0 {
+			note = "more may be missing: "
+		}
+		out["end_of_support_note"] = note + e.Release + " ended " + e.What + " on " + e.Ended + " (" + e.Source + "), so advisories published since may be missing or have no fix data"
+	}
 	// Of them, those a fix is known to be out for, told without reading each
 	// advisory (I-8): the rest are not known either way, never "no fix".
 	fixed := 0
@@ -789,7 +803,15 @@ func installedSet(ctx context.Context) (string, hostenv.PatchFeed, hostenv.Packa
 	feed := hostenv.PatchFeedFor(osr)
 	if feed.Kind == "" {
 		if id == "amzn" {
+			if e := endOfSupportFor(osr); e != nil {
+				return "", feed, hostenv.PackageSet{}, "", fmt.Errorf("cannot tell: %s ended %s on %s (%s) and has no security feed here", e.Release, e.What, e.Ended, e.Source)
+			}
 			return "", feed, hostenv.PackageSet{}, "", errors.New("cannot tell: Amazon Linux " + ver + " is past its end of life and has no security feed here")
+		}
+		if id == "rhel" || id == "centos" || id == "ol" {
+			// Red Hat's own advisories are not read yet (Rocky and Alma are):
+			// say so, never "nothing found".
+			return "", feed, hostenv.PackageSet{}, "", errors.New("cannot tell: " + id + " " + ver + " has no security data source here, so its packages are not checked (Rocky Linux and AlmaLinux are)")
 		}
 		return "", feed, hostenv.PackageSet{}, "", errors.New("unsupported distribution for package_vulns: " + id + " " + ver)
 	}

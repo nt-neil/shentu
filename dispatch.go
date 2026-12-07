@@ -84,13 +84,12 @@ var subRoleOrder = []string{"patrol", "surface", "attack", "incident"}
 var hostGOOS = runtime.GOOS
 
 // roleFor is role as it runs on goos: only the tools that work there
-// (missing are the others), proposals only where block_ip works (Linux),
-// and open false where the role's tools would mostly find nothing (macOS,
-// all but surface, until its tools read the platform: an empty result
-// must not look like a clean one).
+// (missing are the others), proposals only where block_ip works (Linux,
+// Windows, macOS), and open false where the role's tools would mostly find
+// nothing (an empty result must not look like a clean one).
 func roleFor(role, goos string) (r subRole, missing []string, open bool) {
 	r = subRoles[role]
-	open = goos == "linux" || goos == "windows" || goos == "darwin" && role == "surface"
+	open = goos == "linux" || goos == "windows" || goos == "darwin" // M4: every role reads macOS
 	var keep []string
 	for _, n := range r.tools {
 		if tools.SupportedOn(n, goos) {
@@ -100,7 +99,7 @@ func roleFor(role, goos string) (r subRole, missing []string, open bool) {
 		}
 	}
 	r.tools = keep
-	r.propose = r.propose && goos == "linux"
+	r.propose = r.propose && tools.SupportedOn("block_ip", goos) // M3: macOS blocks with pf
 	return r, missing, open
 }
 
@@ -125,6 +124,8 @@ func osName(goos string) string {
 		return "Windows"
 	case "linux":
 		return "Linux"
+	case "freebsd":
+		return "FreeBSD"
 	}
 	return goos
 }

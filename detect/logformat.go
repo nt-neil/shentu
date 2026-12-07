@@ -60,6 +60,11 @@ type Parser struct {
 	segs    []seg
 	escape  string // nginx: "default", "json"; apache: "apache"
 	hasTime bool
+	// w3c: IIS's W3C format (w3c.go): cols is the detect field of each
+	// column, by the last "#Fields:" directive, w3cFieldsLine.
+	w3c           bool
+	cols          []string
+	w3cFieldsLine string
 	// Parsed, Unparsed, Suspicious and Ambiguous count the lines given (not
 	// safe for concurrent use: one parser per log read). Unparsed,
 	// Suspicious and Ambiguous lines are signals of their own.
@@ -86,6 +91,8 @@ func ParserFor(s hostenv.LogSource) (*Parser, error) {
 		return NginxParser(s.Spec, s.Escape)
 	case "apache":
 		return apacheParser(s.Spec, s.HostnameLookups, s.IdentityCheck)
+	case "iis":
+		return W3CParser(""), nil
 	}
 	return nil, fmt.Errorf("%w: %s access logs are not read yet", ErrFormatUnrecognized, s.Server)
 }
@@ -313,6 +320,9 @@ func (p *Parser) Parse(line []byte) (AccessRecord, bool) { return p.parse(line, 
 func (p *Parser) ParseCut(line []byte) (AccessRecord, bool) { return p.parse(line, true) }
 
 func (p *Parser) parse(line []byte, cut bool) (AccessRecord, bool) {
+	if p.w3c {
+		return p.parseW3C(line, cut)
+	}
 	s := string(line)
 	if !cut {
 		s = strings.TrimRight(s, " \r")

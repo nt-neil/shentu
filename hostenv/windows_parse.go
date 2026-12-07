@@ -59,11 +59,17 @@ func ParseSocketTable(proto string, b []byte) ([]WinSocket, error) {
 			s.Addr = net.IP(r[4:8]).String()
 			s.Port = netPort(r[8:])
 			s.OwnerPID = int(binary.LittleEndian.Uint32(r[20:]))
+			if s.State != "LISTEN" {
+				s.Remote = net.IP(r[12:16]).String()
+			}
 		case "tcp6": // local addr[16], scope, port, remote addr[16], scope, port, state, pid
 			s.Addr = net.IP(r[0:16]).String()
 			s.Port = netPort(r[20:])
 			s.State = tcpStates[binary.LittleEndian.Uint32(r[48:])]
 			s.OwnerPID = int(binary.LittleEndian.Uint32(r[52:]))
+			if s.State != "LISTEN" {
+				s.Remote = net.IP(r[24:40]).String()
+			}
 		case "udp": // local addr, local port, pid
 			s.Addr = net.IP(r[0:4]).String()
 			s.Port = netPort(r[4:])

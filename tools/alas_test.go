@@ -165,6 +165,19 @@ func TestPackageVulnsAmazonLinux1(t *testing.T) {
 	}
 }
 
+// Old Linux (PR A): RHEL itself, CentOS and Oracle Linux have no security
+// data source yet: cannot tell, packages not checked, never "nothing found".
+func TestPackageVulnsRHELNoSource(t *testing.T) {
+	for _, osr := range []string{"NAME=\"Red Hat Enterprise Linux\"\nID=\"rhel\"\nVERSION_ID=\"8.10\"\n",
+		"NAME=\"CentOS Stream\"\nID=\"centos\"\nVERSION_ID=\"8\"\n", "NAME=\"Oracle Linux Server\"\nID=\"ol\"\nVERSION_ID=\"8.10\"\n"} {
+		withHost(t, memHost{"/etc/os-release": osr})
+		out, err := PackageVulns(context.Background(), http.DefaultClient, "")
+		if err == nil || !strings.Contains(err.Error(), "cannot tell") || !strings.Contains(err.Error(), "not checked") || out != nil {
+			t.Errorf("%s: %v %v", strings.SplitN(osr, "\n", 2)[0], out, err)
+		}
+	}
+}
+
 // fakeALAS serves core and topics; each topic's updateinfo is the gzipped
 // XML given, and repomd carries its sha256 unless noSum.
 func fakeALAS(t *testing.T, topics map[string]string, noSum bool) (*httptest.Server, *int) {
