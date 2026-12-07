@@ -175,9 +175,8 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 	for uid, n := range names {
 		uids[n] = uid
 	}
-	listen, lerr := netstatListen(ctx, src)
-	out := []Listener{}
-	held := map[string]bool{}
+	listen, lwhy, lerr := netstatListen(ctx, src)
+	var socks []Listener // bound, unconnected sockets, in fstat's order
 	bad, header := 0, false
 	for _, l := range strings.Split(string(r.Stdout), "\n") {
 		f := strings.Fields(l)
@@ -207,6 +206,19 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 			continue
 		}
 		li.UID = uids[f[0]]
+		socks = append(socks, li)
+	}
+	if !header { // fstat always prints its header
+		return Unknown[[]Listener](ReasonParse, "fstat's answer not understood (no header)")
+	}
+	// N-401-1: netstat naming no TCP socket in LISTEN while fstat holds
+	// bound ones is not taken as nothing listening.
+	if lerr == nil && len(listen) == 0 && slices.ContainsFunc(socks, func(l Listener) bool { return strings.HasPrefix(l.Proto, "tcp") }) {
+		lwhy, lerr = ReasonParse, errors.New("netstat lists no TCP socket in LISTEN")
+	}
+	out := []Listener{}
+	held := map[string]bool{}
+	for _, li := range socks {
 		k := li.Proto + " " + li.Addr + " " + strconv.Itoa(li.Port)
 		if strings.HasPrefix(li.Proto, "tcp") {
 			if lerr == nil && !listen[k] {
@@ -218,9 +230,6 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 			held[k] = true
 		}
 		out = append(out, li)
-	}
-	if !header { // fstat always prints its header
-		return Unknown[[]Listener](ReasonParse, "fstat's answer not understood (no header)")
 	}
 	if lerr == nil {
 		keys := make([]string, 0, len(listen))
@@ -240,7 +249,7 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 	case bad > 0:
 		return Partial(out, ReasonParse, strconv.Itoa(bad)+" fstat socket lines not understood")
 	case lerr != nil:
-		return Partial(out, Classify(lerr), "netstat not read: TCP sockets bound but not listening may be listed")
+		return Partial(out, lwhy, "netstat not read ("+lerr.Error()+"): TCP sockets bound but not listening may be listed")
 	}
 	return OK(out)
 }
@@ -326,15 +335,23 @@ func splitHostPort(s string, v6 bool) (string, int, bool) {
 
 // netstatListen reads netstat -an's TCP sockets in LISTEN, for IPv4 and
 // IPv6, as "tcp 0.0.0.0 22" and "tcp6 :: 22" (netstat writes "*.22",
-// "127.0.0.1.25", "fe80::1%lo0.25").
-func netstatListen(ctx context.Context, src Source) (map[string]bool, error) {
+// "127.0.0.1.25", "fe80::1%lo0.25"). An answer without the TCP table's
+// header ("Proto ... Local Address ... TCP-State") is not understood
+// (N-401-1), and why comes back with the error.
+func netstatListen(ctx context.Context, src Source) (map[string]bool, Reason, error) {
 	out := map[string]bool{}
 	for _, argv := range [][]string{netstatInet4Argv, netstatInet6Argv} {
 		r, err := RunUnmasked(ctx, src, argv)
 		if err != nil || r.ExitCode != 0 {
-			return nil, cmdErr(err, r)
+			err = cmdErr(err, r)
+			return nil, Classify(err), err
 		}
+		header := false
 		for _, l := range strings.Split(string(r.Stdout), "\n") {
+			if strings.HasPrefix(l, "Proto") && strings.Contains(l, "Local Address") && strings.HasSuffix(strings.TrimSpace(l), "TCP-State") {
+				header = true
+				continue
+			}
 			f := strings.Fields(l)
 			if len(f) < 6 || f[len(f)-1] != "LISTEN" || (f[0] != "tcp" && f[0] != "tcp6") {
 				continue
@@ -342,7 +359,7 @@ func netstatListen(ctx context.Context, src Source) (map[string]bool, error) {
 			i := strings.LastIndex(f[3], ".")
 			port, err := strconv.Atoi(f[3][i+1:])
 			if i <= 0 || err != nil {
-				return nil, errors.New("netstat address not understood: " + f[3])
+				return nil, ReasonParse, errors.New("netstat address not understood: " + f[3])
 			}
 			h := f[3][:i]
 			if h == "*" {
@@ -350,8 +367,11 @@ func netstatListen(ctx context.Context, src Source) (map[string]bool, error) {
 			}
 			out[f[0]+" "+h+" "+strconv.Itoa(port)] = true
 		}
+		if !header {
+			return nil, ReasonParse, errors.New(strings.Join(argv[1:], " ") + ": no TCP table header")
+		}
 	}
-	return out, nil
+	return out, "", nil
 }
 
 // AuthEvents counts the last 24 hours of sshd's failed logins by source

@@ -233,3 +233,29 @@ func TestOpenBSDAuthEvents(t *testing.T) {
 		t.Errorf("%s %s %q %v", got.Status, got.Reason, got.Detail, got.Value.FailedBySrc)
 	}
 }
+
+// N-401-1: netstat answering (exit 0) with nothing understood must not make
+// every TCP listener "bound, not listening": without its Proto header it
+// is no answer, and fstat's TCP sockets are listed, partial; netstat
+// naming no TCP socket in LISTEN while fstat holds bound ones is partial.
+func TestOpenBSDListenersNetstatNotUnderstood(t *testing.T) {
+	for name, c := range map[string]struct{ v4, v6 string }{
+		"both empty":        {"", ""},
+		"v6 empty":          {openbsdNetstat4, ""},
+		"no header":         {strings.SplitN(openbsdNetstat4, "\n", 2)[1], openbsdNetstat6},
+		"other format":      {"Proto Local Foreign State\ntcp4 0.0.0.0:22 *:* LISTEN\n", "Proto Local Foreign State\n"},
+		"header, no LISTEN": {"Proto   Recv-Q Send-Q  Local Address          Foreign Address        TCP-State\n", "Proto   Recv-Q Send-Q  Local Address          Foreign Address        TCP-State\n"},
+	} {
+		h := openbsdHost()
+		h.cmds[argvKey(netstatInet4Argv)] = CmdResult{Stdout: []byte(c.v4)}
+		h.cmds[argvKey(netstatInet6Argv)] = CmdResult{Stdout: []byte(c.v6)}
+		got := (OpenBSDCollector{}).Listeners(context.Background(), h, nil)
+		ssh := false
+		for _, l := range got.Value {
+			ssh = ssh || (l.Port == 22 && l.Proto == "tcp")
+		}
+		if got.Status != StatusPartial || !ssh {
+			t.Errorf("%s: %s %q, sshd on 22 listed %v", name, got.Status, got.Detail, ssh)
+		}
+	}
+}
