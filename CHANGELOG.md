@@ -388,6 +388,16 @@ Chinese for the zh-TW pages; keep the two in step.
   their usual spellings (`FALSE`, `False`). A switch read from configuration is not reported. One
   new bench case, nukeviet (CVE-2026-61832), caught.
 - cvebench: a github case may be PHP, for a project whose releases Packagist does not hold.
+- Python: a module imported under another name is that module for a sanitizer called through it:
+  after `import markupsafe as m` or `import sqlalchemy as sa`, `m.escape(...)` and `sa.text(...)` count
+  as `markupsafe.escape(...)` and `sqlalchemy.text(...)` (before, an alias read as a name bound again,
+  so the call did not clean, and input passed through it was reported). `abort(...)` through an alias
+  ends the request as through the module: `fl.abort(403)` after `import flask as fl` does as
+  `flask.abort(403)` does. Also `import markupsafe as html`,
+  an `import ... as` inside a function, a later item of an import line (`import a as n, markupsafe as m`)
+  and of a bracketed list (`from os import (sep, path as p)`). Not when the alias is assigned again, a
+  parameter, another module's in another import of the file, a module of the project, a `with ... as`
+  name, or the module is bound through a string (`sys.modules['markupsafe'] = x`).
 
 ### Upgrade notes
 
@@ -434,12 +444,10 @@ Chinese for the zh-TW pages; keep the two in step.
   (`t = Thread(target=f, args=(a,));`), or one written after the `:` of an `if` or `with` on the same
   line (`if x: Thread(target=f, args=(a,)).start()`). A file's own `submit`,
   `run_in_executor`, or a name it defines again over an import (`def spawn`), is the file's.
-- Python: `abort(...)` through a module imported under another name (`import flask as fl`,
-  `fl.abort(403)`) is not taken as ending the request: the alias reads as a name bound again, as it
-  does for a sanitizer called through it.
 - Python: a file scanned on its own cannot see a module of the project named like a framework (a
   `flask.py` of the project), so `flask.abort(...)` there is taken as Flask's, as a sanitizer called
-  through such a module is; a project scan tells them apart.
+  through such a module is, under an alias too (`fl.abort(...)` after `import flask as fl`,
+  `m.escape(...)` after `import markupsafe as m`); a project scan tells them apart.
 - FreeBSD `package_vulns` knows only the answer pkg 2.x gives on FreeBSD 14.5; any other format is
   said to be one it cannot tell.
 - Recording host facts for tests masks every string of a UUID's shape, so a public file name of that
