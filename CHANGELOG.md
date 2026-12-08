@@ -390,7 +390,8 @@ Chinese for the zh-TW pages; keep the two in step.
 - cvebench: a github case may be PHP, for a project whose releases Packagist does not hold.
 - Rules: `js-verify-off-tls` (`verify-off`, CWE-295, tier `info`), the JavaScript and TypeScript
   form: `rejectUnauthorized: false` written in an object literal, wherever the literal is (an option
-  of `new https.Agent`, a WebSocket, `tls.connect`, a database driver's `ssl`), and
+  of `new https.Agent`, a WebSocket, `tls.connect`, a database driver's `ssl`), the same option set
+  on an options object afterwards (`tlsOptions.rejectUnauthorized = false`), and
   `process.env.NODE_TLS_REJECT_UNAUTHORIZED` set to `'0'` or `0`, which turns the check off for the
   whole process. A value read from configuration or a caller is not reported. One new bench case,
   @graphql-tools/executor-legacy-ws (CVE-2026-103921), caught.
@@ -435,8 +436,11 @@ Chinese for the zh-TW pages; keep the two in step.
 - `js-verify-off-tls` does not read the value through a variable (`const insecure = false;
   { rejectUnauthorized: insecure }`) or spread from one (`{ ...tlsOptions }`), the option written
   with a quoted key (`{ 'rejectUnauthorized': false }`), the request library's
-  `strictSSL: false`, a `checkServerIdentity` that accepts any host, or `NODE_TLS_REJECT_UNAUTHORIZED`
-  set outside the code (a command line, a `.env` file).
+  `strictSSL: false`, a `checkServerIdentity` that accepts any host, minified code's
+  `rejectUnauthorized:!1`, `NODE_TLS_REJECT_UNAUTHORIZED` set outside the code (a command line, a
+  `.env` file), or set in an environment object rather than on `process.env` itself
+  (`{ ...process.env, NODE_TLS_REJECT_UNAUTHORIZED: '0' }` for a child process,
+  `Object.assign(process.env, { NODE_TLS_REJECT_UNAUTHORIZED: '0' })`).
 - Python deferred calls are not followed when the function is passed some other way (a lambda, a
   variable, a parameter, `(f)`), when `args` or `kwargs` are not one bracket written out (`args=a`,
   `kwargs=d`, `args=(a,) if x else ()`), on a call's result (`ThreadPoolExecutor().submit(f, a)`), in

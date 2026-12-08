@@ -29,6 +29,9 @@ Kind: cve
     any call or `new`, a variable, a nested option (`ssl: { rejectUnauthorized: false }` of a
     database driver). The call cannot be named here, as the case shows, and an options object is
     often built in a variable before it is passed.
+  - `.rejectUnauthorized = false`, the same option set on an options object after it is made
+    (`tlsOptions.rejectUnauthorized = false`, as n8n's EmailReadImap and openclaw's gateway
+    write it; review round 1, N-409-1). A comparison (`=== false`, `== false`) is not reported.
   - `process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'` (or `0`), and the same with
     `process.env['NODE_TLS_REJECT_UNAUTHORIZED']`: the check is off for the whole process.
 - Values are matched as written: `'0'` and `"0"` are the same string, `0` is listed apart.
@@ -36,8 +39,10 @@ Kind: cve
 - Not read, all in the CHANGELOG's known issues: a value through a variable
   (`{ rejectUnauthorized: insecure }`) or spread from one (`{ ...tlsOptions }`); the option with
   a quoted key (`{ 'rejectUnauthorized': false }`: the engine matches the bare key only); the request
-  library's `strictSSL: false`; a `checkServerIdentity` that accepts any host; the switch set
-  outside the code (a command line, a `.env` file).
+  library's `strictSSL: false`; a `checkServerIdentity` that accepts any host; minified
+  `rejectUnauthorized:!1`; the switch set outside the code (a command line, a `.env` file) or in an
+  environment object rather than on `process.env` itself (`{ ...process.env, ... }` for a child
+  process, `Object.assign(process.env, ...)`).
 - Tier `info`: a check turned off in a test, a fixture or a development script is common, so the
   rule says where it is and leaves the call to the reader.
 - The cves set: this case takes it to 133 (cap 150), on integ 17764f71.
@@ -58,6 +63,8 @@ The rule's samples, on base f3a40e16 and on this change:
 | `{ rejectUnauthorized: process.env.NODE_ENV === "production" }` | no rule | not reported | not reported |
 | `process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = '0'` (double-quoted key) | no rule | reported | reported |
 | `{ 'rejectUnauthorized': false }` (quoted key) | no rule | not reported | reported (known issue) |
+| `tlsOptions.rejectUnauthorized = false` | no rule | reported | reported |
+| `opts.rejectUnauthorized === false` (a comparison) | no rule | not reported | not reported |
 
 ## Process
 - Rule lane: the case search (GitHub advisories with CWE-295, fix diffs only), the root cause,
@@ -66,6 +73,12 @@ The rule's samples, on base f3a40e16 and on this change:
   into the README.
 - Commander: the batch (R1 to R6) and its order; only switches written out, tier `info`; E7
   findings sampled by hand, those in test files and scripts counted apart.
+
+## Review
+- Round 1 (第二期審查, 5570d562): B0 N1 S2. The option set by assignment added as a sink with
+  a sample (N-409-1); minified `rejectUnauthorized:!1` and the switch set in an environment object
+  (`{ ...process.env, ... }`, `Object.assign(process.env, ...)`) added to the known issues
+  (S-409-1); the zh known issue moved to the place of the en one (S-409-2).
 
 ## Measurement
 A/B in a throwaway Linux VM on the Mac mini (`tools/vmbench.sh`), base 057af12d, head b2f7466f
