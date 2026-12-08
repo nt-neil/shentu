@@ -384,14 +384,39 @@ var blockIP = Tool{
 		if err := blockGate(ctx, env, ip, a.OverrideUnverified); err != nil {
 			return nil, err
 		}
-		switch HostGOOS {
-		case "windows":
-			return winBlock(ctx, ip, ttl)
-		case "darwin", "freebsd":
-			return pfBlock(ctx, ip, ttl)
+		// a remote request is refused past [tools] block_max_per_hour /
+		// block_max_per_day; whether it is remote is the caller's to say
+		// (env.Remote), never read from the arguments. Every block made is
+		// counted, after it is made.
+		if env.Remote {
+			blockRateRemote.Lock()
+			defer blockRateRemote.Unlock()
+			if err := blockRateCheck(ctx, ip, time.Now()); err != nil {
+				return nil, err
+			}
 		}
-		return nftBlock(ctx, ip, ttl)
+		res, err := blockOn(ctx, ip, ttl)
+		if err != nil {
+			return nil, err
+		}
+		if warn := blockRateCount(ctx, ip, time.Now()); warn != "" {
+			if m, ok := res.(map[string]any); ok {
+				m["block_count"] = warn
+			}
+		}
+		return res, nil
 	},
+}
+
+// blockOn blocks ip for ttl with this platform's firewall.
+func blockOn(ctx context.Context, ip net.IP, ttl time.Duration) (any, error) {
+	switch HostGOOS {
+	case "windows":
+		return winBlock(ctx, ip, ttl)
+	case "darwin", "freebsd":
+		return pfBlock(ctx, ip, ttl)
+	}
+	return nftBlock(ctx, ip, ttl)
 }
 
 // nftBlock adds ip to Shentu's nft set, then cuts the TCP connections
