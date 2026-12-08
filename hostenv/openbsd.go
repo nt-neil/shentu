@@ -41,7 +41,7 @@ var reOpenBSDRelease = regexp.MustCompile(`^\d+\.\d+$`)
 
 func (OpenBSDCollector) Allowlist() [][]string {
 	return [][]string{openbsdSysctlArgv, fstatArgv, netstatInet4Argv, netstatInet6Argv, pkgInfoArgv, openbsdPsArgv, openbsdPsArgsArgv,
-		syspatchListArgv, syspatchCheckArgv, pkgUpdateArgv}
+		syspatchListArgv, syspatchCheckArgv, pkgUpdateArgv, kernOSVersionArgv}
 }
 
 func (c OpenBSDCollector) Collect(ctx context.Context, src Source) *Facts {

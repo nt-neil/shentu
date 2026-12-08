@@ -61,6 +61,7 @@ jobs:
             # weekly), so cron's hourly newsyslog would do it at the next
             # full hour, the line with it (authlog.0.gz is not read)
             newsyslog -F /var/log/authlog
+            sleep 1 # S-405-1: syslogd reopens authlog on newsyslog's HUP
             logger -p auth.info -t 'sshd[4242]' 'Failed password for invalid user nosuch from 203.0.113.9 port 50000 ssh2'
             sleep 1
             grep -c 203.0.113.9 /var/log/authlog
@@ -69,11 +70,27 @@ jobs:
             env PKG_PATH="$(cat /etc/installurl)/${{ matrix.release }}/packages/amd64/" pkg_add -I png < /dev/null
             /usr/sbin/pkg_add -u -n -v < /dev/null > pkgupdate.txt 2> pkgupdate.err
             /usr/sbin/syspatch -c < /dev/null > syspatch-c.txt 2> syspatch-c.err
-            (cd tools && env SHENTU_OPENBSD_VM=1 ../tools.test -test.run 'OpenBSD' -test.count=1 -test.v)
+            (cd tools && env SHENTU_OPENBSD_VM=1 ../tools.test -test.run 'OpenBSDVulnsLive' -test.count=1 -test.v) # the replay checks run in ci.yml, against the fixture this records
             ./hostfacts -record fixture < /dev/null > live.json
             grep -q 203.0.113.9 /var/log/authlog || { echo "FAIL: authlog was turned over after the failed login was written (newsyslog?): the record has no line to count"; exit 1; }
             ./hostfacts -replay fixture < /dev/null > replayed.json
             kill "$p1" "$p2" "$p3"
+            # O2b: the kernel errata changed after the boot need a reboot;
+            # syspatch refuses while boot's own kernel relink runs
+            i=0; while pgrep -qxf '/bin/ksh .*reorder_kernel' && [ $i -lt 120 ]; do sleep 5; i=$((i+1)); done
+            if [ "${{ matrix.release }}" = 7.9 ]; then
+              # the first boot after an install or sysupgrade unpacks every
+              # relink object again (N-404-1): no erratum changed, none due
+              tar -C /usr/share/relink/kernel -czf /usr/share/relink/kernel.tgz "$(sysctl -n kern.osversion | sed 's/#.*//')"
+              /usr/libexec/reorder_kernel
+              (cd tools && env SHENTU_OPENBSD_VM=1 ../tools.test -test.run 'OpenBSDVulnsLive' -test.count=1 -test.v)
+              # the image lacks 040 to 065, kernel ones among them
+              /usr/sbin/syspatch < /dev/null
+            else
+              # 7.8's image has every erratum: the last (a kernel one) out
+              /usr/sbin/syspatch -r < /dev/null
+            fi
+            (cd tools && env SHENTU_OPENBSD_VM=1 SHENTU_OPENBSD_KERNEL_PENDING=1 ../tools.test -test.run 'OpenBSDVulnsLive' -test.count=1 -test.v)
             chmod -R a+rX fixture live.json replayed.json pkgupdate.txt pkgupdate.err syspatch-c.txt syspatch-c.err
       - name: check the facts
         run: |

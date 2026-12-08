@@ -56,9 +56,12 @@ Chinese for the zh-TW pages; keep the two in step.
   CVE for an erratum and publishes no vulnerability list for packages, so neither is checked against
   the CISA KEV list. Both ask the mirror in `/etc/installurl` and need root. A failed or
   unrecognized answer is "cannot tell", never "up to date"; that includes `pkg_add` exiting 0 after
-  one package directory failed, which drops that directory's updates. Known limits: a kernel erratum
-  installed by syspatch counts as installed before the reboot that puts it in effect; only the mirror
-  in `/etc/installurl` is asked, not other sources a `PKG_PATH` names.
+  one package directory failed, which drops that directory's updates. Kernel errata changed after
+  the last boot (installed by syspatch, or taken out with `syspatch -r`) are told as waiting for a
+  reboot (`kernel_reboot_needed`: the ctime of the kernel relink objects' `vers.o` and the mtime of
+  `/var/syspatch` against init's start). The first boot after an install or upgrade unpacks those
+  objects again, and does not count. Known limit: only the mirror in
+  `/etc/installurl` is asked, not other sources a `PKG_PATH` names.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.
@@ -377,6 +380,29 @@ Chinese for the zh-TW pages; keep the two in step.
   `jinja2`). So
   `with Engine() as env: env.from_string(s)` and `fh.find(x)` after `with open(p) as fh` are no
   longer reported, and `with jinja2.Environment() as e: e.from_string(s)` now is.
+- Rules: `php-verify-off-tls` (`verify-off`, CWE-295, tier `info`), the PHP form: `curl_setopt` and
+  `curl_setopt_array` with `CURLOPT_SSL_VERIFYPEER` or `CURLOPT_SSL_VERIFYHOST` set to `false` or
+  `0`, and `stream_context_create` or `stream_context_set_option` with `'verify_peer' => false`,
+  `'verify_peer_name' => false` or `'allow_self_signed' => true`, as an array or as
+  `stream_context_set_option($ctx, 'ssl', 'verify_peer', false)`; `false` and `true` in any of
+  their usual spellings (`FALSE`, `False`). A switch read from configuration is not reported. One
+  new bench case, nukeviet (CVE-2026-61832), caught.
+- cvebench: a github case may be PHP, for a project whose releases Packagist does not hold.
+- Python: a module imported under another name is that module for a sanitizer called through it:
+  after `import markupsafe as m` or `import sqlalchemy as sa`, `m.escape(...)` and `sa.text(...)` count
+  as `markupsafe.escape(...)` and `sqlalchemy.text(...)` (before, an alias read as a name bound again,
+  so the call did not clean, and input passed through it was reported). `abort(...)` through an alias
+  ends the request as through the module: `fl.abort(403)` after `import flask as fl` does as
+  `flask.abort(403)` does. Also `import markupsafe as html`,
+  an `import ... as` inside a function, a later item of an import line (`import a as n, markupsafe as m`)
+  and of a bracketed list (`from os import (sep, path as p)`). Not when the alias is assigned again, a
+  parameter, another module's in another import of the file, a module of the project, a `with ... as`
+  name, or the module is bound through a string (`sys.modules['markupsafe'] = x`).
+- Python, the receiver conditions: a tuple assignment with a trailing comma (`env, n, = Other(), 0`),
+  a nested one (`(env, n), m = (Other(), 0), 1`) and a tuple or list of one (`env, = Other(),`,
+  `[env] = [Other()]`) give each name the item at its place, and a name in parentheses
+  (`(env) = Other()`) is assigned as without them; before, these names went by their name only.
+  `env, = make()` still does: what `make()` returns is unpacked.
 - Python, the `literal` and `not_literal` conditions: strings written one after another
   (`'abc' 'def'`, also over lines inside brackets), which Python reads as one string, are a string
   written in the code. So `jwt.encode(p, 'abc' 'defghijk')`, a password or a constant written that way
@@ -412,6 +438,14 @@ Chinese for the zh-TW pages; keep the two in step.
   (`s`, `get_session()`); httpx given a context whose check is off
   (`httpx.Client(verify=ctx)` after `ctx.verify_mode = ssl.CERT_NONE`); and urllib3's
   `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`.
+- `php-verify-off-tls` reads options kept in a variable only as an array literal written out in the
+  same function (`$opts = array(CURLOPT_SSL_VERIFYPEER => false); curl_setopt_array($ch, $opts)`).
+  It does not read options set one index at a time (`$opts[CURLOPT_SSL_VERIFYPEER] = false`),
+  passed in from another function (`function open($url, $opts)`) or kept in a class property
+  (`stream_context_create($this->opts)`), WordPress's `'sslverify' => false` or Guzzle's
+  `'verify' => false`. It still reports such an array literal when a later
+  `$opts[CURLOPT_SSL_VERIFYPEER] = true` turns the check back on. It reports `'verify_peer' => false` wherever it is in the array, also under
+  `'http'`, where it turns nothing off (`stream_context_create(['http' => ['verify_peer' => false]])`).
 - Python deferred calls are not followed when the function is passed some other way (a lambda, a
   variable, a parameter, `(f)`), when `args` or `kwargs` are not one bracket written out (`args=a`,
   `kwargs=d`, `args=(a,) if x else ()`), on a call's result (`ThreadPoolExecutor().submit(f, a)`), in
@@ -421,12 +455,10 @@ Chinese for the zh-TW pages; keep the two in step.
   (`t = Thread(target=f, args=(a,));`), or one written after the `:` of an `if` or `with` on the same
   line (`if x: Thread(target=f, args=(a,)).start()`). A file's own `submit`,
   `run_in_executor`, or a name it defines again over an import (`def spawn`), is the file's.
-- Python: `abort(...)` through a module imported under another name (`import flask as fl`,
-  `fl.abort(403)`) is not taken as ending the request: the alias reads as a name bound again, as it
-  does for a sanitizer called through it.
 - Python: a file scanned on its own cannot see a module of the project named like a framework (a
   `flask.py` of the project), so `flask.abort(...)` there is taken as Flask's, as a sanitizer called
-  through such a module is; a project scan tells them apart.
+  through such a module is, under an alias too (`fl.abort(...)` after `import flask as fl`,
+  `m.escape(...)` after `import markupsafe as m`); a project scan tells them apart.
 - FreeBSD `package_vulns` knows only the answer pkg 2.x gives on FreeBSD 14.5; any other format is
   said to be one it cannot tell.
 - Recording host facts for tests masks every string of a UUID's shape, so a public file name of that
