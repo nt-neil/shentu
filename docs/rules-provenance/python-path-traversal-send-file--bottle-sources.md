@@ -25,23 +25,26 @@ Kind: cve
   them was decided rule by rule. A separate proposal measures that first.
 - The case's sink is 50 lines below the fix, so the main verdict cannot count it; `[[sinks]]` puts the
   `open()` of `bg_exec_script` in the "with sink lines" column.
-- Known issue (CHANGELOG): `bottle.abort(...)` and `flask.abort(...)` written with the module are not
-  read as ending the function (bare `abort(...)` is). The fixed release is still reported for this
-  reason; the safe sample uses `from bottle import abort`.
+- `bottle.abort(...)` written with the module ends the request since integ read exits called through
+  their module (`bottle.abort(400)`, `flask.abort(403)`); the first version of this change listed it
+  as a known issue, dropped when it merged integ 80de1118. Two safe samples hold both spellings
+  (`from bottle import abort`, and `bottle.abort(...)` as the fixed release writes it).
 
 ## Probes
-Samples of `python-path-traversal-send-file`, on #385's head d2fe2d6e without and with this change:
+Samples of `python-path-traversal-send-file`, on #385's head d2fe2d6e without and with this change
+(the first version; the `bottle.abort` row re-checked on integ 80de1118 as a sample):
 
 | fixture | d2fe2d6e | this change | expected |
 |---|---|---|---|
 | `bottle.request.forms.get(...)` joined to a folder, opened in a function `gevent.spawn` runs | not reported | reported | reported |
 | the same value resolved and checked with `is_relative_to`, then `abort(...)` (imported from bottle) | not reported | not reported | not reported |
-| the same, `bottle.abort(...)` | not reported | reported | not reported (known issue) |
+| the same, `bottle.abort(...)` | not reported | reported (on d2fe2d6e); not reported on integ 80de1118 | not reported |
 | Flask `request.args`, checked in the caller, opened in a callee | not reported | not reported | not reported |
 
-Single case on this change (cvebench, product path): main verdict not caught (sink 50 lines from the
-fix); with sink lines caught, and the fixed release still reported (the `bottle.abort` known issue).
+Single case on this change merged with integ 80de1118 (cvebench, product path, 12-08): main verdict
+not caught (sink 50 lines from the fix); with sink lines caught; findings 1 / 0, so the fixed release
+is no longer reported.
 
 ## Measurement
-To fill in after the VM run (group 6): cves, cves-ts and holdout against #385's head, and the E7
-corpus, with the new findings read one by one.
+To fill in after the VM run: cves and cves-ts against integ, and the E7 corpus, with the new
+findings read one by one (the hold-out set's numbers go under a Holdout check section).

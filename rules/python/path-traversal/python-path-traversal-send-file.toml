@@ -267,3 +267,24 @@ def run_file(path):
     with open(path) as f:
         return f.read()
 '''
+
+[[samples]]
+kind = "safe"
+note = "the same check ending with bottle.abort written with the module, as the fixed release does"
+code = '''
+import pathlib
+import bottle
+import gevent
+
+@app.route("/script/run", method="POST")
+def run_script():
+    root = pathlib.Path(SCRIPT_ROOT).resolve()
+    path = (root / bottle.request.forms.get("scriptPath")).resolve()
+    if not path.is_relative_to(root):
+        bottle.abort(400, "Invalid script path")
+    gevent.spawn(run_file, str(path))
+
+def run_file(path):
+    with open(path) as f:
+        return f.read()
+'''
