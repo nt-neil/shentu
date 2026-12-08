@@ -19,7 +19,7 @@ Suggested: block 203.0.113.7 for 24h; switch SSH to key-only login.
 > Block it.
 
 ⚠️  block_ip wants to run:
-    nft add element inet shentu block4 { 203.0.113.7 timeout 86400s }   # SSH brute force
+    nft add element inet shentu block4 { 203.0.113.7 timeout 86400s }; ss -K dst 203.0.113.7   # SSH brute force
 Allow? [y/N] y
 Blocked 203.0.113.7 until tomorrow 09:14. To undo: "unblock 203.0.113.7".
 ```

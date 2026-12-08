@@ -208,7 +208,11 @@ var reKernOSVersion = regexp.MustCompile(`^([A-Z0-9_.]+)#[0-9]+$`)
 //   - the first boot after an install or sysupgrade unpacks every relink
 //     object again (reorder_kernel, from kernel.tgz): vers.o's ctime is
 //     then after the boot, but so is the Makefile's, which no erratum
-//     changes (none of 7.8's 75 or 7.9's 39).
+//     changes (none of 7.8's 75 or 7.9's 39). In the release's own
+//     kernel.tgz (base79.tgz, base78.tgz) the Makefile comes near the end
+//     and vers.o half way (members 4956 and 2388 of 4960 in 7.9), so tar
+//     gives vers.o the earlier ctime however slow the disk (S-404-3, run
+//     47937035933: 2 and 3 seconds earlier).
 //
 // So the errata changed when vers.o's ctime is later than both the boot
 // and the Makefile's ctime, and /var/syspatch changed after the boot too;
