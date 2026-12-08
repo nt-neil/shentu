@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -60,6 +61,13 @@ type blockRateEntry struct {
 // together, one request at a time in this process: two at once could both
 // pass the check below the cap. Remote requests come from the bot only.
 var blockRateRemote sync.Mutex
+
+// blockRateUnkept are blocks this process made whose count could not be
+// written (the directory not writable, the disk full: the old record still
+// reads). Each use of the record adds them and must write it; until one
+// does, a remote request is refused (N-413-1). Kept by state directory;
+// guarded by blockRateMu.
+var blockRateUnkept = map[string][]blockRateEntry{}
 
 // recent is the record's entries of the last 24 hours. One dated after now
 // (the clock was turned back since) is taken as now, and written so: it
@@ -129,7 +137,10 @@ func blockRateCount(ctx context.Context, ip net.IP, now time.Time) (warn string)
 		return append(kept, blockRateEntry{IP: key, At: now}), true, nil
 	})
 	if err != nil {
-		return "Shentu's count of its blocks could not be kept (" + err.Error() + "): this block is not counted; remote requests are refused until it is repaired"
+		blockRateMu.Lock()
+		blockRateUnkept[attackStateDir] = append(blockRateUnkept[attackStateDir], blockRateEntry{IP: key, At: now})
+		blockRateMu.Unlock()
+		return "Shentu's count of its blocks could not be kept (" + err.Error() + "): this block is not counted yet; remote requests are refused until it is repaired"
 	}
 	return ""
 }
@@ -192,8 +203,16 @@ func withBlockRate(ctx context.Context, change func([]blockRateEntry) ([]blockRa
 			return fmt.Errorf("%s is damaged (%v); to repair it, move it aside: the count starts again from none", p, err)
 		}
 	}
+	blockRateMu.Lock()
+	unkept := blockRateUnkept[attackStateDir]
+	blockRateMu.Unlock()
+	for _, u := range unkept {
+		if !slices.ContainsFunc(es, func(e blockRateEntry) bool { return e.IP == u.IP }) {
+			es = append(es, u)
+		}
+	}
 	es, write, err := change(es)
-	if err != nil || !write {
+	if err != nil || !write && len(unkept) == 0 {
 		return err
 	}
 	b, _ = json.Marshal(es)
@@ -212,5 +231,12 @@ func withBlockRate(ctx context.Context, change func([]blockRateEntry) ([]blockRa
 		os.Remove(f.Name())
 		return fmt.Errorf("%s could not be written: %v", p, err)
 	}
+	blockRateMu.Lock()
+	if rest := blockRateUnkept[attackStateDir][len(unkept):]; len(rest) > 0 {
+		blockRateUnkept[attackStateDir] = rest
+	} else {
+		delete(blockRateUnkept, attackStateDir)
+	}
+	blockRateMu.Unlock()
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -246,4 +247,46 @@ func TestBlockRateRemoteAtOnce(t *testing.T) {
 func gateFor(t *testing.T, ips ...string) {
 	t.Helper()
 	gateState(t, grp("a", "203.0.113.0/24", "L2", true, ips...))
+}
+
+// N-413-1: a block made whose count cannot be written (the directory not
+// writable, the old record still read): remote requests are refused until
+// the record is written again, and then the block is in it.
+func TestBlockRateUnwritableRefusesRemote(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a directory its owner cannot write")
+	}
+	rateDir(t)
+	rateCaps(t, 1, 200)
+	ctx := context.Background()
+	now := time.Now()
+	if w := blockRateCount(ctx, net.ParseIP("203.0.113.1"), now.Add(-2*time.Hour)); w != "" {
+		t.Fatal(w)
+	}
+	os.Chmod(attackStateDir, 0o500)
+	t.Cleanup(func() { os.Chmod(attackStateDir, 0o700) })
+	if err := blockRateCheck(ctx, net.ParseIP("203.0.113.2"), now); err != nil {
+		t.Fatalf("first in the hour: %v", err)
+	}
+	if w := blockRateCount(ctx, net.ParseIP("203.0.113.2"), now); !strings.Contains(w, "not counted") {
+		t.Fatalf("count: %q", w)
+	}
+	for _, ip := range []string{"203.0.113.3", "203.0.113.2"} {
+		if err := blockRateCheck(ctx, net.ParseIP(ip), now.Add(time.Minute)); codeOf(err) != BlockStateError {
+			t.Errorf("%s, the count unkept: %v", ip, err)
+		}
+	}
+	os.Chmod(attackStateDir, 0o700)
+	if err := blockRateCheck(ctx, net.ParseIP("203.0.113.3"), now.Add(2*time.Minute)); codeOf(err) != BlockRateLimit {
+		t.Errorf("writable again, the hour's block now counted: %v", err)
+	}
+	if es := rateRecord(t); len(es) != 2 || es[1].IP != "203.0.113.2" || !es[1].At.Equal(now) {
+		t.Errorf("record: %+v", es)
+	}
+	blockRateMu.Lock()
+	left := blockRateUnkept[attackStateDir]
+	blockRateMu.Unlock()
+	if len(left) != 0 { // written: no longer held in memory
+		t.Errorf("still unkept after the write: %+v", left)
+	}
 }

@@ -15,7 +15,8 @@ Chinese for the zh-TW pages; keep the two in step.
   still show, and pressing one is refused. `block_ip` at the server's terminal is counted but
   never refused. A block is counted once made (one that fails is not), an address blocked again
   within a day once. A count that cannot be read refuses Telegram's requests, saying how to
-  repair it, and lets the terminal block with a warning. This limits only how many blocks
+  repair it, and lets the terminal block with a warning; one that cannot be written refuses them
+  until it can, the blocks made meanwhile then counted. This limits only how many blocks
   Shentu makes, not any traffic; 0 is no cap.
 - Linux: `block_ip` now also cuts the TCP connections already made with the address (`ss -K`).
   nft drops its packets from then on, but a connection made before was only paused and went on
