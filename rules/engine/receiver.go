@@ -9,8 +9,9 @@ import (
 // right side of each assignment to it (x = ..., self.x = ..., with or without
 // an annotation), the annotation of a parameter or variable of that name
 // (db: Database), and what a with statement binds it to (with X() as x,
-// async with too). A tuple target (a, b = X, Y) takes the item at its place
-// when both sides have as many items, and nothing otherwise (a, b = f()).
+// async with too). A tuple target (a, b = X, Y, nested or with a trailing
+// comma too) takes the item at its place when both sides have as many items,
+// and nothing otherwise (a, b = f()); (a) = X is a = X.
 // self.x and cls.x are kept as "self.x". The receiver condition of [[args]]
 // follows a receiver back through these.
 func recvDefs(toks []Token) map[string][][]Token {
@@ -146,63 +147,124 @@ func splitTopEnd(line []Token, j int) bool {
 }
 
 // tupleDefs reads a tuple assignment at a line's start, a, b = X, Y (also
-// self.a, b = ..., (a, b) = (X, Y), [a, b] = [X, Y]): each name takes the
-// item at its place when both sides have as many, none otherwise. The targets
-// are marked in tupled, so the last of them is not read again as b = X, Y.
+// self.a, b = ..., (a, b) = (X, Y), [a, b] = [X, Y], a trailing comma
+// a, b, = X, Y, and a nested target (a, b), c = (X, Y), Z): each name takes
+// the item at its place when both sides have as many, none otherwise. A name
+// alone in brackets, (a) = X, is a = X. The targets are marked in tupled, so
+// the last of them is not read again as b = X, Y.
 func tupleDefs(toks []Token, i int, stmt func(int) []Token, defs map[string][][]Token, tupled map[int]bool) {
-	var keys []string
-	var at []int
-	j, end := i, -1 // end: the bracket that closes (a, b)
-	if toks[i].op("(") || toks[i].op("[") {
-		end = closeOf(toks, i)
-		if end+1 >= len(toks) || !toks[end+1].op("=") {
-			return
-		}
-		j = i + 1
-	}
-	for j < len(toks) {
-		switch {
-		case (toks[j].Text == "self" || toks[j].Text == "cls") && j+2 < len(toks) && toks[j+1].op(".") && toks[j+2].Kind == Ident:
-			keys, at = append(keys, "self."+toks[j+2].Text), append(at, j)
-			j += 3
-		case toks[j].Kind == Ident && !toks[j].word("self") && !toks[j].word("cls") && !(j+1 < len(toks) && toks[j+1].op(".")):
-			keys, at = append(keys, toks[j].Text), append(at, j)
-			j++
-		default:
-			return
-		}
-		if j >= len(toks) || toks[j].Line != toks[i].Line {
-			return
-		}
-		if end >= 0 && j == end || end < 0 && toks[j].op("=") {
-			break
-		}
-		if !toks[j].op(",") {
-			return
-		}
-		if j++; end >= 0 && j == end {
-			break // (a, b,) =
-		}
-	}
-	if end >= 0 {
-		j = end + 1
-	}
-	if len(keys) < 2 || j+1 >= len(toks) || !toks[j].op("=") {
+	tg, j, ok := tupleTargets(toks, i, -1, toks[i].Line)
+	if !ok || j+1 >= len(toks) || !toks[j].op("=") || !tg.tuple && len(tg.sub) != 1 {
 		return
 	}
-	for _, k := range at {
-		tupled[k] = true
+	if !tg.tuple && tg.sub[0].key != "" && !toks[i].op("(") {
+		return // a = X, self.a = X: read where the name is
 	}
-	rhs := stripParens(stmt(j + 1))
-	if len(rhs) >= 2 && rhs[0].op("[") && closeOf(rhs, 0) == len(rhs)-1 {
+	tg.mark(tupled)
+	tg.bind(stripParens(stmt(j+1)), defs)
+}
+
+// tupleTarget is one target of an assignment: a name (key, at its token) or
+// a bracketed list of targets (sub); tuple says the list has a comma, so
+// (a) is the name a and (a,) a tuple of one.
+type tupleTarget struct {
+	key   string
+	at    int
+	sub   []tupleTarget
+	tuple bool
+}
+
+// tupleTargets reads the targets from toks[i] up to the bracket closing at
+// end (-1: up to "=" on the line), returning the list, where it stopped and
+// whether every item is a name, self.x or a bracketed list of such.
+func tupleTargets(toks []Token, i, end, line int) (tupleTarget, int, bool) {
+	var tg tupleTarget
+	j := i
+	for {
+		if j >= len(toks) || toks[j].Line != line {
+			return tg, j, false
+		}
+		switch {
+		case toks[j].op("(") || toks[j].op("["):
+			c := closeOf(toks, j)
+			if c < 0 || c >= len(toks) {
+				return tg, j, false
+			}
+			sub, k, ok := tupleTargets(toks, j+1, c, line)
+			if !ok || k != c {
+				return tg, j, false
+			}
+			if toks[j].op("[") {
+				sub.tuple = true // [a] = [X] unpacks a list of one
+			} else if !sub.tuple && len(sub.sub) == 1 {
+				sub = sub.sub[0] // (a) is a
+			}
+			tg.sub = append(tg.sub, sub)
+			j = c + 1
+		case (toks[j].Text == "self" || toks[j].Text == "cls") && j+2 < len(toks) && toks[j+1].op(".") && toks[j+2].Kind == Ident:
+			tg.sub = append(tg.sub, tupleTarget{key: "self." + toks[j+2].Text, at: j})
+			j += 3
+		case toks[j].Kind == Ident && !toks[j].word("self") && !toks[j].word("cls") && !(j+1 < len(toks) && toks[j+1].op(".")):
+			tg.sub = append(tg.sub, tupleTarget{key: toks[j].Text, at: j})
+			j++
+		default:
+			return tg, j, false
+		}
+		if j < len(toks) && (end >= 0 && j == end || end < 0 && toks[j].op("=")) {
+			return tg, j, true
+		}
+		if j >= len(toks) || !toks[j].op(",") {
+			return tg, j, false
+		}
+		tg.tuple = true
+		if j++; j < len(toks) && (end >= 0 && j == end || end < 0 && toks[j].op("=")) {
+			return tg, j, true // a, b, =
+		}
+	}
+}
+
+func (tg tupleTarget) mark(tupled map[int]bool) {
+	if tg.key != "" {
+		tupled[tg.at] = true
+	}
+	for _, s := range tg.sub {
+		s.mark(tupled)
+	}
+}
+
+// bind gives each name of tg the item of rhs at its place: a name the whole
+// of rhs, a list rhs's items one by one when there are as many (a trailing
+// comma, X, Y, adds none), its names nothing otherwise.
+func (tg tupleTarget) bind(rhs []Token, defs map[string][][]Token) {
+	if tg.key != "" {
+		defs[tg.key] = append(defs[tg.key], rhs)
+		return
+	}
+	if !tg.tuple && len(tg.sub) == 1 {
+		tg.sub[0].bind(rhs, defs)
+		return
+	}
+	rhs = stripParens(rhs)
+	list := len(rhs) >= 2 && rhs[0].op("[") && closeOf(rhs, 0) == len(rhs)-1
+	if list {
 		rhs = rhs[1 : len(rhs)-1]
 	}
 	items := splitTop(rhs, isComma)
-	if len(items) != len(keys) {
+	if n := len(items); n > 1 && len(items[n-1]) == 0 {
+		items = items[:n-1]
+	}
+	// a, = f() unpacks what f returns: one item counts only when rhs is a
+	// tuple or a list (X, or [X])
+	if len(items) != len(tg.sub) || len(items) == 1 && !list && len(splitTop(rhs, isComma)) == 1 {
 		return
 	}
-	for n, key := range keys {
-		defs[key] = append(defs[key], items[n])
+	for n := range tg.sub {
+		if len(items[n]) == 0 {
+			return
+		}
+	}
+	for n, s := range tg.sub {
+		s.bind(items[n], defs)
 	}
 }
 
