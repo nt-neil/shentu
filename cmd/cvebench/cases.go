@@ -67,7 +67,7 @@ type FixFile struct {
 
 var (
 	ecosystems = map[string]string{"wordpress-plugin": "php", "composer": "php", "pypi": "python", "npm": "js", "github": "ts"}
-	classes    = map[string]bool{"sqli": true, "cmdi": true, "code-eval": true, "deserialization": true, "path-traversal": true, "xss": true, "ssrf": true, "open-redirect": true, "xxe": true, "ldapi": true, "nosqli": true, "file-upload": true, "weak-crypto": true, "hardcoded-secret": true, "crlf": true, "verify-off": true} // ldapi: LDAP injection, nosqli: NoSQL operator injection, file-upload: dangerous file type accepted, weak-crypto: broken algorithm or hash, hardcoded-secret: credential in source, crlf: a line break written into a line-based format, verify-off: a signature check turned off or chosen by the input
+	classes    = map[string]bool{"sqli": true, "cmdi": true, "code-eval": true, "deserialization": true, "path-traversal": true, "xss": true, "ssrf": true, "open-redirect": true, "xxe": true, "ldapi": true, "nosqli": true, "file-upload": true, "weak-crypto": true, "hardcoded-secret": true, "crlf": true, "verify-off": true} // ldapi: LDAP injection, nosqli: NoSQL operator injection, file-upload: dangerous file type accepted, weak-crypto: broken algorithm or hash, hardcoded-secret: credential in source, crlf: a line break written into a line-based format, verify-off: a signature or certificate check turned off or chosen by the input
 	idRe       = regexp.MustCompile(`^(CVE-\d{4}-\d{4,}|GHSA(-[23456789cfghjmpqrvwx]{4}){3})$`)
 	versionRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*$`)
 	tagRe      = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._-]*/)?[A-Za-z0-9][A-Za-z0-9._+-]*@[0-9][A-Za-z0-9._+-]*$`) // monorepo tags: name@1.2.3
@@ -115,9 +115,10 @@ func loadCases(dir string) ([]Case, error) {
 }
 
 // githubLangs are the languages a github case may name: a project on GitHub
-// with release tags and no registry package, in any of the scanned languages
-// but PHP (which composer covers).
-var githubLangs = map[string]bool{"ts": true, "js": true, "python": true}
+// with release tags and no registry package, in any of the scanned languages.
+// A PHP case goes to composer when Packagist holds both releases; github is for
+// a project whose releases are only tags there.
+var githubLangs = map[string]bool{"ts": true, "js": true, "python": true, "php": true}
 
 // fileFits reports whether a file of language l (engine.LangOf) can be a fix
 // file or sink of a case in lang: its own language, or the JSX form of it

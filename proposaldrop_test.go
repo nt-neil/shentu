@@ -60,9 +60,13 @@ func TestParseReportDropReasons(t *testing.T) {
 	if r := parseReport("incident", "no JSON here"); r.written != -1 {
 		t.Errorf("an unreadable report wrote %d proposals, want -1 (unknown)", r.written)
 	}
-	onPlatform(t, "darwin") // block_ip is Linux only: the attack role cannot propose here
+	onPlatform(t, "openbsd") // no block_ip there: the attack role cannot propose
 	if r := parseReport("attack", `{"status":"complete","findings":[],"proposals":[`+many[0]+`]}`); len(r.dropped) != 1 || r.dropped[0].Reason != dropRole {
-		t.Errorf("darwin attack proposal: %+v", r.dropped)
+		t.Errorf("openbsd attack proposal: %+v", r.dropped)
+	}
+	onPlatform(t, "darwin") // M3: macOS blocks with pf, so it can propose
+	if r := parseReport("attack", `{"status":"complete","findings":[],"proposals":[`+many[0]+`]}`); len(r.dropped) != 0 || len(r.Proposals) != 1 {
+		t.Errorf("darwin attack proposal: kept %d dropped %+v", len(r.Proposals), r.dropped)
 	}
 }
 
@@ -159,7 +163,7 @@ func TestParseReportUncheckedWhy(t *testing.T) {
 	if len(r.why) != 1 || r.why[0].Reason != uncheckedFindingsCut {
 		t.Errorf("cut: %+v", r.why)
 	}
-	onPlatform(t, "darwin") // the incident role is closed there: every tool not run
+	onPlatform(t, "freebsd") // the incident role is closed there: every tool not run
 	a := &agent{cfg: &Config{}, llm: &llmClient{}, env: &tools.Env{}, log: &auditLog{}}
 	rep := a.runSub(context.Background(), "x", subTask{Role: "incident"}, 1000)
 	if len(rep.why) != len(rep.Unchecked) || len(rep.why) == 0 || rep.why[0].Reason != uncheckedNotAvailable || rep.why[0].Tool == "" {

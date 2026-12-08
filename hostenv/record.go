@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -34,7 +35,7 @@ type fixture struct {
 }
 
 type entry struct {
-	Op        string    `json:"op"` // file, dir, link, stat, lstat, cmd
+	Op        string    `json:"op"` // file, gunzip (a gzip file's text), dir, link, stat, lstat, cmd
 	Path      string    `json:"path,omitempty"`
 	Argv      []string  `json:"argv,omitempty"`
 	Err       string    `json:"err,omitempty"` // not_exist, permission, truncated, timeout, not_allowed, other:<text>
@@ -47,6 +48,11 @@ type entry struct {
 	Stat      *FileStat `json:"stat,omitempty"`
 
 	data []byte // blob contents while in memory
+	// How fully it was read, while recording (put keeps the fuller of two
+	// reads of one key): limit is the cap asked for (0: none), cut that
+	// the answer was cut short.
+	limit int64
+	cut   bool
 }
 
 func (e *entry) key() string {
@@ -100,6 +106,8 @@ func codeErr(code, path string) error {
 		return ErrNotRegular
 	case code == "no_stat":
 		return ErrNoStat
+	case code == "unmaskable":
+		return fmt.Errorf("%w: %s (a binary plist that could not be masked)", ErrNotRecorded, path)
 	}
 	return errors.New(strings.TrimPrefix(code, "other:"))
 }
@@ -112,16 +120,47 @@ type Recorder struct {
 	info  SourceInfo
 	mu    sync.Mutex
 	got   map[string]*entry
+	ran   map[string]*ranCall // a command's one run, as returned
+}
+
+// ranCall is a command's one run: callers that come while it runs wait
+// for it (S-397-1), so the fixture keeps the answer every caller got.
+type ranCall struct {
+	done chan struct{}
+	res  CmdResult
+	err  error
 }
 
 func NewRecorder(inner Source) *Recorder {
-	return &Recorder{Inner: inner, info: inner.Info(), got: map[string]*entry{}}
+	return &Recorder{Inner: inner, info: inner.Info(), got: map[string]*entry{}, ran: map[string]*ranCall{}}
 }
 
+// put keeps the first answer to a request: the facts returned from a
+// recording are built from it, and a later read of the same thing (the
+// survey after Collect) must not replace what they saw. A fuller read of
+// the same file or folder (not cut short, or a larger cap: ReadFile after
+// ReadFileMax(p, 4096)) does replace it, since a replay answers both from
+// one entry.
 func (r *Recorder) put(e *entry) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.got[e.key()] = e
+	e.cut = e.cut || e.Truncated || e.Err == "truncated"
+	if old, ok := r.got[e.key()]; !ok || fuller(e, old) {
+		r.got[e.key()] = e
+	}
+}
+
+func fuller(e, old *entry) bool {
+	if e.cut != old.cut {
+		return old.cut
+	}
+	capOf := func(x *entry) int64 {
+		if x.limit <= 0 {
+			return math.MaxInt64
+		}
+		return x.limit
+	}
+	return capOf(e) > capOf(old)
 }
 
 func (r *Recorder) Info() SourceInfo { return r.info }
@@ -161,7 +200,7 @@ func (r *Recorder) Lstat(path string) (FileStat, error) {
 // ReadFileNoFollowMax records under the same key as ReadFile.
 func (r *Recorder) ReadFileNoFollowMax(path string, max int64) ([]byte, error) {
 	b, err := ReadFileNoFollowMax(r.Inner, path, max)
-	r.put(&entry{Op: "file", Path: path, Err: errCode(err), data: b})
+	r.put(&entry{Op: "file", Path: path, Err: errCode(err), data: b, limit: max})
 	return b, err
 }
 
@@ -169,14 +208,14 @@ func (r *Recorder) ReadFileNoFollowMax(path string, max int64) ([]byte, error) {
 // same key as ReadFile.
 func (r *Recorder) ReadFileIfSameMax(path string, want FileStat, max int64) ([]byte, error) {
 	b, err := ReadFileIfSameMax(r.Inner, path, want, max)
-	r.put(&entry{Op: "file", Path: path, Err: errCode(err), data: b})
+	r.put(&entry{Op: "file", Path: path, Err: errCode(err), data: b, limit: max})
 	return b, err
 }
 
 // ReadFileMax records under the same key as ReadFile.
 func (r *Recorder) ReadFileMax(path string, max int64) ([]byte, error) {
 	b, err := ReadFileMax(r.Inner, path, max)
-	r.put(&entry{Op: "file", Path: path, Err: errCode(err), data: b})
+	r.put(&entry{Op: "file", Path: path, Err: errCode(err), data: b, limit: max})
 	return b, err
 }
 
@@ -198,7 +237,7 @@ func (r *Recorder) ReadDir(path string) ([]string, error) {
 // those (it cannot tell there were more).
 func (r *Recorder) ReadDirMax(path string, n int) ([]string, bool, error) {
 	names, more, err := ReadDirMax(r.Inner, path, n)
-	r.put(&entry{Op: "dir", Path: path, Err: errCode(err), Names: names})
+	r.put(&entry{Op: "dir", Path: path, Err: errCode(err), Names: names, limit: int64(n), cut: more})
 	return names, more, err
 }
 
@@ -208,20 +247,44 @@ func (r *Recorder) Readlink(path string) (string, error) {
 	return t, err
 }
 
+// once runs a command the first time it is asked for (raw: unmasked) and
+// answers later asks from that first answer, as a replay does: the facts
+// of a recording are then built from the one output the fixture keeps
+// (netstat read for the listeners and again for the connections gave two
+// counts, and the replay the first one's).
+func (r *Recorder) once(ctx context.Context, argv []string, raw bool, run func() (CmdResult, error), keep func(CmdResult, error)) (CmdResult, error) {
+	k := fmt.Sprint(raw, "\x00", (&entry{Op: "cmd", Argv: argv}).key())
+	r.mu.Lock()
+	if c, ok := r.ran[k]; ok {
+		r.mu.Unlock()
+		<-c.done
+		return c.res, c.err
+	}
+	c := &ranCall{done: make(chan struct{})}
+	r.ran[k] = c
+	r.mu.Unlock()
+	defer close(c.done)
+	c.res, c.err = run()
+	keep(c.res, c.err)
+	return c.res, c.err
+}
+
 func (r *Recorder) Run(ctx context.Context, argv []string) (CmdResult, error) {
-	res, err := r.Inner.Run(ctx, argv)
+	return r.once(ctx, argv, false, func() (CmdResult, error) { return r.Inner.Run(ctx, argv) }, func(res CmdResult, err error) { r.keepRun(argv, res, err) })
+}
+
+func (r *Recorder) keepRun(argv []string, res CmdResult, err error) {
 	r.put(&entry{Op: "cmd", Argv: append([]string(nil), argv...), Err: errCode(err), data: res.Stdout,
 		ExitCode: res.ExitCode, Stderr: res.Stderr, Truncated: res.Truncated})
-	return res, err
 }
 
 // RunUnmasked passes the output as written on and keeps it masked, line by
 // line, for the fixture.
 func (r *Recorder) RunUnmasked(ctx context.Context, argv []string) (CmdResult, error) {
-	res, err := RunUnmasked(ctx, r.Inner, argv)
-	r.put(&entry{Op: "cmd", Argv: append([]string(nil), argv...), Err: errCode(err), data: maskLines(res.Stdout),
-		ExitCode: res.ExitCode, Stderr: MaskSecrets(res.Stderr), Truncated: res.Truncated})
-	return res, err
+	return r.once(ctx, argv, true, func() (CmdResult, error) { return RunUnmasked(ctx, r.Inner, argv) }, func(res CmdResult, err error) {
+		r.put(&entry{Op: "cmd", Argv: append([]string(nil), argv...), Err: errCode(err), data: maskLines(res.Stdout),
+			ExitCode: res.ExitCode, Stderr: MaskSecrets(res.Stderr), Truncated: res.Truncated})
+	})
 }
 
 // Save writes the recording after passing it through m (nil: secrets only,

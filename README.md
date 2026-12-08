@@ -19,7 +19,7 @@ Suggested: block 203.0.113.7 for 24h; switch SSH to key-only login.
 > Block it.
 
 ⚠️  block_ip wants to run:
-    nft add element inet shentu block4 { 203.0.113.7 timeout 86400s }   # SSH brute force
+    nft add element inet shentu block4 { 203.0.113.7 timeout 86400s }; ss -K dst 203.0.113.7   # SSH brute force
 Allow? [y/N] y
 Blocked 203.0.113.7 until tomorrow 09:14. To undo: "unblock 203.0.113.7".
 ```
@@ -125,6 +125,19 @@ does not install Ollama; there is no MSI, and the binary is not code-signed: Sma
 flag it, because it reads the event log, autostart keys and WMI subscriptions as malware
 scanners do. Check the zip against `checksums.txt` and with
 `gh attestation verify shentu_windows_amd64.zip --repo nt-neil/shentu`.
+
+### macOS
+
+macOS 15 and later (Apple silicon and Intel), checked on GitHub-hosted macos-15 runners:
+`curl -fsSL https://github.com/nt-neil/shentu/releases/latest/download/install.sh | sudo sh`, or
+`sudo ./install.sh` in the unpacked `shentu_darwin_arm64.tar.gz` (or `_amd64`). It puts `shentu` in
+`/usr/local/shentu/bin` and starts `sudo /usr/local/shentu/bin/shentu setup`, which turns on the
+patrol, the daily report and the bot as LaunchDaemons. Run it with sudo by that full path:
+`/usr/local/bin` may belong to a user (Homebrew), who could replace the link there. The read-only survey, patrol, daily report and bot work, and blocking IPs
+with pf (setup asks to turn pf on; a block is lifted up to 30 minutes late);
+web attack detection reads Homebrew's nginx and Apache logs, as unverified sources (reported, never enough
+alone to block). The binary is not signed or notarized.
+Step by step: [packaging/macos/INSTALL.md](packaging/macos/INSTALL.md).
 
 **Which model should I use?** [Choosing a model](docs/models.md) compares 14 models on the same
 planted intrusion, on speed, correctness, completion, prompt-injection resistance and cost

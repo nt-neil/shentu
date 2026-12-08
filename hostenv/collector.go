@@ -26,6 +26,10 @@ func ForOS(goos string) Collector {
 		return DarwinCollector{}
 	case "windows":
 		return WindowsCollector{}
+	case "freebsd":
+		return FreeBSDCollector{}
+	case "openbsd":
+		return OpenBSDCollector{}
 	}
 	return Unsupported{GOOS: goos}
 }

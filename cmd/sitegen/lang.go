@@ -23,7 +23,7 @@ var classNames = map[string][2]string{
 	"weak-crypto":      {"Weak cryptography", "弱加密"},
 	"hardcoded-secret": {"Hard-coded credentials", "寫死的憑證"},
 	"crlf":             {"CRLF / line injection", "CRLF 換行注入"},
-	"verify-off":       {"Signature check turned off", "跳過簽章驗證"},
+	"verify-off":       {"Signature or certificate check turned off", "跳過簽章或憑證驗證"},
 	// bench groups
 	"all":         {"All", "全部"},
 	"rule source": {"Rule source", "規則依據的案例"},

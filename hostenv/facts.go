@@ -88,7 +88,26 @@ type Facts struct {
 	Protections  Obs[Protections]         `json:"protections"`
 	AuthEvents   Obs[AuthEvents]          `json:"auth_events"`
 	Web          Obs[Web]                 `json:"web"`
+	// Connections is filled on macOS only (M2, plan 743e09 item 3); nil,
+	// and left out, elsewhere.
+	Connections *Obs[Connections] `json:"connections,omitempty"`
 }
+
+// Connections are the established TCP connections, counted: how many, by
+// remote address, and by the listener port they came in to. No process,
+// command line or user.
+type Connections struct {
+	Established    int            `json:"established"`
+	ByRemote       map[string]int `json:"by_remote,omitempty"`        // the MaxConnRemotes busiest addresses
+	OtherRemote    int            `json:"other_remote,omitempty"`     // connections to every other address
+	ByLocalPort    map[string]int `json:"by_local_port,omitempty"`    // "22", "443": inbound, to a TCP listener's port (the MaxConnRemotes busiest)
+	OtherLocalPort int            `json:"other_local_port,omitempty"` // inbound to every other listener port
+	Outbound       int            `json:"outbound,omitempty"`         // from a local port no TCP listener has: made from this Mac
+}
+
+// MaxConnRemotes is how many remote addresses, and listener ports,
+// Connections names.
+const MaxConnRemotes = 50
 
 type CollectorInfo struct {
 	Name    string `json:"name"`
@@ -227,6 +246,16 @@ type RemoteAccess struct {
 	RDP   Obs[RDPConfig]   `json:"rdp"`
 	WinRM Obs[WinRMConfig] `json:"winrm"`
 	SMB   Obs[SMBConfig]   `json:"smb"`
+	// ScreenSharing is filled on macOS only; nil, and left out, elsewhere.
+	ScreenSharing *Obs[ScreenSharing] `json:"screen_sharing,omitempty"`
+}
+
+// ScreenSharing is macOS's remote screen: Screen Sharing (VNC, tcp 5900,
+// a socket launchd holds) and Remote Management (Apple Remote Desktop:
+// the ARDAgent process, udp/tcp 3283).
+type ScreenSharing struct {
+	ScreenSharing    bool `json:"screen_sharing"`
+	RemoteManagement bool `json:"remote_management"`
 }
 
 type SSHConfig struct {
@@ -242,6 +271,17 @@ type SSHConfig struct {
 	// (a file or folder not read, past the caps, an Include with a %-token
 	// or ~). Linux only; empty elsewhere.
 	Match string `json:"match,omitempty"`
+	// MatchPassword says whether a Match block lets some user log in with
+	// a password, by the rule of SSHPasswordLogin (a setting a block does
+	// not set is the global one): "yes", "no", or "unknown" (a block with
+	// an Include, a setting unknown, Match "unknown"). Empty without a
+	// Match block. Linux and FreeBSD only.
+	MatchPassword string `json:"match_password,omitempty"`
+	// MatchUnread says what kept MatchPassword or Match "unknown": a Match
+	// block with an Include ("<file>: <Match line>: Include <path>"), an
+	// Include with a %-token or ~ ("<file>: Include <path>"). Files not
+	// read are in Unread.
+	MatchUnread []string `json:"match_unread,omitempty"`
 }
 
 type RDPConfig struct {

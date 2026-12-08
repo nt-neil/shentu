@@ -32,6 +32,7 @@ type stmt struct {
 	els   []*stmt
 	loop  string // "for" (init; cond; step), "each" (PHP foreach), "in" (for-in/of, Python for), "while"
 	alt   bool   // block: an else path (for/while else, match case) that may not run
+	class bool   // block: a JavaScript class body (declarations, routes.go)
 	fn    *fn
 
 	handlers   [][]*stmt // try: catch / except bodies
@@ -53,6 +54,7 @@ type fn struct {
 	traits []string // PHP traits the class uses (use T;) before the method
 	uses   []Token  // PHP closure: the variables of use (...), as written (sharedOf)
 	arrow  bool     // PHP fn (...) => ...: sees the enclosing scope by value
+	prop   string   // JavaScript method shorthand in an object literal: its key ({ run(a) {...} }: "run"), which the tokens no longer hold
 }
 
 func parse(lang string, toks []Token, b *budget) []*stmt {
@@ -504,7 +506,7 @@ func (p *braceParser) classStmt() *stmt {
 		}
 		return &stmt{kind: sBlock, body: body}
 	}
-	return &stmt{kind: sBlock, body: p.nested(p.classBody)}
+	return &stmt{kind: sBlock, class: true, body: p.nested(p.classBody)}
 }
 
 // classBody parses JavaScript class members up to the closing "}".
@@ -743,9 +745,14 @@ func (p *braceParser) funcLiteral(out *[]Token) (*fn, bool) {
 		if end+1 >= len(p.t) || !p.t[end+1].op("{") {
 			return nil, false
 		}
+		key := p.t[p.i]
 		*out = o[:n]
 		p.i++
-		return p.funcRest(false), true
+		f := p.funcRest(false)
+		if f != nil && key.Kind != Num {
+			f.prop = key.Text
+		}
+		return f, true
 	}
 	return nil, false
 }

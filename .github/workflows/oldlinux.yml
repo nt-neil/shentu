@@ -1,0 +1,156 @@
+name: oldlinux
+
+# Debian 11, Ubuntu 20.04, Rocky Linux 8 and AlmaLinux 8 in containers on
+# GitHub's runners (official images, pinned by digest): the release
+# packages install, the units pass systemd-analyze, block_ip's nft commands
+# work with that nft, and hostfacts records a fixture of each (uploaded for
+# review, not committed automatically). No systemd or journald runs in a
+# container: those are checked on VMs.
+on:
+  push:
+    branches: [plat-v06-oldlinux]
+  pull_request:
+    branches: [integ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.3" # go.mod's toolchain line
+      - uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      - name: release snapshot (nothing is published)
+        uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean
+      - name: hostfacts and the tools test binary
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          mkdir -p out
+          go build -trimpath -o out/hostfacts ./cmd/hostfacts
+          go test -c -trimpath -o out/tools.test ./tools
+          ls dist
+          # the amd64 packages (rpm may name it amd64 or x86_64), one of each
+          for ext in deb rpm; do
+            f=$(find dist -maxdepth 1 -name "*.$ext" | grep -E 'amd64|x86_64' | head -1)
+            [ -n "$f" ] || { echo "no amd64 .$ext"; exit 1; }
+            cp "$f" out/
+          done
+          ls -l out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: oldlinux-bin
+          path: out/
+          retention-days: 1
+
+  distro:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: debian11
+            image: debian@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9 # debian:11
+            eco: "Debian:11"
+          - name: ubuntu2004
+            image: ubuntu@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214 # ubuntu:20.04
+            eco: "Ubuntu:20.04:LTS"
+          - name: rocky8
+            image: rockylinux@sha256:bb506c7fb739275cb4af329f8ff21c558af43b4398bf1bb3d93ae417dac92732 # rockylinux:8
+            eco: "Rocky Linux:8"
+          - name: alma8
+            image: almalinux@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342 # almalinux:8
+            eco: "AlmaLinux:8"
+    container:
+      image: ${{ matrix.image }}
+      # IPv6 on, for TestNFTCutLive's IPv6 connection (Docker turns it off in a container by default)
+      options: --cap-add NET_ADMIN --sysctl net.ipv6.conf.all.disable_ipv6=0 --sysctl net.ipv6.conf.lo.disable_ipv6=0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: packages the checks read (as an admin would have them)
+        run: |
+          if command -v apt-get > /dev/null; then
+            export DEBIAN_FRONTEND=noninteractive
+            # Debian 11's security updates moved to archive.debian.org (past
+            # its LTS: deb.debian.org's pool answers 404).
+            . /etc/os-release
+            if [ "$ID" = debian ] && [ "$VERSION_ID" = 11 ]; then
+              sed -i 's#http://deb.debian.org/debian-security#http://archive.debian.org/debian-security#' /etc/apt/sources.list
+            fi
+            apt-get update -qq
+            apt-get install -y -qq nftables openssh-server nginx systemd ca-certificates iproute2 > /dev/null
+          else
+            dnf install -y -q nftables openssh-server nginx systemd procps-ng iproute firewalld > /dev/null
+          fi
+          nft --version
+          systemctl --version | head -1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: the release package installs
+        run: |
+          if command -v apt-get > /dev/null; then
+            apt-get install -y -qq ./bin/*.deb > /dev/null
+          else
+            dnf install -y -q ./bin/*.rpm > /dev/null
+          fi
+          shentu version || shentu --version
+          ls /etc/systemd/system/shentu-*
+      - name: systemd-analyze verify (the units' directives on this systemd)
+        run: |
+          bad='Unknown (lvalue|key name|section)|Failed to parse|Invalid|unknown'
+          # the check itself: a made-up directive must be reported
+          mkdir -p /tmp/neg && sed 's/^\[Service\]$/[Service]\nNoSuchDirective=1/' /etc/systemd/system/shentu-patrol.service > /tmp/neg/shentu-neg.service
+          systemd-analyze verify /tmp/neg/shentu-neg.service > neg.txt 2>&1 || true
+          grep -qE "$bad" neg.txt || { echo "FAIL: verify does not report an unknown directive here"; cat neg.txt; exit 1; }
+          systemd-analyze verify /etc/systemd/system/shentu-*.service /etc/systemd/system/shentu-*.timer > verify.txt 2>&1 || true
+          echo "--- verify output (empty is clean):"; cat verify.txt
+          if grep -E "$bad" verify.txt; then
+            echo "FAIL: a directive this systemd does not know"; exit 1
+          fi
+      - name: block_ip's nft commands on this nft
+        run: |
+          chmod +x bin/tools.test
+          SHENTU_LIVE_NFT=1 ./bin/tools.test -test.v -test.count=1 -test.run '^(TestNFTLive|TestNFTCutLive)$'
+      - name: firewalld reload and shentu's table (EL8; an observation)
+        if: ${{ startsWith(matrix.name, 'rocky') || startsWith(matrix.name, 'alma') }}
+        continue-on-error: true
+        run: |
+          mkdir -p /run/dbus
+          dbus-daemon --system --fork
+          firewalld --nofork --nopid > firewalld.log 2>&1 &
+          for _ in $(seq 1 30); do firewall-cmd --state > /dev/null 2>&1 && break; sleep 1; done
+          firewall-cmd --state || { echo "firewalld did not start in the container"; cat firewalld.log; exit 1; }
+          SHENTU_LIVE_NFT=1 SHENTU_LIVE_FIREWALLD=1 ./bin/tools.test -test.v -test.count=1 -test.run '^TestNFTLive$' | tee firewalld-test.txt
+          grep FIREWALLD firewalld-test.txt
+      - name: hostfacts fixture and the feed
+        run: |
+          chmod +x bin/hostfacts
+          ./bin/hostfacts -record fixture > /dev/null
+          ./bin/hostfacts -replay fixture > replayed.json
+          grep -qF '"${{ matrix.eco }}"' replayed.json || { echo "FAIL: feed is not ${{ matrix.eco }}"; grep -n '"feed"' -A6 replayed.json; exit 1; }
+          echo "feed ${{ matrix.eco }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: hostfacts-fixture-${{ matrix.name }}
+          path: |
+            fixture/
+            replayed.json
+          retention-days: 1

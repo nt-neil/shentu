@@ -1,0 +1,283 @@
+name: freebsd
+
+# BSD F1 (plan 743e09): host facts read as root in a throwaway FreeBSD
+# 14.5 VM; F3: shentu service installed, run and removed there; F4: pf
+# turned on with consent, blocks on lo0, put back as it was (QEMU on an Ubuntu runner; 14.x is the supported line, an EOL
+# release is handled as old Linux ones are, separately). Fixtures are
+# recorded only here, uploaded for review and never committed
+# automatically. vmactions/freebsd-vm is third-party: pinned to a full
+# commit, no secrets reach it.
+on:
+  push:
+    branches: [integ]
+  pull_request:
+    branches: [integ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  facts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.3" # go.mod's toolchain line
+      - name: build for FreeBSD
+        run: |
+          GOOS=freebsd GOARCH=amd64 go build -trimpath -o hostfacts ./cmd/hostfacts
+          GOOS=freebsd GOARCH=amd64 go test -c -o hostenv.test ./hostenv
+      - name: facts as root in FreeBSD 14.5, recorded
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        with:
+          release: "14.5"
+          usesh: true
+          sync: rsync
+          run: |
+            set -e
+            freebsd-version -ku
+            case "$(freebsd-version -u)" in 14.5-*) ;; *) echo "FAIL: not FreeBSD 14.5"; exit 1 ;; esac
+            (cd hostenv && ../hostenv.test -test.run 'FreeBSD|CollectorAllowlists' -test.count=1) # testdata is relative to the package
+            # F2: the vulnerability database, and one package pkg audit must
+            # find: an old sudo registered by name and version only (no files),
+            # in this throwaway VM (VuXML: CVE-2021-3156, on CISA's KEV list)
+            pkg audit -F -q || true
+            ls -l /var/db/pkg/vuln.xml
+            printf '%s\n' 'name: sudo' 'version: "1.8.31"' 'origin: security/sudo' 'comment: shentu CI placeholder' \
+              'desc: shentu CI placeholder, no files' 'maintainer: nobody@example.org' 'www: https://example.org' 'prefix: /usr/local' > /tmp/sudo.ucl
+            pkg register -M /tmp/sudo.ucl
+            pkg audit sudo && { echo "FAIL: pkg audit did not find the old sudo"; exit 1; } || true
+            pkg audit --raw=json-compact > audit.json || true
+            head -c 600 audit.json; echo
+            # the image's hostname is "freebsd": masked, it would also rename
+            # /bin/freebsd-version in the fixture's command keys
+            hostname shentu-ci
+            # a listener with a space in its name, on an IPv4-and-IPv6
+            # socket (tcp46: v6only off), for sockstat's rarer lines
+            sysctl net.inet6.ip6.v6only=0
+            cp /usr/bin/nc "/tmp/my daemon"
+            "/tmp/my daemon" -6 -l 4446 > /dev/null 2>&1 &
+            nc_pid=$!
+            sleep 1
+            sockstat -46l
+            # F4: one failed SSH login in auth.log, from a documentation
+            # address (RFC 5737), for auth_events; the fixture must hold it
+            # masked (S-396-7)
+            logger -p auth.info -t 'sshd[4242]' 'Failed password for invalid user nosuch from 203.0.113.9 port 50000 ssh2'
+            sleep 1
+            grep -c 203.0.113.9 /var/log/auth.log
+            ./hostfacts -record fixture > live.json
+            ./hostfacts -replay fixture > replayed.json
+            kill "$nc_pid"
+            chmod -R a+rX fixture live.json replayed.json
+      - name: check the facts
+        run: |
+          # Live and replay compared whole: only the time, the VM's own
+          # address (masked as 10.0.0.1), the key fingerprint (the action's
+          # key, masked to a placeholder) and the failed logins' source
+          # addresses (masked; their counts are compared) differ by design.
+          for f in live.json replayed.json; do
+            jq -S 'del(.collected_at) | (.ssh_keys.value[]?.keys[]?.fingerprint) |= "FP"
+              | (.listeners.value[]?.addr) |= (if test("^(0\\.0\\.0\\.0|127\\.0\\.0\\.1|::|::1|fe80::1%lo0)$") then . else "VM" end)
+              | (.auth_events.value.failed_by_source) |= (if type == "object" then (to_entries | map(.value) | sort) else . end)' "$f" > "$f.whole"
+          done
+          diff live.json.whole replayed.json.whole
+          jq -e '.collector.name == "freebsd" and .privilege.value.elevated == true' live.json
+          jq -e '.platform.status == "ok" and (.platform.value.version | startswith("14."))' live.json
+          jq -e '.resources.status == "partial" and .resources.value.mem_total_bytes > 0' live.json # available memory not read
+          jq -e '.accounts.status == "ok" and (.accounts.value | any(.uid == "0"))' live.json
+          jq -e '.processes.status == "ok" and (.processes.value | length) > 5' live.json
+          # sshd listens on 22 (the action reaches the VM through it), owner known
+          jq -e '.listeners.status == "ok" and (.listeners.value | any(.port == 22 and .pid > 0 and .process == "sshd" and .uid == "0"))' live.json
+          jq -e '.remote_access.ssh.status == "ok" or .remote_access.ssh.status == "partial"' live.json
+          # the rarer sockstat line: a name with a space, on a tcp46 socket
+          jq -e '.listeners.value | any(.port == 4446 and .proto == "tcp6" and .process == "my daemon" and .pid > 0)' live.json
+          jq -e '.packages.status == "ok" or .packages.reason == "not_installed"' live.json
+          # F4: auth.log read, unverified, the failed login counted; its
+          # source address is masked in the fixture and in the replay
+          jq -e '.auth_events.status != "not_collected" and .auth_events.value.failed_by_source["203.0.113.9"] >= 1' live.json
+          jq -e '.auth_events.value.failed_by_source["203.0.113.9"] == null' replayed.json
+          # the blobs are inside blobs.tgz: grep sees nothing in gzip, so the
+          # check reads them unpacked (N-400-1), and fails when none came out
+          b="$RUNNER_TEMP/fixture-blobs" && mkdir -p "$b" && tar -xzf fixture/blobs.tgz -C "$b"
+          test "$(find "$b" -type f | wc -l)" -gt 10
+          if grep -rl '203\.0\.113\.9' fixture "$b"; then echo "FAIL: auth.log's source address in the fixture"; exit 1; fi
+          # F2: pkg audit found the old sudo, CVE-2021-3156 among its entries
+          jq -e '.packages.sudo.version == "1.8.31" and (.packages.sudo.issues | tostring | test("CVE-2021-3156"))' audit.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: freebsd14-runner-root-fixture
+          path: |
+            fixture/
+            live.json
+            replayed.json
+            audit.json
+          retention-days: 3
+
+  service:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.3" # go.mod's toolchain line
+      - name: build for FreeBSD
+        run: |
+          GOOS=freebsd GOARCH=amd64 go build -trimpath -o shentu .
+          GOOS=freebsd GOARCH=amd64 go test -c -o shentu.test .
+      - name: service install, start, status, uninstall in FreeBSD 14.5
+        timeout-minutes: 12 # a hang fails here, not at the job's 30
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        with:
+          release: "14.5"
+          usesh: true
+          sync: rsync
+          run: |
+            set -e
+            ./shentu.test -test.run 'FreeBSDService' -test.count=1
+            # the binary where it is installed: root's alone, every folder too
+            install -d -o root -g wheel -m 755 /usr/local/shentu /usr/local/shentu/bin
+            install -o root -g wheel -m 755 shentu /usr/local/shentu/bin/shentu
+            S=/usr/local/shentu/bin/shentu
+            snap() { find /etc /usr/local/etc -print | sort > "$1.files"; sha256 -q /etc/rc.conf > "$1.rcconf"; }
+            snap before
+            "$S" service install
+            "$S" service install --bot
+            for f in /usr/local/etc/cron.d/shentu /usr/local/etc/rc.d/shentu_bot /usr/local/etc/newsyslog.conf.d/shentu.conf /var/log/shentu; do
+              stat -f '%Sp %Su:%Sg %N' "$f"
+            done
+            [ "$(stat -f '%Sp %Su' /var/log/shentu)" = "drwx------ root" ] || { echo "FAIL: log folder"; exit 1; }
+            [ "$(stat -f '%Lp %Su' /usr/local/etc/cron.d/shentu)" = "644 root" ] || { echo "FAIL: cron.d file"; exit 1; }
+            [ "$(stat -f '%Lp %Su' /usr/local/etc/rc.d/shentu_bot)" = "555 root" ] || { echo "FAIL: rc.d script"; exit 1; }
+            [ "$(sysrc -n shentu_bot_enable)" = "YES" ] || { echo "FAIL: rc.conf"; exit 1; }
+            newsyslog -nv 2>&1 | grep '/var/log/shentu/' || { echo "FAIL: newsyslog does not read its file"; exit 1; }
+            sleep 3
+            "$S" service status
+            "$S" service status --bot
+            service shentu_bot status
+            ps -ax -o pid,ppid,user,command | grep '[s]hentu'
+            # S-393-1: cron really runs a job in /usr/local/etc/cron.d (a
+            # test one, every minute, beside Shentu's; removed after)
+            printf '*\t*\t*\t*\t*\troot\tumask 077; exec %s version >> /var/log/shentu/cron-ci.log 2>&1\n' "$S" > /usr/local/etc/cron.d/shentu-ci
+            n=0; until [ -s /var/log/shentu/cron-ci.log ]; do n=$((n+1)); [ $n -le 26 ] || { echo "FAIL: cron did not run the job"; exit 1; }; sleep 5; done
+            cat /var/log/shentu/cron-ci.log
+            rm /usr/local/etc/cron.d/shentu-ci /var/log/shentu/cron-ci.log
+            # N-393-1: rotated by newsyslog, bot.log is written again: daemon
+            # -H reopens it on SIGHUP (the bot, with no token here, exits and
+            # daemon starts it again every 30 seconds, writing a line each time)
+            n=0; until [ -s /var/log/shentu/bot.log ]; do n=$((n+1)); [ $n -le 14 ] || { echo "FAIL: bot.log empty"; exit 1; }; sleep 5; done
+            newsyslog -F -f /usr/local/etc/newsyslog.conf.d/shentu.conf
+            ls -la /var/log/shentu
+            [ -e /var/log/shentu/bot.log.0.bz2 ] || { echo "FAIL: not rotated"; exit 1; }
+            n=0; until [ -s /var/log/shentu/bot.log ]; do n=$((n+1)); [ $n -le 14 ] || { echo "FAIL: bot.log not written after rotation"; exit 1; }; sleep 5; done
+            ls -la /var/log/shentu
+            "$S" service stop --bot
+            if service shentu_bot status; then echo "FAIL: still running after stop"; exit 1; fi
+            "$S" service start --bot
+            sleep 2
+            service shentu_bot status
+            "$S" service uninstall --bot
+            "$S" service uninstall
+            snap after
+            diff before.files after.files
+            cmp before.rcconf after.rcconf
+            [ ! -e /var/run/shentu_bot.pid ] || { echo "FAIL: pid file left"; exit 1; }
+            if ps -ax -o command | grep '[s]hentu'; then echo "FAIL: a process left"; exit 1; fi
+            "$S" service status
+            "$S" service status --bot
+            ls -la /var/log/shentu # logs stay, as on macOS
+
+  pf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.3" # go.mod's toolchain line
+      - name: build for FreeBSD
+        run: |
+          GOOS=freebsd GOARCH=amd64 go build -trimpath -o shentu .
+          GOOS=freebsd GOARCH=amd64 go test -c -o shentu.test .
+          GOOS=freebsd GOARCH=amd64 go test -c -o tools.test ./tools
+      - name: pf with consent, blocks on lo0, uninstall in FreeBSD 14.5
+        timeout-minutes: 12
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        with:
+          release: "14.5"
+          usesh: true
+          sync: rsync
+          run: |
+            set -e
+            ./shentu.test -test.run 'FreeBSDPf' -test.count=1
+            install -d -o root -g wheel -m 755 /usr/local/shentu /usr/local/shentu/bin
+            install -o root -g wheel -m 755 shentu /usr/local/shentu/bin/shentu
+            S=/usr/local/shentu/bin/shentu
+            snap() { find /etc /usr/local/etc -print | sort > "$1.files"; cp /etc/rc.conf "$1.rcconf"; if [ -e /etc/pf.conf ]; then sha256 -q /etc/pf.conf; else echo none; fi > "$1.pfconf"; if pfctl -s info 2>/dev/null | grep -q 'Status: Enabled'; then echo on; else echo off; fi > "$1.pfon"; }
+            snap before
+            cat before.pfconf before.pfon
+            echo "pf_enable from: $(sysrc -n -F -i pf_enable)"
+            "$S" service status --pf
+            "$S" service install --pf
+            "$S" service install --pf # again: nothing changes
+            "$S" service status --pf
+            pfctl -s info | grep 'Status: Enabled'
+            pfctl -s rules | grep -x 'anchor "shentu" all'
+            [ "$(sysrc -n pf_enable)" = "YES" ] || { echo "FAIL: pf_enable"; exit 1; }
+            cat /etc/pf.conf
+            # blocks on lo0 (shentu's pf.conf skips nothing), unblock, the
+            # sweep at a block's end, the anchor emptied
+            (cd tools && env SHENTU_LIVE_FIREWALL=1 SHENTU_FREEBSD_VM=1 ../tools.test -test.run 'TestPfLiveFreeBSD' -test.count=1 -test.v)
+            "$S" service uninstall --pf
+            "$S" service status --pf
+            snap after
+            cat after.pfconf after.pfon
+            diff before.files after.files
+            od -c before.rcconf | tail -3
+            diff before.rcconf after.rcconf || { od -c after.rcconf | tail -3; exit 1; }
+            cmp before.pfconf after.pfconf
+            cmp before.pfon after.pfon
+            [ ! -e /var/log/shentu/.pf-state ] || { echo "FAIL: pf state left"; exit 1; }
+            # N-396-1, S-396-1: pf already on, with the user's rules in
+            # another file (pf_rules) and pf_enable set in rc.conf: install
+            # adds the anchor to that file and keeps its rules running;
+            # /etc/pf.conf is not made; uninstall leaves pf on as it was.
+            O=/usr/local/etc/pf-own.conf
+            printf 'pass all\nblock drop in quick proto tcp from any to any port 9999\n' > "$O"
+            chmod 600 "$O"
+            sysrc pf_rules="$O" pf_enable=YES
+            service pf start
+            pfctl -s rules | grep -q 'port = 9999'
+            snap2() { cp /etc/rc.conf "$1.rc2"; cp "$O" "$1.own"; stat -f %Lp "$O" > "$1.ownmode"; [ ! -e /etc/pf.conf ] || { echo "FAIL: /etc/pf.conf made"; exit 1; }; }
+            snap2 before
+            "$S" service install --pf
+            pfctl -s rules | grep -q 'port = 9999' || { echo "FAIL: the user's rule went"; exit 1; }
+            pfctl -s rules | grep -x 'anchor "shentu" all'
+            tail -3 "$O"
+            [ ! -e /etc/pf.conf ] || { echo "FAIL: /etc/pf.conf made"; exit 1; }
+            "$S" service uninstall --pf
+            "$S" service uninstall --pf # again: nothing left to do
+            pfctl -s info | grep 'Status: Enabled'
+            pfctl -s rules | grep -q 'port = 9999' || { echo "FAIL: the user's rule went"; exit 1; }
+            if pfctl -s rules | grep -q 'anchor "shentu"'; then echo "FAIL: anchor left"; exit 1; fi
+            snap2 after
+            diff before.rc2 after.rc2
+            cmp before.own after.own
+            cmp before.ownmode after.ownmode
+            [ ! -e /var/log/shentu/.pf-state ] || { echo "FAIL: pf state left"; exit 1; }
+            # N-396-3: a rules file that is a symbolic link is refused, and
+            # nothing changes (rc.conf, the file, the link, pf's rules)
+            mv "$O" /usr/local/etc/pf-real.conf
+            ln -s /usr/local/etc/pf-real.conf "$O"
+            cp /etc/rc.conf before.rc3
+            if "$S" service install --pf; then echo "FAIL: a link was accepted"; exit 1; fi
+            [ -L "$O" ] || { echo "FAIL: the link was replaced"; exit 1; }
+            cmp before.own /usr/local/etc/pf-real.conf
+            diff before.rc3 /etc/rc.conf
+            if pfctl -s rules | grep -q 'anchor "shentu"'; then echo "FAIL: anchor loaded"; exit 1; fi
+            [ ! -e /var/log/shentu/.pf-state ] || { echo "FAIL: pf state written"; exit 1; }

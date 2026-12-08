@@ -1,6 +1,7 @@
 package hostenv
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -100,4 +101,54 @@ func TestUnifiedSSHArgvAllowed(t *testing.T) {
 	if UnifiedSSHArgv[0] != "/usr/bin/log" || UnifiedSSHArgv[2] != "--info" || UnifiedSSHArgv[4] != "ndjson" {
 		t.Errorf("argv: %q", UnifiedSSHArgv[:5])
 	}
+}
+
+// The time log show is asked from is UTC with its zone written out: the
+// command is the same on a Mac in any time zone, so a fixture recorded on
+// a runner (UTC) replays on a Mac in another zone (its auth_events was
+// not_recorded at +08:00).
+func TestUnifiedSSHArgvZone(t *testing.T) {
+	at := time.Date(2026, 12, 6, 6, 39, 40, 0, time.UTC)
+	prev := time.Local
+	t.Cleanup(func() { time.Local = prev })
+	var got []string
+	for _, zone := range []string{"UTC", "Asia/Taipei", "America/New_York"} {
+		loc, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Skip(err)
+		}
+		time.Local = loc
+		src := &argvMac{}
+		DarwinCollector{}.ScanAuthLogs(context.Background(), src, at.Add(-24*time.Hour), func() func(string) { return func(string) {} })
+		if len(src.argv) == 0 {
+			t.Fatalf("%s: log show not run", zone)
+		}
+		got = append(got, src.argv[len(src.argv)-1])
+	}
+	if got[0] != "2026-12-05 05:39:40+0000" || got[1] != got[0] || got[2] != got[0] {
+		t.Errorf("--start by zone: %q", got)
+	}
+	r, err := NewRunner(DarwinCollector{}.Allowlist())
+	if err != nil {
+		t.Fatal(err)
+	}
+	argv := append([]string(nil), UnifiedSSHArgv...)
+	argv[len(argv)-1] = got[0]
+	if !r.Allowed(argv) {
+		t.Errorf("not allowed: %q", argv[len(argv)-1])
+	}
+}
+
+// argvMac keeps the log show command it was asked.
+type argvMac struct {
+	fakeMac
+	argv []string
+}
+
+func (f *argvMac) Run(ctx context.Context, argv []string) (CmdResult, error) {
+	if argv[0] == "/usr/bin/log" {
+		f.argv = argv
+		return CmdResult{Stdout: []byte(`{"count":0,"finished":1}` + "\n")}, nil
+	}
+	return f.fakeMac.Run(ctx, argv)
 }

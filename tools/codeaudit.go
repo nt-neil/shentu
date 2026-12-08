@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"sort"
@@ -86,6 +87,10 @@ type CodeFinding struct {
 	// or check there (engine.AnnotateChecked). Still a finding, listed and
 	// pushed as before: the reader confirms that the check covers this flow.
 	CheckedBy *CheckedBy `json:"checked_by,omitempty"`
+	// Via: injection: a sink in another file reached through this file's
+	// calls: the calls, where the input enters and a fix often goes
+	// (engine.Finding.Via). Absent for a sink in the file itself.
+	Via []engine.Site `json:"via,omitempty"`
 	// Suppressed: injection: listed in CodeAudit.Checked, not Findings: every
 	// file's calls pass ran to its end with nothing cut (engine.WholePass),
 	// none reports the line, and this file's stopped every input reaching it
@@ -452,8 +457,12 @@ func injectionCalls(pr *engine.Project, p string, b []byte, skip map[string]bool
 // (file and function names, never code; mode 0600): the state directory when it
 // can be written (the service runs as root), else the user's cache directory.
 var codeIndexFile = func() string {
-	if info, err := os.Stat("/var/lib/shentu"); err == nil && info.IsDir() && os.Geteuid() == 0 {
-		return "/var/lib/shentu/codeindex.json"
+	state := "/var/lib/shentu"
+	if runtime.GOOS == "darwin" {
+		state = "/var/db/shentu"
+	}
+	if info, err := os.Stat(state); err == nil && info.IsDir() && os.Geteuid() == 0 {
+		return filepath.Join(state, "codeindex.json")
 	}
 	if d, err := os.UserCacheDir(); err == nil {
 		return filepath.Join(d, "shentu", "codeindex.json")
@@ -539,7 +548,7 @@ func injectionFindings(found []engine.Finding, add func(CodeFinding)) {
 			sev = "critical"
 		}
 		cf := CodeFinding{Kind: "injection", Severity: sev, Path: f.Path, Line: f.Line, Detail: f.Title,
-			Fix: f.Fix, Rule: f.RuleID, CWE: f.CWE, Tier: f.Tier, TestPath: testPath(f.Path), Routes: f.Routes, RoutesTruncated: f.RoutesTruncated}
+			Fix: f.Fix, Rule: f.RuleID, CWE: f.CWE, Tier: f.Tier, TestPath: testPath(f.Path), Routes: f.Routes, RoutesTruncated: f.RoutesTruncated, Via: f.Via}
 		if f.CheckedBy != nil {
 			cf.CheckedBy = checkedBy(*f.CheckedBy)
 		}
@@ -984,6 +993,10 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		// First every file on its own (calls inside the file are followed): all
 		// files get this before any time goes to calls across files.
 		reported := map[string]bool{}
+		// via: per finding (engine.CheckedKey), the Via of every pass reporting
+		// it, merged (engine.MergeVia): set at the end, whichever pass, file
+		// order or retry came first.
+		via := map[string][]engine.Site{}
 		// checked: per file, the stops its calls pass reached sinks of the file
 		// with, input made clean (engine.CheckedStops): the findings of the
 		// file on its own at those lines are marked, at the end, once every
@@ -999,6 +1012,10 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		addNew := func(found []engine.Finding, gen bool) {
 			var fresh []engine.Finding
 			for _, f := range found {
+				if len(f.Via) > 0 {
+					k := engine.CheckedKey(f.RuleID, f.Path, f.Line)
+					via[k] = engine.MergeVia(via[k], f.Via)
+				}
 				k := f.RuleID + "\x00" + f.Path + "\x00" + fmt.Sprint(f.Line)
 				if !reported[k] {
 					reported[k] = true
@@ -1220,6 +1237,9 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 		whole = whole && reason == "" && checked != nil && !incomplete && len(incompleteLangs) == 0
 		for i := range res.Findings {
 			f := &res.Findings[i]
+			if v, ok := via[engine.CheckedKey(f.Rule, f.Path, f.Line)]; ok && f.Kind == "injection" {
+				f.Via = v
+			}
 			if by := checked[f.Path]; f.Kind == "injection" && by != nil {
 				if k := engine.CheckedKey(f.Rule, f.Path, f.Line); !across[k] && f.CheckedBy == nil {
 					s, ok := by[k]

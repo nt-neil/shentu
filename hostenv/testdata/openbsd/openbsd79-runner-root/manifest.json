@@ -1,0 +1,1412 @@
+{
+  "format": "hostenv-fixture/1",
+  "info": {
+    "goos": "openbsd",
+    "goarch": "amd64",
+    "elevated": true,
+    "recorded_at": "2026-12-07T22:50:27.922271244Z"
+  },
+  "entries": [
+    {
+      "op": "cmd",
+      "argv": [
+        "/bin/ps",
+        "-axww",
+        "-o",
+        "pid=",
+        "-o",
+        "args="
+      ],
+      "blob": "blobs/45a05c50657061bd"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/bin/ps",
+        "-axww",
+        "-o",
+        "pid=",
+        "-o",
+        "ppid=",
+        "-o",
+        "uid=",
+        "-o",
+        "user=",
+        "-o",
+        "etime=",
+        "-o",
+        "comm="
+      ],
+      "blob": "blobs/34dbba557b8e2dd7"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/sbin/sysctl",
+        "-n",
+        "kern.osrelease",
+        "hw.physmem",
+        "vm.loadavg"
+      ],
+      "blob": "blobs/dfc63b45b61f5090"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/sbin/sysctl",
+        "-n",
+        "kern.osversion"
+      ],
+      "blob": "blobs/571e07047f778b1f"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${Version}",
+        "apache2"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-core"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-extras"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-full"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-light"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "openresty"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/fstat",
+        "-n"
+      ],
+      "blob": "blobs/900527eaadd4aa55"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/netstat",
+        "-an",
+        "-f",
+        "inet"
+      ],
+      "blob": "blobs/8af612bec3f5b82b"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/netstat",
+        "-an",
+        "-f",
+        "inet6"
+      ],
+      "blob": "blobs/5e6967510fe8cf58"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-q",
+        "--qf",
+        "%{EPOCHNUM}:%{VERSION}-%{RELEASE}",
+        "httpd"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-q",
+        "--qf",
+        "%{EPOCHNUM}:%{VERSION}-%{RELEASE}",
+        "nginx"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-q",
+        "--qf",
+        "%{EPOCHNUM}:%{VERSION}-%{RELEASE}",
+        "openresty"
+      ],
+      "err": "not_allowed"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/sbin/nft",
+        "list",
+        "ruleset"
+      ],
+      "err": "not_allowed",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/sbin/pkg_add",
+        "-u",
+        "-n",
+        "-v"
+      ],
+      "blob": "blobs/4febe3920ed62685"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/sbin/pkg_info",
+        "-q"
+      ],
+      "blob": "blobs/0a4b957f83e6e498"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/sbin/syspatch",
+        "-c"
+      ],
+      "blob": "blobs/93b5f1f2b5a6c614"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/sbin/syspatch",
+        "-l"
+      ],
+      "blob": "blobs/44db4e7d6e2b90f9"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/cron.d",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/sudoers.d",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/opt/alt",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/opt/cpanel",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/opt/remi",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/proc",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/bin",
+      "names": [
+        "Mail",
+        "addr2line",
+        "apply",
+        "apropos",
+        "ar",
+        "arch",
+        "as",
+        "at",
+        "atq",
+        "atrm",
+        "aucat",
+        "audioctl",
+        "awk",
+        "b64decode",
+        "b64encode",
+        "banner",
+        "basename",
+        "batch",
+        "bc",
+        "bgplgsh",
+        "biff",
+        "c++",
+        "c++filt",
+        "cal",
+        "calendar",
+        "cap_mkdb",
+        "captoinfo",
+        "cc",
+        "cdio",
+        "chflags",
+        "chfn",
+        "chpass",
+        "chsh",
+        "ci",
+        "clang",
+        "clang++",
+        "clang-cpp",
+        "clear",
+        "cmp",
+        "co",
+        "col",
+        "colrm",
+        "column",
+        "comm",
+        "compress",
+        "corelist",
+        "cpan",
+        "cpp",
+        "crontab",
+        "csplit",
+        "ctags",
+        "ctfconv",
+        "ctfdump",
+        "ctfstrip",
+        "cu",
+        "cut",
+        "cvs",
+        "cvsbug",
+        "dc",
+        "deroff",
+        "diff",
+        "diff3",
+        "dig",
+        "dirname",
+        "doas",
+        "du",
+        "egrep",
+        "enc2xs",
+        "encguess",
+        "encrypt",
+        "env",
+        "ex",
+        "expand",
+        "false",
+        "fgen",
+        "fgrep",
+        "file",
+        "find",
+        "finger",
+        "flex",
+        "flex++",
+        "fmt",
+        "fold",
+        "from",
+        "fstat",
+        "ftp",
+        "fuser",
+        "gdb",
+        "gencat",
+        "getcap",
+        "getconf",
+        "getent",
+        "getopt",
+        "gprof",
+        "grep",
+        "groups",
+        "gunzip",
+        "gzcat",
+        "gzexe",
+        "gzip",
+        "h2ph",
+        "h2xs",
+        "head",
+        "help",
+        "hexdump",
+        "host",
+        "hoststat",
+        "htpasswd",
+        "id",
+        "ident",
+        "indent",
+        "info",
+        "infocmp",
+        "infokey",
+        "infotocap",
+        "install",
+        "install-info",
+        "instmodsh",
+        "ipcrm",
+        "ipcs",
+        "join",
+        "jot",
+        "kdump",
+        "keynote",
+        "kstat",
+        "ktrace",
+        "lam",
+        "last",
+        "lastcomm",
+        "ld",
+        "ld.bfd",
+        "ld.lld",
+        "ldap",
+        "ldd",
+        "leave",
+        "less",
+        "lesskey",
+        "lex",
+        "libnetcfg",
+        "libtool",
+        "lldb",
+        "lldb-server",
+        "llvm-addr2line",
+        "llvm-config",
+        "llvm-cov",
+        "llvm-objcopy",
+        "llvm-objdump",
+        "llvm-profdata",
+        "llvm-readelf",
+        "llvm-readobj",
+        "llvm-symbolizer",
+        "lndir",
+        "locale",
+        "locate",
+        "lock",
+        "logger",
+        "login",
+        "logname",
+        "look",
+        "lorder",
+        "lpq",
+        "lpr",
+        "lprm",
+        "ltrace",
+        "m4",
+        "machine",
+        "mail",
+        "mailq",
+        "mailx",
+        "make",
+        "makeinfo",
+        "man",
+        "mandoc",
+        "merge",
+        "mesg",
+        "mg",
+        "midicat",
+        "mixerctl",
+        "mkdep",
+        "mklocale",
+        "mktemp",
+        "more",
+        "nc",
+        "netstat",
+        "newaliases",
+        "newsyslog",
+        "nfsstat",
+        "nice",
+        "nl",
+        "nm",
+        "nohup",
+        "nslookup",
+        "objcopy",
+        "objdump",
+        "od",
+        "opencvs",
+        "openrsync",
+        "openssl",
+        "otp-md5",
+        "otp-rmd160",
+        "otp-sha1",
+        "pagesize",
+        "passwd",
+        "paste",
+        "patch",
+        "pctr",
+        "perl",
+        "perlbug",
+        "perldoc",
+        "perlivp",
+        "pgrep",
+        "piconv",
+        "pkg-config",
+        "pkill",
+        "pl2pm",
+        "pod2html",
+        "pod2man",
+        "pod2text",
+        "pod2usage",
+        "podchecker",
+        "pr",
+        "printenv",
+        "printf",
+        "prove",
+        "purgestat",
+        "quota",
+        "radioctl",
+        "ranlib",
+        "rcs",
+        "rcs2log",
+        "rcsclean",
+        "rcsdiff",
+        "rcsmerge",
+        "rdist",
+        "rdistd",
+        "readelf",
+        "readlink",
+        "realpath",
+        "renice",
+        "reset",
+        "rev",
+        "rlog",
+        "rpcgen",
+        "rpcinfo",
+        "rs",
+        "rup",
+        "rusers",
+        "rwall",
+        "scp",
+        "script",
+        "sdiff",
+        "sed",
+        "sendbug",
+        "seq",
+        "sftp",
+        "shar",
+        "showmount",
+        "signify",
+        "size",
+        "skey",
+        "skeyaudit",
+        "skeyinfo",
+        "skeyinit",
+        "skeyprune",
+        "smtp",
+        "sndioctl",
+        "sndiod",
+        "snmp",
+        "sort",
+        "spell",
+        "splain",
+        "split",
+        "ssh",
+        "ssh-add",
+        "ssh-agent",
+        "ssh-keygen",
+        "ssh-keyscan",
+        "stat",
+        "streamzip",
+        "strings",
+        "strip",
+        "su",
+        "systat",
+        "tail",
+        "talk",
+        "tcpbench",
+        "tee",
+        "telnet",
+        "texi2dvi",
+        "texi2pdf",
+        "texindex",
+        "tftp",
+        "tic",
+        "time",
+        "timeout",
+        "tmux",
+        "top",
+        "touch",
+        "tput",
+        "tr",
+        "true",
+        "ts",
+        "tset",
+        "tsort",
+        "tty",
+        "ul",
+        "uname",
+        "uncompress",
+        "unexpand",
+        "unifdef",
+        "uniq",
+        "units",
+        "unvis",
+        "uptime",
+        "usbhidaction",
+        "usbhidctl",
+        "users",
+        "uudecode",
+        "uuencode",
+        "vacation",
+        "vi",
+        "view",
+        "vis",
+        "vmstat",
+        "w",
+        "wall",
+        "watch",
+        "wc",
+        "what",
+        "whatis",
+        "whereis",
+        "which",
+        "who",
+        "whoami",
+        "whois",
+        "write",
+        "x99token",
+        "xargs",
+        "xsubpp",
+        "yacc",
+        "yes",
+        "ypcat",
+        "ypmatch",
+        "ypwhich",
+        "yyfix",
+        "zcat",
+        "zcmp",
+        "zdiff",
+        "zegrep",
+        "zfgrep",
+        "zforce",
+        "zgrep",
+        "zless",
+        "zmore",
+        "znew"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/cgi-bin",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/local/bin",
+      "names": [
+        "bunzip2",
+        "bzcat",
+        "bzcmp",
+        "bzdiff",
+        "bzegrep",
+        "bzfgrep",
+        "bzgrep",
+        "bzip2",
+        "bzip2recover",
+        "bzless",
+        "bzmore",
+        "envsubst",
+        "gapplication",
+        "gdbus",
+        "gdbus-codegen",
+        "gettext",
+        "gettext.sh",
+        "gi-compile-repository",
+        "gi-decompile-typelib",
+        "gi-inspect-typelib",
+        "gio",
+        "gio-querymodules",
+        "glib-compile-resources",
+        "glib-compile-schemas",
+        "glib-genmarshal",
+        "glib-gettextize",
+        "glib-mkenums",
+        "gobject-query",
+        "gresource",
+        "gsettings",
+        "gtester",
+        "gtester-report",
+        "iconv",
+        "libpng-config",
+        "libpng16-config",
+        "lz4",
+        "lz4c",
+        "lz4cat",
+        "lzcat",
+        "lzcmp",
+        "lzdiff",
+        "lzegrep",
+        "lzfgrep",
+        "lzgrep",
+        "lzless",
+        "lzma",
+        "lzmadec",
+        "lzmainfo",
+        "lzmore",
+        "ngettext",
+        "pcre2-config",
+        "pcre2grep",
+        "pcre2test",
+        "png-fix-itxt",
+        "printf_gettext",
+        "printf_ngettext",
+        "pydoc3",
+        "pydoc3.13",
+        "python3",
+        "python3-config",
+        "python3.13",
+        "python3.13-config",
+        "rrsync",
+        "rsync",
+        "rsync-ssl",
+        "sqldiff",
+        "sqlite3",
+        "sqlite3_rsync",
+        "sshfs",
+        "tree",
+        "unlz4",
+        "unlzma",
+        "unxz",
+        "unzstd",
+        "xz",
+        "xzcat",
+        "xzcmp",
+        "xzdec",
+        "xzdiff",
+        "xzegrep",
+        "xzfgrep",
+        "xzgrep",
+        "xzless",
+        "xzmore",
+        "zstd",
+        "zstdcat",
+        "zstdgrep",
+        "zstdless",
+        "zstdmt"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/local/sbin"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/sbin",
+      "names": [
+        "ZZZ",
+        "ac",
+        "accton",
+        "acme-client",
+        "acpidump",
+        "activadm",
+        "activinit",
+        "adduser",
+        "amd",
+        "amq",
+        "apm",
+        "apmd",
+        "arp",
+        "authpf",
+        "authpf-noip",
+        "bgpctl",
+        "bgpd",
+        "bgplgd",
+        "bpflogd",
+        "btrace",
+        "chat",
+        "chgrp",
+        "chown",
+        "chroot",
+        "config",
+        "cron",
+        "crunchgen",
+        "cryptoadm",
+        "cryptoinit",
+        "dev_mkdb",
+        "dhcp6leasectl",
+        "dhcpd",
+        "dhcpleasectl",
+        "dhcrelay",
+        "dhcrelay6",
+        "dvmrpctl",
+        "dvmrpd",
+        "edquota",
+        "eigrpctl",
+        "eigrpd",
+        "fdformat",
+        "ftp-proxy",
+        "fw_update",
+        "gpioctl",
+        "group",
+        "groupadd",
+        "groupdel",
+        "groupinfo",
+        "groupmod",
+        "hostapd",
+        "hostctl",
+        "hotplugd",
+        "httpd",
+        "identd",
+        "ifstated",
+        "ikectl",
+        "inetd",
+        "installboot",
+        "iostat",
+        "iscsictl",
+        "iscsid",
+        "kgmon",
+        "kvm_mkdb",
+        "ldapctl",
+        "ldapd",
+        "ldpctl",
+        "ldpd",
+        "lldp",
+        "lldpd",
+        "lpc",
+        "lpd",
+        "mailwrapper",
+        "makedbm",
+        "makefs",
+        "makemap",
+        "makewhatis",
+        "map-mbone",
+        "memconfig",
+        "mkalias",
+        "mkhybrid",
+        "mknetid",
+        "mopa.out",
+        "mopchk",
+        "mopd",
+        "mopprobe",
+        "moptrace",
+        "mrinfo",
+        "mrouted",
+        "mtrace",
+        "mtree",
+        "ndp",
+        "netgroup_mkdb",
+        "npppctl",
+        "npppd",
+        "nsd",
+        "nsd-checkconf",
+        "nsd-checkzone",
+        "nsd-control",
+        "nsd-control-setup",
+        "ntpctl",
+        "ntpd",
+        "ocspcheck",
+        "ospf6ctl",
+        "ospf6d",
+        "ospfctl",
+        "ospfd",
+        "pcidump",
+        "pkg_add",
+        "pkg_check",
+        "pkg_create",
+        "pkg_delete",
+        "pkg_info",
+        "pkg_mklocatedb",
+        "pkg_sign",
+        "portmap",
+        "pppd",
+        "pppstats",
+        "procmap",
+        "pstat",
+        "pwd_mkdb",
+        "quot",
+        "quotaoff",
+        "quotaon",
+        "ractl",
+        "rad",
+        "radiusctl",
+        "radiusd",
+        "rarpd",
+        "rbootd",
+        "rcctl",
+        "rdate",
+        "rdsetroot",
+        "relayctl",
+        "relayd",
+        "repquota",
+        "revnetgroup",
+        "ripctl",
+        "ripd",
+        "rmgroup",
+        "rmt",
+        "rmuser",
+        "route6d",
+        "rpc.bootparamd",
+        "rpc.lockd",
+        "rpc.statd",
+        "rpki-client",
+        "sa",
+        "sasyncd",
+        "sendmail",
+        "sensorsd",
+        "slaacctl",
+        "slowcgi",
+        "smtpctl",
+        "smtpd",
+        "snkadm",
+        "snkinit",
+        "snmpd",
+        "spamdb",
+        "sshd",
+        "sysctl",
+        "syslogc",
+        "syslogd",
+        "sysmerge",
+        "syspatch",
+        "sysupgrade",
+        "tcpdrop",
+        "tcpdump",
+        "tftp-proxy",
+        "tftpd",
+        "tokenadm",
+        "tokeninit",
+        "traceroute",
+        "traceroute6",
+        "trpt",
+        "unbound",
+        "unbound-anchor",
+        "unbound-checkconf",
+        "unbound-control",
+        "unbound-control-setup",
+        "unbound-host",
+        "unwindctl",
+        "usbdevs",
+        "user",
+        "useradd",
+        "userdel",
+        "userinfo",
+        "usermod",
+        "vipw",
+        "vmctl",
+        "vmd",
+        "watchdogd",
+        "wsconscfg",
+        "wsfontload",
+        "wsmoused",
+        "ypbind",
+        "ypinit",
+        "ypldap",
+        "yppoll",
+        "yppush",
+        "ypserv",
+        "ypset",
+        "ypxfr",
+        "ypxfr_1perday",
+        "ypxfr_1perhour",
+        "ypxfr_2perday",
+        "zdump",
+        "zic",
+        "zzz"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/var/spool/cron",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/var/spool/cron/crontabs",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/.dockerenv",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/group",
+      "blob": "blobs/75ef33088260b3f9"
+    },
+    {
+      "op": "file",
+      "path": "/etc/ld.so.preload",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/nsswitch.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/os-release",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/passwd",
+      "blob": "blobs/4d81d03d87fa737b"
+    },
+    {
+      "op": "file",
+      "path": "/etc/ssh/sshd_config",
+      "blob": "blobs/1d3da03b499e4604"
+    },
+    {
+      "op": "file",
+      "path": "/etc/sudoers",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/ufw/ufw.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/proc/1/cgroup",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/tcp",
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/tcp6",
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/udp",
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/udp6",
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "file",
+      "path": "/proc/sys/kernel/osrelease",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/root/.ssh/authorized_keys",
+      "blob": "blobs/3b8152e3b92cf064"
+    },
+    {
+      "op": "file",
+      "path": "/run/.containerenv",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/usr/bin/nginx",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/usr/lib/os-release",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/usr/local/nginx/sbin/nginx",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/usr/local/openresty/nginx/sbin/nginx",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/usr/local/sbin/nginx",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/usr/sbin/nginx",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/var/log/authlog",
+      "blob": "blobs/055404cce49969d3"
+    },
+    {
+      "op": "gunzip",
+      "path": "/var/log/authlog.0.gz",
+      "blob": "blobs/d41ee3399f5930f8"
+    },
+    {
+      "op": "link",
+      "path": "/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/nonexistent/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/nonexistent/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/nonexistent/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/operator/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/operator/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/operator/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/root/.ssh",
+      "err": "other:readlink /root/.ssh: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/root/.ssh/authorized_keys",
+      "err": "other:readlink /root/.ssh/authorized_keys: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/root/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/empty/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/empty/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/empty/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/log/authlog",
+      "err": "other:readlink /var/log/authlog: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/var/log/authlog.1",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/unbound/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/unbound/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/unbound/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/www/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/www/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/www/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/crontab",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/nginx/nginx.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/nginx/nginx.conf.rpmsave",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/systemd/system/multi-user.target.wants/nftables.service",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/systemd/system/sysinit.target.wants/nftables.service",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/nonexistent/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/nonexistent/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/operator/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/operator/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/root/.ssh/authorized_keys",
+      "stat": {
+        "mode": 384,
+        "size": 204,
+        "mtime": "2026-10-20T03:07:30.840585339Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-10-20T03:07:38.660598736Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/root/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/run/docker.sock",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/run/podman",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/usr/local/openresty/nginx/conf/nginx.conf.rpmsave",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/usr/sbin/syspatch",
+      "stat": {
+        "mode": 365,
+        "size": 9594,
+        "mtime": "2026-05-06T18:45:29.504309532Z",
+        "uid": 0,
+        "gid": 7,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-10-20T02:54:49.128067114Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/usr/share/relink/kernel/GENERIC.MP/Makefile",
+      "stat": {
+        "mode": 416,
+        "size": 261392,
+        "mtime": "2026-05-06T19:02:13.494314668Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-10-20T02:57:22.228209171Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/usr/share/relink/kernel/GENERIC.MP/vers.o",
+      "stat": {
+        "mode": 420,
+        "size": 2872,
+        "mtime": "2026-10-19T08:26:40.046196004Z",
+        "uid": 0,
+        "gid": 21,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-10-20T03:10:38.970681505Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/var/empty/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/empty/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/authlog",
+      "stat": {
+        "mode": 416,
+        "size": 182,
+        "mtime": "2026-12-07T22:50:14.119192311Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-12-07T22:50:14.119192311Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/authlog.0.gz",
+      "stat": {
+        "mode": 416,
+        "size": 1034,
+        "mtime": "2026-12-07T22:50:07.079189008Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-12-07T22:50:12.089189228Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/authlog.1",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/authlog.1.gz",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/run/docker.sock",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/unbound/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/unbound/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/www/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/www/.ssh/authorized_keys2",
+      "err": "not_exist"
+    }
+  ]
+}
