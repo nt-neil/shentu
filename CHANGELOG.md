@@ -8,6 +8,16 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- `[tools] block_max_per_hour` (default 30) and `block_max_per_day` (default 200): how many
+  addresses Shentu itself may block for a remote request (Telegram: its buttons and its chat) in
+  an hour and in a day, on every platform. Past either, the request is refused
+  (`block_rate_limit`), nothing changed, saying when the next is allowed; at the cap the buttons
+  still show, and pressing one is refused. `block_ip` at the server's terminal is counted but
+  never refused. A block is counted once made (one that fails is not), an address blocked again
+  within a day once. A count that cannot be read refuses Telegram's requests, saying how to
+  repair it, and lets the terminal block with a warning; one that cannot be written refuses them
+  until it can, the blocks made meanwhile then counted. This limits only how many blocks
+  Shentu makes, not any traffic; 0 is no cap.
 - Linux: `block_ip` now also cuts the TCP connections already made with the address (`ss -K`).
   nft drops its packets from then on, but a connection made before was only paused and went on
   when the block ended (an idle SSH session included); deleting its conntrack entry did not end

@@ -375,4 +375,5 @@ var blockWords = map[tools.BlockCode][2]string{
 	tools.BlockStateError:   {"the records could not be read (state_error)", "紀錄讀不到（state_error）"},
 	tools.BlockTimeout:      {"not checked in time (timeout)", "來不及檢查（timeout）"},
 	tools.BlockUnsupported:  {"blocking does not work on this platform (unsupported)", "這個平台不支援封鎖（unsupported）"},
+	tools.BlockRateLimit:    {"Shentu blocked as many addresses as [tools] block_max_per_hour or block_max_per_day allows for a button; block it from the server, or later (block_rate_limit)", "Shentu 封鎖的位址數已達 [tools] block_max_per_hour 或 block_max_per_day 對按鈕的上限；請在伺服器上封鎖，或稍後再試（block_rate_limit）"},
 }
