@@ -678,3 +678,42 @@ func TestDispatchButtonOfferDeadline(t *testing.T) {
 		t.Errorf("%d proposals said timeout, want 3:\n%s", n, text)
 	}
 }
+
+// t1: on Linux the reply says whether the connections already made with
+// the address were cut, from block_ip's read-back, never assumed.
+func TestDispatchButtonSaysConnectionsCut(t *testing.T) {
+	prev := tools.HostGOOS
+	t.Cleanup(func() { tools.HostGOOS = prev })
+	tools.HostGOOS = "linux"
+	for _, cut := range []bool{true, false} {
+		b, tg, _, _, data := offerOne(t, propRec(proposalRecord{IP: "203.0.113.1"}))
+		run := blockRun
+		blockRun = func(ctx context.Context, env *tools.Env, args []byte) (any, error) {
+			if _, err := run(ctx, env, args); err != nil {
+				return nil, err
+			}
+			return map[string]any{"blocked": "203.0.113.1", "connections_cut": cut}, nil
+		}
+		b.handle(context.Background(), press(pairedUser, data[0]))
+		confirmPress(t, b, tg, true)
+		answered(t, b)
+		want := []string{b.t("prop_blocked_nocut")}
+		if cut {
+			want = []string{b.t("prop_blocked_cut")}
+		}
+		got := ""
+		for i := 0; i < 200 && got == ""; i++ {
+			for _, s := range tg.sent() {
+				if text, _ := s["text"].(string); strings.Contains(text, "203.0.113.1") && (strings.Contains(text, "Blocked") || strings.Contains(text, "已封鎖")) {
+					got = text
+				}
+			}
+			if got == "" {
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+		if got != fmt.Sprintf(want[0], "203.0.113.1") {
+			t.Errorf("cut %v: %q", cut, got)
+		}
+	}
+}

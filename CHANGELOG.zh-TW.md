@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- Linux：`block_ip` 現在會一併切斷和該位址已建立的 TCP 連線（`ss -K`）。之前 nft 只擋掉之後的封包，已建立的連線只是暫停，封鎖結束後會接著繼續（包括沒有在用的 SSH 連線）；刪掉 conntrack 的紀錄也無法讓連線結束。只有事後用 `ss` 讀回、確認一條都不剩時，回覆才會寫「已切斷」；否則會寫明沒有切斷和原因（沒有 `ss`，或系統不支援關閉連線）。容器自己網路空間裡的連線不會被切斷。
 - FreeBSD 第一步：讀取 FreeBSD 14 的主機資料，包括平台、記憶體和負載、pkg 安裝的套件、帳號、程序、`sockstat` 列出的 listener、sshd 設定和 authorized keys。修補、服務、pf 和登入事件標成還沒收集。目前還沒有 FreeBSD 的發行檔。sshd 設定檔沒寫的項目，套用 FreeBSD 自己的預設值（不能用 root 登入，`PasswordAuthentication` 關閉）。不是用 root 執行時，程序和 listener 會標成 partial（可能看不到其他使用者的）。pkg、sockstat、freebsd-version 或 ps 的回答是空的或看不懂時，會標成 unknown 或 partial，不會當成沒有。
 - FreeBSD：`package_vulns` 用 `pkg audit` 對照主機上的 FreeBSD 漏洞資料庫（VuXML），檢查已安裝的套件，並標出列在 CISA KEV 清單上的漏洞。沒有 pkg、資料庫不存在或超過 7 天沒更新（`pkg audit -F` 會下載，FreeBSD 每天的安全檢查也會）、不是一般檔案、小於 1 MB 或日期在主機時間之後，或是看不懂 pkg 的回答時，結果會寫無法判斷，不會說沒有漏洞。基本系統的修補還沒檢查。
 - FreeBSD：新增 `shentu service install|uninstall|start|stop|status [--bot]`，用 root 執行。巡邏每 30 分鐘、日報每天 09:00 由 cron 執行（`/usr/local/etc/cron.d/shentu`）；bot 由 rc.d 用 daemon(8) 執行（`/usr/local/etc/rc.d/shentu_bot`），結束後 30 秒重新啟動。紀錄寫在只有 root 能讀的 `/var/log/shentu`，由 newsyslog 輪替。唯一改動的系統設定是 `/etc/rc.conf` 的 `shentu_bot_enable`，用 sysrc 寫入和刪除；uninstall 會移除其他檔案，保留紀錄。程式本身和它上面每一層資料夾都必須只有 root 能改（`/usr/local/shentu/bin/shentu`），否則 install 會拒絕。

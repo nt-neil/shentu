@@ -319,6 +319,12 @@ func (b *bot) pressProposal(ctx context.Context, st botState, ref proposalRef) {
 				done = "prop_blocked_pf_nocut"
 			}
 		}
+		if tools.HostGOOS == "linux" { // ss -K cut the TCP connections already made, read back (t1)
+			done = "prop_blocked_cut"
+			if r, _ := res.(map[string]any); r["connections_cut"] != true {
+				done = "prop_blocked_nocut"
+			}
+		}
 		b.send(ctx, chat, fmt.Sprintf(b.t(done), ip), nil)
 	}()
 }

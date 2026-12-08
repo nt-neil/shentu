@@ -91,7 +91,7 @@ jobs:
               sed -i 's#http://deb.debian.org/debian-security#http://archive.debian.org/debian-security#' /etc/apt/sources.list
             fi
             apt-get update -qq
-            apt-get install -y -qq nftables openssh-server nginx systemd ca-certificates > /dev/null
+            apt-get install -y -qq nftables openssh-server nginx systemd ca-certificates iproute2 > /dev/null
           else
             dnf install -y -q nftables openssh-server nginx systemd procps-ng iproute firewalld > /dev/null
           fi
@@ -126,7 +126,7 @@ jobs:
       - name: block_ip's nft commands on this nft
         run: |
           chmod +x bin/tools.test
-          SHENTU_LIVE_NFT=1 ./bin/tools.test -test.v -test.count=1 -test.run '^TestNFTLive$'
+          SHENTU_LIVE_NFT=1 ./bin/tools.test -test.v -test.count=1 -test.run '^(TestNFTLive|TestNFTCutLive)$'
       - name: firewalld reload and shentu's table (EL8; an observation)
         if: ${{ startsWith(matrix.name, 'rocky') || startsWith(matrix.name, 'alma') }}
         continue-on-error: true
