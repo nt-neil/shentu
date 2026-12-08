@@ -200,9 +200,11 @@ func TestRecorderOpenGzipKeepsText(t *testing.T) {
 	zw := gzip.NewWriter(&b)
 	zw.Write([]byte("Dec  7 22:36:56 openbsd sshd[4242]: Failed password for invalid user nosuch from 203.0.113.9 port 50000 ssh2\n"))
 	zw.Close()
-	p := filepath.Join(dir, "secure.1.gz")
-	os.WriteFile(p, b.Bytes(), 0o600)
-	rec := NewRecorder(&Live{})
+	os.WriteFile(filepath.Join(dir, "secure.1.gz"), b.Bytes(), 0o600)
+	// a host path (remapped), as the collectors read: a temp dir path is
+	// masked as a user path on Windows
+	p := "/var/log/secure.1.gz"
+	rec := NewRecorder(&Live{Remap: map[string]string{"/var/log": dir}})
 	n := 0
 	if err := ScanLines(rec, p, func(string) { n++ }); err != nil || n != 1 {
 		t.Fatalf("live through the recorder: %d lines, %v", n, err)
@@ -215,7 +217,6 @@ func TestRecorderOpenGzipKeepsText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// by op and name: the path is kept as recorded (C:\ on Windows)
 	var gz, raw *entry
 	for _, e := range rp.byK {
 		if strings.HasSuffix(e.Path, "secure.1.gz") {
