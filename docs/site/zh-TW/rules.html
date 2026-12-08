@@ -37,7 +37,7 @@
   <label>語言 <select id="fl"><option value="">全部</option><option value="php">PHP</option><option value="python">Python</option><option value="js">JavaScript / TypeScript</option></select></label>
   <label>類別 <select id="fc"><option value="">全部</option><option value="cmdi">命令注入</option><option value="code-eval">程式碼執行</option><option value="crlf">CRLF 換行注入</option><option value="deserialization">不安全的反序列化</option><option value="file-upload">危險的檔案上傳</option><option value="hardcoded-secret">寫死的憑證</option><option value="ldapi">LDAP 注入</option><option value="nosqli">NoSQL 注入</option><option value="open-redirect">開放重新導向</option><option value="path-traversal">路徑穿越</option><option value="sqli">SQL 注入</option><option value="ssrf">伺服器端請求偽造（SSRF）</option><option value="verify-off">跳過簽章或憑證驗證</option><option value="weak-crypto">弱加密</option><option value="xss">跨站腳本（XSS）</option><option value="xxe">XML 外部實體（XXE）</option></select></label>
   <label>嚴重度 <select id="fs"><option value="">全部</option><option value="critical">極危</option><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
-  <p class="count" aria-live="polite"><strong id="shown">138</strong> / 138 條規則</p>
+  <p class="count" aria-live="polite"><strong id="shown">139</strong> / 139 條規則</p>
 </form>
 <section class="routes">
   <h2>路由模型</h2>
@@ -2674,6 +2674,18 @@ function login(token, keys) {
 }</code></pre></div>
     </div>
     <p class="fix"><strong>修法</strong> Pass a fixed list of algorithms to jwt.verify (algorithms: [&#39;RS256&#39;]); use the unverified header only to pick the key by kid, never to choose the algorithm.</p>
+  </details>
+  
+  <details class="rule" id="js-verify-off-tls" data-rule-id="js-verify-off-tls" data-lang="js" data-class="verify-off" data-sev="high" data-text="js-verify-off-tls CWE-295 TLS certificate verification turned off in the code (anyone on the network path can read or change the connection)">
+    <summary><span class="sev high"><i aria-hidden="true">高</i><b>高</b></span><span class="head"><code class="rid">js-verify-off-tls</code> <span class="cwe">CWE-295</span><span class="title">TLS certificate verification turned off in the code (anyone on the network path can read or change the connection)</span></span></summary>
+    
+    <div class="samples">
+      <div class="sample bad-s"><h3 class="bad">會報出</h3><pre><code>const ws = new WebSocketImpl(endpoint, &#34;graphql-ws&#34;, { headers, rejectUnauthorized: false });</code></pre></div>
+      <div class="sample good-s"><h3 class="good">修正後</h3><p class="note">the option compared, not set</p><pre><code>if (agent.options.rejectUnauthorized === false || opts.rejectUnauthorized == false) {
+  warn(&#34;certificate checks are off&#34;);
+}</code></pre></div>
+    </div>
+    <p class="fix"><strong>修法</strong> Keep certificate verification on: drop rejectUnauthorized: false and the NODE_TLS_REJECT_UNAUTHORIZED switch, and give a private CA with the ca option (or NODE_EXTRA_CA_CERTS) instead.</p>
   </details>
   
 </section>
