@@ -111,7 +111,6 @@ python-nosqli-mongo-query
 python-path-traversal-archive-extract
 python-path-traversal-image-open
 python-path-traversal-send-file
-python-path-traversal-upload-filename
 python-sqli-dbapi-format
 python-sqli-django-kwargs-alias
 python-sqli-orm-raw-query
