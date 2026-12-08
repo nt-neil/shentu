@@ -2980,6 +2980,9 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 	if cond != nil && cond.notLiteral && a.literalArg(st, cond, region, open) {
 		return false // os.system("make clean"): a command written out in full
 	}
+	if !s.member && a.ownBareCall(t, i) {
+		return false // def text(m): ... then text(x): the file's own, followed by its summary
+	}
 	if a.noSources() {
 		if s.member && len(a.r.sanitizers) > 0 && a.expr(st, t[a.chainStart(t, i):i], false).san {
 			return false // SandboxedEnvironment().from_string(x): an object a sanitizer made
@@ -3140,6 +3143,32 @@ func (a *analysis) ownMethod(t []Token, j int) bool {
 	}
 	x := a.proj.analysisFor(a, f)
 	return x != nil && x.sc != nil && hasBody(x.sc.funcs[k])
+}
+
+// ownBareCall reports whether a sink written as a bare name, called at t[i],
+// reaches a function the file defines itself under that name (in any scope:
+// def text() inside the handler or at the top): that function, not the
+// library's, which the call follows through its summary. Not when the file
+// also imports the name (which one a call reaches depends on scopes the
+// file does not show here), and not in PHP, where a global function cannot
+// be declared again (a polyfill under function_exists defers to the
+// built-in).
+func (a *analysis) ownBareCall(t []Token, i int) bool {
+	if !a.py && !a.js || t[i].Kind != Ident || i > 0 && memberOp(false, t[i-1]) || a.b.hit {
+		return false
+	}
+	if _, ok := a.localIndex().Imports[t[i].Text]; ok {
+		return false
+	}
+	ff := a.flags().funcs // the first pass, before calls are followed, has no summaries
+	if a.sc != nil {
+		ff = a.sc.ff
+	}
+	if ff == nil {
+		return false
+	}
+	k := ff.key(t, i, a.cls, a.parent, a.fname)
+	return k != "" && hasBody(ff.byKey[k])
 }
 
 // hasBody reports whether every definition found has code in it.

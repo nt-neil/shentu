@@ -59,6 +59,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - Python：用別名 import 的模組，透過它呼叫清理輸入的函式時，就當成那個模組：`import markupsafe as m`、`import sqlalchemy as sa` 之後，`m.escape(...)`、`sa.text(...)` 和 `markupsafe.escape(...)`、`sqlalchemy.text(...)` 一樣（以前別名會被當成重新指定過的名稱，所以這個呼叫不算清理，經過它的輸入會被回報）。透過別名呼叫 `abort(...)` 也和透過模組呼叫一樣會結束請求：`import flask as fl` 之後的 `fl.abort(403)` 和 `flask.abort(403)` 一樣。`import markupsafe as html`、寫在函式裡的 `import ... as`、同一行 import 的後面幾項（`import a as n, markupsafe as m`），以及括號列出的項目（`from os import (sep, path as p)`）也算。別名被重新指定、是參數、在檔案另一個 import 裡指向別的模組、是專案自己的模組、是 `with ... as` 的名稱，或模組透過字串被重新綁定（`sys.modules['markupsafe'] = x`）時不算。
 - Python 的 receiver 條件：最後多寫一個 `,` 的 tuple 指定（`env, n, = Other(), 0`）、巢狀的 tuple（`(env, n), m = (Other(), 0), 1`），以及只有一項的 tuple 或 list（`env, = Other(),`、`[env] = [Other()]`），現在每個名稱都拿到同位置的那一項；名稱加了括號（`(env) = Other()`）和沒加括號一樣算是指定。以前這些名稱只依名稱判斷。`env, = make()` 仍然依名稱判斷，因為它拆開的是 `make()` 回傳的值。
 - Python 的 `literal` 和 `not_literal` 條件：中間沒有 `+`、直接寫在一起的幾個字串（`'abc' 'def'`，在括號裡分行寫也算），Python 會接成一個字串，現在也算是寫在程式裡的字串。所以 `jwt.encode(p, 'abc' 'defghijk')`，以及這樣寫的密碼或常數，`python-hardcoded-secret-credentials` 會回報；`os.system('ls ' '-la')` 則不再被 `python-cmdi-shell-built` 回報，`jinja2.Template('Hello ' '{{ name }}')` 也不再被 `python-code-eval-jinja-unsandboxed` 回報。字串後面接著有值的 f-string（`'ls ' f'{a}'`）不算。
+- Python、JavaScript：只寫名稱的 sink（`text(`、`exec(`），呼叫的是檔案自己定義的同名函式時（寫在最上層或另一個函式裡都算），只要檔案沒有 import 這個名稱，就不再比對：例如工具自己用來組回覆的 `def text(message)`，之後的 `text(f"job {job}")` 不再被 `python-sqli-sqlalchemy-text` 回報；檔案自己的 `function exec(c)` 被呼叫時，`js-cmdi-exec` 也不再回報。這種呼叫會追進那個函式，裡面的 sink 會在那裡回報（`def text(m): return sqlalchemy.text(m)`）。同名的方法不算，PHP 和之前一樣。
 
 ### 升級說明
 
@@ -105,7 +106,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - MCP 工具宣告還讀不到的寫法：handler 是從別的檔案 import 的函式（`handler: runLog`，`runLog` 是 import 進來的），或寫成成員、bind 過的函式（`impl.fn`、`fn.bind(this)`）；`inputSchema` 或 `run` 寫在被繼承的類別、class expression，以及在建構子參數裡宣告的 `inputSchema`。用了 SDK 的專案裡，有 `name`、schema 和 `handler` 但不是 MCP 工具的物件（CLI 指令表、job 表）也會當成工具；只有測試檔、`.d.ts` 或屬性名稱提到 `McpServer`，也會讓整個專案算成用了 SDK。
 - JavaScript 從路徑解構、欄位帶輸入的情況，以下寫法還不會追：`...rest`、computed key 或字串 key（`{ ["arguments"]: a }`、`{ "arguments": a }`）、不帶宣告的指派（`({ arguments: a } = request.params)`）、`request.params ?? {}`，以及先取出上一層物件再讀欄位（`const { params } = request`、`const p = request.params`，之後讀 `.arguments`）：這些名稱什麼都拿不到。路由 handler 和註冊它的呼叫不在同一個檔案時不會讀（Express 也一樣）。
 - Flask 和 Django：參數註記成 `int` 時被當成框架檢查過而排除，但這兩個框架傳進來的是原始字串。
-- Python：SQLAlchemy 的 `text(` 只寫名稱時，不論 `text` 是什麼都會比對：檔案自己定義的函式，不管寫在最上層還是另一個函式裡（例如工具自己用來組回覆的 `def text(message)`），以及沒有 import SQLAlchemy 的檔案。
+- Python：SQLAlchemy 的 `text(` 只寫名稱時，沒有 import SQLAlchemy 的檔案也會比對；檔案 import 了 `text`，同時自己定義同名函式時也會比對（呼叫的是哪一個要看 scope，目前不追）。
 - JavaScript：用 regex 的 replace 只留下安全字元（`s.replace(/[^a-z0-9-]/gi, '')`）不算清理，之後到達的路徑等 sink 仍然會報。
 - 工具本來就是要讀寫模型指定的檔案和網址的 MCP server（例如檔案管理、抓取網址的工具），這些讀寫也會被報出來；這些報告屬於設計如此，不是 server 的漏洞。
 - 放在表或類別裡宣告的 JavaScript MCP 工具，handler 參數叫 `request` 或 `req` 時，仍然也被當成 HTTP 請求：工具參數對所有規則都算輸入，包括路徑和抓取網址的規則。HTTP 路由也能用同樣的寫法宣告（Fastify 的 `route({ name, url, schema, handler })`），它的請求必須照樣算輸入。
