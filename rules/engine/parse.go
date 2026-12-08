@@ -567,8 +567,71 @@ func (p *braceParser) simple() *stmt {
 	if len(toks) == 0 && len(funcs) == 0 {
 		return nil
 	}
-	return &stmt{kind: sSimple, toks: toks, funcs: funcs}
+	if p.inClass {
+		return &stmt{kind: sSimple, toks: toks, funcs: funcs} // m?(): T; is a TypeScript member, not a conditional
+	}
+	return condStmt(false, toks, funcs)
 }
+
+// condStmt is the statement of toks (with its function literals funcs): a
+// conditional expression that is the whole statement, X if C else Y
+// (Python) or C ? X : Y (PHP, JavaScript), is an if: X runs on C's path and
+// Y on the other, so an exit, a check or an assignment in X holds there
+// only (abort(403) if bad else None ends the request where bad). Not an
+// assignment, a declaration, a list of values, or a statement a keyword
+// starts (return, echo, case): there the expression is a value.
+func condStmt(py bool, toks []Token, funcs []*fn) *stmt {
+	s := &stmt{kind: sSimple, toks: toks, funcs: funcs}
+	if len(toks) < 5 || toks[0].Kind == Ident && condStmtWords[toks[0].Text] {
+		return s
+	}
+	if indexTop(toks, 0, func(t Token) bool { return isAssignOp(t) || t.op(",") || t.op("=>") }) >= 0 {
+		return s
+	}
+	var q, c int // the "if" ("?") and its "else" (":")
+	if py {
+		if q = indexTop(toks, 1, func(t Token) bool { return t.word("if") }); q < 0 {
+			return s
+		}
+		if c = indexTop(toks, q+1, func(t Token) bool { return t.word("else") }); c < 0 {
+			return s
+		}
+		if c == q+1 || c == len(toks)-1 {
+			return s
+		}
+		return &stmt{kind: sIf, toks: toks[q+1 : c], body: []*stmt{{kind: sSimple, toks: toks[:q]}}, els: []*stmt{condStmt(true, toks[c+1:], nil)}}
+	}
+	if q = indexTop(toks, 1, func(t Token) bool { return t.op("?") }); q < 0 {
+		return s
+	}
+	depth, c := 0, -1 // the ":" of this "?": a nested one (C ? A ? B : D : E) has its own
+	for k := q + 1; k < len(toks) && c < 0; k++ {
+		switch {
+		case isOpen(toks[k]):
+			depth++
+		case isClose(toks[k]):
+			depth--
+		case depth == 0 && toks[k].op("?"):
+			depth = -1000 // a nested ternary in X: leave the statement as it is
+		case depth == 0 && toks[k].op(":"):
+			c = k
+		}
+	}
+	if c < 0 || c == q+1 || c == len(toks)-1 {
+		return s
+	}
+	return &stmt{kind: sIf, toks: toks[:q], funcs: funcs,
+		body: []*stmt{{kind: sSimple, toks: toks[q+1 : c], funcs: funcs}},
+		els:  []*stmt{condStmt(false, toks[c+1:], funcs)}}
+}
+
+// condStmtWords start a statement whose conditional expression is a value.
+var condStmtWords = map[string]bool{"return": true, "throw": true, "raise": true, "yield": true, "await": true,
+	"echo": true, "print": true, "case": true, "default": true, "const": true, "let": true, "var": true,
+	"assert": true, "del": true, "lambda": true, "global": true, "nonlocal": true, "import": true, "from": true,
+	"export": true, "new": true, "delete": true, "typeof": true, "void": true, "include": true, "require": true,
+	"include_once": true, "require_once": true, "exit": true, "die": true, "static": true, "public": true,
+	"private": true, "protected": true, "readonly": true, "final": true, "type": true}
 
 const (
 	endStmt  = iota // ";" (consumed), an unmatched "}" or a statement-ending line break
@@ -861,7 +924,7 @@ func simpleStmts(l []Token) []*stmt {
 	var out []*stmt
 	for _, part := range splitTop(l, isSemi) {
 		if len(part) > 0 {
-			out = append(out, &stmt{kind: sSimple, toks: part})
+			out = append(out, condStmt(true, part, nil))
 		}
 	}
 	return out

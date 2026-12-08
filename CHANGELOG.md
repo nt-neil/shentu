@@ -393,8 +393,8 @@ Chinese for the zh-TW pages; keep the two in step.
   longer counts as binding the name `flask` again, for this and for a sanitizer called through its
   module. Every exit call (`abort(...)`, `die()`, `wp_die(...)`, `bottle.abort(...)`, `sys.exit(...)`,
   `process.exit(...)`, Koa's `ctx.throw(...)`) ends the request only when it is the whole statement
-  (a `;` or a comment after it is fine): `abort(403) if x else None`, `process.exit(1) || f()` and
-  `ctx.throw(400) ? a : b` no longer do.
+  (a `;` or a comment after it is fine), or a branch of a conditional expression that is the whole
+  statement (below): `process.exit(1) || f()` and `ctx.throw(400) ? a : b` no longer do.
 - Python: a function run later is followed as the call it makes: `gevent.spawn(f, a)`,
   `threading.Thread(target=f, args=(a,), kwargs={'k': b})` (or by place), `asyncio.to_thread(f, a)`,
   `executor.submit(f, a)` and `loop.run_in_executor(None, f, a)` count as `f(a)`, in the file or across
@@ -473,6 +473,13 @@ Chinese for the zh-TW pages; keep the two in step.
   `function exec(c)` of the file by `js-cmdi-exec`. Such a call is followed into the function, so a
   sink inside it is reported there (`def text(m): return sqlalchemy.text(m)`). A method of that name
   does not count, and PHP is as before.
+- Python, JavaScript, PHP: a conditional expression that is the whole statement (`X if C else Y`,
+  `C ? X : Y;`) is read as `if C: X else: Y`, so an exit call in one branch ends the request on that
+  branch's path only: `abort(403) if not p.startswith(BASE) else None` ends the request
+  where the path is outside `BASE`, and what follows is guarded, as after the `if` it stands for;
+  `ok ? null : process.exit(1);` and `!ok ? die('no') : null;` too, and an exit in a nested `else`
+  branch. Not where the expression is a value: assigned (`x = ... if ... else ...`), returned, echoed,
+  one of a list, or in a class body (`m?(): T;` in TypeScript).
 
 ### Upgrade notes
 
