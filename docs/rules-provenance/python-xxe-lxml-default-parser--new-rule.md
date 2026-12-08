@@ -80,6 +80,10 @@ The rule's samples, on base 494a32c1 and on this change:
   - The CHANGELOG no longer says "with no parser": the default XML parser.
 - S-411-1 and S-411-2 (iterparse, a bare `fromstring` from-import, `parser=None`, `'<a/>'.encode()`,
   `load_dtd=True` reported by both rules) are known issues.
+- Round 2 (d37b8434): B0 N0 S1. S-411-3, three rare forms in the known issues: an `lxml.html`
+  HTML parser stored and given by place, and `html5parser.fromstring`, still reported;
+  `lxml.html.etree.parse(f)` not reported, though XML. With integ a17852c9 (#407) the adjacent-string
+  known issue is gone.
 
 ## Measurement
 VM A/B (12-07, base 494a32c1, head 262cada1): cves, holdout and cves-ts caught unchanged (the rule
@@ -92,5 +96,7 @@ not reported (`not_literal`): such a string cannot bring in an external entity, 
 `parse` is left out of this: its first argument names a file or URL, whose content may hold one
 (`etree.parse('feed.xml')` stays reported; a sample checks it). Single cases
 after that change (lockq): both still caught (reference), neither reported in its fixed release;
-svglib's findings 17 / 16 → 8 / 7. Three of svglib's test calls are still reported: they write the
-document as adjacent strings ('...' '...'), which are not read as written out yet (a known issue).
+svglib's findings 17 / 16 → 8 / 7. Three of them were svglib's test calls writing the document as
+adjacent strings ('...' '...'), then not read as written out. Since #407 (integ a17852c9) they are:
+review 1 measured `tests/test_basic.py` lines 138, 536 and 544 going from reported to not, and
+`svglib/svglib.py:1432`, the vulnerable line, still reported. A safe sample holds adjacent strings.

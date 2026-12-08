@@ -21,7 +21,6 @@ refs = ["CVE-2020-29128", "CVE-2020-10799"]
 [[args]]
 sinks = [".fromstring(", ".XML("]
 arg = 1   # the document; a string written out in the call cannot bring in an external entity
-# (known issue: Python's adjacent strings, 'a' 'b', are not read as one written out yet)
 not_literal = true
 unless = ["resolve_entities=", "parser=", "etree.HTMLParser()", "HTMLParser()", "lxml.etree.HTMLParser()"]
 receiver_from = ["lxml"]   # a receiver lxml made: not ElementTree, defusedxml or another parser
@@ -38,6 +37,17 @@ receiver_from = ["lxml"]
 sinks = [".XMLParser("]
 unless = ["resolve_entities="]
 receiver_from = ["lxml"]   # a receiver lxml made: not ElementTree, defusedxml or another parser
+
+[[samples]]
+kind = "safe"
+note = "a document written out as adjacent strings, which Python joins into one"
+code = '''
+from lxml import etree
+
+def icon():
+    return etree.XML('<svg xmlns="http://www.w3.org/2000/svg">'
+                     '<path d="M0 0h1v1z"/></svg>')
+'''
 
 [[samples]]
 kind = "safe"

@@ -388,6 +388,28 @@ Chinese for the zh-TW pages; keep the two in step.
   their usual spellings (`FALSE`, `False`). A switch read from configuration is not reported. One
   new bench case, nukeviet (CVE-2026-61832), caught.
 - cvebench: a github case may be PHP, for a project whose releases Packagist does not hold.
+- Python: a module imported under another name is that module for a sanitizer called through it:
+  after `import markupsafe as m` or `import sqlalchemy as sa`, `m.escape(...)` and `sa.text(...)` count
+  as `markupsafe.escape(...)` and `sqlalchemy.text(...)` (before, an alias read as a name bound again,
+  so the call did not clean, and input passed through it was reported). `abort(...)` through an alias
+  ends the request as through the module: `fl.abort(403)` after `import flask as fl` does as
+  `flask.abort(403)` does. Also `import markupsafe as html`,
+  an `import ... as` inside a function, a later item of an import line (`import a as n, markupsafe as m`)
+  and of a bracketed list (`from os import (sep, path as p)`). Not when the alias is assigned again, a
+  parameter, another module's in another import of the file, a module of the project, a `with ... as`
+  name, or the module is bound through a string (`sys.modules['markupsafe'] = x`).
+- Python, the receiver conditions: a tuple assignment with a trailing comma (`env, n, = Other(), 0`),
+  a nested one (`(env, n), m = (Other(), 0), 1`) and a tuple or list of one (`env, = Other(),`,
+  `[env] = [Other()]`) give each name the item at its place, and a name in parentheses
+  (`(env) = Other()`) is assigned as without them; before, these names went by their name only.
+  `env, = make()` still does: what `make()` returns is unpacked.
+- Python, the `literal` and `not_literal` conditions: strings written one after another
+  (`'abc' 'def'`, also over lines inside brackets), which Python reads as one string, are a string
+  written in the code. So `jwt.encode(p, 'abc' 'defghijk')`, a password or a constant written that way
+  is reported by `python-hardcoded-secret-credentials`, and `os.system('ls ' '-la')` is no longer
+  reported by `python-cmdi-shell-built`, nor `jinja2.Template('Hello ' '{{ name }}')` by
+  `python-code-eval-jinja-unsandboxed`. A string next to an f-string with a value in it
+  (`'ls ' f'{a}'`) is not one.
 - Rules: `python-xxe-lxml-default-parser` (`xxe`, CWE-611, tier `reference`): lxml's `parse`,
   `fromstring` and `XML` with the default XML parser, and `XMLParser`, where the code does not say how
   to treat entities (no `resolve_entities=`). An HTML parser loads no external entity, so
@@ -446,12 +468,10 @@ Chinese for the zh-TW pages; keep the two in step.
   (`t = Thread(target=f, args=(a,));`), or one written after the `:` of an `if` or `with` on the same
   line (`if x: Thread(target=f, args=(a,)).start()`). A file's own `submit`,
   `run_in_executor`, or a name it defines again over an import (`def spawn`), is the file's.
-- Python: `abort(...)` through a module imported under another name (`import flask as fl`,
-  `fl.abort(403)`) is not taken as ending the request: the alias reads as a name bound again, as it
-  does for a sanitizer called through it.
 - Python: a file scanned on its own cannot see a module of the project named like a framework (a
   `flask.py` of the project), so `flask.abort(...)` there is taken as Flask's, as a sanitizer called
-  through such a module is; a project scan tells them apart.
+  through such a module is, under an alias too (`fl.abort(...)` after `import flask as fl`,
+  `m.escape(...)` after `import markupsafe as m`); a project scan tells them apart.
 - FreeBSD `package_vulns` knows only the answer pkg 2.x gives on FreeBSD 14.5; any other format is
   said to be one it cannot tell.
 - Recording host facts for tests masks every string of a UUID's shape, so a public file name of that
@@ -485,8 +505,10 @@ Chinese for the zh-TW pages; keep the two in step.
   `parse(src, parser=None)` (the default parser). It reports a document made from a string written
   out (`'<a/>'.encode()`), and `XMLParser(load_dtd=True)` once more on the line
   `python-xxe-parser-entities` reports.
-- `python-xxe-lxml-default-parser` reports a document written out as adjacent strings
-  (`etree.XML('<a>' '</a>')`): only one string is read as written out.
+- `python-xxe-lxml-default-parser`, rare forms: an HTML parser from `lxml.html` stored first and
+  given by place (`p = lxml.html.HTMLParser()`, then `etree.parse(f, p)`) and
+  `html5parser.fromstring(s)` are still reported; `lxml.html.etree.parse(f)` is not, though it
+  parses with the XML parser.
 - `block_ip` on Windows checks that Windows Firewall is on and that group policy does not ignore local
   rules; a firewall policy set by MDM (Intune) is not checked, and under one a block rule may do
   nothing.

@@ -46,6 +46,9 @@ func (a *analysis) literalArg(st state, cond *argCond, region []Token, open int)
 		if len(v) == 1 && v[0].Kind == Str && len(v[0].Parts) == 0 && v[0].Flags&(FlagShell|FlagRegex) == 0 && v[0].Text != "" {
 			return true, passes(v[0].Text)
 		}
+		if s, ok := a.adjacentStrs(v); ok {
+			return true, passes(s) // Python's 'abc' 'def' is the one string 'abcdef'
+		}
 		if depth >= maxLitDepth || len(v) == 0 {
 			return false, false
 		}
@@ -113,6 +116,23 @@ func (a *analysis) literalArg(st state, cond *argCond, region []Token, open int)
 		}
 	}
 	return false
+}
+
+// adjacentStrs joins Python strings written one after another ('abc' 'def',
+// also over lines inside brackets), which Python reads as one string; ok is
+// false unless v is two or more plain strings making a non-empty one.
+func (a *analysis) adjacentStrs(v []Token) (string, bool) {
+	if !a.py || len(v) < 2 {
+		return "", false
+	}
+	var b strings.Builder
+	for _, t := range v {
+		if t.Kind != Str || len(t.Parts) != 0 || t.Flags&(FlagShell|FlagRegex) != 0 {
+			return "", false
+		}
+		b.WriteString(t.Text)
+	}
+	return b.String(), b.Len() > 0
 }
 
 // noSources: a rule without sources is about how a call is made, so every sink
