@@ -452,6 +452,18 @@ Chinese for the zh-TW pages; keep the two in step.
   `process.env.NODE_TLS_REJECT_UNAUTHORIZED` set to `'0'` or `0`, which turns the check off for the
   whole process. A value read from configuration or a caller is not reported. One new bench case,
   @graphql-tools/executor-legacy-ws (CVE-2026-103921), caught.
+- Rules: `python-xxe-lxml-default-parser` (`xxe`, CWE-611, tier `reference`): lxml's `parse`,
+  `fromstring` and `XML` with the default XML parser, and `XMLParser`, where the code does not say how
+  to treat entities (no `resolve_entities=`). An HTML parser loads no external entity, so
+  `lxml.html` (`lxml.html.fromstring`, `lxml.html.parse`) and a call given `parser=` or
+  `etree.HTMLParser()` are not reported. Before lxml 5.0 such a parser resolves external entities; lxml
+  5.0 changed the default to internal entities only, and the rule cannot tell which lxml a project
+  runs, hence the reference tier. A receiver that is not lxml's (the standard library's ElementTree,
+  defusedxml's wrapper) is not reported, nor is a document written out in the call as a string to
+  `XML` or `fromstring` (`etree.XML('<path id="W"/>')`), which cannot bring in an external
+  entity; `parse('feed.xml')` is still reported, since the file may hold one. Two bench cases now cite it, petl (CVE-2020-29128) and
+  svglib (CVE-2020-10799), both caught in the "with reference" columns, neither reported in its
+  fixed release.
 
 ### Upgrade notes
 
@@ -534,6 +546,20 @@ Chinese for the zh-TW pages; keep the two in step.
   (not normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and
   a session opened between the connection table's read and the rule being written is not protected.
   The platforms are to be fixed together.
+- `python-xxe-lxml-default-parser` does not report `XMLParser(resolve_entities=x)` whatever `x` is:
+  a name or a parameter that is `True` at run time (`def load(p, resolve=True)`) is not reported,
+  and `python-xxe-parser-entities` reports only `True` written in the call.
+- `python-xxe-lxml-default-parser` reports `lxml.html` imported under another name
+  (`from lxml import html as lhtml`, then `lhtml.fromstring(s)`) and an HTML parser with options given
+  by place (`etree.fromstring(s, etree.HTMLParser(encoding='utf-8'))`). It does not report
+  `etree.iterparse(f)`, `fromstring(s)` after `from lxml.etree import fromstring`, or
+  `parse(src, parser=None)` (the default parser). It reports a document made from a string written
+  out (`'<a/>'.encode()`), and `XMLParser(load_dtd=True)` once more on the line
+  `python-xxe-parser-entities` reports.
+- `python-xxe-lxml-default-parser`, rare forms: an HTML parser from `lxml.html` stored first and
+  given by place (`p = lxml.html.HTMLParser()`, then `etree.parse(f, p)`) and
+  `html5parser.fromstring(s)` are still reported; `lxml.html.etree.parse(f)` is not, though it
+  parses with the XML parser.
 - `block_ip` on Windows checks that Windows Firewall is on and that group policy does not ignore local
   rules; a firewall policy set by MDM (Intune) is not checked, and under one a block rule may do
   nothing.
