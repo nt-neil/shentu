@@ -16,7 +16,10 @@ Chinese for the zh-TW pages; keep the two in step.
   never refused. A block is counted once made (one that fails is not), an address blocked again
   within a day once. A count that cannot be read refuses Telegram's requests, saying how to
   repair it, and lets the terminal block with a warning; one that cannot be written refuses them
-  until it can, the blocks made meanwhile then counted. This limits only how many blocks
+  until it can. The blocks whose count the bot itself could not write are counted then; those from
+  the server's terminal, or from before the bot restarted, are not. On Windows a record held a
+  moment by another program (an antivirus, the indexer) is tried again. A button refused for the
+  cap or for the record is not spent: it can be pressed again. This limits only how many blocks
   Shentu makes, not any traffic; 0 is no cap.
 - Linux: `block_ip` now also cuts the TCP connections already made with the address (`ss -K`).
   nft drops its packets from then on, but a connection made before was only paused and went on

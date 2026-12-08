@@ -38,6 +38,9 @@ func (e *codedError) Unwrap() error { return e.err }
 
 func coded(code BlockCode, err error) error { return &codedError{code, err} }
 
+// Refusal is err as a refusal with code, as the checks make them.
+func Refusal(code BlockCode, err error) error { return coded(code, err) }
+
 // codeOf is err's BlockCode: BlockOK for nil, BlockStateError for a refusal
 // that carries none (fail closed: it is never taken for ok).
 func codeOf(err error) BlockCode {
