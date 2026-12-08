@@ -213,14 +213,19 @@ func TestOpenBSDKernelErratum(t *testing.T) {
 		boot, vers, makefile, syspatch int64
 		pending                        bool
 	}{
-		"no change since the boot":                        {1796680430, 1792465838, 1792465042, 1792465838, false},
-		"first boot after install/sysupgrade (N-404-1)":   {1796680430, 1796680509, 1796680509, 1792465838, false},
-		"first boot, then syspatch":                       {1796680430, 1796680542, 1796680509, 1796680542, true},
-		"first boot, syspatch, syspatch -r (7.9)":         {1796680430, 1796680561, 1796680509, 1796680561, true},
-		"first boot, syspatch -r (7.8)":                   {1796680573, 1796680679, 1796680653, 1796680679, true},
-		"normal boot, then syspatch":                      {1796669951, 1796670001, 1792465042, 1796670001, true},
-		"within the second of the boot":                   {1796680430, 1796680431, 1792465042, 1796680431, false},
-		"within the second of the unpacking (first boot)": {1796680430, 1796680510, 1796680509, 1796680510, false},
+		"no change since the boot":                      {1796680430, 1792465838, 1792465042, 1792465838, false},
+		"first boot after install/sysupgrade (N-404-1)": {1796680430, 1796680509, 1796680509, 1792465838, false},
+		"first boot, then syspatch":                     {1796680430, 1796680542, 1796680509, 1796680542, true},
+		"first boot, syspatch, syspatch -r (7.9)":       {1796680430, 1796680561, 1796680509, 1796680561, true},
+		"first boot, syspatch -r (7.8)":                 {1796680573, 1796680679, 1796680653, 1796680679, true},
+		"normal boot, then syspatch":                    {1796669951, 1796670001, 1792465042, 1796670001, true},
+		"within the second of the boot":                 {1796680430, 1796680431, 1792465042, 1796680431, false},
+		// S-404-3: the release's kernel.tgz unpacked (run 47937035933, 7.9:
+		// vers.o 2 seconds before the Makefile), then a userland-only
+		// erratum an hour later: /var/syspatch changed, the kernel did not
+		"first boot (release kernel.tgz), userland erratum (S-404-3)": {1796683400, 1796683522, 1796683524, 1796687000, false},
+		"first boot (release kernel.tgz), then a kernel erratum":      {1796683400, 1796687000, 1796683524, 1796687000, true},
+		"within the second of the unpacking (first boot)":             {1796680430, 1796680510, 1796680509, 1796680510, false},
 	} {
 		k, err := OpenBSDKernelErratum(ctx, kernelHost(c.boot, c.vers, c.makefile, c.syspatch))
 		if err != nil || k.Pending != c.pending || !k.Booted.Equal(time.Unix(c.boot, 0)) || !k.ChangedAt.Equal(time.Unix(c.vers, 0)) {

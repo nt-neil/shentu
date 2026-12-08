@@ -55,12 +55,16 @@ jobs:
             p2=$!
             "/tmp/my daemon" -d -u -l 4448 < /dev/null > /dev/null 2>&1 &
             p3=$!
-            # one failed SSH login in authlog, from a documentation address
-            # (RFC 5737); the fixture must hold it masked. authlog is turned
-            # over first: the image's was last turned over long ago (it is
-            # weekly), so cron's hourly newsyslog would do it at the next
-            # full hour, the line with it (authlog.0.gz is not read)
+            # failed SSH logins from documentation addresses (RFC 5737); the
+            # fixture must hold them masked. authlog is turned over first:
+            # the image's was last turned over long ago (it is weekly), so
+            # cron's hourly newsyslog would do it again at the next full
+            # hour. O2c: one login goes in before, so it is in authlog.0.gz
+            # (gunzipped, in the window), the other after, in authlog
+            logger -p auth.info -t 'sshd[4241]' 'Failed password for invalid user turned from 203.0.113.10 port 50001 ssh2'
+            sleep 1
             newsyslog -F /var/log/authlog
+            zcat /var/log/authlog.0.gz | grep -c 203.0.113.10
             sleep 1 # S-405-1: syslogd reopens authlog on newsyslog's HUP
             logger -p auth.info -t 'sshd[4242]' 'Failed password for invalid user nosuch from 203.0.113.9 port 50000 ssh2'
             sleep 1
@@ -123,6 +127,10 @@ jobs:
           # address masked in the fixture and in the replay
           jq -e '.auth_events.reason == "unverified_source" and .auth_events.value.failed_by_source["203.0.113.9"] >= 1' live.json
           jq -e '.auth_events.value.failed_by_source["203.0.113.9"] == null' replayed.json
+          # O2c: authlog.0.gz read (turned over in the window), its login
+          # counted, its address masked in the fixture and the replay
+          jq -e '.auth_events.value.failed_by_source["203.0.113.10"] >= 1 and (.auth_events.detail | contains("/var/log/authlog.0.gz"))' live.json
+          jq -e '.auth_events.value.failed_by_source["203.0.113.10"] == null and (.auth_events.value.failed_by_source | length) == (input.auth_events.value.failed_by_source | length)' replayed.json live.json
           # O2: png's update named, the errata asked quietly; which stream
           # pkg_add writes its lines to is kept with the artifact
           awk '$1 == "Update" && $3 ~ /^png-/ && $3 != $5' pkgupdate.txt | grep -q .
@@ -131,7 +139,10 @@ jobs:
           # and fails when none came out (N-400-1)
           b="$RUNNER_TEMP/fixture-blobs" && mkdir -p "$b" && tar -xzf fixture/blobs.tgz -C "$b"
           test "$(find "$b" -type f | wc -l)" -gt 10
-          if grep -rl '203\.0\.113\.9' fixture "$b"; then echo "FAIL: authlog's source address in the fixture"; exit 1; fi
+          if grep -rlE '203\.0\.113\.(9|10)([^0-9]|$)' fixture "$b"; then echo "FAIL: authlog's source address in the fixture"; exit 1; fi
+          # no blob is a gzip file (its bytes cannot be masked): O2c keeps
+          # authlog.0.gz as its text
+          if find "$b" -type f -exec sh -c 'head -c 2 "$1" | od -An -tx1 | grep -q "1f 8b"' _ {} \; -print | grep .; then echo "FAIL: a gzip blob in the fixture"; exit 1; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
