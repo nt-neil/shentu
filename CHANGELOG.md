@@ -550,10 +550,11 @@ Chinese for the zh-TW pages; keep the two in step.
   scanned on its own (`$c = new C(); $c->m($_GET['x'])` too, when `C` is declared in another file);
   on the product path the project pass follows it from other files.
 - A function or method reached only through a callable kept in a variable
-  (`$cb = [$this, 'm']; call_user_func($cb, $x)`) or passed in as a parameter
-  (`function run($cb, $x) { call_user_func($cb, $x); }`), or only through a top-level name the file
-  gives objects of two classes (`$c = new A(); $c = new B(); $c->m($x)`), is still not followed when
-  nothing else in the file calls it.
+  (`$cb = [$this, 'm']; call_user_func($cb, $x)`), made in place (`call_user_func([new C(), 'm'], $x)`)
+  or passed in as a parameter (`function run($cb, $x) { call_user_func($cb, $x); }`), or only through
+  a top-level name the file gives objects of two classes (`$c = new A(); $c = new B(); $c->m($x)`, also
+  when the other is a local of the same name inside a function of the file), is still not followed
+  when nothing else in the file calls it.
 - A sink written as an option (`rejectUnauthorized: false`) also matches a conditional expression
   that reads the same way (`a ? rejectUnauthorized : false`).
 - `when_at = "top"` does not count a literal spread into the call (`**{'verify': False}`) or a PHP
