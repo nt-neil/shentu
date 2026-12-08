@@ -539,9 +539,13 @@ func shadowedIn(t []Token, fi *fileIndex, name, recv string, member func(string)
 	if dynamicBinds(t, fi.Lang) {
 		return true
 	}
+	recvMod := "" // the module an alias stands for (import markupsafe as m): sys.modules['markupsafe'] = x binds it too
+	if m, ok := fi.Imports[recv]; ok && recv != "" && fi.Lang == "python" && m.Name == "" && m.Module != recv {
+		recvMod = m.Module
+	}
 	for j := range t {
-		if t[j].Kind == Str && (name != "" && t[j].Text == name || recv != "" && t[j].Text == recv) && fi.Lang != "php" && !moduleSpec(t, j) {
-			return true // globals()['name'], { "name": ... }
+		if t[j].Kind == Str && (name != "" && t[j].Text == name || recv != "" && t[j].Text == recv || recvMod != "" && t[j].Text == recvMod) && fi.Lang != "php" && !moduleSpec(t, j) {
+			return true // globals()['name'], { "name": ... }, sys.modules['markupsafe']
 		}
 		if t[j].Kind != Ident {
 			continue
@@ -688,6 +692,26 @@ func importedModule(t []Token, i int) bool {
 		return true
 	case at(t, i-1).word("from") && at(t, i+1).word("import"):
 		return true // Python: from flask import Flask reads the module, binding no name flask
+	case at(t, i-1).word("as") && at(t, i-2).Kind == Ident:
+		// Python: import flask as fl, import werkzeug.exceptions as wx, from p import m as x,
+		// import a as n, b as x, from p import (a, m as x): back over the import's
+		// items (a, a.b, a as n) to "import"; not with ... as, except ... as
+		k := i - 2
+		for {
+			for at(t, k-1).op(".") && at(t, k-2).Kind == Ident {
+				k -= 2
+			}
+			if at(t, k-1).word("import") || at(t, k-1).op("(") && at(t, k-2).word("import") {
+				return true
+			}
+			if !at(t, k-1).op(",") || at(t, k-2).Kind != Ident {
+				return false
+			}
+			k -= 2
+			if at(t, k-1).word("as") && at(t, k-2).Kind == Ident {
+				k -= 2 // a as n
+			}
+		}
 	}
 	return false
 }
