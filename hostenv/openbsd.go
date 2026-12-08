@@ -1,6 +1,7 @@
 package hostenv
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -413,14 +414,59 @@ var errNoOpenBSDJournal = errors.New("OpenBSD has no journal")
 const openbsdAuthWhy = "OpenBSD logs sshd through syslog"
 
 // ScanAuthLogs streams the text auth logs among logPaths changed since
-// since to a consumer from sink. newsyslog's rotated files (authlog.0.gz)
-// are not read.
+// since to a consumer from sink, newsyslog's last turned-over file first
+// (authlog.0.gz, gunzipped) when it was written in the window, as Linux
+// reads auth.log.1: newsyslog keeps the old file's mtime, its last line
+// (OpenBSD 7.9 and 7.8 VMs, .agent-team probes bsd-openbsd-o2c). An older
+// one (authlog.1.gz) in the window too, after turnovers forced or by size,
+// is not read: the counts are then partial.
 func (OpenBSDCollector) ScanAuthLogs(ctx context.Context, src Source, logPaths []string, since time.Time, sink func() func(line string)) (source string, verified bool, err error) {
 	files := authLogFiles(src, logPaths, since)
+	var older, unread []string
+	var uerr error
+	for _, p := range logPaths {
+		if !strings.Contains(p, "auth") {
+			continue
+		}
+		// a turned-over file that cannot even be looked at (a link loop,
+		// no access to the folder) is said unread, never skipped (S-408-1)
+		st, err := Stat(src, p+".0.gz")
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			unread = append(unread, p+".0.gz ("+string(Classify(err))+")")
+			uerr = cmp.Or(uerr, err)
+		}
+		if err == nil && !st.ModTime.Before(since) {
+			files = append([]string{p + ".0.gz"}, files...)
+			st, err := Stat(src, p+".1.gz")
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				unread = append(unread, p+".1.gz ("+string(Classify(err))+")")
+				uerr = cmp.Or(uerr, err)
+			}
+			if err == nil && !st.ModTime.Before(since) {
+				older = append(older, p+".1.gz")
+			}
+		}
+	}
+	if len(files) == 0 && len(unread) > 0 {
+		return "none (" + openbsdAuthWhy + "; " + strings.Join(unread, ",") + " unreadable)", false, uerr
+	}
 	if len(files) == 0 {
 		return "none (no auth log readable; " + openbsdAuthWhy + ")", false, fmt.Errorf("%w: no auth log changed in the window", fs.ErrNotExist)
 	}
-	return scanAuthText(src, files, since, sink, errNoOpenBSDJournal, openbsdAuthWhy)
+	source, verified, err = scanAuthText(src, files, since, sink, errNoOpenBSDJournal, openbsdAuthWhy)
+	if len(older) > 0 {
+		source += "; not read: " + strings.Join(older, ",") + " (turned over earlier, also in the window)"
+		if err == nil {
+			err = fmt.Errorf("%w: %s also in the window, not read", ErrTruncated, strings.Join(older, ","))
+		}
+	}
+	if len(unread) > 0 {
+		source += "; unreadable: " + strings.Join(unread, ",")
+		if err == nil {
+			err = fmt.Errorf("%w: %s unreadable", ErrTruncated, strings.Join(unread, ","))
+		}
+	}
+	return source, verified, err
 }
 
 // OpenBSDSSHDDefaults are OpenSSH's own, as sshd -T with an empty file
