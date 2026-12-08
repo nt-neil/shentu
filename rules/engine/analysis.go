@@ -181,6 +181,11 @@ type analysis struct {
 	nested    int  // functions defined inside the one analysed: their returns are not its returns
 	raw       bool // evaluating whether a value came from input at all: sanitizers do not clean
 
+	// via: per line reported in another file through a summary, the calls in
+	// this file that reach it (Finding.Via); viaAt is the call being reported.
+	via   map[loc][]loc
+	viaAt loc
+
 	sc      *summaries    // this rule's function summaries for the file (interproc.go)
 	summ    *summRun      // set while a function body is analysed for its summary
 	lib     bool          // library mode: public parameters are input, and only embedded input is reported
@@ -214,6 +219,7 @@ type analysis struct {
 	props  map[string]map[string]string // PHP: class (lower case) → property ($p) → its class (rettypes.go)
 
 	ftoks  []Token              // the file's tokens, for the receiver condition (receiver.go)
+	enums  map[string]bool      // classes the file declares as enums (routes.go enumTyped), made when first needed
 	fflags *fileFlags           // what ftoks says of the file, shared by every analysis of it (fileFlags)
 	rdefs  map[string][][]Token // what names of the file are assigned or annotated with, built on first use
 	hprops *handleProps         // the file's property table for the handle condition, built on first use (handle.go)
@@ -225,6 +231,11 @@ type analysis struct {
 	// reqs: JavaScript names holding a route handler's request or a part of
 	// it, and the paths they stand for (reqalias.go), per function.
 	reqs map[string][]string
+	// mcp: JavaScript names holding an MCP tool handler's parameter, the
+	// tool's arguments (fnMCP), per function. They are no HTTP request,
+	// whatever they are named: the rules' request sources (request.params,
+	// req.body) do not match at them.
+	mcp map[string]bool
 }
 
 // loc is a place a sink is reached: a line of a file.
@@ -249,6 +260,9 @@ func (a *analysis) reportSink(l loc, emb bool) {
 	}
 	if a.sinkSpans != nil {
 		a.sinkSpans[l] = append(a.sinkSpans[l], sp)
+	}
+	if a.via != nil && a.viaAt.line > 0 && l.path != a.file && !slices.Contains(a.via[l], a.viaAt) {
+		a.via[l] = append(a.via[l], a.viaAt)
 	}
 	if !a.seen[l] {
 		a.seen[l] = true
@@ -601,9 +615,9 @@ func (a *analysis) function(f *fn, st state) {
 		a.types = maps.Clone(types)
 	}
 	a.paramTypes(f)
-	reqs := a.reqs
-	a.reqs = a.fnReqs(f, reqs)
-	defer func() { a.cls, a.parent, a.fname, a.types, a.reqs = cls, parent, fname, types, reqs }()
+	reqs, mcp := a.reqs, a.mcp
+	a.reqs, a.mcp = a.fnReqs(f, reqs), a.fnMCP(f, mcp)
+	defer func() { a.cls, a.parent, a.fname, a.types, a.reqs, a.mcp = cls, parent, fname, types, reqs, mcp }()
 	a.depth++
 	a.nested++
 	a.block(f.body, x)
@@ -718,16 +732,39 @@ func (a *analysis) exitOf(t []Token) uint8 {
 			return hardExit
 		}
 	}
-	if len(t) > 1 && t[1].op("(") && exitCalls[t[0].Text] {
-		return hardExit
+	if len(t) > 1 && t[1].op("(") && exitCalls[t[0].Text] && closers(t)[1] == len(t)-1 {
+		return hardExit // the call is the statement: not abort(403) if x else None, die() or f()
 	}
-	if len(t) > 3 && (t[0].Text == "sys" || t[0].Text == "process") && t[1].op(".") && t[2].word("exit") {
-		return hardExit
+	if len(t) > 3 && (t[0].Text == "sys" || t[0].Text == "process") && t[1].op(".") && t[2].word("exit") && t[3].op("(") && closers(t)[3] == len(t)-1 {
+		return hardExit // the call is the statement, as for exitCalls
 	}
-	if a.js && len(t) > 3 && (t[0].Text == "ctx" || t[0].Text == "this") && t[1].op(".") && t[2].word("throw") && t[3].op("(") {
+	if a.py && a.moduleAbort(t) {
+		return hardExit // bottle.abort(400), werkzeug.exceptions.abort(404)
+	}
+	if a.js && len(t) > 3 && (t[0].Text == "ctx" || t[0].Text == "this") && t[1].op(".") && t[2].word("throw") && t[3].op("(") && closers(t)[3] == len(t)-1 {
 		return hardExit // Koa: ctx.throw(400) throws, ending the request
 	}
 	return noExit
+}
+
+// abortModules are the modules whose abort(...) raises, ending the request.
+var abortModules = map[string]bool{"bottle": true, "flask": true, "werkzeug.exceptions": true}
+
+// moduleAbort reports whether a Python statement is a call of abort through
+// the module it comes from (bottle.abort(400), werkzeug.exceptions.abort(403)),
+// the name before it resolved through the file's imports: not a value's
+// abort (resp.abort(), bottle = Obj()), nor a module of the project; and the
+// call is the whole statement, as for exitCalls.
+func (a *analysis) moduleAbort(t []Token) bool {
+	k := 0
+	for k+2 < len(t) && t[k].Kind == Ident && t[k+1].op(".") {
+		k += 2
+	}
+	if k == 0 || k+1 >= len(t) || !t[k].word("abort") || !t[k+1].op("(") || closers(t)[k+1] != len(t)-1 {
+		return false // the call is the statement: not flask.abort(403) if x else None
+	}
+	mod, ok := a.importedModuleCall(t, k)
+	return ok && abortModules[mod]
 }
 
 // ---- assignments ----
@@ -833,10 +870,56 @@ func (a *analysis) assign(st state, t []Token) (val, bool) {
 		}
 	}
 	a.reqAssign(st, lhs, rhs, t[k].Text)
+	if a.js && t[k].Text == "=" && !v.taint {
+		a.memberTargets(st, lhs, stripParens(rhs))
+	}
 	if a.js && t[k].Text == "=" && len(tl) > 0 {
 		a.assignFields(st, lhs, rhs) // const r = f(x): r.full is what f's result holds under full (retfields.go)
 	}
 	return v, sep
+}
+
+// memberTargets: const { name, arguments: args } = call.params gives args the
+// value of call.params.arguments when that member holds input and call.params
+// as a whole does not (an MCP tool's arguments, which a route model makes
+// input by member). Only an object pattern taken from a plain path is read so;
+// a nested pattern reads the member under it ({ params: { arguments } } = call).
+func (a *analysis) memberTargets(st state, lhs, rhs []Token) {
+	for len(lhs) > 0 && lhs[0].Kind == Ident && declWords[lhs[0].Text] {
+		lhs = lhs[1:]
+	}
+	if len(lhs) < 2 || !lhs[0].op("{") || closeOf(lhs, 0) != len(lhs)-1 {
+		return
+	}
+	if _, _, ok := a.pathKey(rhs); !ok {
+		return
+	}
+	for _, el := range splitTop(lhs[1:len(lhs)-1], isComma) {
+		if len(el) == 0 || el[0].Kind != Ident {
+			continue // ...rest, [computed]: no one member
+		}
+		member := append(append(append([]Token{}, rhs...), Token{Kind: Op, Text: "."}), el[0])
+		tg := el
+		if c := indexTop(el, 0, isOp(":")); c >= 0 {
+			tg = el[c+1:]
+		}
+		if d := indexTop(tg, 0, isOp("=")); d >= 0 {
+			tg = tg[:d]
+		}
+		if len(tg) > 0 && tg[0].op("{") {
+			a.memberTargets(st, tg, member)
+			continue
+		}
+		if len(tg) != 1 || tg[0].Kind != Ident {
+			continue
+		}
+		if len(a.reqs[tg[0].Text]) > 0 {
+			continue // const { headers } = r, r the request: an alias of r.headers (reqalias.go), route_not and all
+		}
+		if mv := a.expr(st, member, false); mv.taint {
+			a.setTarget(st, tg, mv, "=", false)
+		}
+	}
 }
 
 // sourceParts: after $f = $_FILES['doc'], with the source $_FILES[*]['name'],
@@ -1756,6 +1839,9 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 // with source_args is input only when its argument says so (Joomla's
 // ->get($k, $d, 'raw')); written another way, or left out, it is not.
 func (a *analysis) srcMatch(s *pat, t []Token, i int) (int, bool) {
+	if i < len(t) && t[i].Kind == Ident && a.mcp[t[i].Text] && (i == 0 || !memberOp(false, t[i-1]) && !t[i-1].op("?.")) {
+		return 0, false // an MCP tool's arguments, named request or req: no request (fnMCP)
+	}
 	end, ok := a.srcMatchAt(s, t, i)
 	if ok || a.reqs == nil || len(s.toks) == 0 || !s.toks[0].word("req") && !s.toks[0].word("ctx") && !s.toks[0].word("headers") {
 		return end, ok
@@ -1956,6 +2042,9 @@ func (a *analysis) aliasRewritten(name string) bool {
 // one of passFuncs: a bare call, or one on a module known to hold them
 // (base64.b64decode, urllib.parse.unquote, Buffer.from), not validator.trim().
 func (a *analysis) passes(t []Token, start, n int) bool {
+	if a.js && schemaParse(t, start, n) {
+		return true
+	}
 	if !passFuncs[a.lang()][t[n].Text] {
 		return false
 	}
@@ -1963,6 +2052,24 @@ func (a *analysis) passes(t []Token, start, n int) bool {
 }
 
 var passModules = words("base64 parse binascii codecs html Buffer")
+
+// schemaParse reports a JavaScript schema check called as a method (zod's
+// Args.parse(x), Args.safeParse(x), z.object({...}).parseAsync(x)): it
+// returns its input checked for type, the strings unchanged, so input through
+// it is still the input, followed into project functions (an MCP tool's
+// Args.parse(args) handed to a helper running execSync). A well-known parser
+// named by its usual receiver (knownParsers: JSON.parse, path.parse,
+// semver.parse, acorn.parse...) is not one: what it returns stays a guess, as
+// before. The receiver is the chain's first name, so this.schema.parse and
+// z.object({...}).parse count.
+func schemaParse(t []Token, start, n int) bool {
+	return schemaParseNames[t[n].Text] && n >= start+2 && memberOp(false, t[n-1]) && !knownParsers[t[start].Text]
+}
+
+var (
+	schemaParseNames = words("parse safeParse parseAsync safeParseAsync")
+	knownParsers     = words("JSON Date Number BigInt Math path url querystring qs URLSearchParams ipaddr semver uuid bytes acorn esprima espree parse5 chrono")
+)
 
 // arrayPassArgs are, for the PHP array functions among passFuncs, how many
 // leading arguments give the result its values and keys (0: all of them).
@@ -2853,7 +2960,7 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 	default:
 		region = t[end:]
 	}
-	if lr := a.expandLits(st, region); cond != nil && (len(cond.when) > 0 && !a.when(cond.when, lr) || a.unlessIn(st, cond, lr)) {
+	if lr := a.expandLits(st, region); cond != nil && (len(cond.when) > 0 && !a.whenIn(cond, lr) || a.unlessIn(st, cond, lr)) {
 		return false
 	}
 	if cond != nil && len(cond.unlessAfter) > 0 && a.onlyAfter(st, cond.unlessAfter, region) {
@@ -3093,6 +3200,49 @@ func (a *analysis) when(ps []*pat, region []Token) bool {
 				continue
 			}
 			if v := optionValue(p, region, i); v == nil || !falsy(v) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// whenIn is when, looking only where cond.whenAt says: "top", as an argument
+// itself (Python's verify=False, a PHP named argument) or as an element or key
+// of a literal argument ({ rejectUnauthorized: false }), not inside what
+// either holds (json=dict(verify=False), headers=g(a, verify=False)).
+func (a *analysis) whenIn(cond *argCond, region []Token) bool {
+	if cond.whenAt == "" {
+		return a.when(cond.when, region)
+	}
+	args := splitTop(region, isComma)
+	if cond.arg != nil && *cond.arg > 0 {
+		k := *cond.arg - 1
+		if k >= len(args) {
+			return false
+		}
+		args = args[k : k+1]
+	}
+	at := func(el []Token) bool {
+		for _, p := range cond.when {
+			if p.at(el, 0, false) {
+				if v := optionValue(p, el, 0); v == nil || !falsy(v) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for _, arg := range args {
+		if at(arg) {
+			return true
+		}
+		arg = stripParens(arg)
+		if len(arg) < 2 || !isOpen(arg[0]) || closeOf(arg, 0) != len(arg)-1 {
+			continue // not a literal object or list: nothing at its top
+		}
+		for _, el := range splitTop(arg[1:len(arg)-1], isComma) {
+			if at(el) {
 				return true
 			}
 		}

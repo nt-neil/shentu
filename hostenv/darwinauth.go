@@ -28,10 +28,11 @@ import (
 const unifiedSSHPredicate = `(processImagePath == "/usr/libexec/sshd-session" AND senderImagePath == "/usr/libexec/sshd-session") OR ` +
 	`(processImagePath == "/usr/sbin/sshd" AND senderImagePath == "/usr/sbin/sshd")`
 
-// UnifiedSSHArgv reads those events since a local time ("--start" is
-// read in the Mac's time zone, VM macos-pr186 check 3; an hour early, for
-// the hour a DST change repeats: the counts filter on since, S-186-2), one
-// JSON object a line (ndjson: userID is in it, syslog style has none).
+// UnifiedSSHArgv reads those events since a time in UTC, its zone written
+// out ("+0000": log show reads a bare time in the Mac's time zone, VM
+// macos-pr186 check 3), so a replay on a Mac in another zone asks the same
+// command the recording did; an hour early (S-186-2), one JSON object a
+// line (ndjson: userID is in it, syslog style has none).
 // /usr/bin/log in full: in zsh, macOS's shell, "log" is a builtin.
 var UnifiedSSHArgv = []string{"/usr/bin/log", "show", "--info", "--style", "ndjson", "--predicate", unifiedSSHPredicate, "--start", SlotTime}
 
@@ -145,7 +146,7 @@ func (DarwinCollector) ScanAuthLogs(ctx context.Context, src Source, since time.
 	defer cancel()
 	fn := sink()
 	argv := append([]string(nil), UnifiedSSHArgv...)
-	argv[len(argv)-1] = since.Add(-time.Hour).Local().Format("2006-01-02 15:04:05")
+	argv[len(argv)-1] = since.Add(-time.Hour).UTC().Format("2006-01-02 15:04:05") + "+0000"
 	drops := map[string]int{}
 	ended := false // the closing line was the last one
 	res, err := RunLinesUnmasked(ctx, src, argv, func(l string) {

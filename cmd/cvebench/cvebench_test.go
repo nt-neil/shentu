@@ -21,15 +21,16 @@ import (
 	"github.com/nt-neil/shentu/rules/engine"
 )
 
+// minCases and maxCases bound the cves set; bench/README.md says why the top is 150.
+const minCases, maxCases = 40, 150
+
 func TestCases(t *testing.T) {
 	cases, err := loadCases("../../bench/cves")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The upper bound is a sanity check on the set, not a cap on it: raised from 120 to 150 when
-	// bench/cves grew past 120 cases; no case was taken out to fit.
-	if len(cases) < 40 || len(cases) > 150 {
-		t.Errorf("%d cases, want 40 to 150", len(cases))
+	if len(cases) < minCases || len(cases) > maxCases {
+		t.Errorf("%d cases, want %d to %d", len(cases), minCases, maxCases)
 	}
 	first := map[string]bool{"sqli": true, "cmdi": true, "code-eval": true, "deserialization": true, "path-traversal": true}
 	wp, n := 0, 0
@@ -42,18 +43,20 @@ func TestCases(t *testing.T) {
 			wp++
 		}
 	}
-	// WordPress plugins are the bulk of the set: at least half of the first five
-	// classes (CVE-2023-41330, a Composer case, made it exactly half; the
-	// hold-out cases moved in for v0.5.8 brought five more and three others).
-	if 2*wp < n {
-		t.Errorf("%d of %d cases in the first five classes are WordPress plugins, want at least half", wp, n)
+	// WordPress plugins stay a large part of the set: at least 40% of the first five
+	// classes. Until 2026-12-07 this was at least half, which only reflected how cases
+	// were picked then, mostly WordPress on purpose (CVE-2023-41330, a Composer case,
+	// made it exactly half). From 2026-12-07 cases are picked by publication date, so
+	// the share follows what is published; the floor still stops a flood of other cases.
+	if 5*wp < 2*n {
+		t.Errorf("%d of %d cases in the first five classes are WordPress plugins, want at least 40%%", wp, n)
 	}
 }
 
-// TestGithubLang: a github case names its language (python, js or ts) and its
+// TestGithubLang: a github case names its language (python, js, ts or php) and its
 // fix files must be of it (or its JSX form); one that leaves lang out is read as ts.
 func TestGithubLang(t *testing.T) {
-	for _, tc := range []struct{ lang, path string }{{"python", "app/auth.py"}, {"js", "lib/a.js"}, {"js", "src/App.jsx"}, {"ts", "src/a.ts"}, {"ts", "src/a.tsx"}} {
+	for _, tc := range []struct{ lang, path string }{{"python", "app/auth.py"}, {"js", "lib/a.js"}, {"js", "src/App.jsx"}, {"ts", "src/a.ts"}, {"ts", "src/a.tsx"}, {"php", "includes/a.php"}} {
 		c := Case{ID: "CVE-2024-12345", Ecosystem: "github", Package: "o/r", Vulnerable: "v1.0.0", Fixed: "v1.0.1",
 			Class: "sqli", Lang: tc.lang, SourceURL: "https://github.com/advisories/GHSA-xxxx", Note: "A plain sentence.",
 			FixFiles: []FixFile{{Path: tc.path, Vulnerable: [][]int{{3, 4}}, Fixed: [][]int{{3, 5}}}}, file: "x/CVE-2024-12345.toml"}
@@ -121,7 +124,6 @@ func TestCaseChecks(t *testing.T) {
 		"no fixed range":    func(c *Case) { c.FixFiles[0].Fixed = nil },
 		"no fix files":      func(c *Case) { c.FixFiles = nil },
 		"wordpress package": func(c *Case) { c.Ecosystem, c.Lang, c.FixFiles[0].Path = "wordpress-plugin", "php", "a.php" },
-		"github php":        func(c *Case) { c.Ecosystem, c.Package, c.Lang, c.FixFiles[0].Path = "github", "o/r", "php", "a.php" },
 		"github no lang":    func(c *Case) { c.Ecosystem, c.Package, c.Lang = "github", "o/r", "" },
 		"github python .js": func(c *Case) { c.Ecosystem, c.Package, c.Lang = "github", "o/r", "python" },
 		"github js .tsx":    func(c *Case) { c.Ecosystem, c.Package, c.Lang, c.FixFiles[0].Path = "github", "o/r", "js", "a.tsx" },

@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -330,13 +331,21 @@ var logSearch = Tool{
 		if err != nil || !st.Mode.IsRegular() || !allowedLog(real, env.LogPaths) && !(onMac() && allowedLog(macUnprivate(real), env.LogPaths)) {
 			return nil, errors.New("path resolves outside the allowed log files: " + real)
 		}
-		// A hard link is not a symlink: EvalSymlinks does not see it. A user
-		// who can write to a log directory (Homebrew's; Linux without
-		// protected_hardlinks) could link a root-only file there, owner and
-		// all, for log_search run as root to read; logs have one link
-		// (S-186-1). A swap after this check is not ruled out.
-		if st.NLink != nil && *st.NLink > 1 {
-			return nil, fmt.Errorf("%s has %d hard links: log_search reads a log file with one only", real, *st.NLink)
+		// The file is opened once, without following a link (O_NOFOLLOW,
+		// O_NONBLOCK), judged as opened and read from that same open file:
+		// a swap after the check reads nothing (N-387-2). A hard link is
+		// not a symlink: a user who can write to a log folder (Homebrew's;
+		// Linux without protected_hardlinks) could link a root-only file
+		// there for log_search run as root to read, so a log has one link;
+		// in a folder a user owns it must be that user's, never root's.
+		logSearchChecked(real)
+		f, err := hostenv.OpenLogNoFollow(src, real)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		if err := logSearchOwned(src, real, f.Stat()); err != nil {
+			return nil, err
 		}
 		a.Path = real
 		re, err := regexp.Compile(a.Pattern)
@@ -350,7 +359,7 @@ var logSearch = Tool{
 		// memory is the ring, not the log.
 		ring := make([]string, a.Limit)
 		n := 0
-		err = hostenv.ScanLines(hostSource(), a.Path, func(l string) {
+		err = hostenv.ScanOpened(f, strings.HasSuffix(a.Path, ".gz"), func(l string) {
 			if re.MatchString(l) {
 				if len(l) > 500 {
 					l = Cut(l, 500)
@@ -359,7 +368,20 @@ var logSearch = Tool{
 				n++
 			}
 		})
-		if err != nil {
+		// A file read only in part (a gzip log unpacking past
+		// MaxGunzipBytes) gives the matches before the cut, said partial:
+		// what follows was not searched (N-408-1).
+		partial := ""
+		if errors.Is(err, hostenv.ErrTruncated) {
+			partial = "read only in part (" + err.Error() + "): the lines after that point were not searched"
+			if strings.HasSuffix(a.Path, ".gz") {
+				size := fmt.Sprintf("%d bytes", hostenv.MaxGunzipBytes)
+				if hostenv.MaxGunzipBytes >= 1<<20 {
+					size = fmt.Sprintf("%d MB", hostenv.MaxGunzipBytes>>20)
+				}
+				partial = "only the first " + size + " of this file, unpacked, were read: the lines after that were not searched"
+			}
+		} else if err != nil {
 			return nil, err
 		}
 		hits := []string{}
@@ -369,8 +391,36 @@ var logSearch = Tool{
 		if len(hits) == 0 {
 			hits = nil
 		}
-		return map[string]any{"path": a.Path, "matches": hits}, nil
+		out := map[string]any{"path": a.Path, "matches": hits}
+		if partial != "" {
+			out["partial"] = partial
+		}
+		return out, nil
 	},
+}
+
+// logSearchChecked runs between the path's check and the open: tests swap
+// the file there.
+var logSearchChecked = func(string) {}
+
+// logSearchOwned judges the file log_search opened: one link; in a folder
+// a user owns (any folder from / down is not root's), owned by the owner
+// of the folder holding it, and that owner not root.
+func logSearchOwned(src hostenv.Source, real string, st hostenv.FileStat) error {
+	if st.NLink != nil && *st.NLink > 1 {
+		return fmt.Errorf("%s has %d hard links: log_search reads a log file with one only", real, *st.NLink)
+	}
+	owner, user, err := hostenv.TreeOwner(src, path.Dir(real))
+	if errors.Is(err, hostenv.ErrNoStat) || errors.Is(err, hostenv.ErrNotRecorded) {
+		return nil // a recording: nothing there is swapped after the check
+	}
+	if err != nil {
+		return fmt.Errorf("%s: its folders could not be looked at without following a link (%v)", real, err)
+	}
+	if user && (owner <= 0 || st.UID != owner) {
+		return fmt.Errorf("%s is in a folder a user owns, and is not that user's own file: log_search does not read it", real)
+	}
+	return nil
 }
 
 // macUnprivate maps a resolved path under macOS's /private/var, /private/etc

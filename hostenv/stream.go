@@ -11,6 +11,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"regexp"
@@ -70,7 +71,7 @@ func scanFileUntil(src Source, path string, masked bool, fn func(line string) bo
 			return err
 		}
 		defer gz.Close()
-		r = gz
+		r = gunzipCap(gz)
 	}
 	var err error
 	if masked {
@@ -260,17 +261,104 @@ func (l *Live) RunLinesUnmasked(ctx context.Context, argv []string, fn func(line
 	return l.Runner.RunLinesUnmasked(ctx, argv, fn)
 }
 
+// MaxGunzipBytes bounds what one gzip file unpacks to: past it the scan
+// ends with ErrTruncated (its lines so far count, the result is partial),
+// so a small file that unpacks huge cannot run the scan on. Plain logs of
+// 200 MB are streamed (TestAuthLogStreamsInFlatMemory): the bound is above
+// that, not a cut of real logs. A var for the tests.
+var MaxGunzipBytes int64 = 256 << 20
+
+func gunzipCap(z io.Reader) io.Reader {
+	return &capReader{r: z, left: MaxGunzipBytes, max: MaxGunzipBytes}
+}
+
+// capReader passes on whole lines only: the text after the last newline
+// waits until the file is known to end there (EOF). A cut, or any other
+// error, drops it: half a line cut at the bound (S-408-4) could read as
+// another address, or count an event from half its line. A line longer
+// than MaxLineBytes is passed on as is, for the scanner to refuse.
+type capReader struct {
+	r         io.Reader
+	left, max int64
+	pend, buf []byte
+	err       error
+}
+
+func (c *capReader) Read(p []byte) (int, error) {
+	for {
+		if i := bytes.LastIndexByte(c.pend, '\n'); i >= 0 || len(c.pend) > MaxLineBytes || c.err == io.EOF && len(c.pend) > 0 {
+			if i < 0 || len(c.pend) > MaxLineBytes || c.err == io.EOF {
+				i = len(c.pend) - 1
+			}
+			n := copy(p, c.pend[:i+1])
+			c.pend = c.pend[n:]
+			return n, nil
+		}
+		if c.err != nil {
+			c.pend = nil // the half line before a cut or an error
+			return 0, c.err
+		}
+		if c.left <= 0 {
+			c.err = io.EOF
+			if n, _ := io.ReadFull(c.r, make([]byte, 1)); n > 0 {
+				c.err = fmt.Errorf("%w: unpacks to more than %d bytes", ErrTruncated, c.max)
+			}
+			continue
+		}
+		if c.buf == nil {
+			c.buf = make([]byte, 32<<10)
+		}
+		n, err := c.r.Read(c.buf[:min(int64(len(c.buf)), c.left)])
+		c.left -= int64(n)
+		c.pend = append(c.pend, c.buf[:n]...)
+		if err != nil {
+			c.err = err
+		}
+	}
+}
+
 // Recorder streams through the inner Source and keeps at most
-// MaxFileBytes of what passed, for the fixture.
+// MaxFileBytes of what passed, for the fixture. A gzip file is kept as
+// its text, unpacked and masked line by line (op gunzip): compressed bytes
+// cannot be masked, so they never go into a fixture.
 func (r *Recorder) Open(path string) (io.ReadCloser, error) {
 	var buf bytes.Buffer
 	err := ScanLinesRaw(r.Inner, path, &buf)
 	data := buf.Bytes()
-	if !strings.HasSuffix(path, ".gz") {
-		data = maskLines(data) // the scan's own bounded rules, line by line
+	if strings.HasSuffix(path, ".gz") {
+		text, terr := gunzipText(data, err)
+		r.put(&entry{Op: "gunzip", Path: path, Err: errCode(terr), data: maskLines(text)})
+		return cutReader(data, err)
 	}
+	data = maskLines(data) // the scan's own bounded rules, line by line
 	r.put(&entry{Op: "file", Path: path, Err: errCode(err), data: data})
 	return cutReader(data, err)
+}
+
+// gunzipText unpacks at most MaxFileBytes of a gzip file read whole or
+// cut (rerr ErrTruncated); more, or a cut file, is ErrTruncated.
+func gunzipText(gz []byte, rerr error) ([]byte, error) {
+	if rerr != nil && !errors.Is(rerr, ErrTruncated) {
+		return nil, rerr
+	}
+	z, err := gzip.NewReader(bytes.NewReader(gz))
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	_, err = io.Copy(&out, io.LimitReader(z, MaxFileBytes))
+	// cut: whole lines only (S-408-4), the replay reads no half line
+	whole := func() []byte { b := out.Bytes(); return b[:bytes.LastIndexByte(b, '\n')+1] }
+	switch {
+	case err != nil && rerr == nil:
+		return whole(), err
+	case rerr != nil:
+		return whole(), ErrTruncated
+	}
+	if n, _ := io.ReadFull(z, make([]byte, 1)); n > 0 {
+		return whole(), ErrTruncated
+	}
+	return out.Bytes(), nil
 }
 
 // cutReader reads data; a file kept only in part (ErrTruncated) gives its
@@ -351,5 +439,34 @@ func (r *Recorder) RunLines(ctx context.Context, argv []string, fn func(line str
 }
 
 func (rp *Replay) Open(path string) (io.ReadCloser, error) {
+	if strings.HasSuffix(path, ".gz") {
+		if e := rp.byK[(&entry{Op: "gunzip", Path: path}).key()]; e != nil {
+			// the text kept, packed again for the reader that unpacks it
+			err := codeErr(e.Err, path)
+			if err != nil && !errors.Is(err, ErrTruncated) {
+				return nil, err
+			}
+			var z bytes.Buffer
+			zw := gzip.NewWriter(&z)
+			zw.Write(e.data)
+			zw.Close()
+			return cutReader(z.Bytes(), err)
+		}
+	}
 	return cutReader(rp.ReadFile(path))
+}
+
+// ScanOpened streams the lines of a file already opened and checked
+// (gunzipped when gz), secret-masked: the caller reads the very file it
+// judged, not the path again (N-387-2).
+func ScanOpened(r io.Reader, gz bool, fn func(line string)) error {
+	if gz {
+		z, err := gzip.NewReader(r)
+		if err != nil {
+			return err
+		}
+		defer z.Close()
+		r = gunzipCap(z)
+	}
+	return scanUntil(r, func(l string) bool { fn(l); return true })
 }

@@ -119,7 +119,7 @@ func netAdminWhy() string {
 const netAdminFix = "run `sudo shentu setup` (it adds the systemd drop-in)"
 
 // firewallNote is said after the survey when block_ip cannot work here.
-func firewallNote(w *wiz) string {
+func firewallNote(_ context.Context, w *wiz, _ *bufio.Reader, _ *Config) string {
 	if tools.NFTCheck() != nil {
 		return w.t("  Note: nftables is not installed, so blocking IPs will not work. Install it: sudo apt install nftables (Debian, Ubuntu) or sudo dnf install nftables (Rocky, Alma, RHEL).",
 			"  提醒：沒有安裝 nftables，封鎖 IP 功能無法使用。安裝：sudo apt install nftables（Debian、Ubuntu）或 sudo dnf install nftables（Rocky、Alma、RHEL）。")

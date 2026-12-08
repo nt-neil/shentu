@@ -30,7 +30,7 @@ binary (`.goreleaser.yaml` builds the root package alone).
 
 ## Cases
 
-One file per vulnerability, `cves/<id>.toml` (TypeScript cases in `cves-ts/`, run with `-cases bench/cves-ts`; a `github` case in JavaScript or Python goes in `cves/` with the others of its language). A case holds facts, never code:
+One file per vulnerability, `cves/<id>.toml` (TypeScript cases in `cves-ts/`, run with `-cases bench/cves-ts`; a `github` case in JavaScript, Python or PHP goes in `cves/` with the others of its language). A case holds facts, never code:
 
 | field | |
 |---|---|
@@ -39,12 +39,16 @@ One file per vulnerability, `cves/<id>.toml` (TypeScript cases in `cves-ts/`, ru
 | `package` | plugin slug, `owner/repo` on GitHub for Composer and github, or the registry name |
 | `vulnerable`, `fixed` | the last vulnerable and the first fixed release (git tag for Composer and github) |
 | `class` | one of the rule classes: `sqli`, `cmdi`, `code-eval`, `deserialization`, `path-traversal`, `xss`, `ssrf`, `open-redirect`, `xxe`, `ldapi`, `nosqli`, `file-upload`, `weak-crypto`, `hardcoded-secret` |
-| `lang` | `php`, `python`, `js` or `ts` (checked with the js rules); it must fit the ecosystem: a `github` case names `ts`, `js` or `python`, the one its fix files are written in (a `github` case without `lang` is `ts`) |
+| `lang` | `php`, `python`, `js` or `ts` (checked with the js rules); it must fit the ecosystem: a `github` case names `ts`, `js`, `python` or `php`, the one its fix files are written in (`php` only when Packagist lacks one of the releases) (a `github` case without `lang` is `ts`) |
 | `[[fix_files]]` | each file the fix commit or changeset changed: `path` from the package root, and `vulnerable` / `fixed` lists of `[first, last]` lines it changed in each release |
 | `source_url` | the advisory on CVE.org, NVD, GitHub Advisory or OSV |
 | `note` | one plain sentence in our own words |
 | `[[sinks]]` | optional, one per case: the call the fix protects, when it is not within 10 lines of a changed range (the engine reports a cross-file flow at the callee's sink): `path` from the package root, `vulnerable` and `fixed` (0 when the fix removed the call) its line in each release, `shared = true` for a helper or wrapper other flows reach too. A `# basis: ...` comment right above `[[sinks]]` says which upstream change protects that call and why it is the one; a shared one, and only a shared one, starts it with `shared helper: `. The tool fails a case without it |
 | `known_gap` | optional: why the rules cannot catch the case yet (its input is not a source they read, say). Such a case is still run, but it is left out of the catch and fixed-FP rates and listed under "Known gaps" in the report, so a known blind spot neither dilutes the rates nor gets forgotten: a gap that shows as caught there is a change to look at. |
+
+`cves/` holds 40 to 150 cases (a test checks). The limit was 120 until v0.6.0, when the
+cases published from 2026-11 and the first TLS verification cases took the set past it; the
+bound is a sanity check, not a cap, and a case is not dropped to make room.
 
 Only cases with a public fix commit or changeset belong here. Open the fix and
 read it before filling in `fix_files`; keep only the hunks that fix this
@@ -120,3 +124,9 @@ run. `-per-file` (`-scanpath per-file`) follows no calls across files.
   they came in, the three cases they added (ad-widget CVE-2017-20289, vanquish
   CVE-2026-122265, folders CVE-2024-2023) were all still reported on the same
   line of the fixed release, whose fix adds a check before the call.
+- with caller lines: caught and fixed FP again, a report of the class at a sink
+  in another file also counting when one of its `via` calls (the calls in the
+  scanned file that reach it) is within 10 lines of a changed range, in the
+  vulnerable and the fixed release. Shown next to the main verdict, never in its
+  place, and, as with sink lines, cited outside only with the main verdict. The
+  per-case column "at caller line" gives the same for each rule.

@@ -276,13 +276,14 @@ var sshdConfig = "/etc/ssh/sshd_config"
 // be read may have set ("unknown") is not judged: it is reported as unknown.
 func sshRisks(ssh map[string]string, unread []string) []Risk {
 	var out []Risk
-	if ssh["passwordauthentication"] == "yes" {
-		out = append(out, Risk{"ssh:password", "warning", "SSH accepts passwords (PasswordAuthentication yes); key-only login stops brute force"})
+	pw := hostenv.SSHPasswordLogin(ssh)
+	if pw == "yes" {
+		out = append(out, Risk{"ssh:password", "warning", "SSH accepts passwords (" + hostenv.SSHPasswordWhy(ssh) + "); key-only login stops brute force"})
 	}
 	if ssh["permitrootlogin"] == "yes" {
 		out = append(out, Risk{"ssh:root", "warning", "SSH allows root to log in with a password (PermitRootLogin yes)"})
 	}
-	if ssh["passwordauthentication"] == "unknown" || ssh["permitrootlogin"] == "unknown" {
+	if pw == "unknown" || ssh["permitrootlogin"] == "unknown" {
 		why := "; check that the files are there and readable"
 		if slices.ContainsFunc(unread, func(u string) bool { return strings.HasSuffix(u, "(permission denied)") }) {
 			why = "; run Shentu as root, as sshd reads them"

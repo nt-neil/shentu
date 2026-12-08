@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/nt-neil/shentu/tools"
 	"golang.org/x/sys/unix"
 )
 
@@ -19,8 +20,9 @@ func memTotalGB() float64 {
 	return float64(n) / (1 << 30)
 }
 
-// hasNetAdmin: block_ip does not change macOS's firewall.
-func hasNetAdmin() bool { return false }
+// hasNetAdmin: this process may block with pf as block_ip does (root, pf
+// on with macOS's anchors loaded).
+func hasNetAdmin() bool { return netAdminWhy() == "" }
 
 // reloadPatrols: each patrol is a new process, which reads the
 // configuration just saved; nothing to do.
@@ -67,13 +69,13 @@ func asAdmin(cmd string) string {
 // binary's full path.
 func onServer(s string) string { return strings.ReplaceAll(s, "sudo shentu", "sudo "+darwinShentu) }
 
-// netAdminWhy is why this process may not change the firewall.
-func netAdminWhy() string { return "blocking IPs is not available on macOS" }
-
-// netAdminFix: nothing lets it yet.
-const netAdminFix = "it answers questions only on macOS"
-
-// firewallNote is said after the survey.
-func firewallNote(w *wiz) string {
-	return w.t("  Note: blocking IPs is not available on macOS.", "  提醒：macOS 上還不能封鎖 IP。")
+// netAdminWhy is why this process may not block with pf, "" if it may.
+func netAdminWhy() string {
+	if err := tools.PFCheck(); err != nil {
+		return err.Error()
+	}
+	return ""
 }
+
+// netAdminFix says how to let it.
+const netAdminFix = "turn pf on with sudo " + darwinShentu + " setup, then restart the bot"

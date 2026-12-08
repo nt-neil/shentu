@@ -11,16 +11,25 @@ import "slices"
 //
 // pyDeferred rewrites each into the call it makes, f(a) (f(a, k=b)), in the
 // tokens of the file, so every pass follows it as it follows f(a): the
-// function's summary, in the file or in another, its sinks and Via. The
-// tokens keep their lines; what follows the call stays (.start(), await).
+// function's summary, in the file or in another, its sinks and Via. f and its
+// "(" take the line the call starts on, as a direct call written there; the
+// arguments and ")" keep theirs. What follows the call stays (.start(), await).
+// A Thread is no value its function returns: one assigned in a statement of
+// its own (t = Thread(target=f, args=(a,))) becomes t = Thread(); f(a); one
+// at the start of a statement (Thread(...).start()) is rewritten in place;
+// any other is left.
 //
 // The first three are known by the module they come from (import gevent,
 // from threading import Thread as T). submit and run_in_executor are methods
 // of an object of any class, so they count only when the function passed is
 // one the file names surely: a def of the file, a name it imports, self.m or
-// cls.m, or a module it imports .f. Left as they are: a function passed some
-// other way (a lambda, a call's result, a parameter), args or kwargs that are
-// not written out (args=a, kwargs=d), and functools.partial.
+// cls.m, or a module it imports .f; and not when the file defines a function
+// of that name itself (class Form: def submit). A module's function whose
+// name the file defines again (from gevent import spawn, then def spawn) is
+// the file's. Left as they are: a function passed some other way (a lambda,
+// a call's result, a parameter, (f)), args or kwargs that are not one
+// bracket written out (args=a, kwargs=d, args=(a,) if x else ()), a call's
+// method (ThreadPoolExecutor().submit), and functools.partial.
 func pyDeferred(toks []Token) []Token {
 	if !slices.ContainsFunc(toks, func(t Token) bool {
 		return t.Kind == Ident && (t.Text == "spawn" || t.Text == "Thread" || t.Text == "to_thread" || t.Text == "submit" || t.Text == "run_in_executor")
@@ -29,15 +38,18 @@ func pyDeferred(toks []Token) []Token {
 	}
 	fi := &fileIndex{Lang: "python"}
 	indexPython(toks, fi)
-	defs := map[string]bool{}
+	defs := map[string]bool{} // names the file defines: def, class
 	for i := 1; i < len(toks); i++ {
-		if toks[i-1].word("def") && toks[i].Kind == Ident {
+		if (toks[i-1].word("def") || toks[i-1].word("class")) && toks[i].Kind == Ident {
 			defs[toks[i].Text] = true
 		}
 	}
 	// qualified gives the module.name a call's callee at toks[h:i] is
 	// (h the head, i the name before "("), through the file's imports.
 	qualified := func(h, i int) string {
+		if defs[toks[h].Text] {
+			return "" // the name, or the module's, defined again in the file
+		}
 		if h == i {
 			if m, ok := fi.Imports[toks[i].Text]; ok && m.Name != "" && m.Module != "" {
 				return m.Module + "." + m.Name // from threading import Thread [as T]
@@ -86,13 +98,20 @@ func pyDeferred(toks []Token) []Token {
 		}
 		var fn []Token
 		var call [][]Token
+		start := h == 0 || toks[h-1].Kind == Newline || toks[h-1].Kind == Indent || toks[h-1].Kind == Dedent || toks[h-1].op(";")
+		split := false // t = Thread(...): t = Thread(); f(a)
 		switch q := qualified(h, i); {
 		case q == "gevent.spawn" || q == "asyncio.to_thread":
 			if len(args) > 0 && !keyword(args[0]) {
 				fn, call = args[0], args[1:]
 			}
 		case q == "threading.Thread":
-			fn, call = threadCall(args)
+			split = h > 1 && toks[h-1].op("=") && (cl[i+1]+1 == len(toks) || toks[cl[i+1]+1].Kind == Newline)
+			if start || split {
+				fn, call = threadCall(args)
+			}
+		case defs[toks[i].Text]:
+			// the file's own submit or run_in_executor (class Form: def submit)
 		case h < i && toks[i].Text == "submit":
 			if len(args) > 0 && !keyword(args[0]) && sure(args[0]) {
 				fn, call = args[0], args[1:]
@@ -105,10 +124,18 @@ func pyDeferred(toks []Token) []Token {
 		if !callable(fn) || slices.ContainsFunc(call, func(a []Token) bool { return len(a) == 0 || a[0].op("*") || a[0].op("**") }) {
 			continue
 		}
-		out = append(out, toks[last:h]...)
-		out = append(out, fn...)
-		open := toks[i+1]
-		out = append(out, open)
+		line := toks[h].Line
+		at := func(t Token) Token { t.Line = line; return t }
+		if split {
+			out = append(out, toks[last:i+2]...) // t = threading.Thread(
+			out = append(out, at(toks[cl[i+1]]), Token{Kind: Op, Line: line, Text: ";"})
+		} else {
+			out = append(out, toks[last:h]...)
+		}
+		for _, t := range fn {
+			out = append(out, at(t))
+		}
+		out = append(out, at(toks[i+1]))
 		for k, a := range call {
 			if k > 0 {
 				out = append(out, Token{Kind: Op, Line: a[0].Line, Text: ","})
@@ -170,8 +197,8 @@ func threadCall(args [][]Token) ([]Token, [][]Token) {
 	}
 	var call [][]Token
 	if targs != nil {
-		if len(targs) < 2 || !(targs[0].op("(") || targs[0].op("[")) || !(targs[len(targs)-1].op(")") || targs[len(targs)-1].op("]")) {
-			return nil, nil // args=a: not written out
+		if len(targs) == 0 || !(targs[0].op("(") || targs[0].op("[")) || closers(targs)[0] != len(targs)-1 {
+			return nil, nil // args=a, args=(a,) if x else (): not one bracket written out
 		}
 		in := targs[1 : len(targs)-1]
 		items := splitTop(in, isComma)
@@ -185,8 +212,8 @@ func threadCall(args [][]Token) ([]Token, [][]Token) {
 		}
 	}
 	if tkw != nil {
-		if len(tkw) < 2 || !tkw[0].op("{") || !tkw[len(tkw)-1].op("}") {
-			return nil, nil // kwargs=d: not written out
+		if len(tkw) == 0 || !tkw[0].op("{") || closers(tkw)[0] != len(tkw)-1 {
+			return nil, nil // kwargs=d, {...} | d: not one bracket written out
 		}
 		for _, it := range splitTop(tkw[1:len(tkw)-1], isComma) {
 			if len(it) == 0 {
