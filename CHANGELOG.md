@@ -403,6 +403,13 @@ Chinese for the zh-TW pages; keep the two in step.
   `[env] = [Other()]`) give each name the item at its place, and a name in parentheses
   (`(env) = Other()`) is assigned as without them; before, these names went by their name only.
   `env, = make()` still does: what `make()` returns is unpacked.
+- Python, the `literal` and `not_literal` conditions: strings written one after another
+  (`'abc' 'def'`, also over lines inside brackets), which Python reads as one string, are a string
+  written in the code. So `jwt.encode(p, 'abc' 'defghijk')`, a password or a constant written that way
+  is reported by `python-hardcoded-secret-credentials`, and `os.system('ls ' '-la')` is no longer
+  reported by `python-cmdi-shell-built`, nor `jinja2.Template('Hello ' '{{ name }}')` by
+  `python-code-eval-jinja-unsandboxed`. A string next to an f-string with a value in it
+  (`'ls ' f'{a}'`) is not one.
 
 ### Upgrade notes
 
