@@ -1,6 +1,7 @@
 package hostenv
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -421,17 +422,33 @@ const openbsdAuthWhy = "OpenBSD logs sshd through syslog"
 // is not read: the counts are then partial.
 func (OpenBSDCollector) ScanAuthLogs(ctx context.Context, src Source, logPaths []string, since time.Time, sink func() func(line string)) (source string, verified bool, err error) {
 	files := authLogFiles(src, logPaths, since)
-	var older []string
+	var older, unread []string
+	var uerr error
 	for _, p := range logPaths {
 		if !strings.Contains(p, "auth") {
 			continue
 		}
-		if st, err := Stat(src, p+".0.gz"); err == nil && !st.ModTime.Before(since) {
+		// a turned-over file that cannot even be looked at (a link loop,
+		// no access to the folder) is said unread, never skipped (S-408-1)
+		st, err := Stat(src, p+".0.gz")
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			unread = append(unread, p+".0.gz ("+string(Classify(err))+")")
+			uerr = cmp.Or(uerr, err)
+		}
+		if err == nil && !st.ModTime.Before(since) {
 			files = append([]string{p + ".0.gz"}, files...)
-			if st, err := Stat(src, p+".1.gz"); err == nil && !st.ModTime.Before(since) {
+			st, err := Stat(src, p+".1.gz")
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				unread = append(unread, p+".1.gz ("+string(Classify(err))+")")
+				uerr = cmp.Or(uerr, err)
+			}
+			if err == nil && !st.ModTime.Before(since) {
 				older = append(older, p+".1.gz")
 			}
 		}
+	}
+	if len(files) == 0 && len(unread) > 0 {
+		return "none (" + openbsdAuthWhy + "; " + strings.Join(unread, ",") + " unreadable)", false, uerr
 	}
 	if len(files) == 0 {
 		return "none (no auth log readable; " + openbsdAuthWhy + ")", false, fmt.Errorf("%w: no auth log changed in the window", fs.ErrNotExist)
@@ -441,6 +458,12 @@ func (OpenBSDCollector) ScanAuthLogs(ctx context.Context, src Source, logPaths [
 		source += "; not read: " + strings.Join(older, ",") + " (turned over earlier, also in the window)"
 		if err == nil {
 			err = fmt.Errorf("%w: %s also in the window, not read", ErrTruncated, strings.Join(older, ","))
+		}
+	}
+	if len(unread) > 0 {
+		source += "; unreadable: " + strings.Join(unread, ",")
+		if err == nil {
+			err = fmt.Errorf("%w: %s unreadable", ErrTruncated, strings.Join(unread, ","))
 		}
 	}
 	return source, verified, err

@@ -368,7 +368,20 @@ var logSearch = Tool{
 				n++
 			}
 		})
-		if err != nil {
+		// A file read only in part (a gzip log unpacking past
+		// MaxGunzipBytes) gives the matches before the cut, said partial:
+		// what follows was not searched (N-408-1).
+		partial := ""
+		if errors.Is(err, hostenv.ErrTruncated) {
+			partial = "read only in part (" + err.Error() + "): the lines after that point were not searched"
+			if strings.HasSuffix(a.Path, ".gz") {
+				size := fmt.Sprintf("%d bytes", hostenv.MaxGunzipBytes)
+				if hostenv.MaxGunzipBytes >= 1<<20 {
+					size = fmt.Sprintf("%d MB", hostenv.MaxGunzipBytes>>20)
+				}
+				partial = "only the first " + size + " of this file, unpacked, were read: the lines after that were not searched"
+			}
+		} else if err != nil {
 			return nil, err
 		}
 		hits := []string{}
@@ -378,7 +391,11 @@ var logSearch = Tool{
 		if len(hits) == 0 {
 			hits = nil
 		}
-		return map[string]any{"path": a.Path, "matches": hits}, nil
+		out := map[string]any{"path": a.Path, "matches": hits}
+		if partial != "" {
+			out["partial"] = partial
+		}
+		return out, nil
 	},
 }
 

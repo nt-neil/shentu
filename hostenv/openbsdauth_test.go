@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -233,5 +234,30 @@ func TestRecorderOpenGzipKeepsText(t *testing.T) {
 	}
 	if raw != nil {
 		t.Errorf("compressed bytes kept: % x", raw.data[:min(len(raw.data), 8)])
+	}
+}
+
+// S-408-1: a turned-over authlog that cannot be looked at (a link to
+// itself: stat fails with ELOOP) is said unreadable, never skipped.
+func TestOpenBSDAuthTurnedOverUnreadable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("link loops are a Unix host's")
+	}
+	now := time.Now()
+	for name, only := range map[string]bool{"authlog in the window too": false, "only the turned-over file": true} {
+		dir := authlogDir(t, now, 2*time.Hour, 200*time.Hour)
+		p := filepath.Join(dir, "authlog.0.gz")
+		os.Remove(p)
+		if err := os.Symlink(p, p); err != nil {
+			t.Fatal(err)
+		}
+		if only {
+			os.Remove(filepath.Join(dir, "authlog"))
+		}
+		got := (OpenBSDCollector{}).AuthEvents(context.Background(), &Live{Remap: map[string]string{"/var/log": dir}}, now, nil)
+		if !strings.Contains(got.Detail, "authlog.0.gz (") || !strings.Contains(got.Detail, "unreadable") || got.Status == StatusOK ||
+			(!only && got.Value.FailedBySrc["203.0.113.10"] != 1) {
+			t.Errorf("%s: %s %s %q %v", name, got.Status, got.Reason, got.Detail, got.Value.FailedBySrc)
+		}
 	}
 }
