@@ -3157,7 +3157,7 @@ func (a *analysis) ownBareCall(t []Token, i int) bool {
 	if !a.py && !a.js || t[i].Kind != Ident || i > 0 && memberOp(false, t[i-1]) || a.b.hit {
 		return false
 	}
-	if _, ok := a.localIndex().Imports[t[i].Text]; ok {
+	if _, ok := a.localIndex().Imports[t[i].Text]; ok || a.boundOtherwise(t[i].Text) {
 		return false
 	}
 	ff := a.flags().funcs // the first pass, before calls are followed, has no summaries
@@ -3169,6 +3169,59 @@ func (a *analysis) ownBareCall(t []Token, i int) bool {
 	}
 	k := ff.key(t, i, a.cls, a.parent, a.fname)
 	return k != "" && hasBody(ff.byKey[k])
+}
+
+// boundOtherwise reports whether the file may bind name, in any scope, to
+// something other than a function it defines: an assignment whose value is
+// not a function literal (text = sqlalchemy.text, const exec =
+// util.promisify(cp.exec), text = lambda m: m), a loop or with/except
+// target, or (Python) a star import, which may bring the name in from the
+// module. Then a bare call of name may reach that value, and ownBareCall
+// leaves the sink to match, as before (N-415-1). A keyword argument
+// (f(text=x)) binds nothing.
+func (a *analysis) boundOtherwise(name string) bool {
+	fl := a.flags()
+	if b, ok := fl.otherBind[name]; ok {
+		return b
+	}
+	t, b, depth := a.ftoks, false, 0
+	for j := 0; j < len(t) && !b; j++ {
+		switch {
+		case isOpen(t[j]):
+			depth++
+		case isClose(t[j]):
+			depth = max(0, depth-1)
+		case a.py && t[j].word("import") && j+1 < len(t) && t[j+1].op("*"):
+			b = true // from sqlalchemy import *
+		case t[j].Kind != Ident || t[j].Text != name || j > 0 && (memberOp(false, t[j-1]) || t[j-1].op("?.")):
+		case j > 0 && (t[j-1].word("as") || t[j-1].word("for")):
+			b = true // with open(p) as text, except E as text, for text in ...
+		case j+1 < len(t) && isAssignOp(t[j+1]) && !(a.py && depth > 0):
+			b = !fnValue(t[j+2:], a.js) // text = sqlalchemy.text; not f(text=x)
+		}
+	}
+	if fl.otherBind == nil {
+		fl.otherBind = map[string]bool{}
+	}
+	fl.otherBind[name] = b
+	return b
+}
+
+// fnValue reports whether the value v starts a JavaScript function literal:
+// function (...) {...}, async ..., (c) => ..., c => ...
+func fnValue(v []Token, js bool) bool {
+	if !js || len(v) == 0 {
+		return false
+	}
+	if v[0].word("function") || v[0].word("async") || len(v) > 1 && v[0].Kind == Ident && v[1].op("=>") {
+		return true
+	}
+	if v[0].op("(") {
+		if c := closers(v)[0]; c > 0 && c+1 < len(v) && v[c+1].op("=>") {
+			return true
+		}
+	}
+	return false
 }
 
 // hasBody reports whether every definition found has code in it.

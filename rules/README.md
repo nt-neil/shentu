@@ -81,7 +81,8 @@ How the engine reads them:
 - A sink or sanitizer that starts with a name is that name called directly:
   `exec(` matches `exec($cmd)`, not `$pdo->exec(...)` or `regex.exec(s)`. In Python
   and JavaScript it does not match where the file defines a function of that name
-  itself, in any scope, and does not import the name (`def text(m)` then
+  itself, in any scope, and does not import the name, star-import a module or
+  bind the name otherwise (`text = sqlalchemy.text`) (`def text(m)` then
   `text(x)`): the call reaches that function, whose own sinks are found through
   it. A method
   on any receiver starts with `->` (PHP) or `.` (Python, JavaScript):

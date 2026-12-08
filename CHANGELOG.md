@@ -422,7 +422,9 @@ Chinese for the zh-TW pages; keep the two in step.
   (`'ls ' f'{a}'`) is not one.
 - Python, JavaScript: a sink written as a bare name (`text(`, `exec(`) no longer matches a call of a
   function the file defines itself under that name, at the top or inside another function, when the
-  file does not also import the name: `def text(message)` that builds a tool's reply, then
+  file does not also import the name, star-import a module (`from m import *`), or bind the name some
+  other way (`text = sqlalchemy.text`, `const exec = util.promisify(cp.exec)`, a loop or `with`
+  target): `def text(message)` that builds a tool's reply, then
   `text(f"job {job}")`, is not reported by `python-sqli-sqlalchemy-text`, nor `exec(...)` of a
   `function exec(c)` of the file by `js-cmdi-exec`. Such a call is followed into the function, so a
   sink inside it is reported there (`def text(m): return sqlalchemy.text(m)`). A method of that name
@@ -608,8 +610,9 @@ Chinese for the zh-TW pages; keep the two in step.
 - Flask and Django: a parameter annotated `int` is left out as if the framework checked it; it
   passes the raw string.
 - Python: SQLAlchemy's `text(` written as a bare name is matched in a file that does not import
-  SQLAlchemy, and where the file both imports `text` and defines a function of that name (which one
-  a call reaches depends on scopes, which are not followed).
+  SQLAlchemy, and where the file both defines a function `text` and imports or otherwise binds the
+  name, or star-imports a module, even when the definition comes after (which one a call reaches
+  depends on scopes and order, which are not followed).
 - JavaScript: a name or path cut down to safe characters with a regular-expression replace
   (`s.replace(/[^a-z0-9-]/gi, '')`) is not read as cleaned: a path or other sink it reaches is still
   reported.

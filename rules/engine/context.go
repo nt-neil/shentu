@@ -1173,15 +1173,16 @@ func (a *analysis) writtenOtherwise(name string) bool {
 // setsAnyName, arrDynamic): one per scanned file, shared by the analysis of
 // every rule and every summary of it, as they read the same ftoks.
 type fileFlags struct {
-	wrote   map[string]bool            // names the file writes some way recordLit does not follow
-	setsAny *bool                      // the file calls extract() or one-argument parse_str()
-	arrDyn  *bool                      // the file writes variables by a computed name or through $GLOBALS
-	shadow  map[string]shadowState     // nameShadowed of a file scanned on its own, by name and receiver
-	index   *fileIndex                 // localIndex: the file's own imports
-	lbNS    *bool                      // the file declares a namespace (lineBreakStripAt)
-	lbUses  map[string]bool            // ... and the functions its use function clauses name, lower case
-	pyBinds map[string]map[string]bool // Python: the modules each name's import statements bind it to (pyImportBinds)
-	funcs   *fileFuncs                 // the file's functions, for a pass with no summaries (ownBareCall)
+	wrote     map[string]bool            // names the file writes some way recordLit does not follow
+	setsAny   *bool                      // the file calls extract() or one-argument parse_str()
+	arrDyn    *bool                      // the file writes variables by a computed name or through $GLOBALS
+	shadow    map[string]shadowState     // nameShadowed of a file scanned on its own, by name and receiver
+	index     *fileIndex                 // localIndex: the file's own imports
+	lbNS      *bool                      // the file declares a namespace (lineBreakStripAt)
+	lbUses    map[string]bool            // ... and the functions its use function clauses name, lower case
+	pyBinds   map[string]map[string]bool // Python: the modules each name's import statements bind it to (pyImportBinds)
+	funcs     *fileFuncs                 // the file's functions, for a pass with no summaries (ownBareCall)
+	otherBind map[string]bool            // boundOtherwise, by name
 }
 
 // flags returns the analysis's fileFlags, made for it alone when the file's
