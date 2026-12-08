@@ -8,6 +8,14 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Linux: `block_ip` now also cuts the TCP connections already made with the address (`ss -K`).
+  nft drops its packets from then on, but a connection made before was only paused and went on
+  when the block ended (an idle SSH session included); deleting its conntrack entry did not end
+  it. The reply says the connections were cut only when none is left after (read back with
+  `ss`); otherwise it says they were not cut and why (no `ss`, `ss` could not check them after, or
+  a kernel that cannot close them), in the Telegram reply too. An IPv6 address is given to `ss`
+  in brackets.
+  Connections inside containers' own network namespaces are not cut.
 - FreeBSD, a first step: host facts on FreeBSD 14 (platform, memory and load, pkg's packages,
   accounts, processes, listening sockets from `sockstat`, sshd's settings and authorized keys).
   Patches, services, pf and sign-in events are said not collected yet. There is no FreeBSD release
@@ -58,7 +66,8 @@ Chinese for the zh-TW pages; keep the two in step.
   (a link loop) is said unreadable. Known issue: with the `Z` flag taken out of newsyslog.conf,
   the turned-over file is plain text (`authlog.0`), which is not read (OpenBSD's default has `Z`).
 - A gzip log is read up to 256 MB unpacked; past that, what was read counts and the result is
-  partial. `log_search` then gives the matches found in the first 256 MB and says the rest of
+  partial. The line cut there is dropped, not read as a line: half of it could name another
+  address, or count an sshd event from half its line. `log_search` then gives the matches found in the first 256 MB and says the rest of
   the file was not searched. A gzip file read while recording a fixture is kept as its text, masked; before, its
   compressed bytes were kept, which the masking could not reach.
 - OpenBSD: `package_vulns` lists the errata out for the release but not installed (`syspatch -c`)
