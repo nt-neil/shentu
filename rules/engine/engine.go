@@ -586,6 +586,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 	}
 	tree := parse(base, toks, b)
 	ff := newFileFuncs(collectFuncs(tree, base), base)
+	fl.funcs = ff
 	routeFns := e.handlers(base, toks, tree, ff, proj) // functions a framework calls with request data (routes.go)
 	local := len(routeFns)
 	routeFns = e.projectHandlers(proj, path, ff, routeFns) // ... registered in another file (urls.py, routes/web.php)

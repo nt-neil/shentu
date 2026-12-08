@@ -79,7 +79,12 @@ How the engine reads them:
 - Each entry is lexed as code of the rule's language and matched token by token,
   so it never matches inside a comment or a string literal.
 - A sink or sanitizer that starts with a name is that name called directly:
-  `exec(` matches `exec($cmd)`, not `$pdo->exec(...)` or `regex.exec(s)`. A method
+  `exec(` matches `exec($cmd)`, not `$pdo->exec(...)` or `regex.exec(s)`. In Python
+  and JavaScript it does not match where the file defines a function of that name
+  itself, in any scope, and does not import the name, star-import a module or
+  bind the name otherwise (`text = sqlalchemy.text`) (`def text(m)` then
+  `text(x)`): the call reaches that function, whose own sinks are found through
+  it. A method
   on any receiver starts with `->` (PHP) or `.` (Python, JavaScript):
   `->orderByRaw(`, `.startsWith(`. A module-qualified call must be written out
   (`os.system(`). In JavaScript, the Node modules `fs` (with `fs/promises`),
