@@ -57,6 +57,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - cvebench：github 案例也可以是 PHP，給 Packagist 上沒有對應版本的專案使用。
 - Python：用別名 import 的模組，透過它呼叫清理輸入的函式時，就當成那個模組：`import markupsafe as m`、`import sqlalchemy as sa` 之後，`m.escape(...)`、`sa.text(...)` 和 `markupsafe.escape(...)`、`sqlalchemy.text(...)` 一樣（以前別名會被當成重新指定過的名稱，所以這個呼叫不算清理，經過它的輸入會被回報）。透過別名呼叫 `abort(...)` 也和透過模組呼叫一樣會結束請求：`import flask as fl` 之後的 `fl.abort(403)` 和 `flask.abort(403)` 一樣。`import markupsafe as html`、寫在函式裡的 `import ... as`、同一行 import 的後面幾項（`import a as n, markupsafe as m`），以及括號列出的項目（`from os import (sep, path as p)`）也算。別名被重新指定、是參數、在檔案另一個 import 裡指向別的模組、是專案自己的模組、是 `with ... as` 的名稱，或模組透過字串被重新綁定（`sys.modules['markupsafe'] = x`）時不算。
 - Python 的 receiver 條件：最後多寫一個 `,` 的 tuple 指定（`env, n, = Other(), 0`）、巢狀的 tuple（`(env, n), m = (Other(), 0), 1`），以及只有一項的 tuple 或 list（`env, = Other(),`、`[env] = [Other()]`），現在每個名稱都拿到同位置的那一項；名稱加了括號（`(env) = Other()`）和沒加括號一樣算是指定。以前這些名稱只依名稱判斷。`env, = make()` 仍然依名稱判斷，因為它拆開的是 `make()` 回傳的值。
+- Python 的 `literal` 和 `not_literal` 條件：中間沒有 `+`、直接寫在一起的幾個字串（`'abc' 'def'`，在括號裡分行寫也算），Python 會接成一個字串，現在也算是寫在程式裡的字串。所以 `jwt.encode(p, 'abc' 'defghijk')`，以及這樣寫的密碼或常數，`python-hardcoded-secret-credentials` 會回報；`os.system('ls ' '-la')` 則不再被 `python-cmdi-shell-built` 回報，`jinja2.Template('Hello ' '{{ name }}')` 也不再被 `python-code-eval-jinja-unsandboxed` 回報。字串後面接著有值的 f-string（`'ls ' f'{a}'`）不算。
 
 ### 升級說明
 
