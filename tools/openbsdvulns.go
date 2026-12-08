@@ -38,7 +38,21 @@ func openbsdVulns(ctx context.Context) (map[string]any, []detect.PackageVuln, er
 			out["missing_errata"] = sp.Missing
 			out["base_system"] = fmt.Sprintf("%d errata out for this release are not installed: run syspatch, then reboot if a kernel erratum is among them", len(sp.Missing))
 		} else {
-			out["base_system"] = "every erratum out for this release is installed (a kernel erratum takes effect after a reboot)"
+			out["base_system"] = "every erratum out for this release is installed"
+		}
+		if k, kerr := hostenv.OpenBSDKernelErratum(ctx, src); kerr != nil {
+			out["kernel"] = "cannot tell whether a kernel erratum waits for a reboot: " + kerr.Error()
+			partial = append(partial, "kernel reboot not checked: "+kerr.Error())
+		} else {
+			out["kernel_reboot_needed"] = k.Pending
+			if k.Pending {
+				// S-404-2: syspatch -r changes it too, so no "installed"
+				out["kernel"] = fmt.Sprintf("the kernel errata changed at %s, after the last boot (%s): the running kernel is not the one on disk until a reboot",
+					k.ChangedAt.UTC().Format("2006-01-02 15:04 UTC"), k.Booted.UTC().Format("2006-01-02 15:04 UTC"))
+			} else {
+				// N-404-2: says nothing of errata not installed (base_system does)
+				out["kernel"] = "no kernel erratum changed since the last boot"
+			}
 		}
 		if v := strings.ReplaceAll(rel, ".", ""); v != "" {
 			out["errata_page"] = "https://www.openbsd.org/errata" + v + ".html"
