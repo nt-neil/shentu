@@ -2,10 +2,12 @@ package hostenv
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // o2Output reads one output recorded in OpenBSD 7.9 and 7.8 CI VMs
@@ -134,6 +136,21 @@ func TestOpenBSDPkgUpdatesNotUnderstood(t *testing.T) {
 			t.Errorf("%s: taken: %d checked, %+v", name, u.Checked, u.Updates)
 		}
 	}
+	// S-403-4: a package whose name starts with "Error" is no failure in
+	// its dry-run progress lines; a line of its own starting "Error" is
+	// still taken as one (cannot tell: the safe side)
+	for _, extra := range []string{"ErrorProne-0.62->0.62 (processing)(pretending) \n", "ErrorProne-0.62 (extracting)(pretending)\n"} {
+		h := o2Host(t, "78-syspatch-l", "78-syspatch-c", "78-pkg_info-q", "78-pkg_add-u-n-v")
+		h.cmds[argvKey(pkgUpdateArgv)] = CmdResult{Stdout: []byte(whole + extra)}
+		if u, err := OpenBSDPkgUpdates(ctx, h); err != nil || len(u.Updates) != 1 {
+			t.Errorf("progress %q: %v %+v", extra, err, u.Updates)
+		}
+	}
+	h1 := o2Host(t, "78-syspatch-l", "78-syspatch-c", "78-pkg_info-q", "78-pkg_add-u-n-v")
+	h1.cmds[argvKey(pkgUpdateArgv)] = CmdResult{Stdout: []byte(whole + "Errors are logged to /var/log/errorprone.log\n")}
+	if _, err := OpenBSDPkgUpdates(ctx, h1); err == nil {
+		t.Error("a line starting Errors: taken")
+	}
 	// a mirror URL with credentials in it is not repeated in the error
 	pw := "mirror" + "pass" + "word" // made at run time: no secret-looking literal
 	h0 := o2Host(t, "78-syspatch-l", "78-syspatch-c", "78-pkg_info-q", "78-pkg_add-u-n-v")
@@ -164,5 +181,104 @@ func TestOpenBSDRelease(t *testing.T) {
 	h.cmds[argvKey(openbsdSysctlArgv)] = CmdResult{Stdout: []byte("7.9-current\n")}
 	if r := OpenBSDRelease(ctx, h); r != "" {
 		t.Errorf("not a release: %q", r)
+	}
+}
+
+// kernelHost: openbsdHost recorded 60 seconds after the boot (Unix time),
+// with kern.osversion and the ctimes of vers.o and the Makefile, and
+// /var/syspatch's mtime (0: not there).
+func kernelHost(boot, vers, makefile, syspatch int64) statHost {
+	h := openbsdHost()
+	h.info.RecordedAt = time.Unix(boot+60, 0).UTC()
+	h.cmds[argvKey(openbsdPsArgv)] = CmdResult{Stdout: []byte("    1     0     0 root            01:00 init\n")}
+	h.cmds[argvKey(kernOSVersionArgv)] = CmdResult{Stdout: []byte("GENERIC.MP#19\n")}
+	st := map[string]FileStat{}
+	for p, c := range map[string]int64{"vers.o": vers, "Makefile": makefile} {
+		if c != 0 {
+			ct := time.Unix(c, 0)
+			st["/usr/share/relink/kernel/GENERIC.MP/"+p] = FileStat{Mode: 0o640, ModTime: time.Unix(1778094133, 0), CTime: &ct}
+		}
+	}
+	if syspatch != 0 {
+		st["/var/syspatch"] = FileStat{Mode: fs.ModeDir | 0o755, ModTime: time.Unix(syspatch, 0)}
+	}
+	return statHost{fakeHost: h, st: st}
+}
+
+// The cases are the probes' own (run 47927279030: boot, vers.o, Makefile,
+// /var/syspatch in Unix seconds), but the normal boot's (run 47896833330).
+func TestOpenBSDKernelErratum(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		boot, vers, makefile, syspatch int64
+		pending                        bool
+	}{
+		"no change since the boot":                        {1796680430, 1792465838, 1792465042, 1792465838, false},
+		"first boot after install/sysupgrade (N-404-1)":   {1796680430, 1796680509, 1796680509, 1792465838, false},
+		"first boot, then syspatch":                       {1796680430, 1796680542, 1796680509, 1796680542, true},
+		"first boot, syspatch, syspatch -r (7.9)":         {1796680430, 1796680561, 1796680509, 1796680561, true},
+		"first boot, syspatch -r (7.8)":                   {1796680573, 1796680679, 1796680653, 1796680679, true},
+		"normal boot, then syspatch":                      {1796669951, 1796670001, 1792465042, 1796670001, true},
+		"within the second of the boot":                   {1796680430, 1796680431, 1792465042, 1796680431, false},
+		"within the second of the unpacking (first boot)": {1796680430, 1796680510, 1796680509, 1796680510, false},
+	} {
+		k, err := OpenBSDKernelErratum(ctx, kernelHost(c.boot, c.vers, c.makefile, c.syspatch))
+		if err != nil || k.Pending != c.pending || !k.Booted.Equal(time.Unix(c.boot, 0)) || !k.ChangedAt.Equal(time.Unix(c.vers, 0)) {
+			t.Errorf("%s: %v %+v", name, err, k)
+		}
+	}
+}
+
+func TestOpenBSDKernelErratumCannotTell(t *testing.T) {
+	ctx := context.Background()
+	ok := func() statHost { return kernelHost(1796680430, 1796680542, 1796680509, 1796680542) }
+	for name, h := range map[string]statHost{
+		"vers.o missing":   kernelHost(1796680430, 0, 1796680509, 1796680542),
+		"Makefile missing": kernelHost(1796680430, 1796680542, 0, 1796680542),
+		// vers.o changed after the boot, /var/syspatch did not
+		"not syspatch's":     kernelHost(1796680430, 1796680542, 1792465042, 1792465838),
+		"/var/syspatch gone": kernelHost(1796680430, 1796680542, 1792465042, 0),
+		"no ctime": func() statHost {
+			h := ok()
+			h.st["/usr/share/relink/kernel/GENERIC.MP/vers.o"] = FileStat{Mode: 0o640}
+			return h
+		}(),
+		"osversion odd": func() statHost {
+			h := ok()
+			h.cmds[argvKey(kernOSVersionArgv)] = CmdResult{Stdout: []byte("GENERIC.MP/../../x#1\n")}
+			return h
+		}(),
+		"sysctl failed": func() statHost {
+			h := ok()
+			h.cmds[argvKey(kernOSVersionArgv)] = CmdResult{ExitCode: 1, Stderr: "no\n"}
+			return h
+		}(),
+		"no init in ps": func() statHost {
+			h := ok()
+			h.cmds[argvKey(openbsdPsArgv)] = CmdResult{Stdout: []byte(" 4264     1     0 root            00:15 sshd\n")}
+			return h
+		}(),
+		"ps failed": func() statHost {
+			h := ok()
+			h.cmds[argvKey(openbsdPsArgv)] = CmdResult{ExitCode: 1, Stderr: "ps: no\n"}
+			return h
+		}(),
+	} {
+		if k, err := OpenBSDKernelErratum(ctx, h); err == nil {
+			t.Errorf("%s: taken: %+v", name, k)
+		}
+	}
+}
+
+// S-404-1: init's start in a form other than RFC3339 (a fixture edited or
+// recorded by another version) is cannot tell, not a boot time of zero.
+func TestBootFromInitNotUnderstood(t *testing.T) {
+	ps := Obs[[]Process]{Status: StatusOK, Value: []Process{{PID: 1, Started: "Dec  7 18:59"}}}
+	if b, err := bootFromInit(ps); err == nil || !strings.Contains(err.Error(), "init's start not understood") {
+		t.Errorf("taken: %v %v", b, err)
+	}
+	ps.Value[0].Started = "2026-12-07T18:59:11Z"
+	if b, err := bootFromInit(ps); err != nil || !b.Equal(time.Date(2026, 12, 7, 18, 59, 11, 0, time.UTC)) {
+		t.Errorf("RFC3339: %v %v", b, err)
 	}
 }
