@@ -432,8 +432,8 @@ Chinese for the zh-TW pages; keep the two in step.
 - Python, JavaScript: a sink written as a bare name (`text(`, `exec(`) no longer matches a call of a
   function the file defines itself under that name, at the top or inside another function, when the
   file does not also import the name, star-import a module (`from m import *`), or bind the name some
-  other way (`text = sqlalchemy.text`, `const exec = util.promisify(cp.exec)`, a loop or `with`
-  target): `def text(message)` that builds a tool's reply, then
+  other way (`text = sqlalchemy.text`, `text, y = ...`, `text: object = ...`,
+  `const exec = util.promisify(cp.exec)`, a loop or `with` target): `def text(message)` that builds a tool's reply, then
   `text(f"job {job}")`, is not reported by `python-sqli-sqlalchemy-text`, nor `exec(...)` of a
   `function exec(c)` of the file by `js-cmdi-exec`. Such a call is followed into the function, so a
   sink inside it is reported there (`def text(m): return sqlalchemy.text(m)`). A method of that name

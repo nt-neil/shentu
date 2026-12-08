@@ -3198,6 +3198,17 @@ func (a *analysis) boundOtherwise(name string) bool {
 			b = true // with open(p) as text, except E as text, for text in ...
 		case j+1 < len(t) && isAssignOp(t[j+1]) && !(a.py && depth > 0):
 			b = !fnValue(t[j+2:], a.js) // text = sqlalchemy.text; not f(text=x)
+		case j+1 < len(t) && (t[j+1].op(",") || t[j+1].op("]") || t[j+1].op(")")):
+			// text, y = sa.text, 1; [x, exec] = f(); (text, y) = ...: one of the targets
+			if k := laterAssign(t, j, depth, a.py); k >= 0 {
+				b = !fnValue(t[k+1:], a.js)
+			}
+		case j+1 < len(t) && t[j+1].op(":") && (a.py && depth == 0 && (j == 0 || t[j-1].Kind == Newline || t[j-1].Kind == Indent || t[j-1].Kind == Dedent) ||
+			a.js && j > 0 && (t[j-1].word("const") || t[j-1].word("let") || t[j-1].word("var"))):
+			// text: object = sa.text (Python), const exec: Fn = ... (TypeScript)
+			if k := laterAssign(t, j, depth, a.py); k >= 0 {
+				b = !fnValue(t[k+1:], a.js)
+			}
 		}
 	}
 	if fl.otherBind == nil {
@@ -3205,6 +3216,33 @@ func (a *analysis) boundOtherwise(name string) bool {
 	}
 	fl.otherBind[name] = b
 	return b
+}
+
+// laterAssign returns the assignment operator the statement of t[j] (at
+// bracket depth depth) has after it, outside any bracket opened after t[j]
+// and at most one bracket out ((text, y) = ...), or -1: a statement end, or
+// in Python an "=" inside brackets (a keyword argument), comes first.
+func laterAssign(t []Token, j, depth int, py bool) int {
+	rel := 0
+	for k := j + 1; k < len(t); k++ {
+		switch tk := t[k]; {
+		case isOpen(tk):
+			rel++
+		case isClose(tk):
+			if rel--; rel < -1 {
+				return -1
+			}
+		case rel > 0:
+		case tk.Kind == Newline || tk.Kind == Indent || tk.Kind == Dedent || tk.op(";"):
+			return -1
+		case isAssignOp(tk):
+			if py && depth+rel != 0 {
+				return -1
+			}
+			return k
+		}
+	}
+	return -1
 }
 
 // fnValue reports whether the value v starts a JavaScript function literal:
