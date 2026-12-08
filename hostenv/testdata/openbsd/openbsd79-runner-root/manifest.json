@@ -4,7 +4,7 @@
     "goos": "openbsd",
     "goarch": "amd64",
     "elevated": true,
-    "recorded_at": "2026-12-07T22:09:24.213489087Z"
+    "recorded_at": "2026-12-07T22:50:27.922271244Z"
   },
   "entries": [
     {
@@ -17,7 +17,7 @@
         "-o",
         "args="
       ],
-      "blob": "blobs/63949b6162518d6e"
+      "blob": "blobs/45a05c50657061bd"
     },
     {
       "op": "cmd",
@@ -37,7 +37,7 @@
         "-o",
         "comm="
       ],
-      "blob": "blobs/9db3c6705c782f32"
+      "blob": "blobs/34dbba557b8e2dd7"
     },
     {
       "op": "cmd",
@@ -48,7 +48,7 @@
         "hw.physmem",
         "vm.loadavg"
       ],
-      "blob": "blobs/d87facef19faa9c0"
+      "blob": "blobs/dfc63b45b61f5090"
     },
     {
       "op": "cmd",
@@ -142,7 +142,7 @@
         "/usr/bin/fstat",
         "-n"
       ],
-      "blob": "blobs/7d83155b97602b46"
+      "blob": "blobs/900527eaadd4aa55"
     },
     {
       "op": "cmd",
@@ -152,7 +152,7 @@
         "-f",
         "inet"
       ],
-      "blob": "blobs/20388412deef28fc"
+      "blob": "blobs/8af612bec3f5b82b"
     },
     {
       "op": "cmd",
@@ -215,7 +215,7 @@
         "-n",
         "-v"
       ],
-      "blob": "blobs/79212a24c1a7d505"
+      "blob": "blobs/4febe3920ed62685"
     },
     {
       "op": "cmd",
@@ -1082,7 +1082,12 @@
     {
       "op": "file",
       "path": "/var/log/authlog",
-      "blob": "blobs/bc1f72a6e9e9a739"
+      "blob": "blobs/055404cce49969d3"
+    },
+    {
+      "op": "gunzip",
+      "path": "/var/log/authlog.0.gz",
+      "blob": "blobs/d41ee3399f5930f8"
     },
     {
       "op": "link",
@@ -1346,17 +1351,36 @@
       "stat": {
         "mode": 416,
         "size": 182,
-        "mtime": "2026-12-07T22:09:10.068817383Z",
+        "mtime": "2026-12-07T22:50:14.119192311Z",
         "uid": 0,
         "gid": 0,
         "born": "0001-01-01T00:00:00Z",
-        "ctime": "2026-12-07T22:09:10.068817383Z",
+        "ctime": "2026-12-07T22:50:14.119192311Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/authlog.0.gz",
+      "stat": {
+        "mode": 416,
+        "size": 1034,
+        "mtime": "2026-12-07T22:50:07.079189008Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-12-07T22:50:12.089189228Z",
         "nlink": 1
       }
     },
     {
       "op": "stat",
       "path": "/var/log/authlog.1",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/authlog.1.gz",
       "err": "not_exist"
     },
     {
