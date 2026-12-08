@@ -2980,6 +2980,9 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 	if cond != nil && cond.notLiteral && a.literalArg(st, cond, region, open) {
 		return false // os.system("make clean"): a command written out in full
 	}
+	if !s.member && a.ownBareCall(t, i) {
+		return false // def text(m): ... then text(x): the file's own, followed by its summary
+	}
 	if a.noSources() {
 		if s.member && len(a.r.sanitizers) > 0 && a.expr(st, t[a.chainStart(t, i):i], false).san {
 			return false // SandboxedEnvironment().from_string(x): an object a sanitizer made
@@ -3140,6 +3143,123 @@ func (a *analysis) ownMethod(t []Token, j int) bool {
 	}
 	x := a.proj.analysisFor(a, f)
 	return x != nil && x.sc != nil && hasBody(x.sc.funcs[k])
+}
+
+// ownBareCall reports whether a sink written as a bare name, called at t[i],
+// reaches a function the file defines itself under that name (in any scope:
+// def text() inside the handler or at the top): that function, not the
+// library's, which the call follows through its summary. Not when the file
+// also imports the name (which one a call reaches depends on scopes the
+// file does not show here), and not in PHP, where a global function cannot
+// be declared again (a polyfill under function_exists defers to the
+// built-in).
+func (a *analysis) ownBareCall(t []Token, i int) bool {
+	if !a.py && !a.js || t[i].Kind != Ident || i > 0 && memberOp(false, t[i-1]) || a.b.hit {
+		return false
+	}
+	if _, ok := a.localIndex().Imports[t[i].Text]; ok || a.boundOtherwise(t[i].Text) {
+		return false
+	}
+	ff := a.flags().funcs // the first pass, before calls are followed, has no summaries
+	if a.sc != nil {
+		ff = a.sc.ff
+	}
+	if ff == nil {
+		return false
+	}
+	k := ff.key(t, i, a.cls, a.parent, a.fname)
+	return k != "" && hasBody(ff.byKey[k])
+}
+
+// boundOtherwise reports whether the file may bind name, in any scope, to
+// something other than a function it defines: an assignment whose value is
+// not a function literal (text = sqlalchemy.text, const exec =
+// util.promisify(cp.exec), text = lambda m: m), a loop or with/except
+// target, or (Python) a star import, which may bring the name in from the
+// module. Then a bare call of name may reach that value, and ownBareCall
+// leaves the sink to match, as before (N-415-1). A keyword argument
+// (f(text=x)) binds nothing.
+func (a *analysis) boundOtherwise(name string) bool {
+	fl := a.flags()
+	if b, ok := fl.otherBind[name]; ok {
+		return b
+	}
+	t, b, depth := a.ftoks, false, 0
+	for j := 0; j < len(t) && !b; j++ {
+		switch {
+		case isOpen(t[j]):
+			depth++
+		case isClose(t[j]):
+			depth = max(0, depth-1)
+		case a.py && t[j].word("import") && j+1 < len(t) && t[j+1].op("*"):
+			b = true // from sqlalchemy import *
+		case t[j].Kind != Ident || t[j].Text != name || j > 0 && (memberOp(false, t[j-1]) || t[j-1].op("?.")):
+		case j > 0 && (t[j-1].word("as") || t[j-1].word("for")):
+			b = true // with open(p) as text, except E as text, for text in ...
+		case j+1 < len(t) && isAssignOp(t[j+1]) && !(a.py && depth > 0):
+			b = !fnValue(t[j+2:], a.js) // text = sqlalchemy.text; not f(text=x)
+		case j+1 < len(t) && (t[j+1].op(",") || t[j+1].op("]") || t[j+1].op(")")):
+			// text, y = sa.text, 1; [x, exec] = f(); (text, y) = ...: one of the targets
+			if k := laterAssign(t, j, depth, a.py); k >= 0 {
+				b = !fnValue(t[k+1:], a.js)
+			}
+		case j+1 < len(t) && t[j+1].op(":") && (a.py && depth == 0 && (j == 0 || t[j-1].Kind == Newline || t[j-1].Kind == Indent || t[j-1].Kind == Dedent) ||
+			a.js && j > 0 && (t[j-1].word("const") || t[j-1].word("let") || t[j-1].word("var"))):
+			// text: object = sa.text (Python), const exec: Fn = ... (TypeScript)
+			if k := laterAssign(t, j, depth, a.py); k >= 0 {
+				b = !fnValue(t[k+1:], a.js)
+			}
+		}
+	}
+	if fl.otherBind == nil {
+		fl.otherBind = map[string]bool{}
+	}
+	fl.otherBind[name] = b
+	return b
+}
+
+// laterAssign returns the assignment operator the statement of t[j] (at
+// bracket depth depth) has after it, outside any bracket opened after t[j]
+// and at most one bracket out ((text, y) = ...), or -1: a statement end, or
+// in Python an "=" inside brackets (a keyword argument), comes first.
+func laterAssign(t []Token, j, depth int, py bool) int {
+	rel := 0
+	for k := j + 1; k < len(t); k++ {
+		switch tk := t[k]; {
+		case isOpen(tk):
+			rel++
+		case isClose(tk):
+			if rel--; rel < -1 {
+				return -1
+			}
+		case rel > 0:
+		case tk.Kind == Newline || tk.Kind == Indent || tk.Kind == Dedent || tk.op(";"):
+			return -1
+		case isAssignOp(tk):
+			if py && depth+rel != 0 {
+				return -1
+			}
+			return k
+		}
+	}
+	return -1
+}
+
+// fnValue reports whether the value v starts a JavaScript function literal:
+// function (...) {...}, async ..., (c) => ..., c => ...
+func fnValue(v []Token, js bool) bool {
+	if !js || len(v) == 0 {
+		return false
+	}
+	if v[0].word("function") || v[0].word("async") || len(v) > 1 && v[0].Kind == Ident && v[1].op("=>") {
+		return true
+	}
+	if v[0].op("(") {
+		if c := closers(v)[0]; c > 0 && c+1 < len(v) && v[c+1].op("=>") {
+			return true
+		}
+	}
+	return false
 }
 
 // hasBody reports whether every definition found has code in it.

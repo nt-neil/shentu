@@ -464,6 +464,15 @@ Chinese for the zh-TW pages; keep the two in step.
   entity; `parse('feed.xml')` is still reported, since the file may hold one. Two bench cases now cite it, petl (CVE-2020-29128) and
   svglib (CVE-2020-10799), both caught in the "with reference" columns, neither reported in its
   fixed release.
+- Python, JavaScript: a sink written as a bare name (`text(`, `exec(`) no longer matches a call of a
+  function the file defines itself under that name, at the top or inside another function, when the
+  file does not also import the name, star-import a module (`from m import *`), or bind the name some
+  other way (`text = sqlalchemy.text`, `text, y = ...`, `text: object = ...`,
+  `const exec = util.promisify(cp.exec)`, a loop or `with` target): `def text(message)` that builds a tool's reply, then
+  `text(f"job {job}")`, is not reported by `python-sqli-sqlalchemy-text`, nor `exec(...)` of a
+  `function exec(c)` of the file by `js-cmdi-exec`. Such a call is followed into the function, so a
+  sink inside it is reported there (`def text(m): return sqlalchemy.text(m)`). A method of that name
+  does not count, and PHP is as before.
 
 ### Upgrade notes
 
@@ -617,10 +626,11 @@ Chinese for the zh-TW pages; keep the two in step.
   scanned on its own (`$c = new C(); $c->m($_GET['x'])` too, when `C` is declared in another file);
   on the product path the project pass follows it from other files.
 - A function or method reached only through a callable kept in a variable
-  (`$cb = [$this, 'm']; call_user_func($cb, $x)`) or passed in as a parameter
-  (`function run($cb, $x) { call_user_func($cb, $x); }`), or only through a top-level name the file
-  gives objects of two classes (`$c = new A(); $c = new B(); $c->m($x)`), is still not followed when
-  nothing else in the file calls it.
+  (`$cb = [$this, 'm']; call_user_func($cb, $x)`), made in place (`call_user_func([new C(), 'm'], $x)`)
+  or passed in as a parameter (`function run($cb, $x) { call_user_func($cb, $x); }`), or only through
+  a top-level name the file gives objects of two classes (`$c = new A(); $c = new B(); $c->m($x)`, also
+  when the other is a local of the same name inside a function of the file), is still not followed
+  when nothing else in the file calls it.
 - A sink written as an option (`rejectUnauthorized: false`) also matches a conditional expression
   that reads the same way (`a ? rejectUnauthorized : false`).
 - `when_at = "top"` does not count a literal spread into the call (`**{'verify': False}`) or a PHP
@@ -666,9 +676,10 @@ Chinese for the zh-TW pages; keep the two in step.
   is not read (Express's too).
 - Flask and Django: a parameter annotated `int` is left out as if the framework checked it; it
   passes the raw string.
-- Python: SQLAlchemy's `text(` written as a bare name is matched whatever `text` is: a function the
-  file defines, at the top or inside another function (a tool's own `def text(message)` that builds
-  its reply), and in a file that does not import SQLAlchemy.
+- Python: SQLAlchemy's `text(` written as a bare name is matched in a file that does not import
+  SQLAlchemy, and where the file both defines a function `text` and imports or otherwise binds the
+  name, or star-imports a module, even when the definition comes after (which one a call reaches
+  depends on scopes and order, which are not followed).
 - JavaScript: a name or path cut down to safe characters with a regular-expression replace
   (`s.replace(/[^a-z0-9-]/gi, '')`) is not read as cleaned: a path or other sink it reaches is still
   reported.
