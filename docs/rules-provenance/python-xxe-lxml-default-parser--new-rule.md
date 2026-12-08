@@ -85,11 +85,17 @@ The rule's samples, on base 494a32c1 and on this change:
   `lxml.html.etree.parse(f)` not reported, though XML. With integ a17852c9 (#407) the adjacent-string
   known issue is gone.
 
+## Holdout check
+- 12-07 (base 494a32c1, head 262cada1): caught unchanged (the rule is reference); 1 report added,
+  WsgiDAV's `etree.XML(text)`.
+- 12-08 (integ a17852c9 against #411 367e6fb7): 6 caught on both sides (with reference too), none
+  lost, 6 added: WsgiDAV's `etree.XML(text)` and potato-annotation's SAML backend
+  (`etree.fromstring(...)` of the SAML response, 2 places), each in both releases.
+
 ## Measurement
-VM A/B (12-07, base 494a32c1, head 262cada1): cves, holdout and cves-ts caught unchanged (the rule
+VM A/B (12-07, base 494a32c1, head 262cada1): cves and cves-ts caught unchanged (the rule
 is reference); both cases caught (reference), neither reported in its fixed release; E7 identical.
-The rule added 28 reports: the two cases' lines, WsgiDAV's `etree.XML(text)` (holdout, a sqli case),
-and 24 in svglib's tests/test_basic.py, all a document written out in the call.
+Outside the hold-out set the rule added the two cases' lines and 24 in svglib's tests/test_basic.py, all a document written out in the call.
 
 Design: for `XML` and `fromstring`, the document (the first argument) written out as a string is
 not reported (`not_literal`): such a string cannot bring in an external entity, in a test or not.
@@ -100,3 +106,23 @@ svglib's findings 17 / 16 → 8 / 7. Three of them were svglib's test calls writ
 adjacent strings ('...' '...'), then not read as written out. Since #407 (integ a17852c9) they are:
 review 1 measured `tests/test_basic.py` lines 138, 536 and 544 going from reported to not, and
 `svglib/svglib.py:1432`, the vulnerable line, still reported. A safe sample holds adjacent strings.
+
+### Re-measured on integ a17852c9 (12-08)
+One VM run on the Mac mini measured four sides at once (`tools/vmbench-multi.sh`): integ a17852c9,
+#409 38462993, #410 5f22e20f, #411 367e6fb7; 21 segments, all valid (the mini's load at most 3.91).
+Each side is compared with integ; no side loses a finding in any set (the hold-out set's numbers are
+under Holdout check), and E7's eight outputs (two
+runs a side) are identical (134 findings).
+
+| set | integ caught (with reference) | this change caught (with reference) |
+|---|---|---|
+| cves (132) | 33 (36) | 33 (38) |
+| cves-ts | 1 (1) | 1 (1) |
+
+- cves: the two basis cases are caught with reference (petl `io/xml.py:172`, svglib
+  `svglib.py:1432`), neither reported in its fixed release; fixed FP with reference stays 6. svglib's
+  tests are no longer reported (#407). GeoNode (added to the bench after 12-07) adds 3 places in both
+  releases, each lxml's default XML parser: `objectify.fromstring(sld)`, an
+  `XMLParser(remove_blank_text=True)` given to owslib's etree, and a test's `etree.fromstring(element)`
+  over a fixture list.
+- cves-ts: no difference.
