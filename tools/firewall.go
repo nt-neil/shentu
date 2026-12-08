@@ -383,20 +383,25 @@ var blockIP = Tool{
 		if err := blockGate(ctx, env, ip, a.OverrideUnverified); err != nil {
 			return nil, err
 		}
-		// counted, and a remote request refused past [tools]
-		// block_max_per_hour / block_max_per_day; whether it is remote is
-		// the caller's to say (env.Remote), never read from the arguments
-		warn, undo, err := blockRateAdmit(ctx, ip, env.Remote, time.Now())
-		if err != nil {
-			return nil, err
+		// a remote request is refused past [tools] block_max_per_hour /
+		// block_max_per_day; whether it is remote is the caller's to say
+		// (env.Remote), never read from the arguments. Every block made is
+		// counted, after it is made.
+		if env.Remote {
+			blockRateRemote.Lock()
+			defer blockRateRemote.Unlock()
+			if err := blockRateCheck(ctx, ip, time.Now()); err != nil {
+				return nil, err
+			}
 		}
 		res, err := blockOn(ctx, ip, ttl)
 		if err != nil {
-			undo()
 			return nil, err
 		}
-		if m, ok := res.(map[string]any); ok && warn != "" {
-			m["block_count"] = warn
+		if warn := blockRateCount(ctx, ip, time.Now()); warn != "" {
+			if m, ok := res.(map[string]any); ok {
+				m["block_count"] = warn
+			}
 		}
 		return res, nil
 	},

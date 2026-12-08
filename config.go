@@ -53,7 +53,8 @@ type Config struct {
 		// addresses): block_ip never blocks an address in them.
 		AdminNetworks []string `toml:"admin_networks"`
 		// How many addresses Shentu itself may block for a remote request
-		// (a Telegram button) in an hour and in a day; 0 is no cap. Blocks
+		// (Telegram: its buttons and its chat) in an hour and in a day; 0 is
+		// no cap; at the cap the buttons still show, a press is refused. Blocks
 		// from the server's terminal are counted, never refused. These
 		// bound Shentu's own blocks, not anyone's traffic.
 		BlockMaxPerHour int `toml:"block_max_per_hour"`
