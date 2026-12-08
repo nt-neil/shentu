@@ -356,7 +356,8 @@ var blockIP = Tool{
 		// on the command's line, after the end, and adds no lines that read
 		// as another command or another end.
 		reason := oneLine(a.Reason)
-		s := fmt.Sprintf("nft add element inet %s %s { %s timeout %ds }   # %s", nftTable, setFor(ip), ip, int(ttl.Seconds()), reason)
+		// one line: then ss -K cuts the TCP connections already made with it
+		s := fmt.Sprintf("nft add element inet %s %s { %s timeout %ds }; ss -K dst %s   # %s", nftTable, setFor(ip), ip, int(ttl.Seconds()), ssDst(ip), reason)
 		switch HostGOOS {
 		case "windows":
 			id := winRuleID(ip)
@@ -415,6 +416,19 @@ func blockOn(ctx context.Context, ip net.IP, ttl time.Duration) (any, error) {
 	case "darwin", "freebsd":
 		return pfBlock(ctx, ip, ttl)
 	}
+	return nftBlock(ctx, ip, ttl)
+}
+
+// nftBlock adds ip to Shentu's nft set, then cuts the TCP connections
+// already made with it. nft drops its packets from then on, but a
+// connection made before is only paused: it goes on when the block ends
+// (24 hours by default; an idle SSH session has nothing to time out), and
+// deleting its conntrack entry changes nothing, the next packet makes a
+// new one (t1, .agent-team probes plat-t1-conntrack, Ubuntu 24.04 and
+// 22.04). ss -K ends it at once, an RST to the peer; read back after, as
+// a kernel without SOCK_DESTROY kills nothing and ss says so only on
+// stderr.
+func nftBlock(ctx context.Context, ip net.IP, ttl time.Duration) (any, error) {
 	if err := ensureTable(ctx); err != nil {
 		return nil, err
 	}
@@ -422,7 +436,67 @@ func blockOn(ctx context.Context, ip net.IP, ttl time.Duration) (any, error) {
 	if err := nft(ctx, "add", "element", "inet", nftTable, setFor(ip), elem); err != nil {
 		return nil, err
 	}
-	return map[string]any{"blocked": ip.String(), "until": time.Now().Add(ttl), "undo": "unblock_ip " + ip.String()}, nil
+	r := map[string]any{"blocked": ip.String(), "until": time.Now().Add(ttl), "undo": "unblock_ip " + ip.String(), "connections_cut": true}
+	if why, err := ssKill(ctx, ip); err != nil {
+		r["connections_cut"] = false
+		r["connections_why"] = why // for the Telegram reply (S-412-1)
+		r["connections"] = "blocked, but the TCP connections already made with it were not cut (" + err.Error() + "): they are paused while the block lasts and go on when it ends"
+	} else {
+		r["connections"] = "the TCP connections already made with it were cut"
+	}
+	return r, nil
+}
+
+// ssPaths are where iproute2's ss is (Debian, Ubuntu: /usr/bin; Rocky,
+// Alma: /usr/sbin); never looked up on PATH.
+var ssPaths = []string{"/usr/bin/ss", "/usr/sbin/ss", "/bin/ss", "/sbin/ss"}
+
+// Why ssKill could not say the connections were cut.
+const (
+	CutNoSS      = "no_ss"      // ss (iproute2) is not installed
+	CutUnread    = "unread"     // ss could not list them after
+	CutStillOpen = "still_open" // some still open after ss -K: a kernel without SOCK_DESTROY
+)
+
+// ssDst is ip as ss's dst filter takes it: an IPv6 address in brackets,
+// or ss reads its last ":N" as a port, another address (B-412-1; run
+// 47974010620: plain lists and cuts none on iproute2 ss200127 to 6.2).
+func ssDst(ip net.IP) string {
+	if ip.To4() != nil {
+		return ip.String()
+	}
+	return "[" + ip.String() + "]"
+}
+
+// ssKill ends this host's TCP connections with ip (ss -K) and reads them
+// back: nil only when none is left; else why (CutNoSS, CutUnread,
+// CutStillOpen) and the error.
+func ssKill(ctx context.Context, ip net.IP) (string, error) {
+	ss := ""
+	for _, p := range ssPaths {
+		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
+			ss = p
+			break
+		}
+	}
+	if ss == "" {
+		return CutNoSS, errors.New("ss (iproute2) not found")
+	}
+	exec.CommandContext(ctx, ss, "-K", "dst", ssDst(ip)).Run() // its answer is read back below
+	out, err := exec.CommandContext(ctx, ss, "-tn", "dst", ssDst(ip)).Output()
+	if err != nil {
+		return CutUnread, fmt.Errorf("ss could not list them after: %v", err)
+	}
+	left := 0
+	for _, l := range strings.Split(string(out), "\n") {
+		if f := strings.Fields(l); len(f) > 0 && f[0] != "State" {
+			left++
+		}
+	}
+	if left > 0 {
+		return CutStillOpen, fmt.Errorf("%d still open after ss -K (a kernel without SOCK_DESTROY?)", left)
+	}
+	return "", nil
 }
 
 var unblockIP = Tool{
