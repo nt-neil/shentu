@@ -391,6 +391,12 @@ Chinese for the zh-TW pages; keep the two in step.
   files. The first three are known by their module, imported under any name; `submit` and
   `run_in_executor` count only when the function is a `def` of the file, a name it imports,
   `self.m`/`cls.m` or an imported module's function.
+- Rules: `python-verify-off-tls` also reads a check turned off by an assignment: `.verify = False`
+  on a session requests made or one named as a session, `.verify_mode = ssl.CERT_NONE` on any
+  context, and `ssl._create_default_https_context = ssl._create_unverified_context`. `verify=False`
+  counts only as the call's own keyword: `requests.post(u, json=dict(verify=False))` is no longer
+  reported. An httpx transport is read as a client is: `httpx.Client(transport=httpx.HTTPTransport(verify=False))`
+  is reported at the transport (`AsyncHTTPTransport` too).
 - Python, the receiver conditions (`receiver`, `receiver_from`): a name bound by a `with` statement
   (`with jinja2.Environment() as env`, `async with` too) holds what the statement names; a tuple
   assignment gives each name the item at its place (`env, n = Engine(), 0`, `(env, n) = (...)`,
@@ -429,6 +435,13 @@ Chinese for the zh-TW pages; keep the two in step.
   reported by `python-cmdi-shell-built`, nor `jinja2.Template('Hello ' '{{ name }}')` by
   `python-code-eval-jinja-unsandboxed`. A string next to an f-string with a value in it
   (`'ls ' f'{a}'`) is not one.
+- Rules: `js-verify-off-tls` (`verify-off`, CWE-295, tier `info`), the JavaScript and TypeScript
+  form: `rejectUnauthorized: false` written in an object literal, wherever the literal is (an option
+  of `new https.Agent`, a WebSocket, `tls.connect`, a database driver's `ssl`), the same option set
+  on an options object afterwards (`tlsOptions.rejectUnauthorized = false`), and
+  `process.env.NODE_TLS_REJECT_UNAUTHORIZED` set to `'0'` or `0`, which turns the check off for the
+  whole process. A value read from configuration or a caller is not reported. One new bench case,
+  @graphql-tools/executor-legacy-ws (CVE-2026-103921), caught.
 - Rules: `python-xxe-lxml-default-parser` (`xxe`, CWE-611, tier `reference`): lxml's `parse`,
   `fromstring` and `XML` with the default XML parser, and `XMLParser`, where the code does not say how
   to treat entities (no `resolve_entities=`). An HTML parser loads no external entity, so
@@ -460,24 +473,33 @@ Chinese for the zh-TW pages; keep the two in step.
   collection, so `python-nosqli-mongo-query` does not report `db.users.find_one(q)` there.
   `mod.Class()` is always an object of another class, also when it wraps one a rule names: after
   `session = aiohttp_retry.RetryClient()`, `session.get(u, ssl=False)` is not reported by its name.
-- `python-verify-off-tls` does not read a check turned off by an assignment
-  (`session.verify = False`, `ctx.verify_mode = ssl.CERT_NONE`,
-  `ssl._create_default_https_context = ssl._create_unverified_context`), a call through a
-  from-import or an import alias (`from requests import get`, `import ssl as s`), or options kept in
-  a variable (`requests.get(u, **opts)`). It reports `verify=False` also when it is nested in another
-  argument (`requests.post(u, json=dict(verify=False))`), not only as the call's own keyword. It
-  misses `ssl=False` on an aiohttp session passed in or returned by a function under another name
-  (`s`, `get_session()`); httpx given a context whose check is off
-  (`httpx.Client(verify=ctx)` after `ctx.verify_mode = ssl.CERT_NONE`); and urllib3's
-  `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`.
-- `php-verify-off-tls` reads options kept in a variable only as an array literal written out in the
-  same function (`$opts = array(CURLOPT_SSL_VERIFYPEER => false); curl_setopt_array($ch, $opts)`).
+- `python-verify-off-tls` does not read a call through a from-import or an import alias
+  (`from requests import get`, `import ssl as s`), or options kept in a variable
+  (`requests.get(u, **opts)`). `ssl=False` on an aiohttp session is still read anywhere among the
+  call's arguments (`session.post(u, json=dict(ssl=False))` is reported). It misses `ssl=False` on an
+  aiohttp session passed in or returned by a function under another name (`s`, `get_session()`), and
+  urllib3's `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`. Where a receiver was made (aiohttp's
+  `ssl=False`, a requests session's `.verify = False`) is read from the file's assignments, so some
+  forms are missed or wrongly counted: a subscript receiver (`sessions[k].verify = False`), a name
+  assigned more than once (any of its assignments counts, not the last), an annotated assignment
+  (`s: Session = requests.Session()`) and an assignment expression (`(s := requests.Session())`).
+- `php-verify-off-tls` reads a variable only for a value written out in the same function: a whole
+  array (`$opts = array(CURLOPT_SSL_VERIFYPEER => false); curl_setopt_array($ch, $opts)`) or a
+  single value (`$verify = false; curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $verify)`).
   It does not read options set one index at a time (`$opts[CURLOPT_SSL_VERIFYPEER] = false`),
   passed in from another function (`function open($url, $opts)`) or kept in a class property
   (`stream_context_create($this->opts)`), WordPress's `'sslverify' => false` or Guzzle's
   `'verify' => false`. It still reports such an array literal when a later
   `$opts[CURLOPT_SSL_VERIFYPEER] = true` turns the check back on. It reports `'verify_peer' => false` wherever it is in the array, also under
   `'http'`, where it turns nothing off (`stream_context_create(['http' => ['verify_peer' => false]])`).
+- `js-verify-off-tls` does not read the value through a variable (`const insecure = false;
+  { rejectUnauthorized: insecure }`) or spread from one (`{ ...tlsOptions }`), the option written
+  with a quoted key (`{ 'rejectUnauthorized': false }`), the request library's
+  `strictSSL: false`, a `checkServerIdentity` that accepts any host, minified code's
+  `rejectUnauthorized:!1`, `NODE_TLS_REJECT_UNAUTHORIZED` set outside the code (a command line, a
+  `.env` file), or set in an environment object rather than on `process.env` itself
+  (`{ ...process.env, NODE_TLS_REJECT_UNAUTHORIZED: '0' }` for a child process,
+  `Object.assign(process.env, { NODE_TLS_REJECT_UNAUTHORIZED: '0' })`).
 - Python deferred calls are not followed when the function is passed some other way (a lambda, a
   variable, a parameter, `(f)`), when `args` or `kwargs` are not one bracket written out (`args=a`,
   `kwargs=d`, `args=(a,) if x else ()`), on a call's result (`ThreadPoolExecutor().submit(f, a)`), in

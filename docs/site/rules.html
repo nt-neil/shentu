@@ -37,7 +37,7 @@
   <label>Language <select id="fl"><option value="">All</option><option value="php">PHP</option><option value="python">Python</option><option value="js">JavaScript / TypeScript</option></select></label>
   <label>Class <select id="fc"><option value="">All</option><option value="cmdi">Command injection</option><option value="code-eval">Code evaluation</option><option value="crlf">CRLF / line injection</option><option value="deserialization">Unsafe deserialization</option><option value="file-upload">Dangerous file upload</option><option value="hardcoded-secret">Hard-coded credentials</option><option value="ldapi">LDAP injection</option><option value="nosqli">NoSQL injection</option><option value="open-redirect">Open redirect</option><option value="path-traversal">Path traversal</option><option value="sqli">SQL injection</option><option value="ssrf">Server-side request forgery</option><option value="verify-off">Signature or certificate check turned off</option><option value="weak-crypto">Weak cryptography</option><option value="xss">Cross-site scripting</option><option value="xxe">XML external entities</option></select></label>
   <label>Severity <select id="fs"><option value="">All</option><option value="critical">critical</option><option value="high">high</option><option value="medium">medium</option><option value="low">low</option></select></label>
-  <p class="count" aria-live="polite"><strong id="shown">139</strong> / 139 rules</p>
+  <p class="count" aria-live="polite"><strong id="shown">140</strong> / 140 rules</p>
 </form>
 <section class="routes">
   <h2>Route models</h2>
@@ -1820,12 +1820,8 @@ def weather():
     <summary><span class="sev high"><i aria-hidden="true">高</i><b>high</b></span><span class="head"><code class="rid">python-verify-off-tls</code> <span class="cwe">CWE-295</span><span class="title">TLS certificate verification turned off in the code (anyone on the network path can read or change the connection)</span></span></summary>
     
     <div class="samples">
-      <div class="sample bad-s"><h3 class="bad">Reported</h3><p class="note">a file downloaded over a context that checks no certificate</p><pre><code>import ssl
-from urllib.request import urlopen
-
-def fetch(url):
-    context = ssl._create_unverified_context()
-    return urlopen(url, timeout=10, context=context).read()</code></pre></div>
+      <div class="sample bad-s"><h3 class="bad">Reported</h3><p class="note">an httpx transport that verifies nothing, given to a client</p><pre><code>import httpx
+client = httpx.Client(transport=httpx.HTTPTransport(verify=False, retries=2))</code></pre></div>
       <div class="sample good-s"><h3 class="good">Fixed</h3><p class="note">a private CA bundle instead of turning the check off</p><pre><code>import requests
 
 def exchange(url, token):
@@ -2697,6 +2693,18 @@ function login(token, keys) {
 }</code></pre></div>
     </div>
     <p class="fix"><strong>Fix</strong> Pass a fixed list of algorithms to jwt.verify (algorithms: [&#39;RS256&#39;]); use the unverified header only to pick the key by kid, never to choose the algorithm.</p>
+  </details>
+  
+  <details class="rule" id="js-verify-off-tls" data-rule-id="js-verify-off-tls" data-lang="js" data-class="verify-off" data-sev="high" data-text="js-verify-off-tls CWE-295 TLS certificate verification turned off in the code (anyone on the network path can read or change the connection)">
+    <summary><span class="sev high"><i aria-hidden="true">高</i><b>high</b></span><span class="head"><code class="rid">js-verify-off-tls</code> <span class="cwe">CWE-295</span><span class="title">TLS certificate verification turned off in the code (anyone on the network path can read or change the connection)</span></span></summary>
+    
+    <div class="samples">
+      <div class="sample bad-s"><h3 class="bad">Reported</h3><pre><code>const ws = new WebSocketImpl(endpoint, &#34;graphql-ws&#34;, { headers, rejectUnauthorized: false });</code></pre></div>
+      <div class="sample good-s"><h3 class="good">Fixed</h3><p class="note">the option compared, not set</p><pre><code>if (agent.options.rejectUnauthorized === false || opts.rejectUnauthorized == false) {
+  warn(&#34;certificate checks are off&#34;);
+}</code></pre></div>
+    </div>
+    <p class="fix"><strong>Fix</strong> Keep certificate verification on: drop rejectUnauthorized: false and the NODE_TLS_REJECT_UNAUTHORIZED switch, and give a private CA with the ca option (or NODE_EXTRA_CA_CERTS) instead.</p>
   </details>
   
 </section>
