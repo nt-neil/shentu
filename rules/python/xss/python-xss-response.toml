@@ -6,7 +6,7 @@ severity = "medium"
 tier = "info"
 title = "Request value written into an HTML response without escaping"
 frameworks = ["django", "flask"]
-sources = ["request.args", "request.form", "request.forms", "request.query", "request.values", "request.cookies", "request.GET", "request.POST", "request.COOKIES", "request.query_params", "request.path", "request.headers"]
+sources = ["request.args", "request.form", "request.forms", "request.params", "request.query", "request.values", "request.cookies", "request.GET", "request.POST", "request.COOKIES", "request.query_params", "request.path", "request.headers"]
 sinks = ["HttpResponse(", "HttpResponseBadRequest(", "HttpResponseNotFound(", "make_response(", "Response(", "flask.Response("]
 sanitizers = ["escape(", "html.escape(", "markupsafe.escape(", "conditional_escape(", "format_html(", "bleach.clean(", "urllib.parse.quote(", "quote("]
 fix = "Render the page with a template (Django and Jinja templates escape by default), or escape each value with django.utils.html.escape() / markupsafe.escape() before building HTML by hand."
@@ -57,4 +57,14 @@ code = '''
 @app.route('/echo')
 def echo_text():
     return Response(request.args.get('m', ''), mimetype='text/plain')
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "the same flow reading Bottle's request.params (query and form values merged)"
+code = '''
+@app.route('/hello')
+def hello():
+    name = request.params.get('name', '')
+    return make_response(f"<p>Hello {name}</p>", 200)
 '''

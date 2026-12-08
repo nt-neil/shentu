@@ -5,7 +5,7 @@ cwe = "CWE-89"
 severity = "high"
 title = "Request input formatted into a SQL string passed to a DB-API cursor"
 frameworks = ["flask", "django"]
-sources = ["request.args", "request.form", "request.forms", "request.values", "request.json", "request.GET", "request.POST", "request.query_params", "request.path_params", "request.form(", "request.json(", "request.body(", "request.query", "request.match_info", "request.post(", "request.text(", "request.read(", "self.get_argument(", "self.get_arguments(", "self.get_query_argument(", "self.get_body_argument(", "self.request.body", "self.request.arguments"]
+sources = ["request.args", "request.form", "request.forms", "request.params", "request.values", "request.json", "request.GET", "request.POST", "request.query_params", "request.path_params", "request.form(", "request.json(", "request.body(", "request.query", "request.match_info", "request.post(", "request.text(", "request.read(", "self.get_argument(", "self.get_arguments(", "self.get_query_argument(", "self.get_body_argument(", "self.request.body", "self.request.arguments"]
 sinks = [".execute(", ".executemany(", ".executescript("]
 # text() and literal_column() are SQLAlchemy's, python-sqli-sqlalchemy-text's
 sanitizers = ["int(", "text(", "literal_column(", "sa.text(", "sa.literal_column(", "sqlalchemy.text(", "sqlalchemy.literal_column("]
@@ -106,4 +106,16 @@ def child_nodes(parent, term=None):
 def options(request):
     rows = child_nodes(request.GET["parent"], term=request.GET.get("q"))
     return JsonResponse(rows, safe=False)
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "the same flow reading Bottle's request.params (query and form values merged)"
+code = '''
+@app.route("/users")
+def users():
+    name = request.params.get("name", "")
+    cur = db.cursor()
+    cur.execute(f"SELECT id, email FROM users WHERE name = '{name}'")
+    return jsonify(cur.fetchall())
 '''

@@ -5,7 +5,7 @@ cwe = "CWE-89"
 severity = "high"
 tier = "info"
 title = "Request input built into the SQL text of an ORM or async driver raw query"
-sources = ["request.args", "request.form", "request.forms", "request.values", "request.json", "request.get_json(", "request.GET", "request.POST", "request.data", "request.query_params", "request.path_params", "request.form(", "request.json(", "request.query", "request.match_info", "request.post(", "self.get_argument(", "self.get_query_argument(", "self.get_body_argument("]
+sources = ["request.args", "request.form", "request.forms", "request.params", "request.values", "request.json", "request.get_json(", "request.GET", "request.POST", "request.data", "request.query_params", "request.path_params", "request.form(", "request.json(", "request.query", "request.match_info", "request.post(", "self.get_argument(", "self.get_query_argument(", "self.get_body_argument("]
 sinks = [".raw(", "RawSQL(", ".query_raw(", ".execute_raw(", ".query_first(", ".execute_query(", ".execute_query_dict(", ".fetchrow(", ".fetchval(", ".fetch_all(", ".fetch_one(", ".fetch_val(", ".extra("]
 sanitizers = ["int("]
 fix = "Keep the SQL text constant and pass values separately: Manager.raw(sql, [value]) and RawSQL(sql, [value]) with %s, prisma query_raw(sql, value) with $1, asyncpg fetchrow(sql, value), Tortoise execute_query(sql, [value]), databases fetch_all(query, values={...}), QuerySet.extra(where=[\"a = %s\"], params=[value])."
@@ -76,4 +76,14 @@ code = '''
 def by_label(request):
     rows = Ticket.objects.extra(where=["label = %s"], params=[request.GET["label"]])
     return render(request, "tickets.html", {"rows": rows})
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "the same flow reading Bottle's request.params (query and form values merged)"
+code = '''
+def find_users(request):
+    name = request.params.get("name", "")
+    users = User.objects.raw(f"SELECT * FROM auth_user WHERE username LIKE '%{name}%'")
+    return render(request, "users.html", {"users": users})
 '''

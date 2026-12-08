@@ -7,7 +7,7 @@ title = "Request input formatted into sqlalchemy text() or a raw SQL string"
 frameworks = ["flask"]
 # python-sqli-dbapi-format's sources: SQL text in text() is this rule's, SQL
 # text passed to execute() as such that rule's.
-sources = ["request.args", "request.form", "request.forms", "request.values", "request.json", "request.GET", "request.POST", "request.query_params", "request.path_params", "request.form(", "request.json(", "request.body(", "request.query", "request.match_info", "request.post(", "request.text(", "request.read(", "self.get_argument(", "self.get_arguments(", "self.get_query_argument(", "self.get_body_argument(", "self.request.body", "self.request.arguments"]
+sources = ["request.args", "request.form", "request.forms", "request.params", "request.values", "request.json", "request.GET", "request.POST", "request.query_params", "request.path_params", "request.form(", "request.json(", "request.body(", "request.query", "request.match_info", "request.post(", "request.text(", "request.read(", "self.get_argument(", "self.get_arguments(", "self.get_query_argument(", "self.get_body_argument(", "self.request.body", "self.request.arguments"]
 # Module-qualified spellings are written out: import sqlalchemy as sa.
 sinks = ["text(", "literal_column(", "sa.text(", "sa.literal_column(", "sqlalchemy.text(", "sqlalchemy.literal_column("]
 sanitizers = [".bindparams(", "int("]
@@ -109,4 +109,15 @@ def orders():
     where = request.args.get("where", "1=1")
     stmt = sa.text(f"SELECT id FROM orders WHERE {where} AND shop = :s").bindparams(s=1)
     return {"rows": [r.id for r in db.session.execute(stmt)]}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "the same flow reading Bottle's request.params (query and form values merged)"
+code = '''
+@app.get("/stats")
+def stats():
+    col = request.params.get("column", "price")
+    row = db.session.execute(text(f"SELECT max({col}) FROM orders")).scalar()
+    return {"max": row}
 '''

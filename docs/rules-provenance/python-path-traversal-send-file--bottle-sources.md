@@ -17,9 +17,14 @@ Kind: cve
   it with `is_relative_to` and `bottle.abort(400, ...)`.
 
 ## Design
-- `request.forms` is added to all 19 Python rules that read `request.form`, and `request.query`
+- `request.forms`, and `request.params` (Bottle's query and form values merged, so the same input), are
+  added to all 19 Python rules that read `request.form`, each with a vulnerable sample reading
+  `request.params` (review S-417-1), and `request.query`
   (Bottle, aiohttp) to the 9 of them that did not read it yet. Both spellings are Bottle's (and
   aiohttp's) only: Flask and Django use `form`, `args`, `GET`, `POST`.
+- Names bound to the request object under another name (`from bottle import request as req`,
+  `rq = bottle.request`) are not sources: sources are matched as written, as for every framework
+  (a known issue in the CHANGELOG).
 - Left out: `request.files`, `request.json`, `request.cookies` and `request.headers`. Flask and
   Django use the same spellings, so adding them widens those frameworks' sources too; which rules read
   them was decided rule by rule. A separate proposal measures that first.

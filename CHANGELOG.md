@@ -454,8 +454,8 @@ Chinese for the zh-TW pages; keep the two in step.
   entity; `parse('feed.xml')` is still reported, since the file may hold one. Two bench cases now cite it, petl (CVE-2020-29128) and
   svglib (CVE-2020-10799), both caught in the "with reference" columns, neither reported in its
   fixed release.
-- Python rules that read request values: Bottle's form values (`request.forms`) are a source of
-  every rule that reads form values, and `request.query` (Bottle, aiohttp) of the nine that did not
+- Python rules that read request values: Bottle's form values (`request.forms`) and its query and
+  form values merged (`request.params`) are a source of every rule that reads form values, and `request.query` (Bottle, aiohttp) of the nine that did not
   read it yet. CVE-2026-77309 (NASA AIT-GUI: a posted script name joined to the script folder and
   opened in a function `gevent.spawn` runs) is now reported at the file it opens.
 
@@ -470,6 +470,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- Python, request values under another name are not read: `req.forms` after
+  `from bottle import request as req`, or `rq.query` after `rq = bottle.request`, is no source. A
+  source is matched as written, as for Flask (`from flask import request as r`) and the other
+  frameworks.
 - Python, the receiver conditions: every assignment of a name in the file counts, in any function and
   in any order: `env = jinja2.Environment()` in one function makes `env` a Jinja environment in
   another, and a later `env = Engine()` does not undo it. A name a function returns, also a function
