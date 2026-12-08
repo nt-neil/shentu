@@ -401,6 +401,12 @@ Chinese for the zh-TW pages; keep the two in step.
   files. The first three are known by their module, imported under any name; `submit` and
   `run_in_executor` count only when the function is a `def` of the file, a name it imports,
   `self.m`/`cls.m` or an imported module's function.
+- Rules: `python-verify-off-tls` also reads a check turned off by an assignment: `.verify = False`
+  on a session requests made or one named as a session, `.verify_mode = ssl.CERT_NONE` on any
+  context, and `ssl._create_default_https_context = ssl._create_unverified_context`. `verify=False`
+  counts only as the call's own keyword: `requests.post(u, json=dict(verify=False))` is no longer
+  reported. An httpx transport is read as a client is: `httpx.Client(transport=httpx.HTTPTransport(verify=False))`
+  is reported at the transport (`AsyncHTTPTransport` too).
 - Python, the receiver conditions (`receiver`, `receiver_from`): a name bound by a `with` statement
   (`with jinja2.Environment() as env`, `async with` too) holds what the statement names; a tuple
   assignment gives each name the item at its place (`env, n = Engine(), 0`, `(env, n) = (...)`,
@@ -465,16 +471,16 @@ Chinese for the zh-TW pages; keep the two in step.
   collection, so `python-nosqli-mongo-query` does not report `db.users.find_one(q)` there.
   `mod.Class()` is always an object of another class, also when it wraps one a rule names: after
   `session = aiohttp_retry.RetryClient()`, `session.get(u, ssl=False)` is not reported by its name.
-- `python-verify-off-tls` does not read a check turned off by an assignment
-  (`session.verify = False`, `ctx.verify_mode = ssl.CERT_NONE`,
-  `ssl._create_default_https_context = ssl._create_unverified_context`), a call through a
-  from-import or an import alias (`from requests import get`, `import ssl as s`), or options kept in
-  a variable (`requests.get(u, **opts)`). It reports `verify=False` also when it is nested in another
-  argument (`requests.post(u, json=dict(verify=False))`), not only as the call's own keyword. It
-  misses `ssl=False` on an aiohttp session passed in or returned by a function under another name
-  (`s`, `get_session()`); httpx given a context whose check is off
-  (`httpx.Client(verify=ctx)` after `ctx.verify_mode = ssl.CERT_NONE`); and urllib3's
-  `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`.
+- `python-verify-off-tls` does not read a call through a from-import or an import alias
+  (`from requests import get`, `import ssl as s`), or options kept in a variable
+  (`requests.get(u, **opts)`). `ssl=False` on an aiohttp session is still read anywhere among the
+  call's arguments (`session.post(u, json=dict(ssl=False))` is reported). It misses `ssl=False` on an
+  aiohttp session passed in or returned by a function under another name (`s`, `get_session()`), and
+  urllib3's `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`. Where a receiver was made (aiohttp's
+  `ssl=False`, a requests session's `.verify = False`) is read from the file's assignments, so some
+  forms are missed or wrongly counted: a subscript receiver (`sessions[k].verify = False`), a name
+  assigned more than once (any of its assignments counts, not the last), an annotated assignment
+  (`s: Session = requests.Session()`) and an assignment expression (`(s := requests.Session())`).
 - `php-verify-off-tls` reads a variable only for a value written out in the same function: a whole
   array (`$opts = array(CURLOPT_SSL_VERIFYPEER => false); curl_setopt_array($ch, $opts)`) or a
   single value (`$verify = false; curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $verify)`).
