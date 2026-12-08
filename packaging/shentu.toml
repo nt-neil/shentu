@@ -63,6 +63,12 @@ audit_workers       = 0
 # Write IPv4 and IPv6 separately (::/0 does not cover IPv4); 0.0.0.0/0 or ::/0 is warned about,
 # since no address of that family could then be blocked.
 # admin_networks = ["203.0.113.0/24"]
+# How many addresses Shentu itself may block for Telegram (its buttons and its chat): in an hour
+# and in a day (0: no cap). Past either, a request is refused, saying when the next is allowed;
+# at the cap the buttons still show, and pressing one is refused. A block_ip from this server's
+# terminal is counted but never refused. This limits only Shentu's own blocks, not any traffic.
+block_max_per_hour = 30
+block_max_per_day  = 200
 
 [patrol]
 ssh_threshold = 10              # failed SSH logins per IP per hour before alerting

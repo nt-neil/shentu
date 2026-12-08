@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -19,6 +20,7 @@ import (
 // documentation ranges (RFC 5737, 3849).
 
 type pfFake struct {
+	mu       sync.Mutex // run is called from several goroutines (TestBlockRateRemoteAtOnce)
 	t        *testing.T
 	loaded   bool
 	tables   map[string]map[string]bool
@@ -35,6 +37,8 @@ type pfFake struct {
 func (f *pfFake) restart() { f.loaded, f.tables = false, map[string]map[string]bool{} }
 
 func (f *pfFake) run(_ context.Context, stdin string, args ...string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	a := strings.Join(args, " ")
 	f.calls = append(f.calls, a)
 	fail := errors.New("exit status 1")

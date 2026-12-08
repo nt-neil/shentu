@@ -1,0 +1,212 @@
+id = "python-xxe-lxml-default-parser"
+lang = "python"
+class = "xxe"
+cwe = "CWE-611"
+severity = "medium"
+tier = "reference"
+title = "XML parsed with lxml without turning entity resolution off (external entities are resolved before lxml 5.0)"
+sources = []
+sinks = [".parse(", ".fromstring(", ".XML(", ".XMLParser("]
+# lxml.html parses with libxml2's HTML parser, which loads no external entity: a receiver made by
+# lxml.html (lxml.html.fromstring, import lxml.html as LH) is not lxml's XML parsing. An alias
+# imported from lxml (from lxml import html as lhtml) is not seen as lxml.html: a known issue.
+sanitizers = ["lxml.html"]
+fix = "Before lxml 5.0 a parser resolves external entities unless told not to; lxml 5.0 changed the default to internal entities only. Parse untrusted XML with defusedxml.lxml, or pass XMLParser(resolve_entities=False, no_network=True) whatever the lxml version."
+refs = ["CVE-2020-29128", "CVE-2020-10799"]
+
+# parse, fromstring and XML with lxml's default parser: no parser given, or one built in the call
+# that does not say how to treat entities. An HTML parser loads no external entity: given by name
+# (parser=...) or as a whole argument written without options (etree.HTMLParser()), it is not
+# reported; HTMLParser(encoding=...) passed by place still is (a known issue).
+[[args]]
+sinks = [".fromstring(", ".XML("]
+arg = 1   # the document; a string written out in the call cannot bring in an external entity
+not_literal = true
+unless = ["resolve_entities=", "parser=", "etree.HTMLParser()", "HTMLParser()", "lxml.etree.HTMLParser()"]
+receiver_from = ["lxml"]   # a receiver lxml made: not ElementTree, defusedxml or another parser
+
+# parse's first argument is a file or a URL, not the document: a name written out is still read
+[[args]]
+sinks = [".parse("]
+unless = ["resolve_entities=", "parser=", "etree.HTMLParser()", "HTMLParser()", "lxml.etree.HTMLParser()"]
+receiver_from = ["lxml"]
+
+# a parser built without saying how to treat entities: resolve_entities given any value is the
+# code's own choice (python-xxe-parser-entities reports resolve_entities=True)
+[[args]]
+sinks = [".XMLParser("]
+unless = ["resolve_entities="]
+receiver_from = ["lxml"]   # a receiver lxml made: not ElementTree, defusedxml or another parser
+
+[[samples]]
+kind = "safe"
+note = "a document written out as adjacent strings, which Python joins into one"
+code = '''
+from lxml import etree
+
+def icon():
+    return etree.XML('<svg xmlns="http://www.w3.org/2000/svg">'
+                     '<path d="M0 0h1v1z"/></svg>')
+'''
+
+[[samples]]
+kind = "safe"
+note = "lxml.html parses with the HTML parser, which loads no external entity"
+code = '''
+import lxml.html
+
+def links(page):
+    return lxml.html.fromstring(page).xpath("//a/@href")
+'''
+
+[[samples]]
+kind = "safe"
+note = "an HTML parser given by place"
+code = '''
+from lxml import etree
+
+def title(page):
+    return etree.fromstring(page, etree.HTMLParser()).findtext(".//title")
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a file parsed with lxml's default parser"
+code = '''
+from lxml import etree
+
+def rows(path):
+    with open(path, "rb") as f:
+        tree = etree.parse(f)
+    return tree.findall("row")
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a parser built to recover from errors, entity resolution left on"
+code = '''
+from lxml import etree
+
+def load(path):
+    parser = etree.XMLParser(remove_comments=True, recover=True)
+    return etree.parse(path, parser=parser).getroot()
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "an uploaded document parsed from bytes"
+code = '''
+import lxml.etree as etree
+
+def upload(request):
+    doc = etree.fromstring(request.body)
+    return doc.tag
+'''
+
+[[samples]]
+kind = "safe"
+note = "a parser built in the call with entity resolution off"
+code = '''
+from lxml import etree
+
+def load(src):
+    return etree.parse(src, parser=etree.XMLParser(resolve_entities=False, no_network=True))
+'''
+
+[[samples]]
+kind = "safe"
+note = "defusedxml's lxml wrapper"
+code = '''
+from defusedxml import lxml as etree
+
+def load(src):
+    return etree.parse(src)
+'''
+
+[[samples]]
+kind = "safe"
+note = "the standard library's ElementTree, which does not fetch external entities"
+code = '''
+from xml.etree import ElementTree as etree
+
+def load(src):
+    return etree.parse(src).getroot()
+'''
+
+[[samples]]
+kind = "safe"
+note = "a parser with entity resolution off, assigned first and passed by position"
+code = '''
+from lxml import etree
+
+def load(src):
+    p = etree.XMLParser(resolve_entities=False)
+    return etree.parse(src, p)
+'''
+
+[[samples]]
+kind = "safe"
+note = "defusedxml's lxml wrapper imported as a module"
+code = '''
+import defusedxml.lxml as etree
+
+def load(src):
+    return etree.fromstring(src)
+'''
+
+[[samples]]
+kind = "safe"
+note = "entity resolution chosen by the caller, off by default"
+code = '''
+from lxml import etree
+
+def load(path, resolve_entities=False):
+    parser = etree.XMLParser(recover=True, resolve_entities=resolve_entities)
+    return etree.parse(path, parser=parser)
+'''
+
+[[samples]]
+kind = "safe"
+note = "a document written out in the call, on one line or over several"
+code = '''
+from lxml import etree
+
+def shapes():
+    a = etree.XML('<path id="W"/>')
+    b = etree.fromstring(
+        '<g style="fill:#008000;"><rect/></g>'
+    )
+    return a, b
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a file named in the call: parse reads the file, which may hold an external entity"
+code = '''
+from lxml import etree
+
+def feed():
+    return etree.parse('feed.xml').getroot()
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a document from a variable, beside one written out"
+code = '''
+from lxml import etree
+
+def load(text):
+    etree.XML('<path id="W"/>')
+    return etree.XML(text)
+'''
+
+[[samples]]
+kind = "safe"
+note = "a known issue: resolve_entities given a name is not reported, also when it is True at run time"
+code = '''
+from lxml import etree
+
+def load(path, resolve=True):
+    parser = etree.XMLParser(resolve_entities=resolve)
+    return etree.parse(path, parser=parser)
+'''
