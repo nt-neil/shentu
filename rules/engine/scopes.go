@@ -109,14 +109,15 @@ func buildScopes(t []Token, py bool) *fileScopes {
 				add(lo, exprEnd(t, cl, i+1, false)) // x => x.trim()
 			}
 		case t[i].Kind == Ident && !jsHeadWords[t[i].Text] && i+1 < len(t) && t[i+1].op("(") && cl[i+1]+1 < len(t) &&
-			t[cl[i+1]+1].op("{") && cl[cl[i+1]+1] < len(t) && (i == 0 || !t[i-1].op(".") && !t[i-1].op("?.") && !t[i-1].word("function")):
-			add(i, cl[cl[i+1]+1]+1) // m(x) {...} in a class or an object literal
+			t[cl[i+1]+1].op("{") && t[cl[i+1]+1].Line == t[cl[i+1]].Line && cl[cl[i+1]+1] < len(t) && (i == 0 || !t[i-1].op(".") && !t[i-1].op("?.") && !t[i-1].word("function")):
+			add(i, cl[cl[i+1]+1]+1) // m(x) {...} in a class or an object literal; not init() then { on the next line (S-420-2)
 		}
 	}
 	// In order of where they start (the outer first where two start
 	// together), the one around a scope is the last earlier one still open.
-	// Ranges that overlap without nesting (a capped exprEnd) only add
-	// enclosing scopes, which makes a binding reach further, never less.
+	// The ranges nest: each ends at a bracket that closes, a Dedent or the
+	// end of an expression found, and a body whose end is unsure (an
+	// unclosed bracket, exprEnd past its cap) is no scope at all.
 	slices.SortStableFunc(fs.sc, func(x, y scope) int { return cmp.Or(x.lo-y.lo, y.hi-x.hi) })
 	var stack []int // the scopes open at the one taken next
 	for k := range fs.sc {
@@ -157,15 +158,18 @@ func buildScopes(t []Token, py bool) *fileScopes {
 // or of an arrow function written without braces: before a comma or ";" at
 // its own depth or the bracket that closes around it, at a Python line's
 // end, or at a JavaScript line break between two values, where a statement
-// with no semicolon ends.
+// with no semicolon ends. -1 when unsure: a bracket in it that nothing
+// closes, or more than exprEndCap tokens, and then the body is no scope
+// (N-420-1): a scope that ran on would take in bindings written after it.
+// Reaching the file's end is an end.
 func exprEnd(t []Token, cl []int, i int, py bool) int {
 	for k, n := i, 0; k < len(t); k, n = k+1, n+1 {
 		switch tk := t[k]; {
 		case n > exprEndCap:
-			return len(t) // longer than code is written: the rest of the file
+			return -1 // longer than code is written: unsure (N-420-1)
 		case isOpen(tk):
 			if cl[k] >= len(t) {
-				return len(t)
+				return -1 // a bracket nothing closes: unsure
 			}
 			k = cl[k] // over the brackets, in one step
 		case isClose(tk):

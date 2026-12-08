@@ -20,6 +20,7 @@ func TestBareSinkBindingScope(t *testing.T) {
 	js := func(lines ...string) string {
 		return "const app = require('express')()\nconst cp = require('child_process')\nfunction exec(c) { return c }\n" + strings.Join(lines, "\n") + "\n"
 	}
+	long := strings.Repeat("a + ", 300) + "a" // past exprEndCap
 	const route = "app.get('/a', (req, res) => { res.send(exec(`ls ${req.query.d}`)) })"
 	for _, c := range []struct {
 		name, rule, lang, src string
@@ -58,6 +59,10 @@ func TestBareSinkBindingScope(t *testing.T) {
 			py("class C:", "    text = 'x'", "def h():", "    return "+q), []int{8}},
 		{"neutral: a local text of the function around the calling one", sqla, "python",
 			py("def h():", "    text = sa.text", "    def inner():", "        return "+q, "    return inner()"), []int{8}},
+		{"neutral: a lambda past the cap, then text assigned at the top (N-420-1)", sqla, "python",
+			py("def h():", "    return "+q, "f = lambda: "+long, "text = sa.text"), []int{6}},
+		{"neutral: a lambda past the cap in brackets, then text assigned at the top", sqla, "python",
+			py("def h():", "    return "+q, "g = [lambda: "+long+"]", "text = sa.text"), []int{6}},
 		{"neutral: text assigned sa.text at the top", sqla, "python",
 			py("text = sa.text", "def h():", "    return "+q), []int{7}},
 
@@ -84,6 +89,12 @@ func TestBareSinkBindingScope(t *testing.T) {
 			js("app.get('/a', (req, res) => { let exec = cp.exec; res.send(exec(`ls ${req.query.d}`)) })"), []int{4}},
 		{"neutral: a let exec in a block of the handler (counts for the whole function)", jsExec, "js",
 			js("app.get('/a', (req, res) => { { let exec = cp.exec } res.send(exec(`ls ${req.query.d}`)) })"), []int{4}},
+		{"neutral: an arrow function's body past the cap, then var exec (N-420-1)", jsExec, "js",
+			js(route, "const f = x => "+long, "var exec = cp.exec"), []int{4}},
+		{"neutral: an arrow function's body with a bracket nothing closes, then var exec", jsExec, "js",
+			js(route, "const f = x => foo(", "var exec = cp.exec"), []int{4}},
+		{"init() with { var exec } on the next lines: a block, not a method (S-420-2)", jsExec, "js",
+			js(route, "init()", "{", "  var exec = cp.exec", "}"), []int{4}},
 		{"neutral: an array target over several lines with no semicolons", jsExec, "js",
 			js("let exec, x;", "[", "  exec,", "  x", "] = [cp.exec, 1]", route), []int{9}},
 	} {

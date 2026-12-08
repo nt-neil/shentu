@@ -697,6 +697,10 @@ Chinese for the zh-TW pages; keep the two in step.
   star-imports a module, or binds it otherwise where the call can read it, even when the
   definition comes after (order is not followed). A class attribute `text` counts for the whole
   file, and a block (`if`, a JavaScript `{ let exec }`) for the function around it.
+- JavaScript: a regular expression right after a `}` (`/{/.test(s)`) is read as a division, so a
+  lone brace in it can stretch a function's range over the top-level code after it; a binding there
+  (`var exec = cp.exec`) is then taken for the function's own, and a bare-name sink call before it
+  is not reported.
 - JavaScript: a name or path cut down to safe characters with a regular-expression replace
   (`s.replace(/[^a-z0-9-]/gi, '')`) is not read as cleaned: a path or other sink it reaches is still
   reported.
