@@ -407,7 +407,8 @@ Chinese for the zh-TW pages; keep the two in step.
   (`'abc' 'def'`, also over lines inside brackets), which Python reads as one string, are a string
   written in the code. So `jwt.encode(p, 'abc' 'defghijk')`, a password or a constant written that way
   is reported by `python-hardcoded-secret-credentials`, and `os.system('ls ' '-la')` is no longer
-  reported by `python-cmdi-shell-built`. A string next to an f-string with a value in it
+  reported by `python-cmdi-shell-built`, nor `jinja2.Template('Hello ' '{{ name }}')` by
+  `python-code-eval-jinja-unsandboxed`. A string next to an f-string with a value in it
   (`'ls ' f'{a}'`) is not one.
 
 ### Upgrade notes
