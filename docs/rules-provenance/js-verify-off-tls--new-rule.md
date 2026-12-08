@@ -80,6 +80,12 @@ The rule's samples, on base f3a40e16 and on this change:
   (`{ ...process.env, ... }`, `Object.assign(process.env, ...)`) added to the known issues
   (S-409-1); the zh known issue moved to the place of the en one (S-409-2).
 
+## Holdout check
+- 12-07 (base 057af12d, head b2f7466f): 5 caught on both sides (6 at the sink line), no finding added
+  or lost.
+- 12-08 (integ a17852c9 against #409 38462993): 6 caught on both sides, none lost, 4 added: appium's
+  e2e tests (`NODE_TLS_REJECT_UNAUTHORIZED = '0'` and a literal), each in both releases.
+
 ## Measurement
 A/B in a throwaway Linux VM on the Mac mini (`tools/vmbench.sh`), base 057af12d, head b2f7466f
 (this rule before the integ merge), 12-07; every segment valid (the mini's load at most 3.78).
@@ -87,14 +93,12 @@ A/B in a throwaway Linux VM on the Mac mini (`tools/vmbench.sh`), base 057af12d,
 | set | base caught | head caught | base at sink line | head at sink line |
 |---|---|---|---|---|
 | cves (base 117 cases, head 118: the basis case added) | 31 | 32 | 37 | 38 |
-| holdout (53) | 5 | 5 | 6 | 6 |
 | cves-ts (18) | 1 | 1 | 1 | 1 |
 
 - Nothing the base reports is lost, in any set.
 - cves: the head adds 2 findings, both in the basis case's vulnerable release
   (executor-legacy-ws 1.1.34, `cjs/index.js:30` and `esm/index.js:25`); the fixed release 1.1.35 is
   not reported.
-- holdout: no difference.
 - E7: the four outputs are identical (md5); the express corpus writes no check turned off.
 - cves-ts: caught unchanged; the head adds 66 findings, 33 places in 7 packages, each reported in both
   the vulnerable and the fixed release (the places are not the cases' flaws). Read one by one, every
@@ -109,3 +113,21 @@ A/B in a throwaway Linux VM on the Mac mini (`tools/vmbench.sh`), base 057af12d,
     server connection to itself.
   - The n8n and Flowise places chosen by the user in a setting are reported as written: the switch is
     in the code, the choice is not visible to the rule.
+
+### Re-measured on integ a17852c9 (12-08)
+One VM run on the Mac mini measured four sides at once (`tools/vmbench-multi.sh`): integ a17852c9,
+#409 38462993, #410 5f22e20f, #411 367e6fb7; 21 segments, all valid (the mini's load at most 3.91).
+Each side is compared with integ; no side loses a finding in any set (the hold-out set's numbers are
+under Holdout check), and E7's eight outputs (two
+runs a side) are identical (134 findings).
+
+| set | integ caught | this change caught |
+|---|---|---|
+| cves (integ 132 cases, this change 133) | 33 | 34 |
+| cves-ts | 1 | 1 |
+
+- cves: 33 findings added, every one a literal `rejectUnauthorized: false`: the basis case's 2
+  (fixed release not reported), ansibleforms 11 (MySQL and settings, an `https.Agent` in its vault
+  client) and chartbrew 20 (database connections' `ssl`), cases added to the bench after 12-07.
+- cves-ts: 74 added, the 66 of 12-07 and 8 from the option set by assignment (review 1, N-409-1):
+  n8n's EmailReadImap v1 and v2 (3 places) and openclaw's gateway (1 place), each in both releases.
