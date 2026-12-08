@@ -66,7 +66,8 @@ unchanged), each in both the vulnerable and the fixed release:
 
 ## Holdout check
 The hold-out set, base 20c74a38 against head ef27f593 in the same VM run: 5 caught on both sides, no
-finding added or lost.
+finding added or lost. On integ a17852c9 (12-08, below): 6 caught on both sides, none lost, 2 added:
+potato-annotation's `training/agent.py:97` (`context.verify_mode = ssl.CERT_NONE`), in both releases.
 
 ## Measurement
 A/B in a throwaway Linux VM on the Mac mini (`tools/vmbench.sh`), base 20c74a38, head ef27f593
@@ -94,3 +95,21 @@ head adds no case.
     request, reported as written.
 - Caught is unchanged: the basis cases (DIRAC, databricks, lemur) were caught already; DIRAC's call
   in a string template is still the known gap.
+
+### Re-measured on integ a17852c9 (12-08)
+One VM run on the Mac mini measured four sides at once (`tools/vmbench-multi.sh`): integ a17852c9,
+#409 38462993, #410 5f22e20f, #411 367e6fb7; 21 segments, all valid (the mini's load at most 3.91).
+Each side is compared with integ; no side loses a finding in any set (the hold-out set's numbers are
+under Holdout check), and E7's eight outputs (two
+runs a side) are identical (134 findings).
+
+| set | integ caught | this change caught |
+|---|---|---|
+| cves (132) | 33 | 33 |
+| cves-ts | 1 | 1 |
+
+- cves: 46 findings added, 23 places in both releases, every one an assignment that turns the check
+  off: the 20 of 12-07, and GeoNode (CVE-2026-33050, added to the bench after 12-07) 3:
+  `geonode/utils.py:1013` `session.verify = False` and `tests/utils.py:111`, `:129`
+  `self._session.verify = False`.
+- cves-ts: no difference. An httpx transport (review 1, N-410-1) is written nowhere in the corpora.
