@@ -8,6 +8,13 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- `[tools] block_max_per_hour` (default 30) and `block_max_per_day` (default 200): how many
+  addresses Shentu itself may block for a remote request (a Telegram button) in an hour and in a
+  day, on every platform. Past either, the button is refused (`block_rate_limit`), nothing
+  changed, saying when the next is allowed. `block_ip` at the server's terminal is counted but
+  never refused. An address blocked again within a day counts once. A count that cannot be read
+  refuses buttons, saying how to repair it, and lets the terminal block with a warning. This
+  limits only how many blocks Shentu makes, not any traffic; 0 is no cap.
 - FreeBSD, a first step: host facts on FreeBSD 14 (platform, memory and load, pkg's packages,
   accounts, processes, listening sockets from `sockstat`, sshd's settings and authorized keys).
   Patches, services, pf and sign-in events are said not collected yet. There is no FreeBSD release

@@ -74,6 +74,10 @@ from an elevated prompt; unelevated, some checks report "unknown".
   (add the networks you manage it from; IPv4 and IPv6 separately, as `::/0`
   does not cover IPv4). An address you once logged on from remotely has login
   evidence and could be blocked from a proposal's button, so list yours there.
+- A Telegram button blocks at most `[tools] block_max_per_hour` (30) addresses in
+  an hour and `block_max_per_day` (200) in a day; past either, it is refused and
+  says when the next is allowed. `block_ip` at the server is counted but never
+  refused. This bounds Shentu's own blocks, not any traffic; 0 is no cap.
 - Windows Server 2019 is best effort: expected to work (build 17763, the
   same APIs) but not verified on GitHub-hosted runners (they offer no 2019 image).
 - The binary is not code-signed. SmartScreen may warn when it is started,
@@ -147,6 +151,7 @@ shentu.exe service start --bot
 - 攻擊偵測只讀 IIS 的 W3C 存取紀錄（不讀錯誤紀錄），詳見
   `docs/attack-detection-limits.zh-TW.md`；由偵測提出的封鎖建議和自動事件調查和 Linux 相同（`[bot] interaction` 3 或 4、`[agents] auto_incident`）。
 - `block_ip` 不會封鎖：與這台伺服器有 SSH、RDP、WinRM 連線的位址、預設閘道和 DNS 伺服器，以及 `[tools] admin_networks` 裡的位址（請加上你管理它所用的網段，IPv4 和 IPv6 分開寫，`::/0` 不包含 IPv4）。從某個位址遠端登入成功過，那個位址就有登入證據，可能被建議的按鈕封鎖，所以請把你的位址放進去。
+- Telegram 按鈕每小時最多封鎖 `[tools] block_max_per_hour`（30）個位址、每天最多 `block_max_per_day`（200）個；超過任一個就拒絕，並說明下一個什麼時候可以封鎖。在伺服器上執行的 `block_ip` 會計數，但不會被拒絕。這個上限只限制 Shentu 自己封鎖的次數，不限制任何流量；設成 0 表示不設上限。
 - Windows Server 2019 為 best effort：預期可用（build 17763，相同的 API），但沒有在 GitHub 提供的測試機上驗證。
 - 執行檔沒有程式碼簽章。啟動時 SmartScreen 可能出現警告，Microsoft Defender
   或其他防毒也可能誤判（Shentu 會讀取事件記錄、登錄檔的自動啟動機碼與 WMI

@@ -1,0 +1,204 @@
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/nt-neil/shentu/internal/osutil"
+)
+
+// BlockRateLimit: a remote request (a Telegram button) would pass [tools]
+// block_max_per_hour or block_max_per_day.
+const BlockRateLimit BlockCode = "block_rate_limit"
+
+// The caps on how many addresses Shentu itself blocks: an hour, a day
+// ([tools] block_max_per_hour, block_max_per_day; 0 is none). They bound
+// Shentu's own blocks, never anyone's traffic. Only remote requests are
+// refused at them: root at the server's terminal can change the
+// configuration anyway, and in an attack a refusal there only gets in the
+// way; its blocks are counted all the same.
+var (
+	blockRateMu     sync.Mutex
+	blockMaxPerHour = 30
+	blockMaxPerDay  = 200
+)
+
+const (
+	blockRateFile = "blockrate.json"
+	blockRateLock = "blockrate.lock"
+	blockRateWait = 30 * time.Second
+)
+
+// SetBlockRate sets the caps from the configuration; a negative one is an
+// error and nothing is set.
+func SetBlockRate(perHour, perDay int) error {
+	if perHour < 0 || perDay < 0 {
+		return fmt.Errorf("must be 0 (no cap) or more, not %d and %d", perHour, perDay)
+	}
+	blockRateMu.Lock()
+	defer blockRateMu.Unlock()
+	blockMaxPerHour, blockMaxPerDay = perHour, perDay
+	return nil
+}
+
+// blockRateEntry is one address Shentu blocked, and when.
+type blockRateEntry struct {
+	IP string    `json:"ip"`
+	At time.Time `json:"at"`
+}
+
+// blockRateAdmit counts a new block of ip, now. An address already blocked
+// in the last 24 hours (blocked again, or its block made longer) is not
+// counted again. A remote request past a cap is refused with
+// BlockRateLimit, nothing counted; a record that cannot be read refuses a
+// remote request (BlockStateError, with how to repair it) and lets a local
+// one through with a warning. undo takes the count back when the block
+// itself then fails.
+func blockRateAdmit(ctx context.Context, ip net.IP, remote bool, now time.Time) (warn string, undo func(), err error) {
+	undo = func() {}
+	blockRateMu.Lock()
+	hourCap, dayCap := blockMaxPerHour, blockMaxPerDay
+	blockRateMu.Unlock()
+	key := ip.String()
+	added := false
+	err = withBlockRate(ctx, func(es []blockRateEntry) ([]blockRateEntry, bool, error) {
+		kept := es[:0]
+		hour, day := 0, 0
+		for _, e := range es {
+			if now.Sub(e.At) >= 24*time.Hour {
+				continue
+			}
+			if e.IP == key {
+				return es, false, nil // blocked in the last day: counted already
+			}
+			kept = append(kept, e)
+			day++
+			if now.Sub(e.At) < time.Hour {
+				hour++
+			}
+		}
+		if remote {
+			if hourCap > 0 && hour >= hourCap {
+				return nil, false, coded(BlockRateLimit, fmt.Errorf("refusing to block %s: Shentu blocked %d addresses in the last hour, the most [tools] block_max_per_hour allows for a remote request (%d); the next can be blocked from %s, or from the server's terminal now", key, hour, hourCap, nextFree(kept, now, time.Hour, hour-hourCap+1).Format(time.RFC3339)))
+			}
+			if dayCap > 0 && day >= dayCap {
+				return nil, false, coded(BlockRateLimit, fmt.Errorf("refusing to block %s: Shentu blocked %d addresses in the last 24 hours, the most [tools] block_max_per_day allows for a remote request (%d); the next can be blocked from %s, or from the server's terminal now", key, day, dayCap, nextFree(kept, now, 24*time.Hour, day-dayCap+1).Format(time.RFC3339)))
+			}
+		}
+		added = true
+		return append(kept, blockRateEntry{IP: key, At: now}), true, nil
+	})
+	if err != nil {
+		if _, ok := RefusalCode(err); ok {
+			return "", undo, err
+		}
+		if remote {
+			return "", undo, coded(BlockStateError, err)
+		}
+		return "Shentu's count of its blocks could not be kept (" + err.Error() + "): this block is not counted; remote requests are refused until it is repaired", undo, nil
+	}
+	if added {
+		undo = func() {
+			ctx, cancel := context.WithTimeout(context.Background(), blockRateWait)
+			defer cancel()
+			withBlockRate(ctx, func(es []blockRateEntry) ([]blockRateEntry, bool, error) {
+				for i := len(es) - 1; i >= 0; i-- {
+					if es[i].IP == key && es[i].At.Equal(now) {
+						return append(es[:i], es[i+1:]...), true, nil
+					}
+				}
+				return es, false, nil
+			})
+		}
+	}
+	return "", undo, nil
+}
+
+// nextFree is when the n-th oldest block in the window leaves it.
+func nextFree(es []blockRateEntry, now time.Time, window time.Duration, n int) time.Time {
+	var in []time.Time
+	for _, e := range es {
+		if now.Sub(e.At) < window {
+			in = append(in, e.At)
+		}
+	}
+	if n < 1 || n > len(in) {
+		return now
+	}
+	// es is in the order written: oldest first
+	return in[n-1].Add(window)
+}
+
+// withBlockRate runs change on the record of Shentu's blocks, held
+// against this process's other blocks and other Shentu processes' (the
+// bot, the terminal); it writes the record back when change says so.
+func withBlockRate(ctx context.Context, change func([]blockRateEntry) ([]blockRateEntry, bool, error)) error {
+	if attackStateDir == "" {
+		return errors.New("shentu's state directory is not set")
+	}
+	p := filepath.Join(attackStateDir, blockRateFile)
+	lf, err := osutil.OpenNoFollow(filepath.Join(attackStateDir, blockRateLock), os.O_RDWR|os.O_CREATE, 0o600, false)
+	if err != nil {
+		return fmt.Errorf("it could not be locked: %v", err)
+	}
+	defer lf.Close()
+	deadline := time.Now().Add(blockRateWait)
+	for {
+		err := osutil.TryLock(lf)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, osutil.ErrWouldBlock) {
+			return fmt.Errorf("it could not be locked: %v", err)
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("it is held by another shentu process for over %v", blockRateWait)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("waiting for it, held by another shentu process: %v", ctx.Err())
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	defer osutil.Unlock(lf)
+	var es []blockRateEntry
+	b, err := os.ReadFile(p)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return fmt.Errorf("%s could not be read: %v", p, err)
+	default:
+		if err := json.Unmarshal(b, &es); err != nil {
+			return fmt.Errorf("%s is damaged (%v); to repair it, move it aside: the count starts again from none", p, err)
+		}
+	}
+	es, write, err := change(es)
+	if err != nil || !write {
+		return err
+	}
+	b, _ = json.Marshal(es)
+	f, err := os.CreateTemp(attackStateDir, blockRateFile+".*.tmp")
+	if err != nil {
+		return fmt.Errorf("%s could not be written: %v", p, err)
+	}
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), p)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+		return fmt.Errorf("%s could not be written: %v", p, err)
+	}
+	return nil
+}

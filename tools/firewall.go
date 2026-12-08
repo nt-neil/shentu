@@ -383,21 +383,41 @@ var blockIP = Tool{
 		if err := blockGate(ctx, env, ip, a.OverrideUnverified); err != nil {
 			return nil, err
 		}
-		switch HostGOOS {
-		case "windows":
-			return winBlock(ctx, ip, ttl)
-		case "darwin", "freebsd":
-			return pfBlock(ctx, ip, ttl)
-		}
-		if err := ensureTable(ctx); err != nil {
+		// counted, and a remote request refused past [tools]
+		// block_max_per_hour / block_max_per_day; whether it is remote is
+		// the caller's to say (env.Remote), never read from the arguments
+		warn, undo, err := blockRateAdmit(ctx, ip, env.Remote, time.Now())
+		if err != nil {
 			return nil, err
 		}
-		elem := fmt.Sprintf("{ %s timeout %ds }", ip, int(ttl.Seconds()))
-		if err := nft(ctx, "add", "element", "inet", nftTable, setFor(ip), elem); err != nil {
+		res, err := blockOn(ctx, ip, ttl)
+		if err != nil {
+			undo()
 			return nil, err
 		}
-		return map[string]any{"blocked": ip.String(), "until": time.Now().Add(ttl), "undo": "unblock_ip " + ip.String()}, nil
+		if m, ok := res.(map[string]any); ok && warn != "" {
+			m["block_count"] = warn
+		}
+		return res, nil
 	},
+}
+
+// blockOn blocks ip for ttl with this platform's firewall.
+func blockOn(ctx context.Context, ip net.IP, ttl time.Duration) (any, error) {
+	switch HostGOOS {
+	case "windows":
+		return winBlock(ctx, ip, ttl)
+	case "darwin", "freebsd":
+		return pfBlock(ctx, ip, ttl)
+	}
+	if err := ensureTable(ctx); err != nil {
+		return nil, err
+	}
+	elem := fmt.Sprintf("{ %s timeout %ds }", ip, int(ttl.Seconds()))
+	if err := nft(ctx, "add", "element", "inet", nftTable, setFor(ip), elem); err != nil {
+		return nil, err
+	}
+	return map[string]any{"blocked": ip.String(), "until": time.Now().Add(ttl), "undo": "unblock_ip " + ip.String()}, nil
 }
 
 var unblockIP = Tool{

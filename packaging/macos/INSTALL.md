@@ -86,6 +86,10 @@ of every resolver (a VPN's and split DNS included, as `scutil --dns` lists
 them), addresses with an SSH, Screen Sharing or Remote Management
 connection to it, and `[tools] admin_networks`; when those connections
 cannot be read, it refuses to block.
+A Telegram button blocks at most `[tools] block_max_per_hour` (30) addresses
+in an hour and `block_max_per_day` (200) in a day, then is refused; `block_ip`
+at the Mac is counted but never refused. This bounds Shentu's own blocks, not
+any traffic; 0 is no cap.
 
 pf is off on macOS unless something turned it on, and `block_ip` refuses
 then. Setup asks whether to turn it on now and at every start (the
@@ -167,6 +171,8 @@ sudo /usr/local/shentu/bin/shentu service install|uninstall|start|stop|status --
 ### 封鎖 IP
 
 `block_ip` 用 macOS 的封包過濾器 pf 封鎖，規則放在自己的 anchor `com.apple/shentu`（macOS 的 `/etc/pf.conf` 本來就會載入 `com.apple/*`，所以不會改動這個檔案）：兩張表 `shentu_block4` 和 `shentu_block6`，來自表內位址的連入流量全部丟棄，和這個位址已經建立的連線也會中斷。以下位址一律拒絕封鎖：這台 Mac 的閘道、所有 DNS 解析器的伺服器（`scutil --dns` 列出的，包括 VPN 和 split DNS）、正在用 SSH、螢幕共享或遠端管理連進來的位址，以及 `[tools] admin_networks`。讀不到這些連線時，也拒絕封鎖。
+
+Telegram 按鈕每小時最多封鎖 `[tools] block_max_per_hour`（30）個位址、每天最多 `block_max_per_day`（200）個，超過就拒絕；在這台 Mac 上執行的 `block_ip` 會計數，但不會被拒絕。這個上限只限制 Shentu 自己封鎖的次數，不限制任何流量；設成 0 表示不設上限。
 
 macOS 預設不開 pf，pf 沒開時 `block_ip` 會拒絕。setup 會問要不要現在開啟 pf，並在每次開機時開啟（LaunchDaemon `com.github.nt-neil.shentu.pf` 在開機時執行 `pfctl -E`；pf 原本是關的才載入 `/etc/pf.conf`，pf 已經開著時不動它的規則）；除非你回答 yes，否則不會開啟。只想開到下次重新開機：`sudo pfctl -E -f /etc/pf.conf`。
 

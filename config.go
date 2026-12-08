@@ -52,6 +52,12 @@ type Config struct {
 		// The networks this server is managed from (CIDR or single
 		// addresses): block_ip never blocks an address in them.
 		AdminNetworks []string `toml:"admin_networks"`
+		// How many addresses Shentu itself may block for a remote request
+		// (a Telegram button) in an hour and in a day; 0 is no cap. Blocks
+		// from the server's terminal are counted, never refused. These
+		// bound Shentu's own blocks, not anyone's traffic.
+		BlockMaxPerHour int `toml:"block_max_per_hour"`
+		BlockMaxPerDay  int `toml:"block_max_per_day"`
 		// app_code_audit's memory (MB) and files scanned at once; 0 sizes them to
 		// the machine. The service's systemd MemoryMax= and CPUQuota= still apply.
 		AuditMaxMemoryMB int `toml:"audit_max_memory_mb"`
@@ -112,6 +118,7 @@ func loadConfig(path string) (*Config, error) {
 	}
 	c.Tools.WebUsers = []string{"www-data", "apache", "nginx", "http"}
 	c.Tools.AppPaths = []string{"/var/www", "/srv", "/opt", "/home", "/root"}
+	c.Tools.BlockMaxPerHour, c.Tools.BlockMaxPerDay = 30, 200
 	c.Patrol.SSHThreshold = 10
 	c.Patrol.Cooldown = "24h"
 	c.Bot.Interaction, c.Bot.Answers, c.Bot.Confirm, c.Bot.Protection = 1, 2, 2, 2
@@ -128,6 +135,9 @@ func loadConfig(path string) (*Config, error) {
 		if _, err := time.ParseDuration(d); err != nil {
 			return nil, fmt.Errorf("%s: invalid duration %q", path, d)
 		}
+	}
+	if err := tools.SetBlockRate(c.Tools.BlockMaxPerHour, c.Tools.BlockMaxPerDay); err != nil {
+		return nil, fmt.Errorf("%s: [tools] block_max_per_hour, block_max_per_day: %w", path, err)
 	}
 	if err := tools.SetAdminNetworks(c.Tools.AdminNetworks); err != nil {
 		return nil, fmt.Errorf("%s: [tools] admin_networks: %w", path, err)
