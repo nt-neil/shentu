@@ -55,6 +55,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - 規則：`php-verify-off-tls`（`verify-off`，CWE-295，tier 是 `info`），PHP 版：`curl_setopt` 和 `curl_setopt_array` 把 `CURLOPT_SSL_VERIFYPEER` 或 `CURLOPT_SSL_VERIFYHOST` 設成 `false` 或 `0`，以及 `stream_context_create` 或 `stream_context_set_option` 帶 `'verify_peer' => false`、`'verify_peer_name' => false` 或 `'allow_self_signed' => true`，寫成 array 或 `stream_context_set_option($ctx, 'ssl', 'verify_peer', false)` 都算；`false`、`true` 的常見寫法（`FALSE`、`False`）也都算。從設定讀出的值不回報。新增一個 bench 案例：nukeviet（CVE-2026-61832），已抓到。
 - cvebench：github 案例也可以是 PHP，給 Packagist 上沒有對應版本的專案使用。
 - Python：用別名 import 的模組，透過它呼叫清理輸入的函式時，就當成那個模組：`import markupsafe as m`、`import sqlalchemy as sa` 之後，`m.escape(...)`、`sa.text(...)` 和 `markupsafe.escape(...)`、`sqlalchemy.text(...)` 一樣（以前別名會被當成重新指定過的名稱，所以這個呼叫不算清理，經過它的輸入會被回報）。透過別名呼叫 `abort(...)` 也和透過模組呼叫一樣會結束請求：`import flask as fl` 之後的 `fl.abort(403)` 和 `flask.abort(403)` 一樣。`import markupsafe as html`、寫在函式裡的 `import ... as`、同一行 import 的後面幾項（`import a as n, markupsafe as m`），以及括號列出的項目（`from os import (sep, path as p)`）也算。別名被重新指定、是參數、在檔案另一個 import 裡指向別的模組、是專案自己的模組、是 `with ... as` 的名稱，或模組透過字串被重新綁定（`sys.modules['markupsafe'] = x`）時不算。
+- Python 的 receiver 條件：最後多寫一個 `,` 的 tuple 指定（`env, n, = Other(), 0`）、巢狀的 tuple（`(env, n), m = (Other(), 0), 1`），以及只有一項的 tuple 或 list（`env, = Other(),`、`[env] = [Other()]`），現在每個名稱都拿到同位置的那一項；名稱加了括號（`(env) = Other()`）和沒加括號一樣算是指定。以前這些名稱只依名稱判斷。`env, = make()` 仍然依名稱判斷，因為它拆開的是 `make()` 回傳的值。
 
 ### 升級說明
 
