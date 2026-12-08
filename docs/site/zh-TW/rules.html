@@ -1820,12 +1820,8 @@ def weather():
     <summary><span class="sev high"><i aria-hidden="true">高</i><b>高</b></span><span class="head"><code class="rid">python-verify-off-tls</code> <span class="cwe">CWE-295</span><span class="title">TLS certificate verification turned off in the code (anyone on the network path can read or change the connection)</span></span></summary>
     
     <div class="samples">
-      <div class="sample bad-s"><h3 class="bad">會報出</h3><p class="note">a file downloaded over a context that checks no certificate</p><pre><code>import ssl
-from urllib.request import urlopen
-
-def fetch(url):
-    context = ssl._create_unverified_context()
-    return urlopen(url, timeout=10, context=context).read()</code></pre></div>
+      <div class="sample bad-s"><h3 class="bad">會報出</h3><p class="note">an httpx transport that verifies nothing, given to a client</p><pre><code>import httpx
+client = httpx.Client(transport=httpx.HTTPTransport(verify=False, retries=2))</code></pre></div>
       <div class="sample good-s"><h3 class="good">修正後</h3><p class="note">a private CA bundle instead of turning the check off</p><pre><code>import requests
 
 def exchange(url, token):
