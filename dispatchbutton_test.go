@@ -722,24 +722,31 @@ func TestDispatchButtonSaysConnectionsCut(t *testing.T) {
 	}
 }
 
-// S-419-2: block_ip refused for the count of blocks (its cap, or a record it
-// cannot keep) changes nothing, so the button is not spent: it says so and
-// can be pressed again. Any other refusal spends it, as before.
+// S-419-2, S-419-3: block_ip refused for the count of blocks (its cap, or a
+// record it cannot keep: ErrBlockCount) changes nothing and may pass later,
+// so the button is not spent: it says so and can be pressed again. Any other
+// refusal spends it, a state error that is not the count's included.
 func TestDispatchButtonPressAgainAfterRateRefusal(t *testing.T) {
 	for _, c := range []struct {
-		code  tools.BlockCode
+		name  string
+		err   error
 		again bool
-	}{{tools.BlockRateLimit, true}, {tools.BlockStateError, true}, {tools.BlockLockout, false}} {
+	}{
+		{"cap", tools.Refusal(tools.BlockRateLimit, errors.New("past block_max_per_hour")), true},
+		{"count record", tools.Refusal(tools.BlockStateError, fmt.Errorf("%w: it could not be written", tools.ErrBlockCount)), true},
+		{"gateway", tools.Refusal(tools.BlockStateError, errors.New("refusing to block the gateway")), false},
+		{"lockout", tools.Refusal(tools.BlockLockout, errors.New("the SSH peer")), false},
+	} {
 		b, tg, _, _, data := offerOne(t, propRec(proposalRecord{IP: "203.0.113.1"}))
 		runs := 0
 		blockRun = func(ctx context.Context, env *tools.Env, args []byte) (any, error) {
 			runs++
 			if runs == 1 {
-				return nil, tools.Refusal(c.code, errors.New("refused for the test"))
+				return nil, c.err
 			}
 			return map[string]any{"blocked": "203.0.113.1"}, nil
 		}
-		confirmAfter := func(n int) {
+		confirmAfter := func(n int, a string) {
 			t.Helper()
 			for i := 0; i < 200; i++ {
 				for _, s := range tg.sent()[n:] {
@@ -749,29 +756,44 @@ func TestDispatchButtonPressAgainAfterRateRefusal(t *testing.T) {
 						continue
 					}
 					nonce, _, _ := strings.Cut(rm["inline_keyboard"].([]any)[0].([]any)[0].(map[string]any)["callback_data"].(string), ":")
-					b.handle(context.Background(), press(pairedUser, nonce+":y"))
+					b.handle(context.Background(), press(pairedUser, nonce+":"+a))
 					return
 				}
 				time.Sleep(10 * time.Millisecond)
 			}
-			t.Fatalf("%s: no confirmation asked for", c.code)
+			t.Fatalf("%s: no confirmation asked for", c.name)
 		}
 		b.handle(context.Background(), press(pairedUser, data[0]))
-		confirmAfter(0)
+		confirmAfter(0, "y")
 		answered(t, b)
 		sent := tg.sent()
 		last, _ := sent[len(sent)-1]["text"].(string)
 		if strings.Contains(last, b.t("prop_again")) != c.again {
-			t.Errorf("%s: refusal said %q", c.code, last)
+			t.Errorf("%s: refusal said %q", c.name, last)
 		}
 		n := len(sent)
 		b.handle(context.Background(), press(pairedUser, data[0]))
 		if c.again {
-			confirmAfter(n)
+			confirmAfter(n, "y")
+		} else { // spent: no confirmation within 2 s (one asked for is declined, so the test ends at once)
+			for i := 0; i < 200; i++ {
+				asked := false
+				for _, s := range tg.sent()[n:] {
+					if text, _ := s["text"].(string); strings.Contains(text, "nft add element") {
+						asked = true
+					}
+				}
+				if asked {
+					t.Errorf("%s: a spent button asked for confirmation", c.name)
+					confirmAfter(n, "n")
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
 		}
 		answered(t, b)
 		if want := map[bool]int{true: 2, false: 1}[c.again]; runs != want {
-			t.Errorf("%s: block_ip ran %d times, want %d", c.code, runs, want)
+			t.Errorf("%s: block_ip ran %d times, want %d", c.name, runs, want)
 		}
 	}
 }

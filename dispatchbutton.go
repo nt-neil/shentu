@@ -306,8 +306,10 @@ func (b *bot) pressProposal(ctx context.Context, st botState, ref proposalRef) {
 			if code, ok := tools.RefusalCode(err); ok {
 				text := fmt.Sprintf(b.t("prop_refused"), detect.Printable(p.IP), b.blockWord(code))
 				// refused before anything was changed, for the count of blocks
-				// (its cap, or its record): the button is not spent
-				if (code == tools.BlockRateLimit || code == tools.BlockStateError) && b.unspend(ref) {
+				// only (its cap, or its record: ErrBlockCount), which may pass
+				// later: the button is not spent. Any other refusal, state
+				// errors included (gateway, the operator, unread logs), spends it.
+				if (code == tools.BlockRateLimit || errors.Is(err, tools.ErrBlockCount)) && b.unspend(ref) {
 					text += "\n" + b.t("prop_again")
 				}
 				b.send(ctx, chat, text, nil)

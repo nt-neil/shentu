@@ -51,6 +51,11 @@ func SetBlockRate(perHour, perDay int) error {
 	return nil
 }
 
+// ErrBlockCount is in a remote refusal for the count of blocks (its record
+// unreadable or unwritable), before anything was changed: unlike the other
+// state errors it may pass later, so the button is not spent (S-419-3).
+var ErrBlockCount = errors.New("Shentu's count of its blocks")
+
 // blockRateEntry is one address Shentu blocked, and when.
 type blockRateEntry struct {
 	IP string    `json:"ip"`
@@ -121,7 +126,7 @@ func blockRateCheck(ctx context.Context, ip net.IP, now time.Time) error {
 		return kept, true, nil
 	})
 	if err != nil {
-		return coded(BlockStateError, fmt.Errorf("Shentu's count of its blocks: %v", err))
+		return coded(BlockStateError, fmt.Errorf("%w: %v", ErrBlockCount, err))
 	}
 	return refusal
 }

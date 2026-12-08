@@ -103,7 +103,8 @@ func TestBlockRateDamaged(t *testing.T) {
 	rateCaps(t, 30, 200)
 	os.WriteFile(filepath.Join(attackStateDir, blockRateFile), []byte("{not json"), 0o600)
 	ip := net.ParseIP("203.0.113.9")
-	if err := blockRateCheck(context.Background(), ip, time.Now()); codeOf(err) != BlockStateError || !strings.Contains(err.Error(), "move it aside") {
+	// ErrBlockCount: the button that asked is not spent (S-419-3)
+	if err := blockRateCheck(context.Background(), ip, time.Now()); codeOf(err) != BlockStateError || !errors.Is(err, ErrBlockCount) || !strings.Contains(err.Error(), "move it aside") {
 		t.Errorf("remote: %v", err)
 	}
 	if w := blockRateCount(context.Background(), ip, time.Now()); !strings.Contains(w, "not counted") || !strings.Contains(w, "remote requests are refused") {
