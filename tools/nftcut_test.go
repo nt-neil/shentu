@@ -48,10 +48,11 @@ esac
 		ss   []string
 		cut  bool
 		says string
+		why  any // connections_why, for the Telegram reply (S-412-1)
 	}{
-		"cut":               {[]string{killing}, true, "the TCP connections already made with it were cut"},
-		"kernel kills none": {[]string{notKilling}, false, "1 still open after ss -K"},
-		"no ss":             {[]string{filepath.Join(dir, "nope")}, false, "ss (iproute2) not found"},
+		"cut":               {[]string{killing}, true, "the TCP connections already made with it were cut", nil},
+		"kernel kills none": {[]string{notKilling}, false, "1 still open after ss -K", CutStillOpen},
+		"no ss":             {[]string{filepath.Join(dir, "nope")}, false, "ss (iproute2) not found", CutNoSS},
 	} {
 		os.Remove(filepath.Join(dir, "killed"))
 		os.Remove(log)
@@ -62,7 +63,7 @@ esac
 		}
 		m := r.(map[string]any)
 		calls, _ := os.ReadFile(log)
-		if m["blocked"] != "203.0.113.77" || m["connections_cut"] != c.cut || !strings.Contains(m["connections"].(string), c.says) ||
+		if m["blocked"] != "203.0.113.77" || m["connections_cut"] != c.cut || m["connections_why"] != c.why || !strings.Contains(m["connections"].(string), c.says) ||
 			!strings.Contains(string(calls), "nft add element inet shentu block4 { 203.0.113.77 timeout 3600s }") {
 			t.Errorf("%s: %v\n%s", name, m, calls)
 		}

@@ -319,14 +319,38 @@ func (b *bot) pressProposal(ctx context.Context, st botState, ref proposalRef) {
 				done = "prop_blocked_pf_nocut"
 			}
 		}
+		text := ""
 		if tools.HostGOOS == "linux" { // ss -K cut the TCP connections already made, read back (t1)
-			done = "prop_blocked_cut"
+			text = fmt.Sprintf(b.t("prop_blocked_cut"), ip)
 			if r, _ := res.(map[string]any); r["connections_cut"] != true {
-				done = "prop_blocked_nocut"
+				why, _ := r["connections_why"].(string)
+				text = fmt.Sprintf(b.t("prop_blocked_nocut"), ip, b.cutWhy(why))
 			}
 		}
-		b.send(ctx, chat, fmt.Sprintf(b.t(done), ip), nil)
+		if text == "" {
+			text = fmt.Sprintf(b.t(done), ip)
+		}
+		b.send(ctx, chat, text, nil)
 	}()
+}
+
+// cutWords say why the connections already made were not cut (S-412-1),
+// as the CHANGELOG does.
+var cutWords = map[string][2]string{
+	tools.CutNoSS:      {"ss (iproute2) is not installed", "沒有安裝 ss（iproute2）"},
+	tools.CutUnread:    {"ss could not check them afterwards", "事後無法用 ss 確認"},
+	tools.CutStillOpen: {"they were still open afterwards: the system does not support closing them", "事後仍有連線：系統不支援關閉連線"},
+}
+
+func (b *bot) cutWhy(why string) string {
+	w, ok := cutWords[why]
+	if !ok {
+		w = [2]string{"not known", "原因不明"}
+	}
+	if b.zh() {
+		return w[1]
+	}
+	return w[0]
 }
 
 // blockWord is a BlockCode as the operator reads it.

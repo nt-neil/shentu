@@ -82,15 +82,26 @@ func TestNFTCutLive(t *testing.T) {
 	if os.Getenv("SHENTU_LIVE_NFT") != "1" || os.Getenv("GITHUB_ACTIONS") != "true" {
 		t.Skip("changes nftables and lo: the oldlinux workflow's containers only (SHENTU_LIVE_NFT=1)")
 	}
-	const peer = "203.0.113.77"
-	if out, err := exec.Command("ip", "addr", "add", peer+"/32", "dev", "lo").CombinedOutput(); err != nil {
+	t.Cleanup(func() { exec.Command(nftPath, "delete", "table", "inet", nftTable).Run() })
+	// IPv6 with two groups after "::", which ss reads as a port unless in
+	// brackets (B-412-1)
+	for _, c := range []struct{ peer, bits, listen, set string }{
+		{"203.0.113.77", "/32", "127.0.0.1:0", "block4"},
+		{"2001:db8::1234:5678", "/128", "[::1]:0", "block6"},
+	} {
+		t.Run(c.set, func(t *testing.T) { cutLive(t, c.peer, c.bits, c.listen, c.set) })
+	}
+}
+
+// cutLive: a connection from peer (added to lo) to a listener on loopback,
+// blocked: both ends see it cut at once, and it does not come back after
+// the unblock.
+func cutLive(t *testing.T, peer, bits, listen, set string) {
+	if out, err := exec.Command("ip", "addr", "add", peer+bits, "dev", "lo").CombinedOutput(); err != nil {
 		t.Fatalf("ip addr add: %v %s", err, out)
 	}
-	t.Cleanup(func() {
-		exec.Command("ip", "addr", "del", peer+"/32", "dev", "lo").Run()
-		exec.Command(nftPath, "delete", "table", "inet", nftTable).Run()
-	})
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	t.Cleanup(func() { exec.Command("ip", "addr", "del", peer+bits, "dev", "lo").Run() })
+	ln, err := net.Listen("tcp", listen)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +134,7 @@ func TestNFTCutLive(t *testing.T) {
 		t.Errorf("not cut: %v; server read: %v", m, serr)
 	}
 	// unblocked, the old connection does not come back
-	nft(context.Background(), "delete", "element", "inet", nftTable, "block4", "{ "+peer+" }")
+	nft(context.Background(), "delete", "element", "inet", nftTable, set, "{ "+peer+" }")
 	c.SetDeadline(time.Now().Add(3 * time.Second))
 	c.Write([]byte("after\n"))
 	if _, err := c.Read(buf); err == nil || os.IsTimeout(err) {

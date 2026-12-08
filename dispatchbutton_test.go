@@ -692,14 +692,18 @@ func TestDispatchButtonSaysConnectionsCut(t *testing.T) {
 			if _, err := run(ctx, env, args); err != nil {
 				return nil, err
 			}
-			return map[string]any{"blocked": "203.0.113.1", "connections_cut": cut}, nil
+			if !cut {
+				return map[string]any{"blocked": "203.0.113.1", "connections_cut": false, "connections_why": tools.CutStillOpen}, nil
+			}
+			return map[string]any{"blocked": "203.0.113.1", "connections_cut": true}, nil
 		}
 		b.handle(context.Background(), press(pairedUser, data[0]))
 		confirmPress(t, b, tg, true)
 		answered(t, b)
-		want := []string{b.t("prop_blocked_nocut")}
+		// not cut: the reply says why (S-412-1)
+		want := fmt.Sprintf(b.t("prop_blocked_nocut"), "203.0.113.1", b.cutWhy(tools.CutStillOpen))
 		if cut {
-			want = []string{b.t("prop_blocked_cut")}
+			want = fmt.Sprintf(b.t("prop_blocked_cut"), "203.0.113.1")
 		}
 		got := ""
 		for i := 0; i < 200 && got == ""; i++ {
@@ -712,7 +716,7 @@ func TestDispatchButtonSaysConnectionsCut(t *testing.T) {
 				time.Sleep(10 * time.Millisecond)
 			}
 		}
-		if got != fmt.Sprintf(want[0], "203.0.113.1") {
+		if got != want {
 			t.Errorf("cut %v: %q", cut, got)
 		}
 	}

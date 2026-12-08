@@ -12,7 +12,9 @@ Chinese for the zh-TW pages; keep the two in step.
   nft drops its packets from then on, but a connection made before was only paused and went on
   when the block ended (an idle SSH session included); deleting its conntrack entry did not end
   it. The reply says the connections were cut only when none is left after (read back with
-  `ss`); otherwise it says they were not cut and why (no `ss`, a kernel that cannot close them).
+  `ss`); otherwise it says they were not cut and why (no `ss`, `ss` could not check them after, or
+  a kernel that cannot close them), in the Telegram reply too. An IPv6 address is given to `ss`
+  in brackets.
   Connections inside containers' own network namespaces are not cut.
 - FreeBSD, a first step: host facts on FreeBSD 14 (platform, memory and load, pkg's packages,
   accounts, processes, listening sockets from `sockstat`, sshd's settings and authorized keys).

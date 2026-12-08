@@ -357,7 +357,7 @@ var blockIP = Tool{
 		// as another command or another end.
 		reason := oneLine(a.Reason)
 		// one line: then ss -K cuts the TCP connections already made with it
-		s := fmt.Sprintf("nft add element inet %s %s { %s timeout %ds }; ss -K dst %s   # %s", nftTable, setFor(ip), ip, int(ttl.Seconds()), ip, reason)
+		s := fmt.Sprintf("nft add element inet %s %s { %s timeout %ds }; ss -K dst %s   # %s", nftTable, setFor(ip), ip, int(ttl.Seconds()), ssDst(ip), reason)
 		switch HostGOOS {
 		case "windows":
 			id := winRuleID(ip)
@@ -412,8 +412,9 @@ func nftBlock(ctx context.Context, ip net.IP, ttl time.Duration) (any, error) {
 		return nil, err
 	}
 	r := map[string]any{"blocked": ip.String(), "until": time.Now().Add(ttl), "undo": "unblock_ip " + ip.String(), "connections_cut": true}
-	if err := ssKill(ctx, ip); err != nil {
+	if why, err := ssKill(ctx, ip); err != nil {
 		r["connections_cut"] = false
+		r["connections_why"] = why // for the Telegram reply (S-412-1)
 		r["connections"] = "blocked, but the TCP connections already made with it were not cut (" + err.Error() + "): they are paused while the block lasts and go on when it ends"
 	} else {
 		r["connections"] = "the TCP connections already made with it were cut"
@@ -425,9 +426,27 @@ func nftBlock(ctx context.Context, ip net.IP, ttl time.Duration) (any, error) {
 // Alma: /usr/sbin); never looked up on PATH.
 var ssPaths = []string{"/usr/bin/ss", "/usr/sbin/ss", "/bin/ss", "/sbin/ss"}
 
+// Why ssKill could not say the connections were cut.
+const (
+	CutNoSS      = "no_ss"      // ss (iproute2) is not installed
+	CutUnread    = "unread"     // ss could not list them after
+	CutStillOpen = "still_open" // some still open after ss -K: a kernel without SOCK_DESTROY
+)
+
+// ssDst is ip as ss's dst filter takes it: an IPv6 address in brackets,
+// or ss reads its last ":N" as a port, another address (B-412-1; run
+// 47974010620: plain lists and cuts none on iproute2 ss200127 to 6.2).
+func ssDst(ip net.IP) string {
+	if ip.To4() != nil {
+		return ip.String()
+	}
+	return "[" + ip.String() + "]"
+}
+
 // ssKill ends this host's TCP connections with ip (ss -K) and reads them
-// back: any left is an error naming how many.
-func ssKill(ctx context.Context, ip net.IP) error {
+// back: nil only when none is left; else why (CutNoSS, CutUnread,
+// CutStillOpen) and the error.
+func ssKill(ctx context.Context, ip net.IP) (string, error) {
 	ss := ""
 	for _, p := range ssPaths {
 		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
@@ -436,12 +455,12 @@ func ssKill(ctx context.Context, ip net.IP) error {
 		}
 	}
 	if ss == "" {
-		return errors.New("ss (iproute2) not found")
+		return CutNoSS, errors.New("ss (iproute2) not found")
 	}
-	exec.CommandContext(ctx, ss, "-K", "dst", ip.String()).Run() // its answer is read back below
-	out, err := exec.CommandContext(ctx, ss, "-tn", "dst", ip.String()).Output()
+	exec.CommandContext(ctx, ss, "-K", "dst", ssDst(ip)).Run() // its answer is read back below
+	out, err := exec.CommandContext(ctx, ss, "-tn", "dst", ssDst(ip)).Output()
 	if err != nil {
-		return fmt.Errorf("ss could not list them after: %v", err)
+		return CutUnread, fmt.Errorf("ss could not list them after: %v", err)
 	}
 	left := 0
 	for _, l := range strings.Split(string(out), "\n") {
@@ -450,9 +469,9 @@ func ssKill(ctx context.Context, ip net.IP) error {
 		}
 	}
 	if left > 0 {
-		return fmt.Errorf("%d still open after ss -K (a kernel without SOCK_DESTROY?)", left)
+		return CutStillOpen, fmt.Errorf("%d still open after ss -K (a kernel without SOCK_DESTROY?)", left)
 	}
-	return nil
+	return "", nil
 }
 
 var unblockIP = Tool{
