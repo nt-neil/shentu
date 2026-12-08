@@ -8,6 +8,16 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- `[tools] block_max_per_hour` (default 30) and `block_max_per_day` (default 200): how many
+  addresses Shentu itself may block for a remote request (Telegram: its buttons and its chat) in
+  an hour and in a day, on every platform. Past either, the request is refused
+  (`block_rate_limit`), nothing changed, saying when the next is allowed; at the cap the buttons
+  still show, and pressing one is refused. `block_ip` at the server's terminal is counted but
+  never refused. A block is counted once made (one that fails is not), an address blocked again
+  within a day once. A count that cannot be read refuses Telegram's requests, saying how to
+  repair it, and lets the terminal block with a warning; one that cannot be written refuses them
+  until it can, the blocks made meanwhile then counted. This limits only how many blocks
+  Shentu makes, not any traffic; 0 is no cap.
 - Linux: `block_ip` now also cuts the TCP connections already made with the address (`ss -K`).
   nft drops its packets from then on, but a connection made before was only paused and went on
   when the block ended (an idle SSH session included); deleting its conntrack entry did not end
@@ -391,6 +401,12 @@ Chinese for the zh-TW pages; keep the two in step.
   files. The first three are known by their module, imported under any name; `submit` and
   `run_in_executor` count only when the function is a `def` of the file, a name it imports,
   `self.m`/`cls.m` or an imported module's function.
+- Rules: `python-verify-off-tls` also reads a check turned off by an assignment: `.verify = False`
+  on a session requests made or one named as a session, `.verify_mode = ssl.CERT_NONE` on any
+  context, and `ssl._create_default_https_context = ssl._create_unverified_context`. `verify=False`
+  counts only as the call's own keyword: `requests.post(u, json=dict(verify=False))` is no longer
+  reported. An httpx transport is read as a client is: `httpx.Client(transport=httpx.HTTPTransport(verify=False))`
+  is reported at the transport (`AsyncHTTPTransport` too).
 - Python, the receiver conditions (`receiver`, `receiver_from`): a name bound by a `with` statement
   (`with jinja2.Environment() as env`, `async with` too) holds what the statement names; a tuple
   assignment gives each name the item at its place (`env, n = Engine(), 0`, `(env, n) = (...)`,
@@ -429,6 +445,25 @@ Chinese for the zh-TW pages; keep the two in step.
   reported by `python-cmdi-shell-built`, nor `jinja2.Template('Hello ' '{{ name }}')` by
   `python-code-eval-jinja-unsandboxed`. A string next to an f-string with a value in it
   (`'ls ' f'{a}'`) is not one.
+- Rules: `js-verify-off-tls` (`verify-off`, CWE-295, tier `info`), the JavaScript and TypeScript
+  form: `rejectUnauthorized: false` written in an object literal, wherever the literal is (an option
+  of `new https.Agent`, a WebSocket, `tls.connect`, a database driver's `ssl`), the same option set
+  on an options object afterwards (`tlsOptions.rejectUnauthorized = false`), and
+  `process.env.NODE_TLS_REJECT_UNAUTHORIZED` set to `'0'` or `0`, which turns the check off for the
+  whole process. A value read from configuration or a caller is not reported. One new bench case,
+  @graphql-tools/executor-legacy-ws (CVE-2026-103921), caught.
+- Rules: `python-xxe-lxml-default-parser` (`xxe`, CWE-611, tier `reference`): lxml's `parse`,
+  `fromstring` and `XML` with the default XML parser, and `XMLParser`, where the code does not say how
+  to treat entities (no `resolve_entities=`). An HTML parser loads no external entity, so
+  `lxml.html` (`lxml.html.fromstring`, `lxml.html.parse`) and a call given `parser=` or
+  `etree.HTMLParser()` are not reported. Before lxml 5.0 such a parser resolves external entities; lxml
+  5.0 changed the default to internal entities only, and the rule cannot tell which lxml a project
+  runs, hence the reference tier. A receiver that is not lxml's (the standard library's ElementTree,
+  defusedxml's wrapper) is not reported, nor is a document written out in the call as a string to
+  `XML` or `fromstring` (`etree.XML('<path id="W"/>')`), which cannot bring in an external
+  entity; `parse('feed.xml')` is still reported, since the file may hold one. Two bench cases now cite it, petl (CVE-2020-29128) and
+  svglib (CVE-2020-10799), both caught in the "with reference" columns, neither reported in its
+  fixed release.
 - Python, JavaScript: a sink written as a bare name (`text(`, `exec(`) no longer matches a call of a
   function the file defines itself under that name, at the top or inside another function, when the
   file does not also import the name, star-import a module (`from m import *`), or bind the name some
@@ -457,24 +492,33 @@ Chinese for the zh-TW pages; keep the two in step.
   collection, so `python-nosqli-mongo-query` does not report `db.users.find_one(q)` there.
   `mod.Class()` is always an object of another class, also when it wraps one a rule names: after
   `session = aiohttp_retry.RetryClient()`, `session.get(u, ssl=False)` is not reported by its name.
-- `python-verify-off-tls` does not read a check turned off by an assignment
-  (`session.verify = False`, `ctx.verify_mode = ssl.CERT_NONE`,
-  `ssl._create_default_https_context = ssl._create_unverified_context`), a call through a
-  from-import or an import alias (`from requests import get`, `import ssl as s`), or options kept in
-  a variable (`requests.get(u, **opts)`). It reports `verify=False` also when it is nested in another
-  argument (`requests.post(u, json=dict(verify=False))`), not only as the call's own keyword. It
-  misses `ssl=False` on an aiohttp session passed in or returned by a function under another name
-  (`s`, `get_session()`); httpx given a context whose check is off
-  (`httpx.Client(verify=ctx)` after `ctx.verify_mode = ssl.CERT_NONE`); and urllib3's
-  `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`.
-- `php-verify-off-tls` reads options kept in a variable only as an array literal written out in the
-  same function (`$opts = array(CURLOPT_SSL_VERIFYPEER => false); curl_setopt_array($ch, $opts)`).
+- `python-verify-off-tls` does not read a call through a from-import or an import alias
+  (`from requests import get`, `import ssl as s`), or options kept in a variable
+  (`requests.get(u, **opts)`). `ssl=False` on an aiohttp session is still read anywhere among the
+  call's arguments (`session.post(u, json=dict(ssl=False))` is reported). It misses `ssl=False` on an
+  aiohttp session passed in or returned by a function under another name (`s`, `get_session()`), and
+  urllib3's `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`. Where a receiver was made (aiohttp's
+  `ssl=False`, a requests session's `.verify = False`) is read from the file's assignments, so some
+  forms are missed or wrongly counted: a subscript receiver (`sessions[k].verify = False`), a name
+  assigned more than once (any of its assignments counts, not the last), an annotated assignment
+  (`s: Session = requests.Session()`) and an assignment expression (`(s := requests.Session())`).
+- `php-verify-off-tls` reads a variable only for a value written out in the same function: a whole
+  array (`$opts = array(CURLOPT_SSL_VERIFYPEER => false); curl_setopt_array($ch, $opts)`) or a
+  single value (`$verify = false; curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $verify)`).
   It does not read options set one index at a time (`$opts[CURLOPT_SSL_VERIFYPEER] = false`),
   passed in from another function (`function open($url, $opts)`) or kept in a class property
   (`stream_context_create($this->opts)`), WordPress's `'sslverify' => false` or Guzzle's
   `'verify' => false`. It still reports such an array literal when a later
   `$opts[CURLOPT_SSL_VERIFYPEER] = true` turns the check back on. It reports `'verify_peer' => false` wherever it is in the array, also under
   `'http'`, where it turns nothing off (`stream_context_create(['http' => ['verify_peer' => false]])`).
+- `js-verify-off-tls` does not read the value through a variable (`const insecure = false;
+  { rejectUnauthorized: insecure }`) or spread from one (`{ ...tlsOptions }`), the option written
+  with a quoted key (`{ 'rejectUnauthorized': false }`), the request library's
+  `strictSSL: false`, a `checkServerIdentity` that accepts any host, minified code's
+  `rejectUnauthorized:!1`, `NODE_TLS_REJECT_UNAUTHORIZED` set outside the code (a command line, a
+  `.env` file), or set in an environment object rather than on `process.env` itself
+  (`{ ...process.env, NODE_TLS_REJECT_UNAUTHORIZED: '0' }` for a child process,
+  `Object.assign(process.env, { NODE_TLS_REJECT_UNAUTHORIZED: '0' })`).
 - Python deferred calls are not followed when the function is passed some other way (a lambda, a
   variable, a parameter, `(f)`), when `args` or `kwargs` are not one bracket written out (`args=a`,
   `kwargs=d`, `args=(a,) if x else ()`), on a call's result (`ThreadPoolExecutor().submit(f, a)`), in
@@ -511,6 +555,20 @@ Chinese for the zh-TW pages; keep the two in step.
   (not normalised); an SSH session counts only on port 22 (sshd on another port is not protected); and
   a session opened between the connection table's read and the rule being written is not protected.
   The platforms are to be fixed together.
+- `python-xxe-lxml-default-parser` does not report `XMLParser(resolve_entities=x)` whatever `x` is:
+  a name or a parameter that is `True` at run time (`def load(p, resolve=True)`) is not reported,
+  and `python-xxe-parser-entities` reports only `True` written in the call.
+- `python-xxe-lxml-default-parser` reports `lxml.html` imported under another name
+  (`from lxml import html as lhtml`, then `lhtml.fromstring(s)`) and an HTML parser with options given
+  by place (`etree.fromstring(s, etree.HTMLParser(encoding='utf-8'))`). It does not report
+  `etree.iterparse(f)`, `fromstring(s)` after `from lxml.etree import fromstring`, or
+  `parse(src, parser=None)` (the default parser). It reports a document made from a string written
+  out (`'<a/>'.encode()`), and `XMLParser(load_dtd=True)` once more on the line
+  `python-xxe-parser-entities` reports.
+- `python-xxe-lxml-default-parser`, rare forms: an HTML parser from `lxml.html` stored first and
+  given by place (`p = lxml.html.HTMLParser()`, then `etree.parse(f, p)`) and
+  `html5parser.fromstring(s)` are still reported; `lxml.html.etree.parse(f)` is not, though it
+  parses with the XML parser.
 - `block_ip` on Windows checks that Windows Firewall is on and that group policy does not ignore local
   rules; a firewall policy set by MDM (Intune) is not checked, and under one a block rule may do
   nothing.
