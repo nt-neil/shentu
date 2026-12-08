@@ -88,9 +88,10 @@ func recent(es []blockRateEntry, now time.Time) (kept []blockRateEntry, changed 
 
 // blockRateCheck refuses a remote request past [tools] block_max_per_hour or
 // block_max_per_day (BlockRateLimit), and when the record cannot be read
-// (BlockStateError, saying how to repair it). It counts nothing: the block
-// is counted when it is made (blockRateCount). An address blocked in the
-// last 24 hours (blocked again, or its block made longer) passes.
+// or written (BlockStateError, saying how to repair it). It counts
+// nothing: the block is counted when it is made (blockRateCount). An
+// address blocked in the last 24 hours (blocked again, or its block made
+// longer) passes.
 func blockRateCheck(ctx context.Context, ip net.IP, now time.Time) error {
 	blockRateMu.Lock()
 	hourCap, dayCap := blockMaxPerHour, blockMaxPerDay
@@ -98,11 +99,11 @@ func blockRateCheck(ctx context.Context, ip net.IP, now time.Time) error {
 	key := ip.String()
 	var refusal error
 	err := withBlockRate(ctx, func(es []blockRateEntry) ([]blockRateEntry, bool, error) {
-		kept, changed := recent(es, now)
+		kept, _ := recent(es, now)
 		hour, day := 0, 0
 		for _, e := range kept {
 			if e.IP == key {
-				return kept, changed, nil // counted already
+				return kept, true, nil // counted already; written as below
 			}
 			day++
 			if now.Sub(e.At) < time.Hour {
@@ -114,7 +115,10 @@ func blockRateCheck(ctx context.Context, ip net.IP, now time.Time) error {
 		} else if dayCap > 0 && day >= dayCap {
 			refusal = coded(BlockRateLimit, fmt.Errorf("refusing to block %s: Shentu blocked %d addresses in the last 24 hours, the most [tools] block_max_per_day allows for a remote request (%d); the next can be blocked from %s, or from the server's terminal now", key, day, dayCap, nextFree(kept, now, 24*time.Hour, day-dayCap+1).Format(time.RFC3339)))
 		}
-		return kept, changed, nil
+		// written always, as it reads: a count that failed in another
+		// process (a terminal's, or before the bot restarted) is held
+		// nowhere, and a record that cannot be written refuses (S-413-5)
+		return kept, true, nil
 	})
 	if err != nil {
 		return coded(BlockStateError, fmt.Errorf("Shentu's count of its blocks: %v", err))
@@ -140,7 +144,7 @@ func blockRateCount(ctx context.Context, ip net.IP, now time.Time) (warn string)
 		blockRateMu.Lock()
 		blockRateUnkept[attackStateDir] = append(blockRateUnkept[attackStateDir], blockRateEntry{IP: key, At: now})
 		blockRateMu.Unlock()
-		return "Shentu's count of its blocks could not be kept (" + err.Error() + "): this block is not counted yet; remote requests are refused until it is repaired"
+		return "Shentu's count of its blocks could not be kept (" + err.Error() + "): this block is not counted yet; remote requests are refused while it cannot be written"
 	}
 	return ""
 }
@@ -207,7 +211,9 @@ func withBlockRate(ctx context.Context, change func([]blockRateEntry) ([]blockRa
 	unkept := blockRateUnkept[attackStateDir]
 	blockRateMu.Unlock()
 	for _, u := range unkept {
-		if !slices.ContainsFunc(es, func(e blockRateEntry) bool { return e.IP == u.IP }) {
+		// only an entry of the day before it is this block (S-413-4: an
+		// older one is about to drop out)
+		if !slices.ContainsFunc(es, func(e blockRateEntry) bool { return e.IP == u.IP && u.At.Sub(e.At) < 24*time.Hour }) {
 			es = append(es, u)
 		}
 	}

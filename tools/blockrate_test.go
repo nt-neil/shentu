@@ -265,8 +265,9 @@ func TestBlockRateUnwritableRefusesRemote(t *testing.T) {
 	}
 	os.Chmod(attackStateDir, 0o500)
 	t.Cleanup(func() { os.Chmod(attackStateDir, 0o700) })
-	if err := blockRateCheck(ctx, net.ParseIP("203.0.113.2"), now); err != nil {
-		t.Fatalf("first in the hour: %v", err)
+	// refused already: the check writes the record before passing (S-413-5)
+	if err := blockRateCheck(ctx, net.ParseIP("203.0.113.2"), now); codeOf(err) != BlockStateError {
+		t.Fatalf("first in the hour, not writable: %v", err)
 	}
 	if w := blockRateCount(ctx, net.ParseIP("203.0.113.2"), now); !strings.Contains(w, "not counted") {
 		t.Fatalf("count: %q", w)
@@ -288,5 +289,64 @@ func TestBlockRateUnwritableRefusesRemote(t *testing.T) {
 	blockRateMu.Unlock()
 	if len(left) != 0 { // written: no longer held in memory
 		t.Errorf("still unkept after the write: %+v", left)
+	}
+}
+
+// S-413-4: an address with an entry over a day old, blocked again while the
+// record cannot be written, is counted once it can (the old entry is not
+// taken for this block).
+func TestBlockRateUnkeptOverOldEntry(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a directory its owner cannot write")
+	}
+	rateDir(t)
+	rateCaps(t, 1, 200)
+	ctx := context.Background()
+	now := time.Now()
+	if w := blockRateCount(ctx, net.ParseIP("198.51.100.9"), now.Add(-30*time.Hour)); w != "" {
+		t.Fatal(w)
+	}
+	os.Chmod(attackStateDir, 0o500)
+	t.Cleanup(func() { os.Chmod(attackStateDir, 0o700) })
+	if w := blockRateCount(ctx, net.ParseIP("198.51.100.9"), now); w == "" {
+		t.Fatal("counted in a directory not writable")
+	}
+	os.Chmod(attackStateDir, 0o700)
+	if err := blockRateCheck(ctx, net.ParseIP("198.51.100.10"), now.Add(time.Minute)); codeOf(err) != BlockRateLimit {
+		t.Errorf("the hour's re-block not counted: %v", err)
+	}
+	if es := rateRecord(t); len(es) != 1 || es[0].IP != "198.51.100.9" || !es[0].At.Equal(now) {
+		t.Errorf("record: %+v", es)
+	}
+}
+
+// S-413-5: the record cannot be written, and the process that failed to
+// count is gone (the bot restarted, or the count was a terminal's): a
+// remote check still refuses, as it writes the record before passing.
+func TestBlockRateUnwritableAfterRestart(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a directory its owner cannot write")
+	}
+	rateDir(t)
+	rateCaps(t, 5, 200)
+	ctx := context.Background()
+	now := time.Now()
+	if w := blockRateCount(ctx, net.ParseIP("203.0.113.1"), now.Add(-2*time.Hour)); w != "" {
+		t.Fatal(w)
+	}
+	os.Chmod(attackStateDir, 0o500)
+	t.Cleanup(func() { os.Chmod(attackStateDir, 0o700) })
+	w := blockRateCount(ctx, net.ParseIP("203.0.113.2"), now)
+	blockRateMu.Lock()
+	delete(blockRateUnkept, attackStateDir) // a new process: nothing held
+	blockRateMu.Unlock()
+	for _, ip := range []string{"203.0.113.3", "203.0.113.1"} { // .1: counted already
+		if err := blockRateCheck(ctx, net.ParseIP(ip), now.Add(time.Minute)); codeOf(err) != BlockStateError {
+			t.Errorf("%s after a restart, the record not writable: %v (count said %q)", ip, err, w)
+		}
+	}
+	os.Chmod(attackStateDir, 0o700)
+	if err := blockRateCheck(ctx, net.ParseIP("203.0.113.3"), now.Add(2*time.Minute)); err != nil {
+		t.Errorf("writable again: %v", err)
 	}
 }
