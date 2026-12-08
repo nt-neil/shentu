@@ -721,3 +721,57 @@ func TestDispatchButtonSaysConnectionsCut(t *testing.T) {
 		}
 	}
 }
+
+// S-419-2: block_ip refused for the count of blocks (its cap, or a record it
+// cannot keep) changes nothing, so the button is not spent: it says so and
+// can be pressed again. Any other refusal spends it, as before.
+func TestDispatchButtonPressAgainAfterRateRefusal(t *testing.T) {
+	for _, c := range []struct {
+		code  tools.BlockCode
+		again bool
+	}{{tools.BlockRateLimit, true}, {tools.BlockStateError, true}, {tools.BlockLockout, false}} {
+		b, tg, _, _, data := offerOne(t, propRec(proposalRecord{IP: "203.0.113.1"}))
+		runs := 0
+		blockRun = func(ctx context.Context, env *tools.Env, args []byte) (any, error) {
+			runs++
+			if runs == 1 {
+				return nil, tools.Refusal(c.code, errors.New("refused for the test"))
+			}
+			return map[string]any{"blocked": "203.0.113.1"}, nil
+		}
+		confirmAfter := func(n int) {
+			t.Helper()
+			for i := 0; i < 200; i++ {
+				for _, s := range tg.sent()[n:] {
+					text, _ := s["text"].(string)
+					rm, ok := s["reply_markup"].(map[string]any)
+					if !ok || !strings.Contains(text, "nft add element") {
+						continue
+					}
+					nonce, _, _ := strings.Cut(rm["inline_keyboard"].([]any)[0].([]any)[0].(map[string]any)["callback_data"].(string), ":")
+					b.handle(context.Background(), press(pairedUser, nonce+":y"))
+					return
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			t.Fatalf("%s: no confirmation asked for", c.code)
+		}
+		b.handle(context.Background(), press(pairedUser, data[0]))
+		confirmAfter(0)
+		answered(t, b)
+		sent := tg.sent()
+		last, _ := sent[len(sent)-1]["text"].(string)
+		if strings.Contains(last, b.t("prop_again")) != c.again {
+			t.Errorf("%s: refusal said %q", c.code, last)
+		}
+		n := len(sent)
+		b.handle(context.Background(), press(pairedUser, data[0]))
+		if c.again {
+			confirmAfter(n)
+		}
+		answered(t, b)
+		if want := map[bool]int{true: 2, false: 1}[c.again]; runs != want {
+			t.Errorf("%s: block_ip ran %d times, want %d", c.code, runs, want)
+		}
+	}
+}

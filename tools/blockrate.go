@@ -231,7 +231,7 @@ func withBlockRate(ctx context.Context, change func([]blockRateEntry) ([]blockRa
 		err = cerr
 	}
 	if err == nil {
-		err = os.Rename(f.Name(), p)
+		err = renameRetry(f.Name(), p)
 	}
 	if err != nil {
 		os.Remove(f.Name())
@@ -245,4 +245,28 @@ func withBlockRate(ctx context.Context, change func([]blockRateEntry) ([]blockRa
 	}
 	blockRateMu.Unlock()
 	return nil
+}
+
+// renameFile and renameBusy are os.Rename and, on Windows, whether its error
+// is another program holding the file a moment (S-419-2); tests replace them.
+var (
+	renameFile = os.Rename
+	renameBusy = renameHeld
+)
+
+// renameRetry renames, trying again while the file is held a moment by
+// another program (an antivirus or the indexer on Windows: every remote
+// check writes the record, and a refusal there spends the button): up to 5
+// tries within a second; any other error at once.
+func renameRetry(from, to string) error {
+	var err error
+	for i, wait := 0, 50*time.Millisecond; i < 5; i, wait = i+1, wait*2 {
+		if err = renameFile(from, to); err == nil || !renameBusy(err) {
+			return err
+		}
+		if i < 4 {
+			time.Sleep(min(wait, 300*time.Millisecond))
+		}
+	}
+	return err
 }

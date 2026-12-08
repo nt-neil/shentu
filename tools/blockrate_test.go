@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -348,5 +349,42 @@ func TestBlockRateUnwritableAfterRestart(t *testing.T) {
 	os.Chmod(attackStateDir, 0o700)
 	if err := blockRateCheck(ctx, net.ParseIP("203.0.113.3"), now.Add(2*time.Minute)); err != nil {
 		t.Errorf("writable again: %v", err)
+	}
+}
+
+// S-419-2: the record's rename is tried again while another program holds
+// the file a moment (Windows: an antivirus, the indexer), so a remote check
+// is not refused for it; any other error refuses at once; held past 5
+// tries, it refuses.
+func TestBlockRateRenameRetry(t *testing.T) {
+	rateDir(t)
+	rateCaps(t, 30, 200)
+	held := errors.New("held by another program")
+	prevF, prevB := renameFile, renameBusy
+	t.Cleanup(func() { renameFile, renameBusy = prevF, prevB })
+	renameBusy = func(err error) bool { return errors.Is(err, held) }
+	for _, c := range []struct {
+		name  string
+		fails int
+		err   error
+		calls int
+		code  BlockCode
+	}{
+		{"held twice", 2, held, 3, BlockOK},
+		{"another error", 1, errors.New("disk full"), 1, BlockStateError},
+		{"held throughout", 99, held, 5, BlockStateError},
+	} {
+		n := 0
+		renameFile = func(from, to string) error {
+			n++
+			if n <= c.fails {
+				return c.err
+			}
+			return os.Rename(from, to)
+		}
+		err := blockRateCheck(context.Background(), net.ParseIP("203.0.113.1"), time.Now())
+		if codeOf(err) != c.code || n != c.calls {
+			t.Errorf("%s: %v after %d tries", c.name, err, n)
+		}
 	}
 }
