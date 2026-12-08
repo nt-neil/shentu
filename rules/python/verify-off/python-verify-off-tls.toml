@@ -9,7 +9,7 @@ sources = []
 sinks = [
   "ssl._create_unverified_context(",
   ".get(", ".post(", ".put(", ".patch(", ".delete(", ".head(", ".options(", ".request(", ".stream(",
-  ".Client(", ".AsyncClient(", "TCPConnector(", ".TCPConnector(", ".ws_connect(",
+  ".Client(", ".AsyncClient(", ".HTTPTransport(", ".AsyncHTTPTransport(", "TCPConnector(", ".TCPConnector(", ".ws_connect(",
   ".PoolManager(", "PoolManager(",
   ".set_option(",
   ".verify = False", ".verify_mode = ssl.CERT_NONE",
@@ -41,9 +41,10 @@ when = ["ssl=False", "verify_ssl=False"]
 receiver_from = ["aiohttp"]
 receiver_names = ["session", "_session", "http_session", "client_session", "aiohttp_session"]
 
-# httpx clients: verify=False only; ssl=False on another library's Client may mean no TLS at all.
+# httpx clients and transports (Client(transport=httpx.HTTPTransport(verify=False)) reports the
+# transport): verify=False only; ssl=False on another library's Client may mean no TLS at all.
 [[args]]
-sinks = [".Client(", ".AsyncClient("]
+sinks = [".Client(", ".AsyncClient(", ".HTTPTransport(", ".AsyncHTTPTransport("]
 when = ["verify=False"]
 when_at = "top"
 
@@ -63,13 +64,21 @@ when = ["cert_reqs='CERT_NONE'", "cert_reqs=\"CERT_NONE\"", "cert_reqs=ssl.CERT_
 sinks = [".set_option("]
 when = ["OPT_X_TLS_NEVER", "OPT_X_TLS_ALLOW"]
 
-
 # The same switch set on a requests session after it is made: only on a session requests made, or
 # one named as a session (another object's .verify, a form field or a setting, is not reported).
 [[args]]
 sinks = [".verify = False"]
 receiver_from = ["requests"]
 receiver_names = ["session", "_session", "http_session", "sess"]
+
+[[samples]]
+kind = "vulnerable"
+note = "an httpx transport that verifies nothing, given to a client"
+code = '''
+import httpx
+client = httpx.Client(transport=httpx.HTTPTransport(verify=False, retries=2))
+'''
+
 [[samples]]
 kind = "vulnerable"
 note = "a file downloaded over a context that checks no certificate"

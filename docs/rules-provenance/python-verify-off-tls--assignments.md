@@ -26,6 +26,14 @@ Kind: precision
   missed or wrongly counted (the engine's wording, #370). A tuple assignment and a name bound by
   `with` are read since #381 (integ 818b3d58); two samples check the tuple form.
 
+## Review
+- Round 1 (7b430d99): B0 N1 S2. `when_at = "top"` had stopped reporting
+  `httpx.Client(transport=httpx.HTTPTransport(verify=False))`, a check truly turned off: the
+  transports (`.HTTPTransport(`, `.AsyncHTTPTransport(`) are now sinks of the httpx block, with a
+  sample; `json=dict(verify=False)` is still not reported (N-410-1). The known issue went back
+  next to the receiver one (S-410-1); rules/README's `receiver_from` no longer says the last name of
+  a tuple assignment takes the whole right side (S-410-2).
+
 ## Probes
 The rule's samples, on #367's head 057af12d and on this change:
 
