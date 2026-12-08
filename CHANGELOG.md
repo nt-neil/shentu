@@ -58,7 +58,8 @@ Chinese for the zh-TW pages; keep the two in step.
   (a link loop) is said unreadable. Known issue: with the `Z` flag taken out of newsyslog.conf,
   the turned-over file is plain text (`authlog.0`), which is not read (OpenBSD's default has `Z`).
 - A gzip log is read up to 256 MB unpacked; past that, what was read counts and the result is
-  partial. `log_search` then gives the matches found in the first 256 MB and says the rest of
+  partial. The line cut there is dropped, not read as a line: half of it could name another
+  address, or count an sshd event from half its line. `log_search` then gives the matches found in the first 256 MB and says the rest of
   the file was not searched. A gzip file read while recording a fixture is kept as its text, masked; before, its
   compressed bytes were kept, which the masking could not reach.
 - OpenBSD: `package_vulns` lists the errata out for the release but not installed (`syspatch -c`)

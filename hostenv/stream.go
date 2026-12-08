@@ -272,24 +272,49 @@ func gunzipCap(z io.Reader) io.Reader {
 	return &capReader{r: z, left: MaxGunzipBytes, max: MaxGunzipBytes}
 }
 
+// capReader passes on whole lines only: the text after the last newline
+// waits until the file is known to end there (EOF). A cut, or any other
+// error, drops it: half a line cut at the bound (S-408-4) could read as
+// another address, or count an event from half its line. A line longer
+// than MaxLineBytes is passed on as is, for the scanner to refuse.
 type capReader struct {
 	r         io.Reader
 	left, max int64
+	pend, buf []byte
+	err       error
 }
 
 func (c *capReader) Read(p []byte) (int, error) {
-	if c.left <= 0 {
-		if n, _ := io.ReadFull(c.r, make([]byte, 1)); n > 0 {
-			return 0, fmt.Errorf("%w: unpacks to more than %d bytes", ErrTruncated, c.max)
+	for {
+		if i := bytes.LastIndexByte(c.pend, '\n'); i >= 0 || len(c.pend) > MaxLineBytes || c.err == io.EOF && len(c.pend) > 0 {
+			if i < 0 || len(c.pend) > MaxLineBytes || c.err == io.EOF {
+				i = len(c.pend) - 1
+			}
+			n := copy(p, c.pend[:i+1])
+			c.pend = c.pend[n:]
+			return n, nil
 		}
-		return 0, io.EOF
+		if c.err != nil {
+			c.pend = nil // the half line before a cut or an error
+			return 0, c.err
+		}
+		if c.left <= 0 {
+			c.err = io.EOF
+			if n, _ := io.ReadFull(c.r, make([]byte, 1)); n > 0 {
+				c.err = fmt.Errorf("%w: unpacks to more than %d bytes", ErrTruncated, c.max)
+			}
+			continue
+		}
+		if c.buf == nil {
+			c.buf = make([]byte, 32<<10)
+		}
+		n, err := c.r.Read(c.buf[:min(int64(len(c.buf)), c.left)])
+		c.left -= int64(n)
+		c.pend = append(c.pend, c.buf[:n]...)
+		if err != nil {
+			c.err = err
+		}
 	}
-	if int64(len(p)) > c.left {
-		p = p[:c.left]
-	}
-	n, err := c.r.Read(p)
-	c.left -= int64(n)
-	return n, err
 }
 
 // Recorder streams through the inner Source and keeps at most
@@ -322,14 +347,16 @@ func gunzipText(gz []byte, rerr error) ([]byte, error) {
 	}
 	var out bytes.Buffer
 	_, err = io.Copy(&out, io.LimitReader(z, MaxFileBytes))
+	// cut: whole lines only (S-408-4), the replay reads no half line
+	whole := func() []byte { b := out.Bytes(); return b[:bytes.LastIndexByte(b, '\n')+1] }
 	switch {
 	case err != nil && rerr == nil:
-		return out.Bytes(), err
+		return whole(), err
 	case rerr != nil:
-		return out.Bytes(), ErrTruncated
+		return whole(), ErrTruncated
 	}
 	if n, _ := io.ReadFull(z, make([]byte, 1)); n > 0 {
-		return out.Bytes(), ErrTruncated
+		return whole(), ErrTruncated
 	}
 	return out.Bytes(), nil
 }
