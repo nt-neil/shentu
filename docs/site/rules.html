@@ -2110,10 +2110,10 @@ def rows(path):
     with open(path, &#34;rb&#34;) as f:
         tree = etree.parse(f)
     return tree.findall(&#34;row&#34;)</code></pre></div>
-      <div class="sample good-s"><h3 class="good">Fixed</h3><p class="note">a parser built in the call with entity resolution off</p><pre><code>from lxml import etree
+      <div class="sample good-s"><h3 class="good">Fixed</h3><p class="note">lxml.html parses with the HTML parser, which loads no external entity</p><pre><code>import lxml.html
 
-def load(src):
-    return etree.parse(src, parser=etree.XMLParser(resolve_entities=False, no_network=True))</code></pre></div>
+def links(page):
+    return lxml.html.fromstring(page).xpath(&#34;//a/@href&#34;)</code></pre></div>
     </div>
     <p class="fix"><strong>Fix</strong> Before lxml 5.0 a parser resolves external entities unless told not to; lxml 5.0 changed the default to internal entities only. Parse untrusted XML with defusedxml.lxml, or pass XMLParser(resolve_entities=False, no_network=True) whatever the lxml version.</p>
   </details>

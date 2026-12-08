@@ -64,6 +64,23 @@ The rule's samples, on base 494a32c1 and on this change:
 - Commander: the choice of row 7, the cases as rule source, the neutral samples asked for (a parser
   given in the call, defusedxml, a parser assigned first), the reference tier, the fix wording.
 
+## Review
+- Round 1 (40991a39): B0 N1 S2. lxml's HTML parser loads no external entity, and it was reported
+  (N-411-1):
+  - `sanitizers = ["lxml.html"]`: a receiver made by lxml.html is not lxml's XML parsing
+    (`lxml.html.fromstring`, `lxml.html.parse`, `import lxml.html as LH`), as the rules README
+    says of `receiver_from`.
+  - `unless` takes `etree.HTMLParser()`, `HTMLParser()` and `lxml.etree.HTMLParser()`: another
+    fragment than an option must be a whole argument, so an HTML parser given by place without
+    options is not reported, nor one stored first (`p = etree.HTMLParser(); etree.parse(f, p)`).
+  - Probed: these 8 forms are no longer reported; `from lxml import html as lhtml` and
+    `etree.HTMLParser(encoding='utf-8')` by place still are (known issues). `etree.parse`,
+    `lxml.etree.parse`, `objectify.fromstring`, `XMLParser(recover=True)` and
+    `etree.parse(f, etree.XMLParser())` are still reported. Two safe samples hold the change.
+  - The CHANGELOG no longer says "with no parser": the default XML parser.
+- S-411-1 and S-411-2 (iterparse, a bare `fromstring` from-import, `parser=None`, `'<a/>'.encode()`,
+  `load_dtd=True` reported by both rules) are known issues.
+
 ## Measurement
 VM A/B (12-07, base 494a32c1, head 262cada1): cves, holdout and cves-ts caught unchanged (the rule
 is reference); both cases caught (reference), neither reported in its fixed release; E7 identical.

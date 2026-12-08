@@ -389,8 +389,10 @@ Chinese for the zh-TW pages; keep the two in step.
   new bench case, nukeviet (CVE-2026-61832), caught.
 - cvebench: a github case may be PHP, for a project whose releases Packagist does not hold.
 - Rules: `python-xxe-lxml-default-parser` (`xxe`, CWE-611, tier `reference`): lxml's `parse`,
-  `fromstring` and `XML` with no parser, and `XMLParser`, where the code does not say how to treat
-  entities (no `resolve_entities=`). Before lxml 5.0 such a parser resolves external entities; lxml
+  `fromstring` and `XML` with the default XML parser, and `XMLParser`, where the code does not say how
+  to treat entities (no `resolve_entities=`). An HTML parser loads no external entity, so
+  `lxml.html` (`lxml.html.fromstring`, `lxml.html.parse`) and a call given `parser=` or
+  `etree.HTMLParser()` are not reported. Before lxml 5.0 such a parser resolves external entities; lxml
   5.0 changed the default to internal entities only, and the rule cannot tell which lxml a project
   runs, hence the reference tier. A receiver that is not lxml's (the standard library's ElementTree,
   defusedxml's wrapper) is not reported, nor is a document written out in the call as a string to
@@ -476,6 +478,13 @@ Chinese for the zh-TW pages; keep the two in step.
 - `python-xxe-lxml-default-parser` does not report `XMLParser(resolve_entities=x)` whatever `x` is:
   a name or a parameter that is `True` at run time (`def load(p, resolve=True)`) is not reported,
   and `python-xxe-parser-entities` reports only `True` written in the call.
+- `python-xxe-lxml-default-parser` reports `lxml.html` imported under another name
+  (`from lxml import html as lhtml`, then `lhtml.fromstring(s)`) and an HTML parser with options given
+  by place (`etree.fromstring(s, etree.HTMLParser(encoding='utf-8'))`). It does not report
+  `etree.iterparse(f)`, `fromstring(s)` after `from lxml.etree import fromstring`, or
+  `parse(src, parser=None)` (the default parser). It reports a document made from a string written
+  out (`'<a/>'.encode()`), and `XMLParser(load_dtd=True)` once more on the line
+  `python-xxe-parser-entities` reports.
 - `python-xxe-lxml-default-parser` reports a document written out as adjacent strings
   (`etree.XML('<a>' '</a>')`): only one string is read as written out.
 - `block_ip` on Windows checks that Windows Firewall is on and that group policy does not ignore local

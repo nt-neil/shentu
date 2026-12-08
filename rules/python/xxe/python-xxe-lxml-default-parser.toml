@@ -7,24 +7,29 @@ tier = "reference"
 title = "XML parsed with lxml without turning entity resolution off (external entities are resolved before lxml 5.0)"
 sources = []
 sinks = [".parse(", ".fromstring(", ".XML(", ".XMLParser("]
-sanitizers = []
+# lxml.html parses with libxml2's HTML parser, which loads no external entity: a receiver made by
+# lxml.html (lxml.html.fromstring, import lxml.html as LH) is not lxml's XML parsing. An alias
+# imported from lxml (from lxml import html as lhtml) is not seen as lxml.html: a known issue.
+sanitizers = ["lxml.html"]
 fix = "Before lxml 5.0 a parser resolves external entities unless told not to; lxml 5.0 changed the default to internal entities only. Parse untrusted XML with defusedxml.lxml, or pass XMLParser(resolve_entities=False, no_network=True) whatever the lxml version."
 refs = ["CVE-2020-29128", "CVE-2020-10799"]
 
 # parse, fromstring and XML with lxml's default parser: no parser given, or one built in the call
-# that does not say how to treat entities.
+# that does not say how to treat entities. An HTML parser loads no external entity: given by name
+# (parser=...) or as a whole argument written without options (etree.HTMLParser()), it is not
+# reported; HTMLParser(encoding=...) passed by place still is (a known issue).
 [[args]]
 sinks = [".fromstring(", ".XML("]
 arg = 1   # the document; a string written out in the call cannot bring in an external entity
 # (known issue: Python's adjacent strings, 'a' 'b', are not read as one written out yet)
 not_literal = true
-unless = ["resolve_entities=", "parser="]
+unless = ["resolve_entities=", "parser=", "etree.HTMLParser()", "HTMLParser()", "lxml.etree.HTMLParser()"]
 receiver_from = ["lxml"]   # a receiver lxml made: not ElementTree, defusedxml or another parser
 
 # parse's first argument is a file or a URL, not the document: a name written out is still read
 [[args]]
 sinks = [".parse("]
-unless = ["resolve_entities=", "parser="]
+unless = ["resolve_entities=", "parser=", "etree.HTMLParser()", "HTMLParser()", "lxml.etree.HTMLParser()"]
 receiver_from = ["lxml"]
 
 # a parser built without saying how to treat entities: resolve_entities given any value is the
@@ -33,6 +38,26 @@ receiver_from = ["lxml"]
 sinks = [".XMLParser("]
 unless = ["resolve_entities="]
 receiver_from = ["lxml"]   # a receiver lxml made: not ElementTree, defusedxml or another parser
+
+[[samples]]
+kind = "safe"
+note = "lxml.html parses with the HTML parser, which loads no external entity"
+code = '''
+import lxml.html
+
+def links(page):
+    return lxml.html.fromstring(page).xpath("//a/@href")
+'''
+
+[[samples]]
+kind = "safe"
+note = "an HTML parser given by place"
+code = '''
+from lxml import etree
+
+def title(page):
+    return etree.fromstring(page, etree.HTMLParser()).findtext(".//title")
+'''
 
 [[samples]]
 kind = "vulnerable"
