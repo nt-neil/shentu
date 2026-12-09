@@ -38,7 +38,6 @@ jobs:
         shell: pwsh
     env:
       ACC_PY: python
-      PYTHONUTF8: "1" # the fakes' logs: the runner's default code page (cp1252) failed on non-ASCII (12-09)
     steps:
       - name: keep LF line endings
         run: git config --global core.autocrlf false

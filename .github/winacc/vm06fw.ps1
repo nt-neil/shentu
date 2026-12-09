@@ -43,7 +43,7 @@ monthly_tokens = 2000000
 $os = Get-CimInstance Win32_OperatingSystem
 if ($only.Count) { sum "trial: only $($only -join ',')" }
 sum "os: $($os.Caption) build $($os.BuildNumber) $env:PROCESSOR_ARCHITECTURE user $env:USERNAME start $(Get-Date -Format s) shentu sha $((Get-FileHash $B -Algorithm SHA256).Hash.Substring(0,16).ToLower()) (commit $(Get-Content "$A\commit.txt"))"
-$fl = Start-Process -FilePath $PY -ArgumentList '-I', "$A\fakellm06fw.py", '18767', "$O\ev\llm.jsonl" -PassThru -WindowStyle Hidden -RedirectStandardError "$O\ev\fakellm.err"
+$fl = Start-Process -FilePath $PY -ArgumentList '-I', '-X', 'utf8', "$A\fakellm06fw.py", '18767', "$O\ev\llm.jsonl" -PassThru -WindowStyle Hidden -RedirectStandardError "$O\ev\fakellm.err"
 Start-Sleep 3
 sum "fake model pid $($fl.Id): $((Invoke-WebRequest -UseBasicParsing http://127.0.0.1:18767/v1/models).Content)"
 

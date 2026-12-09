@@ -57,9 +57,9 @@ $pids = @()
 function bg($file, $argv, $tag) { $p = Start-Process -FilePath $file -ArgumentList $argv -PassThru -WindowStyle Hidden -RedirectStandardError "$O\ev\$tag.err" -RedirectStandardOutput "$O\ev\$tag.out"; $script:pids += $p.Id; sum "started $tag pid $($p.Id)"; $p }
 wr "$A\proposals.txt" '203.0.113.40 203.0.113.41'
 wr "$A\tg-policy" 'y'
-bg $PY @('-I', "$A\fakellm052r.py", '18766', "$O\ev\llm-bot.jsonl", "$A\proposals.txt") 'fakellm-bot' | Out-Null
-bg $PY @('-I', "$A\fakellm06fw.py", '18767', "$O\ev\llm-chat.jsonl") 'fakellm-chat' | Out-Null
-bg $PY @('-I', "$A\tgfake06w.py") 'tgfake' | Out-Null
+bg $PY @('-I', '-X', 'utf8', "$A\fakellm052r.py", '18766', "$O\ev\llm-bot.jsonl", "$A\proposals.txt") 'fakellm-bot' | Out-Null
+bg $PY @('-I', '-X', 'utf8', "$A\fakellm06fw.py", '18767', "$O\ev\llm-chat.jsonl") 'fakellm-chat' | Out-Null
+bg $PY @('-I', '-X', 'utf8', "$A\tgfake06w.py") 'tgfake' | Out-Null
 Start-Sleep 3
 
 # ---------- X1 IIS W3C log, trusted ACL, a sink on the surface -> verified L2 group
