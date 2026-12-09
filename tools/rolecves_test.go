@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -108,6 +109,7 @@ func TestRoleCVEs(t *testing.T) {
 		seen             bool
 		unchecked        string // in role_cves_unchecked
 		kev              bool   // the CVE on the KEV list
+		detail           string // in the finding's detail
 		err              string // msrcVulns fails (not checked)
 	}{
 		{name: "2016 before", build: "14393", ubr: "9781", svcs: dns, files: withAnchors, sev: "critical", kb: "KB5134786", seen: true},
@@ -124,6 +126,8 @@ func TestRoleCVEs(t *testing.T) {
 		{name: "anchors in UTF-16BE", build: "20348", ubr: "5773", svcs: dns, files: utf16([]byte{0xFE, 0xFF}, true), sev: "critical", kb: "KB5133464", seen: true},
 		{name: "anchors in UTF-8 with a mark", build: "20348", ubr: "5773", svcs: dns, files: map[string]string{anchors: "\xEF\xBB\xBF" + ds}, sev: "critical", kb: "KB5133464", seen: true},
 		{name: "on the KEV list: alerted as exploited only", build: "20348", ubr: "5773", svcs: dns, kev: true},
+		{name: "anchors past what is read", build: "20348", ubr: "5773", svcs: dns, files: map[string]string{anchors: strings.Repeat("; x\n", hostenv.MaxFileBytes/4+1) + ds},
+			sev: "warning", kb: "KB5133464", detail: "has no trust anchor in the first " + strconv.Itoa(hostenv.MaxFileBytes) + " bytes read (the rest not read)"},
 		{name: "no DNS role", build: "20348", ubr: "5773", svcs: dns[:1]},
 		{name: "services unreadable", build: "20348", ubr: "5773", svcErr: errors.New("access denied"), unchecked: "cannot be told (the service list: access denied)"},
 		{name: "version unreadable", svcs: dns, err: "cannot tell"},
@@ -169,6 +173,9 @@ func TestRoleCVEs(t *testing.T) {
 			if g.CVE != "CVE-2026-122851" || g.Severity != c.sev || g.KB != c.kb || g.Seen != c.seen || g.Rated != "Important" || g.Role != "DNS Server" ||
 				!strings.Contains(g.Detail, `HKLM\SYSTEM\CurrentControlSet\Services\DNS (running)`) {
 				t.Errorf("finding %+v, want %s %s seen=%v", g, c.sev, c.kb, c.seen)
+			}
+			if !strings.Contains(g.Detail, c.detail) {
+				t.Errorf("detail %q, want %q", g.Detail, c.detail)
 			}
 		})
 	}
