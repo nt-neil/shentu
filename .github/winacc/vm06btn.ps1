@@ -96,13 +96,14 @@ sum "bot.json: can_act=$((Get-Content "$ST\bot.json" -Raw | ConvertFrom-Json).ca
 function tg($path) { (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8099/ctl/$path").Content }
 function sent { if (Test-Path "$O\tg-sent.jsonl") { @(lines "$O\tg-sent.jsonl" | ForEach-Object { $_ | ConvertFrom-Json }) } else { @() } }
 function since($n) { @(sent | Select-Object -Skip $n) }
-function waitfor($n, [scriptblock]$pred, $secs) { $t0 = Get-Date; while (((Get-Date) - $t0).TotalSeconds -lt $secs) { $m = @(since $n | Where-Object $pred); if ($m.Count) { return $m }; Start-Sleep 2 }; @() }
+# ,$m: Windows PowerShell 5.1 unrolls a one-message array, and a lone PSCustomObject there has no Count
+function waitfor($n, [scriptblock]$pred, $secs) { $t0 = Get-Date; while (((Get-Date) - $t0).TotalSeconds -lt $secs) { $m = @(since $n | Where-Object $pred); if ($m.Count) { return ,$m }; Start-Sleep 2 }; ,@() }
 function rule($ip) { [bool](Get-NetFirewallRule -Name ('Shentu-Block-' + ($ip -replace ':', '-')) -ErrorAction SilentlyContinue) }
 function chat($tag, $text) { $env:SHENTU_CONFIG = "$W\c-chat.toml"; [IO.File]::WriteAllText("$O\ev\$tag.in", "y`r`n", [Text.Encoding]::ASCII); $co = (cmd /c "`"$B`" chat `"$text`" < `"$O\ev\$tag.in`" 2>&1" | Out-String); $env:SHENTU_CONFIG = "$W\c.toml"; wr "$O\ev\$tag.out" $co; $co }
 
 # ---------- X2 a Telegram request dispatches an attack sub-agent: its proposals come as buttons
 if (want 'X2') {
-$n = (sent).Count
+$n = @(sent).Count
 tg "say?text=$([uri]::EscapeDataString('role=attack ip=203.0.113.40 look at this address'))" | Out-Null
 $m = waitfor $n { @($_.buttons | Where-Object { $_ -match '^d[0-9a-f]{12}:b\d+$' }).Count -ge 2 } 180
 $btn = @(); if ($m.Count) { $btn = @($m[-1].buttons | Where-Object { $_ -match '^d[0-9a-f]{12}:b\d+$' }) }
@@ -111,7 +112,7 @@ res 'X2' ($btn.Count -eq 2) "proposal buttons: $($btn -join ' ') ($((Get-Content
 }
 # ---------- X3 the first button (.40): blocked from Telegram, counted 1 of 2
 if (want 'X3') {
-$n = (sent).Count; tg "press?data=$($btn[0])" | Out-Null
+$n = @(sent).Count; tg "press?data=$($btn[0])" | Out-Null
 $m = waitfor $n { $_.text -match '203\.0\.113\.40' -and $_.text -match 'Blocked|blocked' } 120
 wr "$O\ev\x3-tg.json" (since $n | ConvertTo-Json -Depth 6)
 res 'X3' ((rule '203.0.113.40') -and $m.Count) "button 1: rule .40=$(rule '203.0.113.40'), reply: $(($m | Select-Object -Last 1).text)"
@@ -123,7 +124,7 @@ res 'X4' (rule '203.0.113.51') "shentu chat .51: rule=$(rule '203.0.113.51')"
 }
 # ---------- X5 the second button (.41): refused past block_max_per_hour, nothing made
 if (want 'X5') {
-$n = (sent).Count; tg "press?data=$($btn[1])" | Out-Null
+$n = @(sent).Count; tg "press?data=$($btn[1])" | Out-Null
 $m = waitfor $n { $_.text -match 'block_rate_limit' } 120
 wr "$O\ev\x5-tg.json" (since $n | ConvertTo-Json -Depth 6)
 $log = @(lines "$ST\log.jsonl" | Where-Object { $_ -match 'block_max_per_hour' })
@@ -133,7 +134,7 @@ res 'X5' ($m.Count -and $again -and -not (rule '203.0.113.41') -and $log.Count) 
 }
 # ---------- X5b the same button again: refused for the cap again (not "no longer works"), nothing made, nothing counted
 if (want 'X5b') {
-$n = (sent).Count; tg "press?data=$($btn[1])" | Out-Null
+$n = @(sent).Count; tg "press?data=$($btn[1])" | Out-Null
 $m = waitfor $n { $_.text -match 'block_rate_limit|no longer works' } 120
 wr "$O\ev\x5b-tg.json" (since $n | ConvertTo-Json -Depth 6)
 res 'X5b' ($m.Count -and $m[-1].text -match 'block_rate_limit' -and -not (rule '203.0.113.41')) "button 2 again: rule .41=$(rule '203.0.113.41'), reply: $(($m | Select-Object -Last 1).text)"

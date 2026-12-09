@@ -4,7 +4,10 @@
 #        uninstall from Program Files (S1), no rule outside group Shentu touched (N1). B1-B4 and U1 passed
 #        on the mini's VM on 12-09; L1 (the SSH peer refused) needs an SSH peer and waits for the VM.
 # - btn: block_ip from a Telegram proposal button and [tools] block_max_per_hour (X1-X7, X5b), with a fake
-#        Telegram Bot API, fake models and a hand-written IIS log; no IIS installed.
+#        Telegram Bot API, fake models and a hand-written IIS log.
+#        Runner only (a throwaway machine; never done on a VM or a real host): the runners come with IIS, so
+#        the btn job installs IIS's HTTP Logging role service (below), and the kit sets the runner's
+#        applicationHost.config aside for its own site and puts it back at the end.
 # Fakes only: the model key and the Telegram token are random strings made on the runner, written nowhere.
 # Long (the expiry items wait minutes): by hand, or on a PR into integ that changes the kits or the code
 # they test. Public repo: the runners are free.
@@ -63,8 +66,8 @@ jobs:
           & $env:ACC_PY --version
           # what a line piped from Windows PowerShell 5.1 reaches a program as (the kits answer from a file instead)
           powershell -NoProfile -Command "'y' | & $env:ACC_PY -c 'import sys; print(repr(sys.stdin.buffer.read()))'"
-      # GitHub's runners have IIS without its HTTP Logging role service; Shentu then reads no IIS log, as it should
-      # (IIS writes none). The btn kit's X1 needs one, so the role service is installed, as windows.yml's IIS test does.
+      # Runner only. GitHub's runners have IIS without its HTTP Logging role service; Shentu then reads no IIS log,
+      # as it should (IIS writes none). The btn kit's X1 needs one, so the role service is installed here.
       - name: IIS HTTP Logging (btn)
         if: ${{ matrix.kit == 'btn' }}
         run: |
