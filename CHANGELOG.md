@@ -556,6 +556,14 @@ Chinese for the zh-TW pages; keep the two in step.
   `request.json(`) in `python-open-redirect-redirect`, `python-path-traversal-send-file` and
   `python-xss-response`. A request value of these kinds that reaches the rule's sink is now
   reported where another request value already was.
+- Attack detection has signatures for CVE-2026-142748 (MSRC: .NET Framework remote code execution,
+  CVSS 9.8, no account needed; listed as not exploited and not publicly disclosed). The request is one
+  GET whose URL carries it all; IIS's W3C log keeps three-dot segments (`/.../`), U+2028 and, with a
+  cookieless token, a `?\` left in the stem. A segment of three or more dots with U+2028 or U+2029
+  matches, and two such segments with `\..\` in the query or `?\` in the stem. Alerts only on a host whose surface has
+  CVE-2026-142748, at L2. The log lines the tests use are what IIS wrote on GitHub's Windows Server
+  2022 and 2025 runners for URL shapes sent to 127.0.0.1. A request HTTP.sys drops before IIS (the
+  longest one did) is logged only in HTTP.sys's error log, which detect does not read.
 
 ### Upgrade notes
 
