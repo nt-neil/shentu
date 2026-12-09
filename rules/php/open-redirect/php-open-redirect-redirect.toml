@@ -17,13 +17,13 @@ refs = ["CVE-2018-19790"]
 sinks = ["wp_redirect(", "Location:", "redirect()->to(", "redirect()->away(", "Redirect::to(", "Redirect::away("]
 leading = true
 
-# CakePHP's redirect(['action' => 'edit', $id]) and Laravel's redirect() take
-# an array as a route of the application, not a URL.
+# redirect($url, ...): the URL is the first argument in every framework
+# (Laravel, CakePHP, Joomla, CodeIgniter); a later one is a status or a
+# message ($this->redirect($url, 'success', $message)).
 [[args]]
 sinks = ["redirect(", "->redirect("]
 arg = 1
 leading = true
-not_array = true
 
 [[samples]]
 kind = "vulnerable"
@@ -127,12 +127,22 @@ values = ["INPUT_GET", "INPUT_POST", "INPUT_COOKIE"]
 
 [[samples]]
 kind = "safe"
-note = "an array is a route of the application (CakePHP), not a URL"
+note = "the input is a message added to a fixed URL, not the URL"
 code = '''
 <?php
-public function save()
+public function confirm()
 {
-    $id = $_GET['id'];
-    return $this->redirect(['action' => 'edit', $id]);
+    $this->redirect(home_url('/account/'), 'success', $_GET['message']);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a CakePHP route array whose _host comes from the request"
+code = '''
+<?php
+public function go()
+{
+    return $this->redirect(['_host' => $_GET['host'], 'action' => 'index']);
 }
 '''

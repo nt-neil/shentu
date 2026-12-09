@@ -15,7 +15,6 @@ refs = ["CVE-2026-31819", "CVE-2024-21641"]
 [[args]]
 arg = 1
 leading = true
-not_array = true   # $this->redirect(['action' => 'edit', $id]): a CakePHP route, not a URL
 
 [[samples]]
 kind = "vulnerable"
@@ -124,16 +123,5 @@ function handle(ServerRequestInterface $request): ResponseInterface {
         $to = '/';
     }
     return new RedirectResponse($to);
-}
-'''
-
-[[samples]]
-kind = "safe"
-note = "an array is a CakePHP route, not a URL"
-code = '''
-<?php
-public function save(Request $request)
-{
-    return $this->redirect(['action' => 'edit', $request->query->get('id')]);
 }
 '''
