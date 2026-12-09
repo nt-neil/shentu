@@ -77,7 +77,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ### 已知問題
 
-- PHP：參數的型別是 interface 時，如果專案裡有兩個以上的類別實作它（`new class` 這種沒有名稱的類別也算）、沒有類別實作它、類別只實作 `extends` 它的另一個 interface，或 interface 寫在有多個 namespace 的檔案裡，對它呼叫的方法都不會追進去，方法裡的 sink 也不會因為這個呼叫而回報。
+- PHP：參數的型別是 interface 時，如果專案裡有兩個以上的類別實作它（`new class` 這種沒有名稱的類別也算）、沒有類別實作它、類別只實作 `extends` 它的另一個 interface，或 interface 寫在有多個 namespace 的檔案裡，對它呼叫的方法都不會追進去，方法裡的 sink 也不會因為這個呼叫而回報。`abstract` 類別、放在 `tests/` 或 `vendor/` 的類別、多個 namespace 檔案裡的類別，會算進「兩個以上」，但不會是被追進去的那一個；唯一那個類別的方法大到追不完時，也不追。
 - Python 的請求值換了名稱就讀不到：`from bottle import request as req` 之後的 `req.forms`，或 `rq = bottle.request` 之後的 `rq.query`，都不算 source。source 是照寫法比對，Flask（`from flask import request as r`）和其他框架也一樣。
 - Python 的 receiver 條件：檔案裡同一個名稱的每一次指定都算，不分函式、不分先後。一個函式裡的 `env = jinja2.Environment()` 會讓另一個函式的 `env` 也算成 Jinja 的 `Environment`，之後再寫 `env = Engine()` 也不算數。函式回傳的名稱，包括檔案自己定義的函式（`db = get_db()`、`with get_db() as db`、`db, n = get_db(), 0`）不算是 MongoDB 的 collection，所以 `python-nosqli-mongo-query` 不會報那裡的 `db.users.find_one(q)`。`mod.Class()` 一律算是其他類別的物件，包著規則認得的類別時也一樣：`session = aiohttp_retry.RetryClient()` 之後的 `session.get(u, ssl=False)` 不會依名稱回報。
 - `python-verify-off-tls` 讀不到經過 from-import 或 import 別名的呼叫（`from requests import get`、`import ssl as s`），也讀不到放在變數裡的選項（`requests.get(u, **opts)`）。aiohttp session 的 `ssl=False` 仍然在所有引數裡找（`session.post(u, json=dict(ssl=False))` 會報）。另外也讀不到：從參數、函式回傳拿到、名稱不同（`s`、`get_session()`）的 session 帶 `ssl=False`；urllib3 的 `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`。接收者是誰建立的（aiohttp 的 `ssl=False`、requests session 的 `.verify = False`）是從檔案裡的指派判斷，所以有些寫法會漏報或誤報：用索引取得的接收者（`sessions[k].verify = False`）、指派過不只一次的名稱（任何一次指派都算，不是看最後一次）、有型別註記的指派（`s: Session = requests.Session()`），以及指派運算式（`(s := requests.Session())`）。
