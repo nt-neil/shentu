@@ -57,7 +57,7 @@ sum "build $build.$ubr; MSRC fix $($fix[0]) KB$($fix[1]); installed KBs: $($kbs 
 $po = (& $B patrol -daily -dry-run 2>&1 | Out-String)
 wr "$O\ev\patrol.out" $po
 $alert = $po -match 'lacks the fix for CVE-2026-122851'
-$words = if ($anch) { 'it has DNSSEC trust anchors' } else { 'DNSSEC not confirmed' }
+$words = if ($anch) { 'it has DNSSEC trust anchors' } else { 'whether DNSSEC validation is on could not be confirmed' }
 $ok = $svc -and $fix -and $(if ($has) { -not $alert } else { $alert -and $po -match [regex]::Escape("$words. Install KB$($fix[1]).") })
 res 'D1' $ok "alert for CVE-2026-122851: $alert (want $(-not $has)); words: $words"
 res 'D2' ($po -notmatch 'Not checked for vulnerabilities' -and $po -notmatch 'Not checked for role-specific') "vulnerability check ran: $($po -notmatch 'Not checked for vulnerabilities'); role-specific checked: $($po -notmatch 'Not checked for role-specific')"

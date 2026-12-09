@@ -13,9 +13,10 @@ Chinese for the zh-TW pages; keep the two in step.
   2026): a Windows Server 2022 with the DNS Server role at build 20348.5773, short of KB5133464, gets
   an alert naming the KB to install; before, the fix was only counted among the missing updates, as
   only those on the CISA KEV list alerted. The alert is critical where the server has DNSSEC trust
-  anchors, and otherwise a warning saying DNSSEC is not confirmed. A server without the role gets
-  none; one whose services cannot be read is reported as not checked. Windows Server 2025's hotpatch
-  (KB5134633) counts as the fix.
+  anchors, and otherwise a warning saying whether DNSSEC validation is on could not be confirmed. A
+  server without the role gets none; one whose services cannot be read is reported as not checked.
+  Windows Server 2025's hotpatch (KB5134633) counts as the fix. A fix on the CISA KEV list alerts
+  once, as exploited.
 - Windows: failed logons are checked every patrol, as SSH logins are on Linux. The Security log's
   failed logons of the last hour give one alert per source address at `[patrol] ssh_threshold` (default
   10), each with its own cooldown, saying how they came (RDP, network logons such as file sharing) and

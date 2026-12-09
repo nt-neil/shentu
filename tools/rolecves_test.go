@@ -71,6 +71,8 @@ func TestRoleCVEs(t *testing.T) {
 			fmt.Fprint(w, decCVRF())
 		case "/kev":
 			fmt.Fprint(w, `{"vulnerabilities":[]}`)
+		case "/kev-listed":
+			fmt.Fprint(w, `{"vulnerabilities":[{"cveID":"CVE-2026-122851","vulnerabilityName":"Win DNS","dateAdded":"2026-12-10"}]}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -85,6 +87,18 @@ func TestRoleCVEs(t *testing.T) {
 	withAnchors := map[string]string{anchors: "; trust anchors\n. 3600 DS 20326 8 2 E06D44B80B8F1D39A95C0B0D7C65D08458E880409BBC683457104237C7F8EC8D\n"}
 	commented := map[string]string{anchors: "; . DS 20326 8 2 E06D\n"}
 	denied := map[string]string{anchors: "\x00denied"}
+	ds := "; trust anchors\r\n. 3600 DS 20326 8 2 E06D44B80B8F1D39A95C0B0D7C65D08458E880409BBC683457104237C7F8EC8D\r\n"
+	utf16 := func(bom []byte, be bool) map[string]string {
+		b := append([]byte{}, bom...)
+		for _, r := range ds {
+			if be {
+				b = append(b, byte(r>>8), byte(r))
+			} else {
+				b = append(b, byte(r), byte(r>>8))
+			}
+		}
+		return map[string]string{anchors: string(b)}
+	}
 	cases := []struct {
 		name, build, ubr string
 		svcs             []hostenv.WinService
@@ -93,6 +107,7 @@ func TestRoleCVEs(t *testing.T) {
 		sev, kb          string // "" for no finding
 		seen             bool
 		unchecked        string // in role_cves_unchecked
+		kev              bool   // the CVE on the KEV list
 		err              string // msrcVulns fails (not checked)
 	}{
 		{name: "2016 before", build: "14393", ubr: "9781", svcs: dns, files: withAnchors, sev: "critical", kb: "KB5134786", seen: true},
@@ -105,6 +120,10 @@ func TestRoleCVEs(t *testing.T) {
 		{name: "2025 after", build: "26100", ubr: "34029", svcs: dns},
 		{name: "2025 hotpatch", build: "26100", ubr: "33917", svcs: dns},
 		{name: "2025 past hotpatch, short of the update", build: "26100", ubr: "33950", svcs: dns, sev: "warning", kb: "KB5134635"},
+		{name: "anchors in UTF-16LE", build: "20348", ubr: "5773", svcs: dns, files: utf16([]byte{0xFF, 0xFE}, false), sev: "critical", kb: "KB5133464", seen: true},
+		{name: "anchors in UTF-16BE", build: "20348", ubr: "5773", svcs: dns, files: utf16([]byte{0xFE, 0xFF}, true), sev: "critical", kb: "KB5133464", seen: true},
+		{name: "anchors in UTF-8 with a mark", build: "20348", ubr: "5773", svcs: dns, files: map[string]string{anchors: "\xEF\xBB\xBF" + ds}, sev: "critical", kb: "KB5133464", seen: true},
+		{name: "on the KEV list: alerted as exploited only", build: "20348", ubr: "5773", svcs: dns, kev: true},
 		{name: "no DNS role", build: "20348", ubr: "5773", svcs: dns[:1]},
 		{name: "services unreadable", build: "20348", ubr: "5773", svcErr: errors.New("access denied"), unchecked: "cannot be told (the service list: access denied)"},
 		{name: "version unreadable", svcs: dns, err: "cannot tell"},
@@ -114,6 +133,10 @@ func TestRoleCVEs(t *testing.T) {
 			h := dnsHost{winRead: newWinRead(), build: c.build, ubr: c.ubr, svcs: c.svcs, svcErr: c.svcErr}
 			for k, v := range c.files {
 				h.files[k] = v
+			}
+			kevURL = srv.URL + "/kev"
+			if c.kev {
+				kevURL = srv.URL + "/kev-listed"
 			}
 			out, err := msrcVulns(context.Background(), srv.Client(), t.TempDir(), h)
 			if c.err != "" {
@@ -126,6 +149,9 @@ func TestRoleCVEs(t *testing.T) {
 				t.Fatal(err)
 			}
 			hits, _ := out["role_cves"].([]RoleCVE)
+			if ex, _ := out["actively_exploited"].([]Exploit); c.kev != (len(ex) == 1) {
+				t.Errorf("actively_exploited %+v, want the CVE: %v", ex, c.kev)
+			}
 			u, _ := out["role_cves_unchecked"].(string)
 			if c.unchecked == "" && u != "" || !strings.Contains(u, c.unchecked) {
 				t.Errorf("unchecked = %q, want %q", u, c.unchecked)
