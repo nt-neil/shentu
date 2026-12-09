@@ -28,12 +28,12 @@ Chinese for the zh-TW pages; keep the two in step.
   `ss`); otherwise it says they were not cut and why (no `ss`, `ss` could not check them after, or
   a kernel that cannot close them), in the Telegram reply too. An IPv6 address is given to `ss`
   in brackets.
+  Connections inside containers' own network namespaces are not cut.
 - `log_search` refusing a log because it is root's but sits in a folder another account owns (an
   nginx log folder made `www-data`'s, as on some older Debian hosts) now says which owners and how to
   read it: make the folder root's (`chown root`). That account could move a root file from elsewhere
   in its own tree into the folder, so such a file is still not read; a log owned by the folder's owner
   is read as before.
-  Connections inside containers' own network namespaces are not cut.
 - FreeBSD, a first step: host facts on FreeBSD 14 (platform, memory and load, pkg's packages,
   accounts, processes, listening sockets from `sockstat`, sshd's settings and authorized keys).
   Patches, services, pf and sign-in events are said not collected yet. There is no FreeBSD release
@@ -472,11 +472,21 @@ Chinese for the zh-TW pages; keep the two in step.
   entity; `parse('feed.xml')` is still reported, since the file may hold one. Two bench cases now cite it, petl (CVE-2020-29128) and
   svglib (CVE-2020-10799), both caught in the "with reference" columns, neither reported in its
   fixed release.
+- Python rules that read request values: Bottle's form values (`request.forms`) and its query and
+  form values merged (`request.params`) are a source of every rule that reads form values, and `request.query` (Bottle, aiohttp) of the nine that did not
+  read it yet. CVE-2026-77309 (NASA AIT-GUI: a posted script name joined to the script folder and
+  opened in a function `gevent.spawn` runs) is now reported at the file it opens.
 - Python, JavaScript: a sink written as a bare name (`text(`, `exec(`) no longer matches a call of a
   function the file defines itself under that name, at the top or inside another function, when the
   file does not also import the name, star-import a module (`from m import *`), or bind the name some
-  other way (`text = sqlalchemy.text`, `text, y = ...`, `text: object = ...`,
-  `const exec = util.promisify(cp.exec)`, a loop or `with` target): `def text(message)` that builds a tool's reply, then
+  other way (`text = sqlalchemy.text`, `text, y = ...`, `text: object = ...`, `(text := ...)`,
+  `const exec = util.promisify(cp.exec)`, a parameter, a loop or `with` target, `for k, text in`,
+  `for (const [k, exec] of ...)`) where the call can read it: at the top, in the calling function or
+  one around it, or (`global text`, a class attribute, JavaScript `exec = ...` with no declaration)
+  anywhere. A local of another function does not count (`text = resp.text`, `for text in rows`,
+  `let exec = 1`, a parameter `text` or `exec = 1`), nor a name only read: `cache[text] = 1`,
+  `def g(text): x = 1`, or `console.log(exec)` followed, with no semicolon, by `const y = 2` on the
+  next line. `def text(message)` that builds a tool's reply, then
   `text(f"job {job}")`, is not reported by `python-sqli-sqlalchemy-text`, nor `exec(...)` of a
   `function exec(c)` of the file by `js-cmdi-exec`. Such a call is followed into the function, so a
   sink inside it is reported there (`def text(m): return sqlalchemy.text(m)`). A method of that name
@@ -500,6 +510,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- Python, request values under another name are not read: `req.forms` after
+  `from bottle import request as req`, or `rq.query` after `rq = bottle.request`, is no source. A
+  source is matched as written, as for Flask (`from flask import request as r`) and the other
+  frameworks.
 - Python, the receiver conditions: every assignment of a name in the file counts, in any function and
   in any order: `env = jinja2.Environment()` in one function makes `env` a Jinja environment in
   another, and a later `env = Engine()` does not undo it. A name a function returns, also a function
@@ -692,9 +706,14 @@ Chinese for the zh-TW pages; keep the two in step.
 - Flask and Django: a parameter annotated `int` is left out as if the framework checked it; it
   passes the raw string.
 - Python: SQLAlchemy's `text(` written as a bare name is matched in a file that does not import
-  SQLAlchemy, and where the file both defines a function `text` and imports or otherwise binds the
-  name, or star-imports a module, even when the definition comes after (which one a call reaches
-  depends on scopes and order, which are not followed).
+  SQLAlchemy, and where the file both defines a function `text` and imports the name or
+  star-imports a module, or binds it otherwise where the call can read it, even when the
+  definition comes after (order is not followed). A class attribute `text` counts for the whole
+  file, and a block (`if`, a JavaScript `{ let exec }`) for the function around it.
+- JavaScript: a regular expression right after a `}` (`/{/.test(s)`) is read as a division, so a
+  lone brace in it can stretch a function's range over the top-level code after it; a binding there
+  (`var exec = cp.exec`) is then taken for the function's own, and a bare-name sink call before it
+  is not reported.
 - JavaScript: a name or path cut down to safe characters with a regular-expression replace
   (`s.replace(/[^a-z0-9-]/gi, '')`) is not read as cleaned: a path or other sink it reaches is still
   reported.

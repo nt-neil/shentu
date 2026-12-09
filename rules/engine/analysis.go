@@ -3,6 +3,7 @@ package engine
 import (
 	"maps"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -3157,7 +3158,7 @@ func (a *analysis) ownBareCall(t []Token, i int) bool {
 	if !a.py && !a.js || t[i].Kind != Ident || i > 0 && memberOp(false, t[i-1]) || a.b.hit {
 		return false
 	}
-	if _, ok := a.localIndex().Imports[t[i].Text]; ok || a.boundOtherwise(t[i].Text) {
+	if _, ok := a.localIndex().Imports[t[i].Text]; ok || a.boundOtherwise(t[i].Text, t[i].Line) {
 		return false
 	}
 	ff := a.flags().funcs // the first pass, before calls are followed, has no summaries
@@ -3171,69 +3172,229 @@ func (a *analysis) ownBareCall(t []Token, i int) bool {
 	return k != "" && hasBody(ff.byKey[k])
 }
 
-// boundOtherwise reports whether the file may bind name, in any scope, to
-// something other than a function it defines: an assignment whose value is
-// not a function literal (text = sqlalchemy.text, const exec =
-// util.promisify(cp.exec), text = lambda m: m), a loop or with/except
-// target, or (Python) a star import, which may bring the name in from the
-// module. Then a bare call of name may reach that value, and ownBareCall
-// leaves the sink to match, as before (N-415-1). A keyword argument
-// (f(text=x)) binds nothing.
-func (a *analysis) boundOtherwise(name string) bool {
+// boundOtherwise reports whether name may be bound, where the call of it at
+// line reads it, to something other than a function the file defines: an
+// assignment whose value is not a function literal (text = sqlalchemy.text,
+// const exec = util.promisify(cp.exec), text = lambda m: m), a parameter, a
+// loop, with or except target, or (Python) a star import, which may bring
+// the name in from the module. Then a bare call of name may reach that
+// value, and ownBareCall leaves the sink to match, as before (N-415-1). A
+// binding counts where its scope holds the call (S-415-2): one inside
+// another function (text = resp.text in a helper) does not reach a handler.
+// Where the extent is unsure it counts wider (fileScopes; a JavaScript name
+// assigned with no declaration counts for the whole file), and so does
+// every binding when the call is not found on its line as written. A
+// keyword argument (f(text=x)) binds nothing.
+func (a *analysis) boundOtherwise(name string, line int) bool {
 	fl := a.flags()
-	if b, ok := fl.otherBind[name]; ok {
-		return b
+	bs, ok := fl.otherBind[name]
+	if !ok {
+		bs = a.otherBindings(name)
+		if fl.otherBind == nil {
+			fl.otherBind = map[string][]int{}
+		}
+		fl.otherBind[name] = bs
 	}
-	t, b, depth := a.ftoks, false, 0
-	for j := 0; j < len(t) && !b; j++ {
-		switch {
-		case isOpen(t[j]):
-			depth++
-		case isClose(t[j]):
-			depth = max(0, depth-1)
-		case a.py && t[j].word("import") && j+1 < len(t) && t[j+1].op("*"):
-			b = true // from sqlalchemy import *
-		case t[j].Kind != Ident || t[j].Text != name || j > 0 && (memberOp(false, t[j-1]) || t[j-1].op("?.")):
-		case j > 0 && (t[j-1].word("as") || t[j-1].word("for")):
-			b = true // with open(p) as text, except E as text, for text in ...
-		case j+1 < len(t) && isAssignOp(t[j+1]) && !(a.py && depth > 0):
-			b = !fnValue(t[j+2:], a.js) // text = sqlalchemy.text; not f(text=x)
-		case j+1 < len(t) && (t[j+1].op(",") || t[j+1].op("]") || t[j+1].op(")")):
-			// text, y = sa.text, 1; [x, exec] = f(); (text, y) = ...: one of the targets
-			if k := laterAssign(t, j, depth, a.py); k >= 0 {
-				b = !fnValue(t[k+1:], a.js)
-			}
-		case j+1 < len(t) && t[j+1].op(":") && (a.py && depth == 0 && (j == 0 || t[j-1].Kind == Newline || t[j-1].Kind == Indent || t[j-1].Kind == Dedent) ||
-			a.js && j > 0 && (t[j-1].word("const") || t[j-1].word("let") || t[j-1].word("var"))):
-			// text: object = sa.text (Python), const exec: Fn = ... (TypeScript)
-			if k := laterAssign(t, j, depth, a.py); k >= 0 {
-				b = !fnValue(t[k+1:], a.js)
+	if len(bs) == 0 {
+		return false
+	}
+	t, fs := a.ftoks, a.scopes()
+	var at []int // the scopes of the calls of name on the line
+	for j := sort.Search(len(t), func(j int) bool { return t[j].Line >= line }); j < len(t) && t[j].Line == line; j++ {
+		if t[j].Kind == Ident && t[j].Text == name && j+1 < len(t) && t[j+1].op("(") && (j == 0 || !memberOp(false, t[j-1]) && !t[j-1].op("?.")) {
+			at = append(at, fs.at(j))
+		}
+	}
+	if len(at) == 0 {
+		return true
+	}
+	for _, b := range bs {
+		for _, s := range at {
+			if fs.within(s, b) {
+				return true
 			}
 		}
 	}
-	if fl.otherBind == nil {
-		fl.otherBind = map[string]bool{}
+	return false
+}
+
+// otherBindings returns the scopes (-1: the file) where the file binds name
+// to something other than a function it defines (boundOtherwise).
+func (a *analysis) otherBindings(name string) []int {
+	t, fs := a.ftoks, a.scopes()
+	var bs, open []int // open: the brackets open at t[j]
+	bind := func(j int, declared bool) {
+		if a.js && !declared {
+			bs = append(bs, -1) // exec = ...: whichever exec is in reach, up to the file's
+			return
+		}
+		bs = append(bs, fs.bindAt(j, name))
 	}
-	fl.otherBind[name] = b
-	return b
+	for j := 0; j < len(t); j++ {
+		switch {
+		case isOpen(t[j]):
+			open = append(open, j)
+		case isClose(t[j]):
+			if len(open) > 0 {
+				open = open[:len(open)-1]
+			}
+		case a.py && t[j].word("import") && j+1 < len(t) && t[j+1].op("*"):
+			bs = append(bs, -1) // from sqlalchemy import *
+		case t[j].Kind != Ident || t[j].Text != name || j > 0 && (memberOp(false, t[j-1]) || t[j-1].op("?.")):
+		case a.param(j, open):
+			bind(j, true)
+		case j > 0 && (t[j-1].word("as") || t[j-1].word("for")) || loopTarget(t, j, a.py):
+			bind(j, true) // with open(p) as text, except E as text, for text in ..., for k, text in ...
+		case a.py && j+1 < len(t) && t[j+1].op(":="):
+			bind(j, true) // (text := sa.text)
+		case j+1 < len(t) && isAssignOp(t[j+1]) && !(a.py && len(open) > 0):
+			if !fnValue(t[j+2:], a.js) {
+				bind(j, jsDeclared(t, j)) // text = sqlalchemy.text; not f(text=x)
+			}
+		case j+1 < len(t) && (t[j+1].op(",") || t[j+1].op("]") || t[j+1].op(")") || t[j+1].op("}")) && !a.subscript(t, open):
+			// text, y = sa.text, 1; [x, exec] = f(); (text, y) = ...: one of the targets
+			if k := laterAssign(t, fs.cl, j, len(open), a.py); k >= 0 && !fnValue(t[min(k+1, len(t)):], a.js) {
+				bind(j, jsDeclared(t, j))
+			}
+		case j+1 < len(t) && t[j+1].op(":") && (a.py && len(open) == 0 && (j == 0 || t[j-1].Kind == Newline || t[j-1].Kind == Indent || t[j-1].Kind == Dedent) ||
+			a.js && j > 0 && (t[j-1].word("const") || t[j-1].word("let") || t[j-1].word("var"))):
+			// text: object = sa.text (Python), const exec: Fn = ... (TypeScript)
+			if k := laterAssign(t, fs.cl, j+1, len(open), a.py); k >= 0 && !fnValue(t[min(k+1, len(t)):], a.js) {
+				bind(j, true)
+			}
+		}
+	}
+	return bs
+}
+
+// param reports whether t[j] is a parameter: of a def, lambda, function,
+// method or arrow function, or a JavaScript catch clause, open the brackets
+// open at it, its own (destructured) pattern included.
+func (a *analysis) param(j int, open []int) bool {
+	t := a.ftoks
+	if j == 0 || j+1 < len(t) && (t[j+1].op("(") || t[j+1].op(".") || t[j+1].op("?.")) {
+		return false
+	}
+	if a.js && j+1 < len(t) && t[j+1].op("=>") {
+		return true // exec => ...
+	}
+	if p := t[j-1]; !(p.op("(") || p.op(",") || p.op("*") || p.op("**") || p.op("...") || p.op("[") || p.op("{")) && !(a.py && p.word("lambda")) {
+		return false
+	}
+	if a.py {
+		for k := j - 1; k >= max(0, j-backCap) && (t[k].Kind == Ident || t[k].op(",") || t[k].op("*") || t[k].op("**")); k-- {
+			if t[k].word("lambda") {
+				return true // lambda m, text: ...
+			}
+		}
+	}
+	o := len(open) - 1
+	for a.js && o > 0 && (t[open[o]].op("[") || t[open[o]].op("{")) {
+		o-- // ({ exec }) => ...
+	}
+	if o < 0 || !t[open[o]].op("(") {
+		return false
+	}
+	p := open[o]
+	if a.py {
+		return p >= 2 && t[p-2].word("def")
+	}
+	c := a.scopes().cl[p]
+	if c+1 >= len(t) || !t[c+1].op("=>") && !t[c+1].op("{") {
+		return false
+	}
+	return t[c+1].op("=>") || p > 0 && (t[p-1].word("function") || t[p-1].word("catch") || t[p-1].Kind == Ident && !jsHeadWords[t[p-1].Text])
+}
+
+// loopTarget reports whether t[j], followed by a comma, a bracket, in or of,
+// is one of the names a for loop binds: for k, text in ..., for (k, text)
+// in ..., for (const [k, exec] of ...), with a as (x, text).
+func loopTarget(t []Token, j int, py bool) bool {
+	if j+1 >= len(t) || !(t[j+1].op(",") || t[j+1].op(")") || t[j+1].op("]") || t[j+1].op("}") || t[j+1].word("in") || t[j+1].word("of")) {
+		return false
+	}
+	for k := j - 1; k >= max(0, j-backCap); k-- {
+		switch tk := t[k]; {
+		case tk.word("for") || py && tk.word("as"):
+			return true
+		case tk.op("(") && k > 0 && (t[k-1].word("for") || t[k-1].word("await") && k > 1 && t[k-2].word("for")):
+			return true
+		case tk.word("in") || tk.word("of"):
+			return false // for x in f(a, text): an argument of the loop's value
+		case tk.Kind == Ident || tk.op(",") || isOpen(tk) || isClose(tk) || tk.op("*") || tk.op("...") || tk.op(":"):
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// backCap bounds how far param, loopTarget and jsDeclared look back from a
+// name, so a long run of names on hostile input costs no more than this
+// each. A target list longer than that is not one code has.
+const backCap = 64
+
+// subscript reports whether the bracket open innermost is a subscript
+// (cache[text] = 1, a[k, text] = 1): the name is read there, not bound.
+func (a *analysis) subscript(t []Token, open []int) bool {
+	if len(open) == 0 {
+		return false
+	}
+	o := open[len(open)-1]
+	if !t[o].op("[") || o == 0 {
+		return false
+	}
+	p := t[o-1]
+	return p.Kind == Ident && !a.kw[p.Text] || p.Kind == Str || p.op(")") || p.op("]")
+}
+
+// jsDeclared reports whether t[j] is declared where it is bound: const exec
+// = ..., let [k, exec] = ..., var { a: exec } = .... Python has no
+// declarations: every binding is the scope's own (fileScopes.bindAt).
+func jsDeclared(t []Token, j int) bool {
+	for k := j - 1; k >= max(0, j-backCap); k-- {
+		switch tk := t[k]; {
+		case tk.word("const") || tk.word("let") || tk.word("var"):
+			return true
+		case tk.op(",") || tk.op("[") || tk.op("{") || tk.op("...") || tk.op(":") || tk.op("]") || tk.op("}"):
+		case tk.Kind == Ident && (t[k+1].op(",") || t[k+1].op(":")) && t[k+1].Line == tk.Line:
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 // laterAssign returns the assignment operator the statement of t[j] (at
 // bracket depth depth) has after it, outside any bracket opened after t[j]
-// and at most one bracket out ((text, y) = ...), or -1: a statement end, or
-// in Python an "=" inside brackets (a keyword argument), comes first.
-func laterAssign(t []Token, j, depth int, py bool) int {
+// and at most one bracket out ((text, y) = ...), or -1: the statement ends
+// first. Its end: in Python a ":" (def f(text): x = 1, if f(a, text): y = 1)
+// or an "=" inside brackets (a keyword argument); in JavaScript a line break
+// between two values, where a statement with no semicolon ends
+// (console.log(exec) then const y = 2); and "=>" or the { of a body after
+// ")" (function f(exec) {...}, if (exec) {...}) (S-415-3). Brackets opened
+// after t[j] are stepped over whole (cl, closers), and past laterCap
+// tokens it returns len(t), unsure, which the caller takes for a binding.
+func laterAssign(t []Token, cl []int, j, depth int, py bool) int {
 	rel := 0
-	for k := j + 1; k < len(t); k++ {
+	for k, n := j+1, 0; k < len(t); k, n = k+1, n+1 {
 		switch tk := t[k]; {
+		case n > laterCap:
+			return len(t)
+		case tk.op("{") && rel <= 0 && t[k-1].op(")"):
+			return -1
 		case isOpen(tk):
-			rel++
+			if cl[k] >= len(t) {
+				return -1
+			}
+			k = cl[k]
 		case isClose(tk):
 			if rel--; rel < -1 {
 				return -1
 			}
-		case rel > 0:
-		case tk.Kind == Newline || tk.Kind == Indent || tk.Kind == Dedent || tk.op(";"):
+		case tk.Kind == Newline || tk.Kind == Indent || tk.Kind == Dedent || tk.op(";") || tk.op("=>") || py && tk.op(":"):
+			return -1
+		case !py && tk.Line > t[k-1].Line && tk.Kind != Op && (t[k-1].Kind != Op || isClose(t[k-1])):
 			return -1
 		case isAssignOp(tk):
 			if py && depth+rel != 0 {
@@ -3244,6 +3405,10 @@ func laterAssign(t []Token, j, depth int, py bool) int {
 	}
 	return -1
 }
+
+// laterCap bounds the tokens laterAssign steps over from one name, so a
+// long run of names on hostile input costs no more than this each.
+const laterCap = 256
 
 // fnValue reports whether the value v starts a JavaScript function literal:
 // function (...) {...}, async ..., (c) => ..., c => ...
