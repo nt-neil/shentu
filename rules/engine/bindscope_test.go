@@ -103,6 +103,12 @@ func TestBareSinkBindingScope(t *testing.T) {
 			js("const o = {", "  run(exec)", "  {", "    return exec", "  }", "}", route), nil},
 		{"neutral: a class, then init() with { var exec } on the next lines: a block", jsExec, "js",
 			js("class A {}", "init()", "{", "  var exec = cp.exec", "}", route), []int{9}},
+		{"neutral: a case, then init() with { var exec } on the next lines: no object literal", jsExec, "js",
+			js("switch (x) {", "case 1: {", "  init(a)", "  {", "    var exec = cp.exec", "  }", "}", "}", route), []int{12}},
+		{"neutral: a label, then init() with { var exec } on the next lines", jsExec, "js",
+			js("lbl: {", "  init(a)", "  {", "    var exec = cp.exec", "  }", "}", route), []int{10}},
+		{"neutral: o.class, then a block with init() and { var exec }: no class body", jsExec, "js",
+			js("o.class", "{", "  init(a)", "  {", "    var exec = cp.exec", "  }", "}", route), []int{11}},
 		{"neutral: an array target over several lines with no semicolons", jsExec, "js",
 			js("let exec, x;", "[", "  exec,", "  x", "] = [cp.exec, 1]", route), []int{9}},
 	} {

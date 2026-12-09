@@ -187,25 +187,37 @@ func memberAt(t []Token, open, encl []int, i int) bool {
 	if p := t[i-1]; !(p.op("{") || p.op(";") || p.op("}") || p.op(",") || p.op("*") || memberWords[p.Text] && p.Kind == Ident) {
 		return false
 	}
-	if o == 0 {
-		return false
+	if objectLit(t, o) {
+		return true
 	}
-	switch p := t[o-1]; {
-	case p.op("=") || p.op("(") || p.op(",") || p.op(":") || p.op("[") || p.op("?") || p.op("||") || p.op("&&") || p.op("??") || p.word("return"):
-		return true // an object literal
-	}
+	jumped, ext := false, false
 	for k, n := o-1, 0; k >= 0 && n < backCap; k, n = k-1, n+1 {
 		switch tk := t[k]; {
 		case tk.word("class"):
-			return true // class A extends B {
+			// class A extends B {, not x.class; a group only after extends
+			return (k == 0 || !t[k-1].op(".") && !t[k-1].op("?.")) && (!jumped || ext)
 		case tk.op(")") && open[k] >= 0:
-			k = open[k] // extends mixin(B)
-		case tk.Kind == Ident || tk.op(".") || tk.op(",") || tk.op("<") || tk.op(">"):
+			k, jumped = open[k], true // extends mixin(B)
+		case tk.word("extends"):
+			ext = true
+		case tk.Kind == Ident && !jsHeadWords[tk.Text] || tk.op(".") || tk.op(",") || tk.op("<") || tk.op(">"):
 		default:
 			return false
 		}
 	}
 	return false
+}
+
+// objectLit reports whether the { at t[o] opens an object literal: it stands
+// where a value goes. A ":" is no proof (a label or a case can come before a
+// block), nor is a "return" on an earlier line (the { starts a block there).
+func objectLit(t []Token, o int) bool {
+	if o == 0 {
+		return false
+	}
+	p := t[o-1]
+	return p.op("=") || p.op("(") || p.op(",") || p.op("[") || p.op("?") || p.op("||") || p.op("&&") || p.op("??") ||
+		p.word("return") && p.Line == t[o].Line
 }
 
 // memberWords may stand before a class member's name.
