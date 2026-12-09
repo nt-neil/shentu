@@ -499,11 +499,13 @@ Chinese for the zh-TW pages; keep the two in step.
   must be SYSTEM's and Administrators' only, as the services already required. Patrols and the bot
   read the configuration as before.
 - `python-path-traversal-upload-filename`: a path object built with `anyio.Path(...)` from an
-  upload's file name is a sink, as `pathlib.Path(...)` already was. CVE-2026-115875 (everos: an
-  uploaded document's own name joined to its folder and written with
-  `anyio.Path(target).write_bytes`) is now reported at that line. Two more bench cases, not caught:
-  express-restify-mongoose (CVE-2026-85281, a JSON query passed to Mongoose's `where`) and kimai
-  (CVE-2026-63008, a known gap).
+  upload's file name is a sink, as `pathlib.Path(...)` already was. Written as `Path(...)` after
+  `from anyio import Path` it was already reported, as any bare `Path(`; under another name
+  (`import anyio as aio` then `aio.Path(...)`, or `from anyio import Path as P`) it is not.
+  CVE-2026-115875 (everos: an uploaded document's own name joined to its folder and written with
+  `anyio.Path(target).write_bytes`) is now reported at that line. Two more bench cases, both known
+  gaps: express-restify-mongoose (CVE-2026-85281, a JSON query passed to Mongoose's `where`) and
+  kimai (CVE-2026-63008).
 
 ### Known issues
 
