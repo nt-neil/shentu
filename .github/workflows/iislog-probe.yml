@@ -60,7 +60,8 @@ jobs:
             $s = $c.GetStream()
             $b = [Text.Encoding]::UTF8.GetBytes("GET $target HTTP/1.1`r`nHost: 127.0.0.1`r`nUser-Agent: shentu-iislog-probe/$name`r`nConnection: close`r`n`r`n")
             $s.Write($b, 0, $b.Length)
-            $status = [IO.StreamReader]::new($s).ReadLine()
+            # HTTP.sys may drop the connection without an answer (logged in HTTPERR, not W3C)
+            $status = try { [IO.StreamReader]::new($s).ReadLine() } catch { 'no answer: ' + $_.Exception.InnerException.Message }
             $c.Close()
             "$name`t$($target.Length)`t$status`t$target"
           }
