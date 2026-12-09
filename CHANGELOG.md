@@ -8,6 +8,14 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Windows: failed logons are checked every patrol, as SSH logins are on Linux. The Security log's
+  failed logons of the last hour give one alert per source address at `[patrol] ssh_threshold` (default
+  10), each with its own cooldown, saying how they came (RDP, network logons such as file sharing) and
+  how many logons from that address worked. Failed logons with no remote address (made on the host, or
+  a loopback address) are not an attack source: the report gives their count. A Security log that
+  cannot be read is reported as not checked, and one cleared within the hour as checked in part, never
+  as no failed logons. The daily 24-hour count (`auth.bruteforce`) stays, and is not pushed in a round
+  that already alerts per address.
 - Windows: a confirmation answered through a pipe from Windows PowerShell 5.1 (`'y' | shentu chat ...`)
   was read as a refusal, since PowerShell starts what it pipes with a byte order mark. One leading
   mark is now ignored in `shentu chat`'s confirmations, `shentu bot pair` and `shentu bot approve`;
@@ -520,6 +528,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- Windows: RDP that reaches the host through an RDP gateway or a reverse proxy on the same host can
+  log its failed logons with a loopback address. Those are counted in the report, not alerted per
+  source: the real address is not in the event.
 - Python, request values under another name are not read: `req.forms` after
   `from bottle import request as req`, or `rq.query` after `rq = bottle.request`, is no source. A
   source is matched as written, as for Flask (`from flask import request as r`) and the other
