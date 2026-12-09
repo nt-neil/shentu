@@ -205,7 +205,8 @@ func botTOTP(cfg *Config, in *bufio.Reader, out io.Writer) error {
 	host, _ := os.Hostname()
 	fmt.Fprintf(out, "Add this key to your authenticator app (Google Authenticator, 1Password, …):\n\n    %s\n\nor as a link: otpauth://totp/Shentu:%s?secret=%s&issuer=Shentu\n\nThen type the 6-digit code it shows: ", secret, host, secret)
 	line, _ := in.ReadString('\n')
-	step, ok := totpCheck(secret, strings.TrimSpace(line), 0, time.Now())
+	// one leading byte order mark dropped: Windows PowerShell 5.1 starts what it pipes with one
+	step, ok := totpCheck(secret, strings.TrimSpace(strings.TrimPrefix(line, "\ufeff")), 0, time.Now())
 	if !ok {
 		return errors.New("that code does not match; run `" + asAdmin("shentu bot totp") + "` again")
 	}
@@ -226,7 +227,7 @@ func botApprove(cfg *Config, in *bufio.Reader, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "Proposed from Telegram at %s:\n    %s: %s\nRun it? [y/N] ", p.At.Format("15:04:05"), p.Tool, printable(p.Preview))
 	line, _ := in.ReadString('\n')
-	yes := strings.EqualFold(strings.TrimSpace(line), "y")
+	yes := answeredYes(line)
 	return withBotState(cfg.StateDir, func(s *botState) error {
 		if s.Action != nil && s.Action.Nonce == p.Nonce {
 			s.Action.Decided, s.Action.Approved = true, yes

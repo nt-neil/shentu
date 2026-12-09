@@ -545,14 +545,11 @@ func checks(ctx context.Context, cfg *Config, env *tools.Env, st *state, daily b
 		since = time.Now().Add(-1 * time.Hour)
 	}
 
-	// On Windows logon failures come from the survey's checks (auth.bruteforce);
-	// a second alert for the same source would say "SSH" for RDP or SMB.
-	if runtime.GOOS != "windows" {
-		r, err := tools.SSHSummary(ctx, env, time.Now().Add(-1*time.Hour), "")
-		f, why := sshFindings(r, err, cfg.Patrol.SSHThreshold, isZh(cfg))
-		out = append(out, f...)
-		sshUnchecked = why
-	}
+	// On Windows the same summary is the Security log's failed logons (RDP,
+	// file sharing, ...): findings that name them so, not SSH. A round with
+	// those does not push the survey's 24-hour auth.bruteforce as well.
+	r, err := tools.SSHSummary(ctx, env, time.Now().Add(-1*time.Hour), "")
+	out, sshUnchecked = loginRound(out, runtime.GOOS, r, err, cfg.Patrol.SSHThreshold, isZh(cfg))
 
 	if ports, err := tools.ListeningPorts(); err == nil {
 		out = append(out, portFindings(st, ports)...)
@@ -701,6 +698,10 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 		unchecked += uncheckedVulns(dt(zh, "vuln_os"), r, err, zh)
 		if err == nil {
 			all = append(all, osKEVFindings(r)...)
+			all = append(all, roleCVEFindings(r)...)
+			if s, _ := r["role_cves_unchecked"].(string); s != "" {
+				unchecked += fmt.Sprintf(dt(zh, "role_unchecked"), cutLine(mask(s)))
+			}
 		}
 		// The same for application dependencies (npm, PyPI, Composer, Go, RubyGems).
 		r, err = tools.AppVulns(ctx, env.HTTP, env.AppPaths)
@@ -930,6 +931,23 @@ func fileChangesUnchecked(r map[string]any) string {
 		return ""
 	}
 	return fmt.Sprintf("\n\nNot checked: file changes under %d paths (%q).\n", len(unread), cutLine(mask(strings.Join(unread, ", "))))
+}
+
+// roleCVEFindings are the Windows fixes missing on a server that runs the
+// role they matter to (tools.roleCVEs): one finding per CVE, the severity
+// the row's grade gave. What was read stays in the evidence, not the text.
+func roleCVEFindings(r map[string]any) []finding {
+	var out []finding
+	list, _ := r["role_cves"].([]tools.RoleCVE)
+	for _, c := range list {
+		cond := "role_" + c.Cond + "_unseen"
+		if c.Seen {
+			cond = "role_" + c.Cond + "_seen"
+		}
+		out = append(out, newFindingIn("msrc:"+c.CVE, c.Severity, c, "f_role_cve",
+			[]any{c.Role, c.CVE, c.Title, c.Rated, dt(false, cond), c.KB}, []any{c.Role, c.CVE, c.Title, c.Rated, dt(true, cond), c.KB}))
+	}
+	return out
 }
 
 // osKEVFindings are the critical findings of the OS packages' actively

@@ -29,6 +29,14 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"ssh_partial": {"\n\nNot checked in full: SSH logins (%q); the failed logins counted are a lower bound%s.\n", "\n\n沒有全部檢查到：SSH 登入（%q）；算到的登入失敗次數只是下限%s。\n"},
 	"ssh_root":    {" (run Shentu as root to read every log)", "（用 root 執行神荼才讀得到所有紀錄）"},
 
+	"logon_failed":  {"\n\nNot checked: failed logons to Windows (%q).\n", "\n\n沒檢查到：Windows 登入失敗（%q）。\n"},
+	"logon_partial": {"\n\nNot checked in full: failed logons to Windows (%q); the failed logons counted are a lower bound.\n", "\n\n沒有全部檢查到：Windows 登入失敗（%q）；算到的登入失敗次數只是下限。\n"},
+	"logon_local": {"\n\nFailed logons with no remote address in the last hour: %d (made on this host, or passed on by an RDP gateway or a proxy); not counted as an attack source.\n",
+		"\n\n過去一小時沒有遠端位址的登入失敗：%d 次（在這台主機上登入，或經由 RDP 閘道、代理轉送）；不算成攻擊來源。\n"},
+	"logon_rdp":   {"RDP: %d", "RDP：%d 次"},
+	"logon_net":   {"network logons (file sharing, or RDP with Network Level Authentication): %d", "網路登入（檔案共用，或啟用網路層級驗證的 RDP）：%d 次"},
+	"logon_other": {"other: %d", "其他：%d 次"},
+
 	"perm_head":   {"\n\nNot checked (the permission to read what they need was missing; run Shentu %s):\n", "\n\n沒檢查到（缺少讀取所需檔案的權限；請%s執行神荼）：\n"},
 	"perm_root":   {"as root", "用 root "},
 	"notyet_head": {"\n\nNot checked by this release yet:\n", "\n\n這一版還沒有檢查的元件：\n"},
@@ -96,6 +104,7 @@ var dailyText = map[string][2]string{ // English, Chinese
 	// Finding summaries (the checks' own, in package main); the English
 	// column is the summary as it was before (TestFindingTextEnglish).
 	"f_ssh":           {"%d failed SSH logins from %s in the last hour (successful logins: %d)%s", "過去一小時有 %d 次來自 %s 的 SSH 登入失敗（成功登入：%d 次）%s"},
+	"f_logon":         {"%d failed Windows logons from %s in the last hour (%s; successful logons: %d)", "過去一小時有 %d 次來自 %s 的 Windows 登入失敗（%s；成功登入：%d 次）"},
 	"f_ssh_text":      {"; read from text logs, which anyone on this host can write to: check them before acting", "；這是從文字紀錄讀到的，這台主機上任何人都能寫入，採取行動前請先確認"},
 	"f_unparsed":      {"%s line(s) %s%s are neither a key nor a comment; sshd ignores them, but check none is a key written in another form", "%s 有幾行既不是金鑰也不是註解（第 %s 行%s）；sshd 會略過這些行，但請確認其中沒有用其他格式寫的金鑰"},
 	"f_unparsed_more": {" and %d more (%d in all)", "，另外 %d 行，共 %d 行"},
@@ -115,6 +124,11 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"f_kev_site":      {"%s has %s %s installed, which has %s, exploited in the wild (%s); upgrade it", "%s 安裝了 %s %s，它有 %s，正在被實際利用（%s）；請升級"},
 	"f_pth":           {"%s has %d line(s) Python runs at every start, not a known tool's own: check what installed it", "%s 有 %d 行會在每次啟動 Python 時執行，不是已知工具自己寫的：請確認是誰安裝的"},
 	"repair_win":      {"`shentu dispatch repair` from an elevated prompt (Run as administrator)", "`shentu dispatch repair`（在以系統管理員身分開啟的命令提示字元）"},
+
+	"f_role_cve":         {"This server runs the %s role and lacks the fix for %s (%s, rated %s by Microsoft); %s. Install %s.", "這台主機有 %s 角色，缺少 %s 的修補（%s，微軟評為 %s）；%s。請安裝 %s。"},
+	"role_dnssec_seen":   {"it has DNSSEC trust anchors", "設有 DNSSEC 信任錨點"},
+	"role_dnssec_unseen": {"DNSSEC not confirmed", "未確認 DNSSEC"},
+	"role_unchecked":     {"\n\nNot checked for role-specific Windows fixes: %s.\n", "\n\n沒有檢查只影響特定角色的 Windows 修補：%s。\n"},
 }
 
 func dt(zh bool, key string) string {
