@@ -12,9 +12,10 @@ Chinese for the zh-TW pages; keep the two in step.
   was read as a refusal, since PowerShell starts what it pipes with a byte order mark. One leading
   mark is now ignored in `shentu chat`'s confirmations, `shentu bot pair` and `shentu bot approve`;
   every other answer reads as before.
-- Windows: `shentu bot totp` with its code piped from Windows PowerShell 5.1 (`'123456' | shentu bot
-  totp`) read the code as wrong, since PowerShell starts what it pipes with a byte order mark. One
-  leading mark is now ignored; the code is checked as before.
+- Windows: `shentu bot totp` answered by a script, which reads the key it prints and then writes
+  the code to its input with a UTF-8 byte order mark in front (as Windows PowerShell 5.1 puts before
+  what it sends to a program), read the code as wrong. One leading mark is now ignored; the code is
+  checked as before.
 - `[tools] block_max_per_hour` (default 30) and `block_max_per_day` (default 200): how many
   addresses Shentu itself may block for a remote request (Telegram: its buttons and its chat) in
   an hour and in a day, on every platform. Past either, the request is refused

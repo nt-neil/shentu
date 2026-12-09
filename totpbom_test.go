@@ -55,12 +55,12 @@ func TestBotTOTPBOM(t *testing.T) {
 			inW.Close()
 			err = <-done
 			if got := err == nil; got != c.want {
-				t.Errorf("%q: enrolled %v (%v), want %v", c.pre+code+c.post, got, err, c.want)
+				t.Errorf("%s: enrolled %v (%v), want %v", c.name, got, err, c.want)
 			}
 			var saved string
 			withBotState(cfg.StateDir, func(s *botState) error { saved = s.TOTPSecret; return nil })
 			if (saved == secret) != c.want {
-				t.Errorf("saved secret %v, want %v", saved == secret, c.want)
+				t.Errorf("%s: saved secret %v, want %v", c.name, saved == secret, c.want)
 			}
 		})
 	}
