@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/nt-neil/shentu/detect"
 	"github.com/nt-neil/shentu/hostenv"
 	"github.com/nt-neil/shentu/internal/msrc"
 )
@@ -315,4 +316,16 @@ func anchorText(b []byte) string {
 		u[i] = order.Uint16(b[2+2*i:])
 	}
 	return string(utf16.Decode(u))
+}
+
+// roleCVESurface is the role-bound fixes missing on this host as detection's
+// vulnerability surface (detect.Build): a signature written for the CVE then
+// finds the host exposed. One entry per CVE, the role as its package.
+func roleCVESurface(out map[string]any) []detect.PackageVuln {
+	hits, _ := out["role_cves"].([]RoleCVE)
+	var s []detect.PackageVuln
+	for _, h := range hits {
+		s = append(s, detect.PackageVuln{Source: "os", Ecosystem: "Windows", Package: h.Role, ID: h.CVE, CVE: h.CVE, Severity: h.Severity, Fixed: h.KB})
+	}
+	return s
 }

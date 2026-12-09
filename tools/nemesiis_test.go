@@ -195,6 +195,9 @@ func TestRoleCVEsDotNet(t *testing.T) {
 				t.Errorf("unchecked = %q, want %q", u, c.unchecked)
 			}
 			if c.kb == "" {
+				if len(roleCVESurface(out)) != 0 {
+					t.Errorf("surface %+v, want none", roleCVESurface(out))
+				}
 				if len(hits) != 0 {
 					t.Fatalf("findings %+v, want none", hits)
 				}
@@ -204,6 +207,10 @@ func TestRoleCVEsDotNet(t *testing.T) {
 				t.Fatalf("findings %+v, want one", hits)
 			}
 			g := hits[0]
+			if s := roleCVESurface(out); len(s) != 1 || s[0].CVE != "CVE-2026-142748" || s[0].ID != s[0].CVE || s[0].Source != "os" || s[0].Ecosystem != "Windows" ||
+				s[0].Package != "IIS with ASP.NET 4.x" || s[0].Fixed != c.kb {
+				t.Errorf("surface %+v", s)
+			}
 			if g.CVE != "CVE-2026-142748" || g.KB != c.kb || g.Severity != "critical" || g.Rated != "Critical" || g.Text != "f_role_cve_poc" ||
 				!strings.Contains(g.Detail, `Services\W3SVC (running)`) || !strings.Contains(g.Detail, "ASPNET45 = 1") ||
 				!strings.Contains(g.Detail, "runtime compilation is not checked") {
