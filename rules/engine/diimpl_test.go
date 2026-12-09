@@ -1,8 +1,10 @@
 package engine
 
 import (
+	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -87,6 +89,43 @@ func TestInterfaceUniqueImpl(t *testing.T) {
 		got = slices.Compact(got)
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: reported %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// TestInterfaceImplCappedNotFollowed: a call followed only because the
+// interface has one implementation, whose summary its caps cut (here more
+// parameters than a summary tracks), is not followed, as before: the file is
+// not left unfinished by it. Typed with the class itself, the cut stands.
+func TestInterfaceImplCappedNotFollowed(t *testing.T) {
+	e := engineForTest(t)
+	var ps, as []string
+	for i := range maxSumParams + 1 {
+		ps = append(ps, "$a"+strconv.Itoa(i))
+		as = append(as, "1")
+	}
+	params, args := strings.Join(ps, ", "), strings.Join(as, ", ")
+	files := map[string]string{
+		"S.php": "<?php\nnamespace App\\Service;\ninterface S {\n    public function copy($p, " + params + ");\n}\n",
+		"A.php": "<?php\nnamespace App\\Service;\nclass A implements S {\n    public function copy($p, " + params + ") {\n        return copy($p, '/x');\n    }\n}\n",
+		"I.php": "<?php\nnamespace App\\Controller;\nuse App\\Service\\S;\nclass I {\n    public function go(S $s) {\n        return $s->copy($_POST['p'], " + args + ");\n    }\n}\n",
+		"K.php": "<?php\nnamespace App\\Controller;\nuse App\\Service\\A;\nclass K {\n    public function go(A $s) {\n        return $s->copy($_POST['p'], " + args + ");\n    }\n}\n",
+	}
+	paths := []string{"A.php", "I.php", "K.php", "S.php"}
+	pr := e.NewProject(paths, func(p string) ([]byte, error) { return []byte(files[p]), nil }, ProjectOptions{})
+	for _, c := range []struct {
+		path string
+		cut  bool
+	}{{"I.php", false}, {"K.php", true}} {
+		part, err := pr.ScanCallsPart(c.path, []byte(files[c.path]), nil)
+		if err != nil && !errors.Is(err, ErrCalls) {
+			t.Fatal(err)
+		}
+		if got := CutOf(err)&CutSummary != 0; got != c.cut {
+			t.Errorf("%s: summary cut %v (%v), want %v", c.path, got, CutOf(err), c.cut)
+		}
+		if !c.cut && len(part.Found) > 0 {
+			t.Errorf("%s: reported %v through a summary cut short", c.path, part.Found)
 		}
 	}
 }

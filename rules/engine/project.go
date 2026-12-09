@@ -99,6 +99,7 @@ type Project struct {
 	ambig                string // ... a PHP function declared in several files
 	deadline             time.Time
 	depth                int
+	implHops             int // calls method resolved through an interface's one implementation (implOf), counted for summary
 	heapAt               time.Time
 	shrunk               time.Time // when the caches were last let go of (ok)
 	scanning             string    // the file being scanned: its caches stay
@@ -1090,10 +1091,34 @@ func indexJS(t []Token, fi *fileIndex) {
 
 // summary returns the summary of the function a call reaches in another file.
 func (p *Project) summary(a *analysis, c callee) *summary {
+	hops := p.implHops
 	f, name := p.resolve(a, c)
 	if f == "" {
 		return nil
 	}
+	if p.implHops != hops {
+		// Reached only because the interface has one implementation in the
+		// project: a summary of it that its caps cut is not followed, as before
+		// the call was followed at all, and so does not leave the asker
+		// unfinished (a framework's container or application class).
+		lim, deep, h := a.b.limited, a.b.deep, 0
+		if a.heights != nil {
+			h = *a.heights
+		}
+		if s := p.summaryAt(a, f, name); s == nil || !s.capped {
+			return s
+		}
+		a.b.limited, a.b.deep = lim, deep
+		if a.heights != nil {
+			*a.heights = h
+		}
+		return nil
+	}
+	return p.summaryAt(a, f, name)
+}
+
+// summaryAt is the summary of name in file f, worked out for a.
+func (p *Project) summaryAt(a *analysis, f, name string) *summary {
 	x := p.analysisFor(a, f)
 	if x == nil || x.sc == nil {
 		return nil
@@ -1927,10 +1952,15 @@ func (p *Project) method(from string, fi *fileIndex, class, method string, depth
 	f, ci := p.class(from, fi, class)
 	switch {
 	case f != "":
-		f, ci = p.implOf(f, ci)
+		was := f
+		if f, ci = p.implOf(f, ci); f != "" && f != was {
+			p.implHops++
+		}
 	case fi.Lang == "php" && !fi.MultiNS: // an interface with no method, which has no classIndex
 		if q := phpQualified(fi, class); p.ifaces[q] {
-			f, ci = p.implNamed(q, class[strings.LastIndex(class, `\`)+1:])
+			if f, ci = p.implNamed(q, class[strings.LastIndex(class, `\`)+1:]); f != "" {
+				p.implHops++
+			}
 		}
 	}
 	if f == "" {
