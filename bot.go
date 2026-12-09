@@ -996,6 +996,7 @@ var botText = map[string][2]string{ // English, Chinese
 	"fb_thanks":             {"Noted, thank you.", "已記錄，謝謝。"},
 	"prop_refused":          {"Not blocked: %s cannot be blocked from Telegram now: %s", "沒有封鎖：%s 現在不能從 Telegram 封鎖，原因：%s"},
 	"prop_blocked":          {"Blocked %s.", "已封鎖 %s。"},
+	"prop_again":            {"The button can be pressed again.", "按鈕之後還可以再按。"},
 	"prop_blocked_cut":      {"Blocked %s; the connections already made with it were cut.", "已封鎖 %s，既有連線已中斷。"},
 	"prop_blocked_nocut":    {"Blocked %s, but the connections already made with it were not cut (%s): they are paused while the block lasts and go on when it ends.", "已封鎖 %s，但既有連線沒有中斷（%s）：封鎖期間暫停，封鎖結束後會繼續。"},
 	"prop_blocked_pf":       {"Blocked %s; the connections already made with it were cut. When it ends, it is lifted up to 30 minutes late.", "已封鎖 %s，既有連線已中斷。到期後最多晚 30 分鐘解除。"},

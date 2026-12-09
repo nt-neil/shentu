@@ -304,7 +304,15 @@ func (b *bot) pressProposal(ctx context.Context, st botState, ref proposalRef) {
 			entry.Error = mask(err.Error())
 			b.log.write(entry)
 			if code, ok := tools.RefusalCode(err); ok {
-				b.send(ctx, chat, fmt.Sprintf(b.t("prop_refused"), detect.Printable(p.IP), b.blockWord(code)), nil)
+				text := fmt.Sprintf(b.t("prop_refused"), detect.Printable(p.IP), b.blockWord(code))
+				// refused before anything was changed, for the count of blocks
+				// only (its cap, or its record: ErrBlockCount), which may pass
+				// later: the button is not spent. Any other refusal, state
+				// errors included (gateway, the operator, unread logs), spends it.
+				if (code == tools.BlockRateLimit || errors.Is(err, tools.ErrBlockCount)) && b.unspend(ref) {
+					text += "\n" + b.t("prop_again")
+				}
+				b.send(ctx, chat, text, nil)
 			} else {
 				b.send(ctx, chat, b.t("prop_failed"), nil)
 			}
@@ -332,6 +340,17 @@ func (b *bot) pressProposal(ctx context.Context, st botState, ref proposalRef) {
 		}
 		b.send(ctx, chat, text, nil)
 	}()
+}
+
+// unspend makes a pressed button pressable again (within its time, for the
+// same pairing); false when that could not be saved.
+func (b *bot) unspend(ref proposalRef) bool {
+	return withBotState(b.cfg.StateDir, func(s *botState) error {
+		if set := s.Buttons[ref.Dispatch]; set != nil {
+			delete(set.Used, ref.Seq)
+		}
+		return nil
+	}) == nil
 }
 
 // cutWords say why the connections already made were not cut (S-412-1),
