@@ -1,6 +1,6 @@
 # Shentu
 
-<p align="center"><img src="docs/media/shentu-demo.webp" alt="Shentu v0.5.9 release clip: rule engine changes, 136 rules, open source under Apache-2.0" width="720"></p>
+<p align="center"><img src="docs/media/shentu-demo.webp" alt="Shentu release clip: rule engine, open source under Apache-2.0" width="720"></p>
 
 **A small, open-source security assistant for Linux servers, powered by an LLM.**
 
