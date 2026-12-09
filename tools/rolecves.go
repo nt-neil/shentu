@@ -17,6 +17,7 @@ type roleCVE struct {
 	CVE     string
 	Role    string // as the report names it
 	Service string // the role's service, the key under HKLM\SYSTEM\CurrentControlSet\Services
+	Cond    string // what Grade looks for, the report's words for it (dnssec: role_dnssec_seen, role_dnssec_unseen)
 	// Grade is the severity on a host with the role, and whether the
 	// condition that raises it was seen (detail says what was read).
 	Grade func(ws hostenv.WinSource) (severity string, seen bool, detail string)
@@ -27,7 +28,7 @@ var roleCVEs = []roleCVE{
 	// an affected Windows DNS server to process a specially crafted DNS
 	// response during DNSSEC validation".
 	// https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-122851
-	{CVE: "CVE-2026-122851", Role: "DNS Server", Service: "DNS", Grade: dnssecGrade},
+	{CVE: "CVE-2026-122851", Role: "DNS Server", Service: "DNS", Cond: "dnssec", Grade: dnssecGrade},
 }
 
 // RoleCVE is a roleCVE whose fix this host lacks while it runs the role.
@@ -37,7 +38,9 @@ type RoleCVE struct {
 	Role     string `json:"role"`
 	KB       string `json:"kb"`
 	FixedIn  string `json:"fixed_in"`
-	Severity string `json:"severity"` // critical, or warning
+	Rated    string `json:"msrc_severity"` // MSRC's: Critical, Important, ...
+	Severity string `json:"severity"`      // the finding's: critical, or warning
+	Cond     string `json:"condition"`
 	Seen     bool   `json:"condition_seen"`
 	Detail   string `json:"detail"` // what was read: the service key, the files
 }
@@ -90,7 +93,7 @@ func roleCVEsOf(ws hostenv.WinSource, missing, cannotTell []msrc.Missing) (hits 
 		if state == "" {
 			state = "state unknown"
 		}
-		hits = append(hits, RoleCVE{CVE: r.CVE, Title: m.Title, Role: r.Role, KB: "KB" + m.KB, FixedIn: m.FixedBuild, Severity: sev, Seen: seen,
+		hits = append(hits, RoleCVE{CVE: r.CVE, Title: m.Title, Role: r.Role, KB: "KB" + m.KB, FixedIn: m.FixedBuild, Rated: m.Severity, Severity: sev, Cond: r.Cond, Seen: seen,
 			Detail: `service HKLM\SYSTEM\CurrentControlSet\Services\` + svc.Name + " (" + state + "); " + detail})
 	}
 	return hits, unchecked
