@@ -57,6 +57,7 @@ func TestInterfaceUniqueImpl(t *testing.T) {
 		{"neutral: only an abstract class implements it", map[string]string{"S.php": iface,
 			"A.php": "<?php\nnamespace App\\Service;\nabstract class A implements S {\n    public function copy($p) {\n        return copy($p, '/x');\n    }\n}\n", "C.php": ctl}, nil},
 		{"neutral: only a test double implements it", map[string]string{"S.php": iface, "tests/FakeS.php": impl("FakeS", ""), "C.php": ctl}, nil},
+		{"neutral: only a test double under Tests/ implements it", map[string]string{"S.php": iface, "src/Tests/FakeS.php": impl("FakeS", ""), "C.php": ctl}, nil},
 		{"neutral: only a class under vendor/ implements it", map[string]string{"S.php": iface, "vendor/lib/B.php": impl("B", ""), "C.php": ctl}, nil},
 		{"neutral: a class of a file of several namespaces implements another interface of that name", map[string]string{"S.php": iface,
 			"X.php": "<?php\nnamespace Other {\n    class A implements S {\n        public function copy($p) {\n            return copy($p, '/x');\n        }\n    }\n}\nnamespace Third {\n    class Z {\n    }\n}\n", "C.php": ctl}, nil},

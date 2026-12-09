@@ -503,7 +503,7 @@ func (p *Project) add(f string, fi *fileIndex) {
 		// it gives), a test double, a class under vendor/, or one matched by
 		// short name only: it counts, so that another is not the only one, but
 		// is not the class a call runs.
-		other := d.Abstract || testPath(f) || strings.Contains("/"+filepath.ToSlash(f), "/vendor/")
+		other := d.Abstract || testPath(strings.ToLower(f)) || strings.Contains("/"+filepath.ToSlash(f), "/vendor/")
 		for _, k := range d.Ifaces {
 			p.impls[k] = append(p.impls[k], implRef{f, d.Class, d.Parent, other || strings.HasPrefix(k, "?")})
 		}

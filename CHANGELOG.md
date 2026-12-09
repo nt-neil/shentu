@@ -529,10 +529,11 @@ Chinese for the zh-TW pages; keep the two in step.
 - PHP: a method called on a parameter typed with an interface is not followed where two or more
   classes of the project implement the interface (an anonymous class counts), where none does, where
   a class implements only an interface extending it, or where the interface is declared in a file of
-  several namespaces. A class that is `abstract`, under `tests/` or `vendor/`, or in a file of several
-  namespaces counts toward the two but is never the one followed; where the method of the one class is
-  too large to follow to the end, it is not followed either. A sink inside the method is then not
-  reported for that call.
+  several namespaces. A class that is `abstract`, under `tests/`, or in a file of several namespaces
+  counts toward the two but is never the one followed; where the method of the one class is too large
+  to follow to the end, it is not followed either. A sink inside the method is then not reported for
+  that call. `vendor/` is not scanned, so a class implementing the interface there is not seen: with
+  one class of the project implementing it, that one is followed.
 - Python, request values under another name are not read: `req.forms` after
   `from bottle import request as req`, or `rq.query` after `rq = bottle.request`, is no source. A
   source is matched as written, as for Flask (`from flask import request as r`) and the other
