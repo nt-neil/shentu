@@ -113,10 +113,12 @@ jobs:
           Install-WindowsFeature Web-Asp-Net45 | Format-List Success, RestartNeeded, ExitCode
           Get-ItemProperty HKLM:\SOFTWARE\Microsoft\InetStp\Components | Format-List W3SVC, ASPNET45, NetFxExtensibility45
       # Runner only (a throwaway machine): the nem35 kit needs IIS with its ASP.NET 3.5 role service alone.
+      # The runners come with ASP.NET 4.x (Web-Asp-Net45 installed: NoChangeNeeded above), so it is removed here.
       - name: IIS ASP.NET 3.5 (nem35)
         if: ${{ matrix.kit == 'nem35' }}
         run: |
           Install-WindowsFeature Web-Asp-Net | Format-List Success, RestartNeeded, ExitCode
+          Uninstall-WindowsFeature Web-Asp-Net45 | Format-List Success, RestartNeeded, ExitCode
           Get-ItemProperty HKLM:\SOFTWARE\Microsoft\InetStp\Components | Format-List W3SVC, ASPNET, ASPNET45, NetFxExtensibility
       - name: run the kit
         run: |
