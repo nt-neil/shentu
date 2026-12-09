@@ -23,8 +23,9 @@ Chinese for the zh-TW pages; keep the two in step.
   how many logons from that address worked. Failed logons with no remote address (made on the host, or
   a loopback address) are not an attack source: the report gives their count. A Security log that
   cannot be read is reported as not checked, and one cleared within the hour as checked in part, never
-  as no failed logons. The daily 24-hour count (`auth.bruteforce`) stays, and is not pushed in a round
-  that already alerts per address.
+  as no failed logons. The daily 24-hour count (`auth.bruteforce`) stays; in a round that alerts for an
+  address it leaves that address out, and is still pushed for the other addresses over the 24-hour
+  count (one trying slowly while another is alerted by the hour).
 - Windows: a confirmation answered through a pipe from Windows PowerShell 5.1 (`'y' | shentu chat ...`)
   was read as a refusal, since PowerShell starts what it pipes with a byte order mark. One leading
   mark is now ignored in `shentu chat`'s confirmations, `shentu bot pair` and `shentu bot approve`;
