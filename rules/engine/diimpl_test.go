@@ -46,6 +46,18 @@ func TestInterfaceUniqueImpl(t *testing.T) {
 		{"neutral: two classes implement an interface with typed methods", map[string]string{
 			"S.php": "<?php\nnamespace App\\Service;\ninterface S\n{\n    public function copy(string $p): bool;\n}\n",
 			"A.php": impl("A", ""), "B.php": impl("B", ""), "C.php": ctl}, nil},
+		{"an interface with no method", map[string]string{
+			"S.php": "<?php\nnamespace App\\Service;\ninterface S\n{\n}\n", "A.php": impl("A", ""), "C.php": ctl},
+			[]string{"A.php:5"}},
+		{"neutral: an abstract class implements it, a subclass overrides the method", map[string]string{"S.php": iface,
+			"A.php": "<?php\nnamespace App\\Service;\nabstract class A implements S {\n    public function copy($p) {\n        return copy($p, '/x');\n    }\n}\n",
+			"B.php": "<?php\nnamespace App\\Service;\nclass B extends A {\n    public function copy($p) {\n        return 0;\n    }\n}\n", "C.php": ctl}, nil},
+		{"neutral: only an abstract class implements it", map[string]string{"S.php": iface,
+			"A.php": "<?php\nnamespace App\\Service;\nabstract class A implements S {\n    public function copy($p) {\n        return copy($p, '/x');\n    }\n}\n", "C.php": ctl}, nil},
+		{"neutral: only a test double implements it", map[string]string{"S.php": iface, "tests/FakeS.php": impl("FakeS", ""), "C.php": ctl}, nil},
+		{"neutral: only a class under vendor/ implements it", map[string]string{"S.php": iface, "vendor/lib/B.php": impl("B", ""), "C.php": ctl}, nil},
+		{"neutral: a class of a file of several namespaces implements another interface of that name", map[string]string{"S.php": iface,
+			"X.php": "<?php\nnamespace Other {\n    class A implements S {\n        public function copy($p) {\n            return copy($p, '/x');\n        }\n    }\n}\nnamespace Third {\n    class Z {\n    }\n}\n", "C.php": ctl}, nil},
 		{"neutral: two classes implement the interface", map[string]string{"S.php": iface, "A.php": impl("A", ""), "B.php": impl("B", ""), "C.php": ctl}, nil},
 		{"neutral: an anonymous class implements it too", map[string]string{"S.php": iface, "A.php": impl("A", ""),
 			"N.php": "<?php\nnamespace App\\Service;\n$s = new class implements S {\n    public function copy($p) { return $p; }\n};\n", "C.php": ctl}, nil},

@@ -51,7 +51,7 @@ type Project struct {
 	funcs                map[string]map[string][]string // lang → top-level function name → paths
 	classes              map[string]map[string][]string // lang → class name (short and qualified) → paths
 	impls                map[string][]implRef           // PHP: interface, qualified in lower case ("?name": named in a file of several namespaces) → the classes implementing it
-	ifaces               map[string]bool                // PHP: the interfaces the project declares, qualified in lower case (not those of a file of several namespaces)
+	ifaces               map[string]bool                // PHP: the interfaces the project declares, qualified in lower case (not those of a file of several namespaces): an interface with no method has no classIndex to be found by
 	psr4                 []psr4Prefix
 	declared             map[string]map[string][]string // lang → function or method name (PHP: lower case) → paths
 	ctx                  map[string]*fileCtx
@@ -149,7 +149,7 @@ const DefaultProjectWork = 1_500_000_000
 // 16: RetClass (rettypes.go).
 // 17: Uses keeps the alias of use Foo\Bar as Baz (it kept Bar), every item
 // of a group use and of use A, B; and no use function / use const; MultiNS.
-const indexVersion = "19"
+const indexVersion = "20"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
@@ -185,13 +185,14 @@ type fileIndex struct {
 }
 
 // implDecl is a PHP class declared with "implements": its name ("" for an
-// anonymous class), its parent as written, and each interface qualified
-// (lower case), or "?name" in a file of several namespaces, where the use
-// clauses that would qualify it are not known.
+// anonymous class), its parent as written, whether it is abstract, and each
+// interface qualified (lower case), or "?name" in a file of several
+// namespaces, where the use clauses that would qualify it are not known.
 type implDecl struct {
-	Class  string   `json:"c,omitempty"`
-	Parent string   `json:"p,omitempty"`
-	Ifaces []string `json:"i"`
+	Class    string   `json:"c,omitempty"`
+	Parent   string   `json:"p,omitempty"`
+	Abstract bool     `json:"a,omitempty"`
+	Ifaces   []string `json:"i"`
 }
 
 type classIndex struct {
@@ -497,14 +498,23 @@ func (p *Project) add(f string, fi *fileIndex) {
 		}
 	}
 	for _, d := range fi.Impls {
+		// An abstract class (the container cannot make one; a subclass is what
+		// it gives), a test double, a class under vendor/, or one matched by
+		// short name only: it counts, so that another is not the only one, but
+		// is not the class a call runs.
+		other := d.Abstract || testPath(f) || strings.Contains("/"+filepath.ToSlash(f), "/vendor/")
 		for _, k := range d.Ifaces {
-			p.impls[k] = append(p.impls[k], implRef{f, d.Class, d.Parent})
+			p.impls[k] = append(p.impls[k], implRef{f, d.Class, d.Parent, other || strings.HasPrefix(k, "?")})
 		}
 	}
 }
 
-// implRef is a class implementing an interface: its file, name and parent.
-type implRef struct{ file, class, parent string }
+// implRef is a class implementing an interface: its file, name and parent;
+// other: it is not the class the container gives (implDecl).
+type implRef struct {
+	file, class, parent string
+	other               bool
+}
 
 func (p *Project) readComposer(f string, b []byte) {
 	var c struct {
@@ -874,6 +884,7 @@ func implDeclAt(t []Token, i int, fi *fileIndex) implDecl {
 			d.Parent = qualifiedName(t, k+1)
 		}
 		if wordFold(t[k], "class") || wordFold(t[k], "enum") {
+			d.Abstract = k > 0 && wordFold(t[k-1], "abstract")
 			if k+1 < len(t) && t[k+1].Kind == Ident && !wordFold(t[k+1], "extends") && !wordFold(t[k+1], "implements") && !(k > 0 && wordFold(t[k-1], "new")) {
 				d.Class = t[k+1].Text
 			}
@@ -1917,7 +1928,7 @@ func (p *Project) method(from string, fi *fileIndex, class, method string, depth
 	switch {
 	case f != "":
 		f, ci = p.implOf(f, ci)
-	case fi.Lang == "php" && !fi.MultiNS: // an interface whose methods the index does not list (typed signatures)
+	case fi.Lang == "php" && !fi.MultiNS: // an interface with no method, which has no classIndex
 		if q := phpQualified(fi, class); p.ifaces[q] {
 			f, ci = p.implNamed(q, class[strings.LastIndex(class, `\`)+1:])
 		}
@@ -1959,10 +1970,12 @@ func (p *Project) implOf(f string, ci classIndex) (string, classIndex) {
 }
 
 // implNamed: the one class implementing the interface q (qualified, lower
-// case) of that short name, or none.
+// case) of that short name, or none: an abstract class, a test double, a
+// class under vendor/ or one of a file of several namespaces makes another
+// not the only one, and is not that class itself.
 func (p *Project) implNamed(q, name string) (string, classIndex) {
 	refs := append(slices.Clip(p.impls[q]), p.impls["?"+strings.ToLower(name)]...)
-	if len(refs) != 1 || refs[0].class == "" {
+	if len(refs) != 1 || refs[0].class == "" || refs[0].other {
 		return "", classIndex{}
 	}
 	r := refs[0]
