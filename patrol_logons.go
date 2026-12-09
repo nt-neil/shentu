@@ -173,12 +173,13 @@ func partialReason(detail string, zh bool) string {
 	return detail
 }
 
-// localTime is an event time (RFC 3339) in this host's local time; one
-// that does not parse is left as it is.
+// localTime is an event time (RFC 3339) in this host's local time, with
+// its offset from UTC (who reads the report may be elsewhere, N-441-1);
+// one that does not parse is left as it is.
 func localTime(s string) string {
 	t, err := time.Parse(time.RFC3339Nano, s)
 	if err != nil {
 		return s
 	}
-	return t.Local().Format("2006-01-02 15:04:05")
+	return t.Local().Format("2006-01-02 15:04:05 UTC-07:00")
 }

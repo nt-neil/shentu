@@ -197,10 +197,11 @@ func sshFindings(r map[string]any, err error, threshold int, zh bool) (out []fin
 		if jp, _ := r["journal_partial"].(bool); jp && detail == "" {
 			detail = dt(zh, "ssh_journal_part")
 		} else {
-			if detail == "" {
-				detail, _ = r["source"].(string)
+			if src, _ := r["source"].(string); detail == "" && src != "" {
+				detail = fmt.Sprintf(dt(zh, "partial_source"), src) // what was read, not an error (S-441-1)
+			} else {
+				detail = partialReason(detail, zh)
 			}
-			detail = partialReason(detail, zh)
 		}
 		detail = cutLine(mask(detail))
 		if u, _ := r["unsupported"].(bool); u {

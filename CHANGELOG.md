@@ -9,7 +9,8 @@ Chinese for the zh-TW pages; keep the two in step.
 ## v0.6.0 (unreleased)
 
 - The line saying the login check was done only in part gives its reason in the report's language:
-  the Windows Security log cleared (with the time, now in the host's local time), more matching events
+  the Windows Security log cleared (with the time, now in the host's time with its offset, as in
+  `2026-12-09 16:00:00 UTC+08:00`), more matching events
   than are read, or journald showing a user outside root, systemd-journal and adm only part of the log. Before, a
   Chinese report gave these in English. Any other reason keeps the words the system gave, after a
   Chinese lead in a Chinese report.
