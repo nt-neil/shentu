@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- Windows：在 Windows PowerShell 5.1 用管線送 `'y'` 回答確認（`'y' | shentu chat ...`）時，原本會被當成拒絕，因為 PowerShell 會在管線送出的內容最前面加上一個 BOM 字元。現在 `shentu chat` 的確認、`shentu bot pair` 和 `shentu bot approve` 會先拿掉最前面的一個 BOM；其他回答的判斷都和原本相同。
 - 新增 `[tools] block_max_per_hour`（預設 30）和 `block_max_per_day`（預設 200）：所有平台上，遠端要求（Telegram 的按鈕和聊天）每小時、每天最多能讓 Shentu 封鎖多少個位址。超過任一個，要求就會被拒絕（`block_rate_limit`），什麼都不改，並說明下一個什麼時候可以封鎖；達到上限時按鈕仍會出現，按下才會被拒絕。在伺服器上執行的 `block_ip` 會計數，但不會被拒絕。封鎖成功才計數（失敗的不算），同一個位址一天內再封鎖只算一次。計數檔讀不到時，Telegram 的要求一律拒絕，並說明怎麼處理；在伺服器上照常封鎖，並說明計數檔有問題。計數檔寫不進去時，Telegram 的要求也會拒絕，直到可以寫入為止；bot 自己計數失敗的那幾筆會在寫入時補記，在伺服器上執行的封鎖和 bot 重啟前的不會補記。Windows 上計數檔一時被防毒或索引程式佔用時，會再試幾次。因為上限或計數檔而被拒絕時，按鈕之後還可以再按。這個上限只限制 Shentu 自己封鎖的次數，不限制任何流量；設成 0 表示不設上限。
 - Linux：`block_ip` 現在會一併切斷和該位址已建立的 TCP 連線（`ss -K`）。之前 nft 只擋掉之後的封包，已建立的連線只是暫停，封鎖結束後會接著繼續（包括沒有在用的 SSH 連線）；刪掉 conntrack 的紀錄也無法讓連線結束。只有事後用 `ss` 讀回、確認一條都不剩時，回覆才會寫「已切斷」；否則會寫明沒有切斷和原因（沒有 `ss`、事後無法用 `ss` 確認，或系統不支援關閉連線），Telegram 的回覆也一樣。IPv6 位址會加上方括號再交給 `ss`。容器自己網路空間裡的連線不會被切斷。
 - FreeBSD 第一步：讀取 FreeBSD 14 的主機資料，包括平台、記憶體和負載、pkg 安裝的套件、帳號、程序、`sockstat` 列出的 listener、sshd 設定和 authorized keys。修補、服務、pf 和登入事件標成還沒收集。目前還沒有 FreeBSD 的發行檔。sshd 設定檔沒寫的項目，套用 FreeBSD 自己的預設值（不能用 root 登入，`PasswordAuthentication` 關閉）。不是用 root 執行時，程序和 listener 會標成 partial（可能看不到其他使用者的）。pkg、sockstat、freebsd-version 或 ps 的回答是空的或看不懂時，會標成 unknown 或 partial，不會當成沒有。

@@ -8,6 +8,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Windows: a confirmation answered through a pipe from Windows PowerShell 5.1 (`'y' | shentu chat ...`)
+  was read as a refusal, since PowerShell starts what it pipes with a byte order mark. One leading
+  mark is now ignored in `shentu chat`'s confirmations, `shentu bot pair` and `shentu bot approve`;
+  every other answer reads as before.
 - `[tools] block_max_per_hour` (default 30) and `block_max_per_day` (default 200): how many
   addresses Shentu itself may block for a remote request (Telegram: its buttons and its chat) in
   an hour and in a day, on every platform. Past either, the request is refused

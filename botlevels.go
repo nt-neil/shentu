@@ -226,7 +226,7 @@ func botApprove(cfg *Config, in *bufio.Reader, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "Proposed from Telegram at %s:\n    %s: %s\nRun it? [y/N] ", p.At.Format("15:04:05"), p.Tool, printable(p.Preview))
 	line, _ := in.ReadString('\n')
-	yes := strings.EqualFold(strings.TrimSpace(line), "y")
+	yes := answeredYes(line)
 	return withBotState(cfg.StateDir, func(s *botState) error {
 		if s.Action != nil && s.Action.Nonce == p.Nonce {
 			s.Action.Decided, s.Action.Approved = true, yes
