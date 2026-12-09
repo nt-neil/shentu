@@ -15,6 +15,9 @@ long         /a/{PAD}/probe.aspx
 shape-short  /(X(A))/a%E2%80%A8b/.../.../c.aspx/s/..?\..\..\..\x
 shape-long   /(X(A))/a%E2%80%A8b/.../.../.../.../c.aspx/{PAD}/..?\..\..\..\..\..\x
 shape-noq    /(X(A))/a%E2%80%A8b/.../.../.../.../c.aspx/{PAD}/x
+bs-threedot  /a\...\...\c.aspx
+bs-shape     /(X(A))/a%E2%80%A8b\....\c.aspx\s\..?\..\..\x
+fourfive     /a/..../...../c.aspx
 # normal requests a signature must not match
 plain-dots   /files/report...final.pdf
 plain-query  /search?q=a%5Cb
