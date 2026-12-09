@@ -21,8 +21,8 @@ func TestRoleCVEFindings(t *testing.T) {
 		t.Fatalf("findings %+v", f)
 	}
 	want := []struct{ en, zh string }{
-		{"This server runs the DNS Server role and lacks the fix for CVE-2026-122851 (Windows DNS Elevation of Privilege Vulnerability, rated Important by Microsoft); DNSSEC not confirmed. Install KB5133464.",
-			"這台主機有 DNS Server 角色，缺少 CVE-2026-122851 的修補（Windows DNS Elevation of Privilege Vulnerability，微軟評為 Important）；未確認 DNSSEC。請安裝 KB5133464。"},
+		{"This server runs the DNS Server role and lacks the fix for CVE-2026-122851 (Windows DNS Elevation of Privilege Vulnerability, rated Important by Microsoft); whether DNSSEC validation is on could not be confirmed. Install KB5133464.",
+			"這台主機有 DNS Server 角色，缺少 CVE-2026-122851 的修補（Windows DNS Elevation of Privilege Vulnerability，微軟評為重要）；無法確認是否啟用 DNSSEC 驗證。請安裝 KB5133464。"},
 		{"; it has DNSSEC trust anchors. Install KB5134786.", "；設有 DNSSEC 信任錨點。請安裝 KB5134786。"},
 	}
 	for i, w := range want {
