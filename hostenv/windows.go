@@ -1627,9 +1627,11 @@ func winAuthEvents(ws WinSource) Obs[AuthEvents] {
 		d := e.Data
 		switch {
 		case e.Channel == "Security" && e.ID == 4625:
-			src := d["IpAddress"]
+			src := strings.TrimSpace(d["IpAddress"])
 			if src == "" || src == "-" {
 				src = "local"
+			} else {
+				src = CanonicalIP(src) // as the hourly check reads it (tools/winlogons.go): one address, one row
 			}
 			ae.FailedBySrc[src]++
 		case e.ID == 1102 || (e.Channel == "System" && e.ID == 104):
