@@ -70,6 +70,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 ### 升級說明
 
 - 設定資料夾（`/etc/shentu`，或 `SHENTU_CONFIG` 所在的資料夾）是連結、不是 root 的、或群組和其他人可以寫入時，`shentu setup` 現在會停止，不做任何修改；其中的 `env`、`llm.toml`、`setup.toml` 是連結時也一樣。修法：`sudo chown root /etc/shentu && sudo chmod go-w /etc/shentu`；連結改成實際的資料夾或檔案。Windows 上的 `%ProgramData%\Shentu` 必須只有 SYSTEM 和 Administrators 能存取，和服務原本的要求相同。巡邏和 bot 讀設定的方式不變。
+- `python-path-traversal-upload-filename`：用上傳檔名建立的 `anyio.Path(...)` 路徑物件也算 sink，和原本的 `pathlib.Path(...)` 一樣。CVE-2026-115875（everos：上傳文件的原始檔名接在資料夾後面，再用 `anyio.Path(target).write_bytes` 寫入）現在會在那一行報出來。另外新增兩個 bench 案例，都還沒抓到：express-restify-mongoose（CVE-2026-85281，JSON 查詢直接交給 Mongoose 的 `where`）和 kimai（CVE-2026-63008，已知缺口）。
 
 ### 已知問題
 

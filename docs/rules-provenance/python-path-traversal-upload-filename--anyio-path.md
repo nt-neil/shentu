@@ -24,3 +24,15 @@ Kind: cve
   the rule treats `pathlib.Path`: the path object built from the name is the sink, whichever method
   then reads or writes it. No method name (`.write_bytes(`, `.write_text(`, `.open(`) is a sink on its
   own: any object may have one.
+
+## Probes
+- The rule's own samples: a vulnerable one (`target = ORIGINAL_DIR / file.filename` written with
+  `await anyio.Path(target).write_bytes(content)`) and a safe one (the name reduced with
+  `os.path.basename` first).
+- The E7 corpus (3006 Python files) and the MCP server corpus (931 Python files, 98 of them using
+  anyio) hold no `anyio.Path(` call, so the new sink cannot add a finding there. `pathlib.Path(`
+  is found in 9 files of the MCP corpus, so the search does reach its Python files.
+
+## Measurement
+Single case on this change merged with integ (cvebench, product path, 12-08): caught, not reported
+in the fixed release; findings 3 / 2.

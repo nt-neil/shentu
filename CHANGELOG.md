@@ -492,6 +492,12 @@ Chinese for the zh-TW pages; keep the two in step.
   go-w /etc/shentu`; replace a link with the folder or file itself. On Windows `%ProgramData%\Shentu`
   must be SYSTEM's and Administrators' only, as the services already required. Patrols and the bot
   read the configuration as before.
+- `python-path-traversal-upload-filename`: a path object built with `anyio.Path(...)` from an
+  upload's file name is a sink, as `pathlib.Path(...)` already was. CVE-2026-115875 (everos: an
+  uploaded document's own name joined to its folder and written with
+  `anyio.Path(target).write_bytes`) is now reported at that line. Two more bench cases, not caught:
+  express-restify-mongoose (CVE-2026-85281, a JSON query passed to Mongoose's `where`) and kimai
+  (CVE-2026-63008, a known gap).
 
 ### Known issues
 
