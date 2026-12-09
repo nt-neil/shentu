@@ -1,0 +1,80 @@
+# How IIS writes request URLs of a given shape to its W3C log, measured on GitHub's Windows runners
+# (a throwaway machine). Used to write detect signatures from log lines IIS really writes, and to keep
+# those lines as test fixtures.
+# - Installs IIS's HTTP Logging role service and ASP.NET 4.x on the runner, keeps the default W3C fields
+#   (what a server writes when nobody changed them), and starts the default site.
+# - Sends each request in iislog-probe.txt to the runner's own 127.0.0.1 only, over a raw socket so that
+#   no client rewrites the URL. The requests carry URL shapes only: no code and no payload of any kind.
+# - Uploads the W3C log, HTTP.sys's error log (requests HTTP.sys refuses never reach the W3C log) and the
+#   status line each request got.
+# By hand, or on a PR into integ that changes this workflow or its request list.
+name: iislog-probe
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [integ]
+    paths:
+      - ".github/workflows/iislog-probe.yml"
+      - ".github/iislog-probe.txt"
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: IIS with HTTP Logging and ASP.NET 4.x
+        run: |
+          Install-WindowsFeature Web-Server, Web-Http-Logging, Web-Asp-Net45 | Format-List Success, RestartNeeded, ExitCode
+          Import-Module WebAdministration
+          Start-Service W3SVC
+          Get-Website | Format-Table Name, State, PhysicalPath, @{n='Bindings';e={$_.bindings.Collection.bindingInformation}}
+          if (-not (Get-Website -Name 'Default Web Site')) { Write-Output 'FAIL: no Default Web Site'; exit 1 }
+          Start-Website 'Default Web Site'
+          & "$env:windir\system32\inetsrv\appcmd.exe" list config -section:system.webServer/isapiFilters
+          & "$env:windir\system32\inetsrv\appcmd.exe" list site 'Default Web Site' /config | Select-String -Pattern 'logFile|logExtFileFlags|directory'
+          reg query 'HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full' /v Release
+      - name: send the requests to 127.0.0.1
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          $sent = foreach ($line in Get-Content -Encoding utf8 .github/iislog-probe.txt) {
+            if ($line -match '^\s*(#|$)') { continue }
+            $name, $target = $line -split '\s+', 2
+            $target = $target.Replace('{PAD}', ('s' * 220)).Replace('{LS}', [string][char]0x2028)
+            $c = [Net.Sockets.TcpClient]::new('127.0.0.1', 80)
+            $s = $c.GetStream()
+            $b = [Text.Encoding]::UTF8.GetBytes("GET $target HTTP/1.1`r`nHost: 127.0.0.1`r`nUser-Agent: shentu-iislog-probe/$name`r`nConnection: close`r`n`r`n")
+            $s.Write($b, 0, $b.Length)
+            $status = [IO.StreamReader]::new($s).ReadLine()
+            $c.Close()
+            "$name`t$($target.Length)`t$status`t$target"
+          }
+          $sent | Set-Content -Encoding utf8 out/sent.tsv
+          Get-Content out/sent.tsv
+      - name: collect the logs
+        if: ${{ always() }}
+        run: |
+          netsh http flush logbuffer
+          Start-Sleep -Seconds 5
+          Copy-Item C:\inetpub\logs\LogFiles\W3SVC1\*.log out\ -ErrorAction Continue
+          New-Item -ItemType Directory -Force out\httperr | Out-Null
+          Copy-Item "$env:windir\System32\LogFiles\HTTPERR\*.log" out\httperr\ -ErrorAction Continue
+          Get-ChildItem -Recurse out | Format-Table FullName, Length
+          Get-Content out\*.log | Select-String 'shentu-iislog-probe'
+          Get-Content out\httperr\*.log | Select-Object -Last 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ always() }}
+        with:
+          name: iislog-probe-${{ matrix.os }}
+          path: out
+          retention-days: 14

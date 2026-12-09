@@ -1,0 +1,20 @@
+# Requests iislog-probe.yml sends to the runner's own 127.0.0.1: NAME TARGET.
+# URL shapes only, no code and no payload. {PAD} is 220 "s" characters; {LS} is U+2028 sent as UTF-8.
+# CVE-2026-142748 (MSRC: .NET Framework remote code execution; shapes from the finder's public write-up):
+# a cookieless token, three-dot segments, "..?" then backslash segments in the query, U+2028 in the path,
+# and a path longer than 259 characters. Each shape alone, then together.
+base         /probe.aspx
+cookieless   /(X(A))/probe.aspx
+cookieless-s /(S(abc))/probe.aspx
+threedot     /a/.../.../.../probe.aspx
+dotdotq      /a/b/..?\..\..\..\x
+ls-enc       /a%E2%80%A8b/probe.aspx
+ls-raw       /a{LS}b/probe.aspx
+rdq-enc      /a%E2%80%9Db/probe.aspx
+long         /a/{PAD}/probe.aspx
+shape-short  /(X(A))/a%E2%80%A8b/.../.../c.aspx/s/..?\..\..\..\x
+shape-long   /(X(A))/a%E2%80%A8b/.../.../.../.../c.aspx/{PAD}/..?\..\..\..\..\..\x
+shape-noq    /(X(A))/a%E2%80%A8b/.../.../.../.../c.aspx/{PAD}/x
+# normal requests a signature must not match
+plain-dots   /files/report...final.pdf
+plain-query  /search?q=a%5Cb
