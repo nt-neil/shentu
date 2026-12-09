@@ -42,7 +42,8 @@ Chinese for the zh-TW pages; keep the two in step.
   cannot be read is reported as not checked, and one cleared within the hour as checked in part, never
   as no failed logons. The daily 24-hour count (`auth.bruteforce`) stays; in a round that alerts for an
   address it leaves that address out, and is still pushed for the other addresses over the 24-hour
-  count (one trying slowly while another is alerted by the hour).
+  count (one trying slowly while another is alerted by the hour). Its addresses are now read as the
+  hourly check reads them, so `::ffff:203.0.113.9` and `203.0.113.9` are one address there too, not two.
 - Windows: a confirmation answered through a pipe from Windows PowerShell 5.1 (`'y' | shentu chat ...`)
   was read as a refusal, since PowerShell starts what it pipes with a byte order mark. One leading
   mark is now ignored in `shentu chat`'s confirmations, `shentu bot pair` and `shentu bot approve`;
