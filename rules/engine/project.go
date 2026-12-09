@@ -50,6 +50,8 @@ type Project struct {
 	read                 func(string) ([]byte, error)
 	funcs                map[string]map[string][]string // lang → top-level function name → paths
 	classes              map[string]map[string][]string // lang → class name (short and qualified) → paths
+	impls                map[string][]implRef           // PHP: interface, qualified in lower case ("?name": named in a file of several namespaces) → the classes implementing it
+	ifaces               map[string]bool                // PHP: the interfaces the project declares, qualified in lower case (not those of a file of several namespaces)
 	psr4                 []psr4Prefix
 	declared             map[string]map[string][]string // lang → function or method name (PHP: lower case) → paths
 	ctx                  map[string]*fileCtx
@@ -147,7 +149,7 @@ const DefaultProjectWork = 1_500_000_000
 // 16: RetClass (rettypes.go).
 // 17: Uses keeps the alias of use Foo\Bar as Baz (it kept Bar), every item
 // of a group use and of use A, B; and no use function / use const; MultiNS.
-const indexVersion = "18"
+const indexVersion = "19"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
@@ -178,6 +180,18 @@ type fileIndex struct {
 	Hooks    []hookRef         `json:"hk,omitempty"` // PHP: add_filter / add_action registrations with a literal hook and a named callback (hooks.go)
 	RetClass map[string]string `json:"rc,omitempty"` // PHP: function or method key → the class every return of it makes, qualified (rettypes.go)
 	Declared []string          `json:"dq,omitempty"` // JavaScript: declaration route models (object_keys, class_members) whose requires the file names (Project.declUsed)
+	Ifaces   []string          `json:"if,omitempty"` // PHP: the interfaces the file declares, by name
+	Impls    []implDecl        `json:"im,omitempty"` // PHP: each class, enum or anonymous class the file declares with "implements"
+}
+
+// implDecl is a PHP class declared with "implements": its name ("" for an
+// anonymous class), its parent as written, and each interface qualified
+// (lower case), or "?name" in a file of several namespaces, where the use
+// clauses that would qualify it are not known.
+type implDecl struct {
+	Class  string   `json:"c,omitempty"`
+	Parent string   `json:"p,omitempty"`
+	Ifaces []string `json:"i"`
 }
 
 type classIndex struct {
@@ -226,7 +240,7 @@ func (e *Engine) NewProject(paths []string, read func(string) ([]byte, error), o
 		opt.MaxWork = DefaultProjectWork
 	}
 	p := &Project{e: e, opt: opt, read: read, files: map[string]*fileIndex{}, bySuffix: map[string][]string{}, byClean: map[string]string{},
-		funcs: map[string]map[string][]string{}, classes: map[string]map[string][]string{}, declared: map[string]map[string][]string{},
+		funcs: map[string]map[string][]string{}, classes: map[string]map[string][]string{}, impls: map[string][]implRef{}, ifaces: map[string]bool{}, declared: map[string]map[string][]string{},
 		ctx: map[string]*fileCtx{}, sums: map[ruleFile]*summaries{}, kept: map[ruleFile]*keptSums{}, costs: map[[2]string]int{}, seen: map[string]bool{},
 		incl: map[string][]string{}, fnMemo: map[[2]string]string{}, deps: map[string]map[string]bool{}, unread: map[string]bool{}, sinkRules: map[string]bool{}, named: map[string]bool{}, pkgs: map[string]bool{},
 		deadline: time.Now().Add(opt.MaxTime), gap: opt.Incomplete, gapLang: map[string]bool{}}
@@ -477,7 +491,20 @@ func (p *Project) add(f string, fi *fileIndex) {
 			once(p.classes[fi.Lang], q)
 		}
 	}
+	if !fi.MultiNS {
+		for _, n := range fi.Ifaces {
+			p.ifaces[phpQualified(fi, n)] = true
+		}
+	}
+	for _, d := range fi.Impls {
+		for _, k := range d.Ifaces {
+			p.impls[k] = append(p.impls[k], implRef{f, d.Class, d.Parent})
+		}
+	}
 }
+
+// implRef is a class implementing an interface: its file, name and parent.
+type implRef struct{ file, class, parent string }
 
 func (p *Project) readComposer(f string, b []byte) {
 	var c struct {
@@ -767,7 +794,11 @@ func existsGuards(t []Token) map[string]bool {
 func indexPHP(t []Token, fi *fileIndex) {
 	seenNS := false
 	decls := map[string]int{} // class declarations by name
+	var impls []int           // where "implements" stands: read once Uses and Namespace are known
 	defer func() {
+		for _, i := range impls {
+			fi.Impls = append(fi.Impls, implDeclAt(t, i, fi))
+		}
 		if fi.MultiNS { // a name declared twice in a file of several namespaces names no one class (N-363-r3-2)
 			fi.Classes = slices.DeleteFunc(fi.Classes, func(c classIndex) bool { return decls[strings.ToLower(c.Name)] > 1 })
 		}
@@ -785,6 +816,12 @@ func indexPHP(t []Token, fi *fileIndex) {
 			if i+1 < len(t) && t[i+1].Kind == Ident && !(i > 0 && wordFold(t[i-1], "new")) {
 				decls[strings.ToLower(t[i+1].Text)]++
 			}
+		case "interface":
+			if i+1 < len(t) && t[i+1].Kind == Ident {
+				fi.Ifaces = append(fi.Ifaces, t[i+1].Text)
+			}
+		case "implements":
+			impls = append(impls, i)
 		case "namespace":
 			if seenNS {
 				fi.MultiNS, fi.Uses = true, nil
@@ -822,6 +859,61 @@ func indexPHP(t []Token, fi *fileIndex) {
 			}
 		}
 	}
+}
+
+// implDeclAt reads the class header around the "implements" at t[i]:
+// class A extends B implements S, \N\T {, enum E: string implements S {,
+// new class(...) implements S {.
+func implDeclAt(t []Token, i int, fi *fileIndex) implDecl {
+	var d implDecl
+	for k := i - 1; k >= 0 && i-k < 64; k-- {
+		if t[k].op("{") || t[k].op("}") || t[k].op(";") {
+			break
+		}
+		if wordFold(t[k], "extends") && k+1 < i {
+			d.Parent = qualifiedName(t, k+1)
+		}
+		if wordFold(t[k], "class") || wordFold(t[k], "enum") {
+			if k+1 < len(t) && t[k+1].Kind == Ident && !wordFold(t[k+1], "extends") && !wordFold(t[k+1], "implements") && !(k > 0 && wordFold(t[k-1], "new")) {
+				d.Class = t[k+1].Text
+			}
+			break
+		}
+	}
+	for j := i + 1; j < len(t) && !t[j].op("{") && !t[j].op(";"); j++ {
+		if t[j].Kind != Ident && !t[j].op(`\`) {
+			continue
+		}
+		n := qualifiedName(t, j)
+		for j+1 < len(t) && (t[j+1].Kind == Ident || t[j+1].op(`\`)) {
+			j++
+		}
+		if fi.MultiNS {
+			d.Ifaces = append(d.Ifaces, "?"+strings.ToLower(n[strings.LastIndex(n, `\`)+1:]))
+		} else {
+			d.Ifaces = append(d.Ifaces, phpQualified(fi, n))
+		}
+	}
+	return d
+}
+
+// phpQualified is a class name as written in a file, qualified the way PHP
+// resolves it there (use clauses, then the namespace), in lower case.
+func phpQualified(fi *fileIndex, n string) string {
+	if q, ok := strings.CutPrefix(n, `\`); ok {
+		return strings.ToLower(q)
+	}
+	first, rest, sub := strings.Cut(n, `\`)
+	if u := fi.Uses[strings.ToLower(first)]; u != "" {
+		if sub {
+			u += `\` + rest
+		}
+		return strings.ToLower(u)
+	}
+	if fi.Namespace != "" {
+		n = fi.Namespace + `\` + n
+	}
+	return strings.ToLower(n)
 }
 
 func indexPython(t []Token, fi *fileIndex) {
@@ -1822,6 +1914,14 @@ func (p *Project) method(from string, fi *fileIndex, class, method string, depth
 		return "", ""
 	}
 	f, ci := p.class(from, fi, class)
+	switch {
+	case f != "":
+		f, ci = p.implOf(f, ci)
+	case fi.Lang == "php" && !fi.MultiNS: // an interface whose methods the index does not list (typed signatures)
+		if q := phpQualified(fi, class); p.ifaces[q] {
+			f, ci = p.implNamed(q, class[strings.LastIndex(class, `\`)+1:])
+		}
+	}
 	if f == "" {
 		return "", ""
 	}
@@ -1835,6 +1935,41 @@ func (p *Project) method(from string, fi *fileIndex, class, method string, depth
 		}
 	}
 	return p.method(f, p.files[f], ci.Parent, method, depth+1)
+}
+
+// implOf: where the class found is a PHP interface (a parameter typed
+// S $service, which the framework's container fills), the one class of the
+// project implementing it, whose method the call runs. With none or several
+// (or one named in a file of several namespaces, or an interface extending
+// it), no class: the call is not followed, as before. Anything else is the
+// class itself.
+func (p *Project) implOf(f string, ci classIndex) (string, classIndex) {
+	fi := p.files[f]
+	if fi == nil || fi.Lang != "php" || !slices.ContainsFunc(fi.Ifaces, func(n string) bool { return strings.EqualFold(n, ci.Name) }) {
+		return f, ci
+	}
+	q := ci.Name
+	if fi.Namespace != "" {
+		q = fi.Namespace + `\` + q
+	}
+	if fi.MultiNS {
+		return "", classIndex{} // which namespace the interface is in is not known
+	}
+	return p.implNamed(strings.ToLower(q), ci.Name)
+}
+
+// implNamed: the one class implementing the interface q (qualified, lower
+// case) of that short name, or none.
+func (p *Project) implNamed(q, name string) (string, classIndex) {
+	refs := append(slices.Clip(p.impls[q]), p.impls["?"+strings.ToLower(name)]...)
+	if len(refs) != 1 || refs[0].class == "" {
+		return "", classIndex{}
+	}
+	r := refs[0]
+	if g, c := p.classIn(r.file, r.class); g != "" {
+		return g, c
+	}
+	return r.file, classIndex{Name: r.class, Parent: r.parent} // no method of its own: its parent's
 }
 
 // class finds the file declaring a class as named in file from.

@@ -504,6 +504,12 @@ Chinese for the zh-TW pages; keep the two in step.
   `ok ? null : process.exit(1);` and `!ok ? die('no') : null;` too, and an exit in a nested `else`
   branch. Not where the expression is a value: assigned (`x = ... if ... else ...`), returned, echoed,
   one of a list, or in a class body (`m?(): T;` in TypeScript).
+- PHP: a method called on a parameter typed with an interface (`FilesServiceInterface $service`,
+  which the framework's container fills) is followed into the one class of the project that
+  implements the interface, as where the parameter is typed with that class:
+  `$service->copy($_POST['p'])` is reported at the `copy(...)` sink inside
+  `class FileService implements FilesServiceInterface`. Where that class has no such method of its
+  own, its parent's runs.
 
 ### Upgrade notes
 
@@ -516,6 +522,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- PHP: a method called on a parameter typed with an interface is not followed where two or more
+  classes of the project implement the interface (an anonymous class counts), where none does, where
+  a class implements only an interface extending it, or where the interface is declared in a file of
+  several namespaces. A sink inside the method is then not reported for that call.
 - Python, request values under another name are not read: `req.forms` after
   `from bottle import request as req`, or `rq.query` after `rq = bottle.request`, is no source. A
   source is matched as written, as for Flask (`from flask import request as r`) and the other
