@@ -111,7 +111,7 @@ The CVE-2024-4577 signature (since v0.5.6) looks for a soft hyphen at the start 
 
 ## CVE-2026-142748: what the IIS log keeps
 
-The CVE-2026-142748 signatures (since v0.6.0) read the URL as IIS's W3C log writes it, measured on GitHub's Windows Server 2022 and 2025 runners. The cookieless token the attack starts with (`/(X(...))/`) is not in the logged stem, so it is not matched. Every signature needs two three-dot segments (`/.../`) with U+2028 or U+2029, `\..\` in the query, or `?\` in the stem; a form that drops the three-dot segments is not matched. A request HTTP.sys drops before IIS (on the runners, the longest form) is written only to HTTP.sys's error log, which is not read. They alert only on a host whose surface has CVE-2026-142748, at L2.
+The CVE-2026-142748 signatures (since v0.6.0) read the URL as IIS's W3C log writes it, measured on GitHub's Windows Server 2022 and 2025 runners. The cookieless token the attack starts with (`/(X(...))/`) is not in the logged stem, so it is not matched. Every signature needs two three-dot segments (`/.../`) with U+2028 or U+2029, `\..\` in the query, or `?\` in the stem; a form that drops the three-dot segments is not matched. A request HTTP.sys drops before IIS (on the runners, the longest form) is written only to HTTP.sys's error log, which is not read. They alert only on a host whose surface has CVE-2026-142748, at L2: one the Windows role check found running IIS with ASP.NET 4.x and missing the fix. Where that check could not read the .NET version, the IIS components or the installed updates (Windows Server 2012 and 2012 R2 too), the host is not in the surface and hits stay noise.
 
 ## Measured detection
 

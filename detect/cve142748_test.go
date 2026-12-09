@@ -11,10 +11,11 @@ import (
 	"github.com/nt-neil/shentu/detect/sig"
 )
 
-// cve142748Surface is a host whose .NET Framework the host check found
-// affected by CVE-2026-142748.
+// cve142748Surface is a host the Windows role check found running IIS
+// with ASP.NET 4.x and missing the CVE-2026-142748 fix, in the shape
+// tools.roleCVESurface gives it (#437: no version, the KB as the fix).
 func cve142748Surface() Surface {
-	return Build(nil, []PackageVuln{{Source: "os", Ecosystem: "Windows", Package: ".NET Framework", Version: "4.8", ID: "CVE-2026-142748", CVE: "CVE-2026-142748"}})
+	return Build(nil, []PackageVuln{{Source: "os", Ecosystem: "Windows", Package: "IIS with ASP.NET 4.x", ID: "CVE-2026-142748", CVE: "CVE-2026-142748", Severity: "critical", Fixed: "KB5137284"}})
 }
 
 // TestCVE2026142748Signature: the W3C logs IIS wrote on GitHub's Windows
