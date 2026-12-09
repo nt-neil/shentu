@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -43,17 +42,12 @@ func TestCollectLeavesHostUnchanged(t *testing.T) {
 	time.Sleep(took) // after → post: a control the length of the collection
 	post := hostSnapshot(t, live)
 
-	noise := map[string]bool{}
-	for _, d := range append(snapshotDiff(pre, before), snapshotDiff(after, post)...) {
-		noise[d.key] = true
-		t.Logf("control (no collection) saw %s %s", d.kind, d.key)
+	writes, ignored := collectionWrites(pre, before, after, post)
+	for _, d := range ignored {
+		t.Logf("ignored as noise: %s %s", d.kind, d.key)
 	}
 	var diffs []string
-	for _, d := range snapshotDiff(before, after) {
-		if noise[d.key] || snapshotNoise[d.key] {
-			t.Logf("ignored as noise: %s %s", d.kind, d.key)
-			continue
-		}
+	for _, d := range writes {
 		diffs = append(diffs, d.kind+" "+d.key)
 	}
 	if len(diffs) > 0 {
@@ -88,43 +82,11 @@ func TestSnapshotNoise(t *testing.T) {
 	t.Logf("%d changes in %v with no collection", changes, d)
 }
 
-type snapChange struct{ kind, key string }
-
-func snapshotDiff(a, b map[string]string) []snapChange {
-	var out []snapChange
-	for k, v := range a {
-		if w, ok := b[k]; !ok {
-			out = append(out, snapChange{"gone:", k})
-		} else if w != v {
-			out = append(out, snapChange{"changed:", k})
-		}
-	}
-	for k := range b {
-		if _, ok := a[k]; !ok {
-			out = append(out, snapChange{"new:", k})
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].key < out[j].key })
-	return out
-}
-
 // snapshotVolatile names keys, by full path under HKLM, whose values
 // change on their own (Defender stamps signature checks there), so they
 // cannot show a write. Only that key: the policy key of the same name
 // under SOFTWARE\Policies is still compared.
 var snapshotVolatile = map[string]bool{`SOFTWARE\Microsoft\Windows Defender\Signature Updates`: true}
-
-// snapshotNoise names single values Defender is known to write by itself,
-// each with the CI run that showed it with no collection running.
-var snapshotNoise = map[string]bool{
-	// windows.yml run 43276183872, windows-2025: TestSnapshotNoise saw it
-	// appear at 18:11:07Z with no collection running; it had failed run
-	// 43274891487 (windows-2022) as "new".
-	`SOFTWARE\Microsoft\Windows Defender\UX Configuration\ToastOrSsoTrigger`: true,
-	// windows.yml run 43276183872, windows-2022: appeared at 18:07:07Z in
-	// the watch that runs before any collection in the job.
-	`SOFTWARE\Microsoft\Windows Defender\Scan\LastAggressiveCheck`: true,
-}
 
 func hostSnapshot(t *testing.T, l *Live) map[string]string {
 	t.Helper()
