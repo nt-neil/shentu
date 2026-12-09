@@ -508,6 +508,13 @@ Chinese for the zh-TW pages; keep the two in step.
   `ok ? null : process.exit(1);` and `!ok ? die('no') : null;` too, and an exit in a nested `else`
   branch. Not where the expression is a value: assigned (`x = ... if ... else ...`), returned, echoed,
   one of a list, or in a class body (`m?(): T;` in TypeScript).
+- Python request sources made uniform across the rules: `request.cookies` (and Django's
+  `request.COOKIES`) is now a source in 16 rules that read other request values but not cookies;
+  `request.headers` in the four SQL injection rules, both SSRF rules and
+  `python-open-redirect-redirect`; a JSON body (`request.json`, `request.get_json(`,
+  `request.json(`) in `python-open-redirect-redirect`, `python-path-traversal-send-file` and
+  `python-xss-response`. A request value of these kinds that reaches the rule's sink is now
+  reported where another request value already was.
 
 ### Upgrade notes
 
