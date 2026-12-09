@@ -1182,7 +1182,8 @@ type fileFlags struct {
 	lbUses    map[string]bool            // ... and the functions its use function clauses name, lower case
 	pyBinds   map[string]map[string]bool // Python: the modules each name's import statements bind it to (pyImportBinds)
 	funcs     *fileFuncs                 // the file's functions, for a pass with no summaries (ownBareCall)
-	otherBind map[string]bool            // boundOtherwise, by name
+	otherBind map[string][]int           // boundOtherwise: by name, the scopes of its other bindings (-1: the file)
+	scopes    *fileScopes                // the file's function bodies (scopes)
 }
 
 // flags returns the analysis's fileFlags, made for it alone when the file's
