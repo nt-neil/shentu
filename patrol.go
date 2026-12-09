@@ -548,18 +548,8 @@ func checks(ctx context.Context, cfg *Config, env *tools.Env, st *state, daily b
 	// On Windows the same summary is the Security log's failed logons (RDP,
 	// file sharing, ...): findings that name them so, not SSH. A round with
 	// those does not push the survey's 24-hour auth.bruteforce as well.
-	if r, err := tools.SSHSummary(ctx, env, time.Now().Add(-1*time.Hour), ""); runtime.GOOS != "windows" {
-		f, why := sshFindings(r, err, cfg.Patrol.SSHThreshold, isZh(cfg))
-		out = append(out, f...)
-		sshUnchecked = why
-	} else {
-		f, why := winLogonFindings(r, err, cfg.Patrol.SSHThreshold, isZh(cfg))
-		if len(f) > 0 {
-			out = withoutDailyBruteforce(out)
-		}
-		out = append(out, f...)
-		sshUnchecked = why
-	}
+	r, err := tools.SSHSummary(ctx, env, time.Now().Add(-1*time.Hour), "")
+	out, sshUnchecked = loginRound(out, runtime.GOOS, r, err, cfg.Patrol.SSHThreshold, isZh(cfg))
 
 	if ports, err := tools.ListeningPorts(); err == nil {
 		out = append(out, portFindings(st, ports)...)
