@@ -17,7 +17,8 @@ function wr($p, $t) { [IO.File]::WriteAllText($p, [string]$t, $U8) }
 function ap($p, $t) { [IO.File]::AppendAllText($p, [string]$t + "`r`n", $U8) }
 function wrl($p, $a) { wr $p ((@($a) -join "`r`n") + "`r`n") }
 function apl($p, $a) { foreach ($x in @($a)) { ap $p $x } }
-function lines($p) { if (Test-Path $p) { @([IO.File]::ReadAllLines($p) | Where-Object { $_ }) } else { @() } }
+# read while the fakes still hold the file open for writing (ReadAllLines refuses that on the runners)
+function lines($p) { if (-not (Test-Path $p)) { return @() }; $fs = [IO.File]::Open($p, 'Open', 'Read', 'ReadWrite'); try { $r = New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8); @($r.ReadToEnd() -split "`r?`n" | Where-Object { $_ }) } finally { $fs.Dispose() } }
 $SUM = "$O\summary.txt"; wr $SUM ''
 function sum($s) { ap $SUM $s; Write-Output $s }
 # a trial runs only the items listed in C:\acc\only.txt (e.g. X1,X2: the items depend on those before them); empty: all
