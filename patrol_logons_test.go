@@ -57,8 +57,9 @@ func TestWinLogonFindings(t *testing.T) {
 // The survey's 24-hour auth.bruteforce is not pushed in a round that has
 // per-source logon findings; other findings stay.
 func TestWithoutDailyBruteforce(t *testing.T) {
+	// keys the product makes: checks/more.go bruteforce's alert and the log-cleared alert beside it
 	all := []finding{{Key: "auth.bruteforce:Repeated failed logins from one source"}, {Key: "port:3389"},
-		{Key: "auth.bruteforce:Some login events could not be read"}, {Key: "auth.bruteforce:Login events could not be read"}}
+		{Key: "auth.log_cleared:The security log was cleared"}, {Key: "logon:203.0.113.9"}}
 	got := withoutDailyBruteforce(all)
 	if len(got) != 3 || got[0].Key != "port:3389" || got[1].Key != all[2].Key || got[2].Key != all[3].Key || len(all) != 4 || all[0].Key == "port:3389" {
 		t.Errorf("got %+v (input %+v)", got, all)
@@ -70,7 +71,7 @@ func TestWithoutDailyBruteforce(t *testing.T) {
 // or on Linux (SSH), the survey's alert stays.
 func TestLoginRound(t *testing.T) {
 	survey := func() []finding {
-		return []finding{{Key: dailyBruteforceKey}, {Key: "auth.bruteforce:Some login events could not be read"}, {Key: "port:3389"}}
+		return []finding{{Key: dailyBruteforceKey}, {Key: "auth.log_cleared:The security log was cleared"}, {Key: "port:3389"}}
 	}
 	keys := func(f []finding) string {
 		var k []string
@@ -86,9 +87,9 @@ func TestLoginRound(t *testing.T) {
 		r          map[string]any
 		want       string
 	}{
-		{"windows alert", "windows", over, "auth.bruteforce:Some login events could not be read port:3389 logon:203.0.113.9"},
-		{"windows under the threshold", "windows", under, dailyBruteforceKey + " auth.bruteforce:Some login events could not be read port:3389"},
-		{"linux", "linux", map[string]any{"complete": true}, dailyBruteforceKey + " auth.bruteforce:Some login events could not be read port:3389"},
+		{"windows alert", "windows", over, "auth.log_cleared:The security log was cleared port:3389 logon:203.0.113.9"},
+		{"windows under the threshold", "windows", under, dailyBruteforceKey + " auth.log_cleared:The security log was cleared port:3389"},
+		{"linux", "linux", map[string]any{"complete": true}, dailyBruteforceKey + " auth.log_cleared:The security log was cleared port:3389"},
 	} {
 		got, _ := loginRound(survey(), c.goos, c.r, nil, 10, false)
 		if keys(got) != c.want {
