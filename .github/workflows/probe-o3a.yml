@@ -1,0 +1,76 @@
+name: probe-o3a
+
+# Throwaway probe (never merged): what OpenBSD's rc.d, rcctl and root's
+# crontab look like, before O3a's service code is written (plan 743e09 n29).
+on:
+  push:
+    branches: [plat-obsd-o3a-probe]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["7.9", "7.8"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: probe in OpenBSD ${{ matrix.release }}
+        timeout-minutes: 20
+        uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
+        with:
+          release: ${{ matrix.release }}
+          usesh: true
+          sync: rsync
+          run: |
+            set -x
+            uname -a; id
+            echo "== root crontab"; crontab -l -u root; echo "rc=$?"
+            ls -la /var/cron/tabs/ /etc/rc.d | head -60
+            echo "== rc.subr"; grep -n -E 'rc_bg|daemon_logger|daemon_user|daemon_timeout|pexp|rc_reload|rc_usercheck|_rc_wait' /etc/rc.d/rc.subr | head -80
+            echo "== a sample script"; cat /etc/rc.d/sshd; cat /etc/rc.d/cron
+            # a dummy daemon under rc.d with rc_bg and daemon_logger
+            mkdir -p /usr/local/shentu/bin
+            printf '#!/bin/sh\necho started "$@"\nwhile :; do sleep 5; echo tick; done\n' > /usr/local/shentu/bin/dummy
+            chmod 555 /usr/local/shentu/bin/dummy
+            cat > /etc/rc.d/shentu_probe <<'EOS'
+            #!/bin/ksh
+            daemon="/usr/local/shentu/bin/dummy"
+            daemon_flags="bot"
+            daemon_logger="daemon.info"
+            . /etc/rc.d/rc.subr
+            rc_bg=YES
+            rc_reload=NO
+            rc_cmd $1
+            EOS
+            sed -i 's/^            //' /etc/rc.d/shentu_probe
+            chmod 555 /etc/rc.d/shentu_probe
+            cat /etc/rc.d/shentu_probe
+            rcctl enable shentu_probe; echo "enable rc=$?"
+            cat /etc/rc.conf.local
+            rcctl start shentu_probe; echo "start rc=$?"
+            sleep 7
+            rcctl check shentu_probe; echo "check rc=$?"
+            ps -axo pid,ppid,user,command | grep -E 'dummy|logger' | grep -v grep
+            grep -E 'dummy|started|tick' /var/log/daemon /var/log/messages | tail -5
+            rcctl ls on | head; rcctl get shentu_probe
+            rcctl stop shentu_probe; echo "stop rc=$?"
+            sleep 2; ps -axo pid,command | grep -E 'dummy|logger' | grep -v grep; echo "after stop"
+            rcctl disable shentu_probe; echo "disable rc=$?"
+            cat /etc/rc.conf.local 2>&1; echo "rc.conf.local rc=$?"
+            # a killed daemon: is it restarted? (rc.d has no supervisor)
+            rcctl -f start shentu_probe; sleep 3; pkill -f /usr/local/shentu/bin/dummy; sleep 3; rcctl -f check shentu_probe; echo "check after kill rc=$?"
+            # root crontab round trip with a marked block
+            crontab -l -u root > /tmp/ct.before
+            { cat /tmp/ct.before; printf '# BEGIN shentu (shentu service install)\n*/30\t*\t*\t*\t*\t/usr/local/shentu/bin/dummy patrol\n# END shentu\n'; } | crontab -u root -; echo "crontab write rc=$?"
+            crontab -l -u root | tail -5
+            ls -la /var/cron/tabs/root
+            crontab -l -u root | sed '/^# BEGIN shentu/,/^# END shentu/d' | crontab -u root -
+            crontab -l -u root | diff /tmp/ct.before - && echo "crontab restored identical"
+            echo "== newsyslog"; cat /etc/newsyslog.conf
+            echo "== pf"; pfctl -si 2>&1 | head -3; grep -n anchor /etc/pf.conf
+            echo "== httpd/www logs"; ls -la /var/www/logs 2>&1; grep -n -i log /etc/examples/httpd.conf | head
