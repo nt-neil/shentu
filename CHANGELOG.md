@@ -8,6 +8,17 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Windows: CVE-2026-142748 (ASP.NET on the .NET Framework under IIS, December 2026; exploit code is
+  public) is alerted in the daily patrol, critical, on a server with IIS and its ASP.NET 4.x role
+  service: a Windows Server 2022 with the .NET Framework 4.8.1 and without KB5137284 gets an alert
+  saying exploit code is public and to install KB5137284 as soon as possible. Before, nothing was said:
+  MSRC lists this fix for the .NET Framework, whose rows the comparison with MSRC did not read. The
+  KB is the one for the .NET Framework version installed (4.6.2 to 4.7.2, 4.8 or 4.8.1); the fix
+  counts as installed when its KB, or a later .NET Framework security update for the same version,
+  is. A server whose .NET Framework version, installed updates or IIS components cannot be read is
+  reported as not checked, and so is Windows Server 2012 or 2012 R2 with the role, for which Microsoft
+  no longer provides fix data. Known issue: a later non-security .NET Framework update, which carries
+  the fix too, is not in MSRC's lists, so a server with only that is still alerted.
 - Windows: a Windows fix that matters only on a server running one role is alerted in the daily
   patrol where that role is installed. The first is CVE-2026-122851 (Windows DNS Server, December
   2026): a Windows Server 2022 with the DNS Server role at build 20348.5773, short of KB5133464, gets

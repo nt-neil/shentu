@@ -40,6 +40,13 @@ func msrcVulns(ctx context.Context, hc *http.Client, cacheDir string, src hosten
 	p := plat.Value
 	product, err := msrcProduct(p)
 	if err != nil {
+		if b := strings.SplitN(p.Build, ".", 2)[0]; p.Family == "windows-server" && (b == "9200" || b == "9600") {
+			if ws, ok := src.(hostenv.WinSource); ok { // 2012, 2012 R2: what a role-bound CVE there cannot be checked against
+				if notes := oldServerUnchecked(ws); len(notes) > 0 {
+					err = fmt.Errorf("%w; %s", err, strings.Join(notes, "; "))
+				}
+			}
+		}
 		return nil, err
 	}
 	kbs := map[string]bool{}
@@ -130,7 +137,26 @@ func msrcVulns(ctx context.Context, hc *http.Client, cacheDir string, src hosten
 		for _, e := range exploited {
 			listed[e.CVE] = true
 		}
-		hits, unchecked := roleCVEsOf(ws, res.Missing, res.CannotTell, listed)
+		server := hostenv.WindowsServerName(p.Build)
+		dotnet := func(cve string) (msrc.KBResult, string, error) {
+			ver, err := netFx4Version(ws)
+			if err != nil {
+				return msrc.KBResult{}, "", err
+			}
+			if !patches.Known() {
+				return msrc.KBResult{}, ver, fmt.Errorf("installed KBs unknown: %s", patches.Detail)
+			}
+			m := 0
+			r, err := msrc.FixedByKB(cve, func(mo msrc.Month) string { return msrc.DotNetProduct(mo.Products, server, ver) }, kbs, ids, msrcMaxMonths, func(id string) (msrc.Month, error) {
+				m++
+				return c.Month(ctx, id, m <= 2)
+			})
+			if err != nil {
+				return r, ver, fmt.Errorf("MSRC data unavailable: %w", err)
+			}
+			return r, ver, nil
+		}
+		hits, unchecked := roleCVEsOf(ws, res.Missing, res.CannotTell, listed, dotnet)
 		out["role_cves"] = hits
 		if len(unchecked) > 0 {
 			out["role_cves_unchecked"] = strings.Join(unchecked, "; ")

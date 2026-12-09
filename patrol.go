@@ -940,6 +940,11 @@ func roleCVEFindings(r map[string]any) []finding {
 	var out []finding
 	list, _ := r["role_cves"].([]tools.RoleCVE)
 	for _, c := range list {
+		if c.Text == "f_role_cve_poc" { // exploit code public: no condition, install now
+			out = append(out, newFindingIn("msrc:"+c.CVE, c.Severity, c, c.Text,
+				[]any{c.Role, c.CVE, c.Title, c.Rated, c.KB}, []any{c.RoleZh, c.CVE, c.Title, msrcRatingZh(c.Rated), c.KB}))
+			continue
+		}
 		cond := "role_" + c.Cond + "_unseen"
 		if c.Seen {
 			cond = "role_" + c.Cond + "_seen"
