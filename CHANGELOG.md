@@ -537,6 +537,13 @@ Chinese for the zh-TW pages; keep the two in step.
   `anyio.Path(target).write_bytes`) is now reported at that line. Two more bench cases, both known
   gaps: express-restify-mongoose (CVE-2026-85281, a JSON query passed to Mongoose's `where`) and
   kimai (CVE-2026-63008).
+- Python request sources made uniform across the rules: `request.cookies` (and Django's
+  `request.COOKIES`) is now a source in 16 rules that read other request values but not cookies;
+  `request.headers` in the four SQL injection rules, both SSRF rules and
+  `python-open-redirect-redirect`; a JSON body (`request.json`, `request.get_json(`,
+  `request.json(`) in `python-open-redirect-redirect`, `python-path-traversal-send-file` and
+  `python-xss-response`. A request value of these kinds that reaches the rule's sink is now
+  reported where another request value already was.
 
 ### Upgrade notes
 
