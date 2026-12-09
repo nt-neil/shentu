@@ -1,5 +1,7 @@
 # Shentu
 
+<p align="center"><img src="docs/media/shentu-demo.webp" alt="Shentu release clip: cross-file checks, rule engine, open source under Apache-2.0" width="720"></p>
+
 **A small, open-source security assistant for Linux servers, powered by an LLM.**
 
 Shentu (神荼) is named after one of the two door gods who guard the gate in Chinese tradition.
