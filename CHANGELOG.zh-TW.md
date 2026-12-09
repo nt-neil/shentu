@@ -5,6 +5,16 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- Windows：CVE-2026-142748（IIS 上以 .NET Framework 執行的 ASP.NET，12 月公布，攻擊程式已經公開）
+  會在每日巡檢告警，一律是 critical，條件是伺服器有 IIS 和它的 ASP.NET 角色服務（.NET Framework 4.x 或 3.5 的都算）：裝了 .NET Framework
+  4.8.1、還沒裝 KB5137284 的 Windows Server 2022，會收到告警，寫明攻擊程式已經公開，以及要安裝的 KB5137284。
+  以前不會有任何告警：MSRC 把它列為 .NET Framework 的修補，和 MSRC 比對時沒有讀這些資料。要安裝的
+  KB 依裝的 .NET Framework 版本而定（4.6.2～4.7.2、4.8 或 4.8.1），MSRC 把 3.5 也列在同一個 KB；
+  沒有列的（Windows Server 2016 的 4.8），有 ASP.NET 3.5 的伺服器列為未檢查。裝了這個 KB，或同一版本之後的
+  .NET Framework 安全性更新，就算已修補。讀不到 .NET Framework 版本、已安裝的更新或 IIS 元件時，列為
+  未檢查；有這個角色的 Windows Server 2012 和 2012 R2 也列為未檢查，因為 Microsoft 已不再提供這兩版的
+  修補資料。已知問題：之後非安全性的 .NET Framework 更新也包含這個修補，但不在 MSRC 的清單裡，只裝了
+  這種更新的伺服器仍會收到告警。
 - Windows：只影響特定角色的 Windows 修補，裝了那個角色的伺服器會在每日巡檢收到告警。第一個是
   CVE-2026-122851（Windows DNS Server，12 月公布）：有 DNS Server 角色、版本 20348.5773、還沒裝
   KB5133464 的 Windows Server 2022，會收到告警並寫明要安裝的 KB；以前這個修補只算進缺少的更新數，
@@ -80,6 +90,8 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - JavaScript、TypeScript：方法的 `{` 寫在 `)` 的下一行（Allman 寫法）時，只要方法在類別本體或物件字面值的最上層，也照上一條判斷。例如 `class A {`、`run(exec: string)`、`{ return exec }`、`}` 這樣分行寫，`exec` 只是 `run` 的參數，handler 裡呼叫檔案自己的 `function exec(c)` 時，`js-cmdi-exec` 不再回報。`init()` 下一行接 `{ var exec = cp.exec }` 仍是呼叫加上區塊，寫在 `lbl:` 或 `case 1:` 後面也一樣，這時綁定算整個檔案，呼叫照報。
 - Python、JavaScript、PHP：整個敘述就是條件運算式時（`X if C else Y`、`C ? X : Y;`），會當成 `if C: X else: Y` 處理，所以其中一個分支裡結束請求的呼叫，只在那個分支的路徑上結束請求：`abort(403) if not p.startswith(BASE) else None` 會在路徑不在 `BASE` 裡時結束請求，後面的程式就和寫成 `if` 一樣受到保護；`ok ? null : process.exit(1);`、`!ok ? die('no') : null;`，以及寫在巢狀 `else` 分支裡的結束呼叫也一樣。運算式是一個值時不算：被指定（`x = ... if ... else ...`）、被 return、被 echo、是一串值裡的一項，或寫在 class 裡（TypeScript 的 `m?(): T;`）。
 - `python-path-traversal-upload-filename`：用上傳檔名建立的 `anyio.Path(...)` 路徑物件也算 sink，和原本的 `pathlib.Path(...)` 一樣。用 `from anyio import Path` 之後寫 `Path(...)`，原本就會報（和其他只寫 `Path(` 的呼叫一樣）；換了名稱（`import anyio as aio` 再寫 `aio.Path(...)`，或 `from anyio import Path as P`）則不報。CVE-2026-115875（everos：上傳文件的原始檔名接在資料夾後面，再用 `anyio.Path(target).write_bytes` 寫入）現在會在那一行報出來。另外新增兩個 bench 案例，都是已知抓不到的：express-restify-mongoose（CVE-2026-85281，JSON 查詢直接交給 Mongoose 的 `where`）和 kimai（CVE-2026-63008）。
+- Python 規則的請求來源統一：16 條原本讀其他請求值但不讀 cookie 的規則，現在把 `request.cookies`（和 Django 的 `request.COOKIES`）當來源；四條 SQL 注入規則、兩條 SSRF 規則和 `python-open-redirect-redirect` 加上 `request.headers`；`python-open-redirect-redirect`、`python-path-traversal-send-file` 和 `python-xss-response` 加上 JSON 內容（`request.json`、`request.get_json(`、`request.json(`）。這幾種請求值一路傳到規則的 sink，現在也會報，和其他請求值原本就會報一樣。
+- 攻擊偵測新增 CVE-2026-142748 的特徵（MSRC：.NET Framework 遠端執行程式碼，CVSS 9.8，不需要帳號；MSRC 標示尚未遭利用、未公開）。攻擊是一個 GET，內容全在網址裡；IIS 的 W3C log 會留下三個點的路徑段（`/.../`）、U+2028，以及帶 cookieless 標記時留在路徑裡的 `?\`。路徑有一段三個點以上的路徑段加上 U+2028 或 U+2029，或有兩段這種路徑段加上查詢字串裡的 `\..\` 或路徑裡的 `?\`，就會比中。只有 surface 裡有 CVE-2026-142748 的主機才會告警，等級 L2。測試用的 log 行，是 GitHub 的 Windows Server 2022 和 2025 runner 上，對 127.0.0.1 送出同形網址後 IIS 實際寫下的。HTTP.sys 沒有交給 IIS 的請求（最長的那種就是）只記在 HTTP.sys 的錯誤 log，detect 不讀那個 log。
 
 ### 升級說明
 

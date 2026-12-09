@@ -52,6 +52,94 @@ type Month struct {
 // e.g. "Windows Server 2022 (Server Core installation)".
 func Server(product string) bool { return strings.HasPrefix(product, "Windows Server ") }
 
+// Indexed reports whether a month's index keeps product: a Windows Server
+// edition, or the .NET Framework on one ("Microsoft .NET Framework 3.5 AND
+// 4.8.1 on Windows Server 2022"), whose fixes are KBs of their own.
+func Indexed(product string) bool {
+	return Server(product) || strings.HasPrefix(product, dotnetPrefix) && strings.Contains(product, " on Windows Server ")
+}
+
+const dotnetPrefix = "Microsoft .NET Framework "
+
+// DotNetProduct is the name, among a month's products, of the .NET
+// Framework row on server ("Windows Server 2022") listing every version of
+// vers ("3.5", "4.8.1"): MSRC lists versions joined with " AND " and "/"
+// ("Microsoft .NET Framework 3.5 AND 4.6.2/4.7/4.7.1/4.7.2 on Windows Server
+// 2019"). "" when none lists them all.
+func DotNetProduct(products map[string][]Fix, server string, vers ...string) string {
+	for p := range products {
+		body, ok := strings.CutPrefix(p, dotnetPrefix)
+		if !ok {
+			continue
+		}
+		body, ok = strings.CutSuffix(body, " on "+server)
+		if !ok {
+			continue
+		}
+		listed := map[string]bool{}
+		for _, part := range strings.Split(body, " AND ") {
+			for _, v := range strings.Split(part, "/") {
+				listed[v] = true
+			}
+		}
+		all := len(vers) > 0
+		for _, v := range vers {
+			all = all && listed[v]
+		}
+		if all {
+			return p
+		}
+	}
+	return ""
+}
+
+// KBResult is FixedByKB's answer for one CVE.
+type KBResult struct {
+	Fix            // the CVE's fix for the product (KB, title, severity)
+	Product string `json:"product"`
+	Month   string `json:"month"`
+	Found   bool   `json:"found"` // a checked release lists the CVE for the product
+	Fixed   bool   `json:"fixed"` // its KB, or a later one for the product, is installed
+}
+
+// FixedByKB walks the releases newest first, up to maxMonths, to the one
+// that lists cve for the product pick names in it, and says whether its KB
+// or a KB of a later release for the same product is installed: for
+// updates that are cumulative and judged by KB alone (the .NET Framework's,
+// whose fixed builds are file versions, not the OS build).
+//
+// It stops at the newest release listing cve: if MSRC lists it again in a
+// later month (a re-release with a new KB), only that KB or a later one
+// counts, and a host with the first KB alone is said unfixed (over-report).
+// A cve listed only more than maxMonths releases back is not Found: the
+// caller says it cannot be checked, never fixed.
+func FixedByKB(cve string, pick func(Month) string, installedKB map[string]bool, ids []string, maxMonths int, get func(id string) (Month, error)) (KBResult, error) {
+	var res KBResult
+	later := false
+	for n, id := range ids {
+		if n >= maxMonths {
+			break
+		}
+		m, err := get(id)
+		if err != nil {
+			return res, fmt.Errorf("msrc %s: %w", id, err)
+		}
+		p := pick(m)
+		if p == "" {
+			continue
+		}
+		for _, f := range m.Products[p] {
+			later = later || installedKB[f.KB]
+		}
+		for _, f := range m.Products[p] {
+			if f.CVE == cve {
+				return KBResult{Fix: f, Product: p, Month: id, Found: true, Fixed: later}, nil
+			}
+		}
+	}
+	return res, nil
+}
+
 // cvrfVuln is the part of a CVRF vulnerability the index needs.
 type cvrfVuln struct {
 	CVE   string
@@ -380,8 +468,8 @@ func (c *Client) Month(ctx context.Context, id string, recent bool) (Month, erro
 	}
 	var m Month
 	// ".v2": the index gained Fix.Hotpatch; an older one would count a
-	// hotpatch build as cumulative.
-	if c.readCache(id+".v2.json", ttl, &m) && m.ID == id {
+	// hotpatch build as cumulative. ".v3": it keeps the .NET Framework too.
+	if c.readCache(id+".v3.json", ttl, &m) && m.ID == id {
 		return m, nil
 	}
 	body, err := c.get(ctx, c.api()+"/cvrf/"+id)
@@ -389,12 +477,12 @@ func (c *Client) Month(ctx context.Context, id string, recent bool) (Month, erro
 		return Month{}, err
 	}
 	defer body.Close()
-	prods, err := ParseCVRF(body, Server)
+	prods, err := ParseCVRF(body, Indexed)
 	if err != nil {
 		return Month{}, err
 	}
 	m = Month{ID: id, Fetched: c.now().UTC(), Products: prods}
-	c.writeCache(id+".v2.json", m)
+	c.writeCache(id+".v3.json", m)
 	return m, nil
 }
 

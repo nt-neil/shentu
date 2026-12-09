@@ -8,6 +8,18 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Windows: CVE-2026-142748 (ASP.NET on the .NET Framework under IIS, December 2026; exploit code is
+  public) is alerted in the daily patrol, critical, on a server with IIS and its ASP.NET role
+  service, for the .NET Framework 4.x or 3.5: a Windows Server 2022 with the .NET Framework 4.8.1 and without KB5137284 gets an alert
+  saying exploit code is public and to install KB5137284 as soon as possible. Before, nothing was said:
+  MSRC lists this fix for the .NET Framework, whose rows the comparison with MSRC did not read. The
+  KB is the one for the .NET Framework version installed (4.6.2 to 4.7.2, 4.8 or 4.8.1), which MSRC
+  lists with 3.5 too; where it does not (Windows Server 2016 with 4.8), a server with ASP.NET 3.5 is
+  reported as not checked. The fix counts as installed when its KB, or a later .NET Framework security update for the same version,
+  is. A server whose .NET Framework version, installed updates or IIS components cannot be read is
+  reported as not checked, and so is Windows Server 2012 or 2012 R2 with the role, for which Microsoft
+  no longer provides fix data. Known issue: a later non-security .NET Framework update, which carries
+  the fix too, is not in MSRC's lists, so a server with only that is still alerted.
 - Windows: a Windows fix that matters only on a server running one role is alerted in the daily
   patrol where that role is installed. The first is CVE-2026-122851 (Windows DNS Server, December
   2026): a Windows Server 2022 with the DNS Server role at build 20348.5773, short of KB5133464, gets
@@ -538,6 +550,21 @@ Chinese for the zh-TW pages; keep the two in step.
   `anyio.Path(target).write_bytes`) is now reported at that line. Two more bench cases, both known
   gaps: express-restify-mongoose (CVE-2026-85281, a JSON query passed to Mongoose's `where`) and
   kimai (CVE-2026-63008).
+- Python request sources made uniform across the rules: `request.cookies` (and Django's
+  `request.COOKIES`) is now a source in 16 rules that read other request values but not cookies;
+  `request.headers` in the four SQL injection rules, both SSRF rules and
+  `python-open-redirect-redirect`; a JSON body (`request.json`, `request.get_json(`,
+  `request.json(`) in `python-open-redirect-redirect`, `python-path-traversal-send-file` and
+  `python-xss-response`. A request value of these kinds that reaches the rule's sink is now
+  reported where another request value already was.
+- Attack detection has signatures for CVE-2026-142748 (MSRC: .NET Framework remote code execution,
+  CVSS 9.8, no account needed; listed as not exploited and not publicly disclosed). The request is one
+  GET whose URL carries it all; IIS's W3C log keeps three-dot segments (`/.../`), U+2028 and, with a
+  cookieless token, a `?\` left in the stem. A segment of three or more dots with U+2028 or U+2029
+  matches, and two such segments with `\..\` in the query or `?\` in the stem. Alerts only on a host whose surface has
+  CVE-2026-142748, at L2. The log lines the tests use are what IIS wrote on GitHub's Windows Server
+  2022 and 2025 runners for URL shapes sent to 127.0.0.1. A request HTTP.sys drops before IIS (the
+  longest one did) is logged only in HTTP.sys's error log, which detect does not read.
 
 ### Upgrade notes
 

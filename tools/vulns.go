@@ -78,6 +78,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	case "windows":
 		out, err := msrcVulns(ctx, hc, cacheDir, winSource())
 		surface, note := phpWinSurface(ctx, hc) // php-cgi under Apache: CVE-2024-4577, CVE-2024-8926
+		surface = append(surface, roleCVESurface(out)...)
 		if note != "" && out != nil {
 			out["php_cgi"] = note
 		}

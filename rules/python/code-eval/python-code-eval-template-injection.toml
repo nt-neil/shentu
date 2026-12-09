@@ -5,7 +5,7 @@ cwe = "CWE-1336"
 severity = "critical"
 title = "User-controlled text compiled as a Jinja2 template (server-side template injection)"
 frameworks = ["flask", "django"]
-sources = ["request.args", "request.form", "request.forms", "request.params", "request.json", "request.values", "request.GET", "request.POST", "request.body", "request.query_params", "request.path_params", "request.form(", "request.json(", "request.body(", "request.query", "request.match_info", "request.post(", "request.text(", "request.read(", "self.get_argument(", "self.get_arguments(", "self.get_query_argument(", "self.get_body_argument(", "self.request.body", "self.request.arguments"]
+sources = ["request.args", "request.form", "request.forms", "request.params", "request.json", "request.values", "request.GET", "request.POST", "request.body", "request.query_params", "request.path_params", "request.form(", "request.json(", "request.body(", "request.query", "request.match_info", "request.post(", "request.text(", "request.read(", "self.get_argument(", "self.get_arguments(", "self.get_query_argument(", "self.get_body_argument(", "self.request.body", "self.request.arguments", "request.cookies", "request.COOKIES"]
 sinks = ["render_template_string(", "Template(", ".from_string(", "jinja2.Template(", "tornado.template.Template(", "mako.template.Template("]
 sanitizers = ["SandboxedEnvironment", "ImmutableSandboxedEnvironment"]
 fix = "Pass user text as a variable to a fixed template (render_template('page.html', msg=text)); if users must write templates, render them in jinja2.sandbox.SandboxedEnvironment."
