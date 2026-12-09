@@ -417,8 +417,16 @@ func logSearchOwned(src hostenv.Source, real string, st hostenv.FileStat) error 
 	if err != nil {
 		return fmt.Errorf("%s: its folders could not be looked at without following a link (%v)", real, err)
 	}
-	if user && (owner <= 0 || st.UID != owner) {
-		return fmt.Errorf("%s is in a folder a user owns, and is not that user's own file: log_search does not read it", real)
+	// A root file stays refused there (S-387-3): the folder's owner can
+	// move a root file from elsewhere in its own tree (a wp-config.php
+	// root wrote under a web root it owns) into the log folder. The error
+	// says which owner and how a root-written log gets read again.
+	dir := path.Dir(real)
+	if user && owner <= 0 {
+		return fmt.Errorf("%s: a folder above %s is not root's, so a user could have put this file there: log_search does not read it (make the folders up to it root's)", real, dir)
+	}
+	if user && st.UID != owner {
+		return fmt.Errorf("%s is owned by uid %d, in %s owned by uid %d: that user could have moved the file there, so log_search does not read it (if root writes this log, make the folder root's, for example chown root %s)", real, st.UID, dir, owner, dir)
 	}
 	return nil
 }

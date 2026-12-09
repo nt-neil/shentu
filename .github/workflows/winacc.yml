@@ -1,0 +1,129 @@
+# Windows acceptance kits (v0.6) on GitHub's Windows runners: our local VM host has no room for a
+# Windows clone through a whole run (12-09: the clone grew past 17 GB about ten minutes after boot).
+# - fw:  block_ip expiry by its scheduled task (E1, E1b) and by the patrol's sweep (E2), service install and
+#        uninstall from Program Files (S1), no rule outside group Shentu touched (N1). B1-B4 and U1 passed
+#        on a local Windows Server VM on 12-09; L1 (the SSH peer refused) needs an SSH peer and waits for the VM.
+# - btn: block_ip from a Telegram proposal button and [tools] block_max_per_hour (X1-X7, X5b), with a fake
+#        Telegram Bot API, fake models and a hand-written IIS log.
+#        Runner only (a throwaway machine; never done on a VM or a real host): the runners come with IIS, so
+#        the btn job installs IIS's HTTP Logging role service (below), and the kit sets the runner's
+#        applicationHost.config aside for its own site and puts it back at the end.
+# Fakes only: the model key and the Telegram token are random strings made on the runner, written nowhere.
+# Long (the expiry items wait minutes): by hand, or on a PR into integ that changes the kits or the code
+# they test. Public repo: the runners are free.
+name: winacc
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [integ]
+    paths:
+      - ".github/winacc/**"
+      - ".github/workflows/winacc.yml"
+      - "tools/winfirewall*.go"
+      - "tools/remoteblock.go"
+      - "tools/blockrate*.go"
+      - "tools/renameheld_windows.go"
+      - "dispatchbutton.go"
+      - "service_windows.go"
+permissions:
+  contents: read
+jobs:
+  winacc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        kit: [fw, btn]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      ACC_PY: python
+    steps:
+      - name: keep LF line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.3" # go.mod's toolchain line (windows.yml checks it)
+      - name: build shentu.exe and lay out C:\acc
+        run: |
+          New-Item -ItemType Directory -Force C:\acc | Out-Null
+          if ('${{ matrix.kit }}' -eq 'btn') {
+            go build -trimpath -ldflags "-X main.telegramBotAPI=http://127.0.0.1:8099" -o C:\acc\shentu.exe .
+            Copy-Item .github\winacc\vm06btn.ps1, .github\winacc\fakellm052r.py, .github\winacc\tgfake06w.py, .github\winacc\app.py C:\acc\
+          } else {
+            go build -trimpath -o C:\acc\shentu.exe .
+            Copy-Item .github\winacc\vm06fw.ps1 C:\acc\
+            # B1-B4, U1 passed on the VM (12-09); L1 needs an SSH peer
+            [IO.File]::WriteAllText('C:\acc\only.txt', 'E1,E1b,E2,S1,N1')
+          }
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item .github\winacc\fakellm06fw.py, .github\winacc\parsechk.ps1 C:\acc\
+          [IO.File]::WriteAllText('C:\acc\commit.txt', '${{ github.sha }}')
+          & $env:ACC_PY --version
+          # what a line piped from Windows PowerShell 5.1 reaches a program as (the kits answer from a file instead)
+          powershell -NoProfile -Command "'y' | & $env:ACC_PY -c 'import sys; print(repr(sys.stdin.buffer.read()))'"
+      # Runner only. GitHub's runners have IIS without its HTTP Logging role service; Shentu then reads no IIS log,
+      # as it should (IIS writes none). The btn kit's X1 needs one, so the role service is installed here.
+      - name: IIS HTTP Logging (btn)
+        if: ${{ matrix.kit == 'btn' }}
+        run: |
+          $k = 'HKLM:\SOFTWARE\Microsoft\InetStp\Components'
+          Write-Output "HttpLogging before: $((Get-ItemProperty $k -ErrorAction SilentlyContinue).HttpLogging)"
+          Install-WindowsFeature Web-Http-Logging | Out-Null
+          Write-Output "HttpLogging after: $((Get-ItemProperty $k -ErrorAction SilentlyContinue).HttpLogging)"
+      - name: run the kit
+        run: |
+          $k = if ('${{ matrix.kit }}' -eq 'btn') { 'vm06btn.ps1' } else { 'vm06fw.ps1' }
+          $p = (powershell -NoProfile -ExecutionPolicy Bypass -File C:\acc\parsechk.ps1 "C:\acc\$k") -join "`n"
+          Write-Output $p
+          if ($p -notmatch 'PARSE-OK') { exit 1 }
+          # Windows PowerShell 5.1, as on the VM
+          powershell -NoProfile -ExecutionPolicy Bypass -File "C:\acc\$k" *> C:\acc\run.log
+          Get-Content C:\acc\out\summary.txt
+          $sum = Get-Content C:\acc\out\summary.txt
+          $fail = @($sum | Where-Object { $_ -match '^\S+\s+FAIL ' }).Count
+          $pass = @($sum | Where-Object { $_ -match '^\S+\s+PASS ' }).Count
+          $want = if ('${{ matrix.kit }}' -eq 'btn') { 9 } else { 6 } # X1-X7, X5b, K1 / E1, E1b, E2, S1, N1, K1
+          if ($fail -or $pass -ne $want) { Write-Output "FAIL: $pass PASS (want $want), $fail FAIL"; exit 1 }
+      # Runner only: the btn kit puts the runner's IIS config back itself (try/finally); if the kit was killed
+      # before that, its .accbak is the original and goes back here.
+      - name: IIS config put back (btn)
+        if: ${{ always() && matrix.kit == 'btn' }}
+        run: |
+          $ic = "$env:windir\System32\inetsrv\config"
+          if (Test-Path "$ic\applicationHost.config.accbak") {
+            Move-Item -Force "$ic\applicationHost.config.accbak" "$ic\applicationHost.config"
+            Write-Output "IIS config: the original put back from .accbak"
+          } else { Write-Output "IIS config: no .accbak left (the kit put it back)" }
+      - name: nothing of Shentu's left (rules, tasks, services)
+        if: ${{ always() }}
+        run: |
+          $left = { [pscustomobject]@{
+              rules    = @(Get-NetFirewallRule -Group Shentu -ErrorAction SilentlyContinue).Count
+              tasks    = @(Get-ScheduledTask -TaskPath '\Shentu\' -ErrorAction SilentlyContinue).Count
+              services = @(Get-Service Shentu, ShentuBot -ErrorAction SilentlyContinue).Count } }
+          $l = & $left
+          Write-Output "left after the kit: rules $($l.rules), tasks $($l.tasks), services $($l.services)"
+          # cleaned either way (the runner is discarded after, but the check is that the kit leaves nothing)
+          Get-NetFirewallRule -Group Shentu -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+          Get-ScheduledTask -TaskPath '\Shentu\' -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false
+          foreach ($s in 'ShentuBot', 'Shentu') { if (Get-Service $s -ErrorAction SilentlyContinue) { sc.exe stop $s | Out-Null; sc.exe delete $s | Out-Null } }
+          $a = & $left
+          Write-Output "left after the clean-up: rules $($a.rules), tasks $($a.tasks), services $($a.services)"
+          if ($a.rules + $a.tasks + $a.services) { exit 1 }
+          if ($l.rules + $l.tasks + $l.services) { Write-Output "FAIL: the kit left these"; exit 1 }
+      # Evidence: the runner's own output, fakes only (K1 checks that no fake key is in it).
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ always() }}
+        with:
+          name: winacc-${{ matrix.kit }}-${{ matrix.os }}
+          path: |
+            C:\acc\out
+            C:\acc\run.log
+          retention-days: 14
