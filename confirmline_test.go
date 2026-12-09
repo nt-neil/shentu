@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -44,11 +45,15 @@ func TestAnsweredYesBOM(t *testing.T) {
 // declined for n with it.
 func TestBotApproveBOM(t *testing.T) {
 	for in, want := range map[string]bool{"\ufeffy\r\n": true, "\ufeffn\r\n": false, "\ufeff\ufeffy\r\n": false} {
-		cfg := &Config{StateDir: t.TempDir()}
-		withBotState(cfg.StateDir, func(s *botState) error {
+		// not made here: Shentu makes its state directory (on Windows with its ACL), as testBot
+		tmp, _ := filepath.EvalSymlinks(t.TempDir())
+		cfg := &Config{StateDir: filepath.Join(tmp, "state")}
+		if err := withBotState(cfg.StateDir, func(s *botState) error {
 			s.Action = &pendingAction{Nonce: "n1", Tool: "block_ip", Preview: "x", At: time.Now(), Expires: time.Now().Add(time.Minute)}
 			return nil
-		})
+		}); err != nil {
+			t.Fatal(err)
+		}
 		if err := botApprove(cfg, bufio.NewReader(strings.NewReader(in)), io.Discard); err != nil {
 			t.Fatalf("%q: %v", in, err)
 		}
