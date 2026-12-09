@@ -62,26 +62,32 @@ func Indexed(product string) bool {
 const dotnetPrefix = "Microsoft .NET Framework "
 
 // DotNetProduct is the name, among a month's products, of the .NET
-// Framework version ver ("4.8.1", "4.7.2") on server ("Windows Server
-// 2022"): MSRC lists versions joined with " AND " and "/" ("Microsoft .NET
-// Framework 3.5 AND 4.6.2/4.7/4.7.1/4.7.2 on Windows Server 2019"). "" when
-// none lists it.
-func DotNetProduct(products map[string][]Fix, server, ver string) string {
+// Framework row on server ("Windows Server 2022") listing every version of
+// vers ("3.5", "4.8.1"): MSRC lists versions joined with " AND " and "/"
+// ("Microsoft .NET Framework 3.5 AND 4.6.2/4.7/4.7.1/4.7.2 on Windows Server
+// 2019"). "" when none lists them all.
+func DotNetProduct(products map[string][]Fix, server string, vers ...string) string {
 	for p := range products {
 		body, ok := strings.CutPrefix(p, dotnetPrefix)
 		if !ok {
 			continue
 		}
-		vers, ok := strings.CutSuffix(body, " on "+server)
+		body, ok = strings.CutSuffix(body, " on "+server)
 		if !ok {
 			continue
 		}
-		for _, part := range strings.Split(vers, " AND ") {
+		listed := map[string]bool{}
+		for _, part := range strings.Split(body, " AND ") {
 			for _, v := range strings.Split(part, "/") {
-				if v == ver {
-					return p
-				}
+				listed[v] = true
 			}
+		}
+		all := len(vers) > 0
+		for _, v := range vers {
+			all = all && listed[v]
+		}
+		if all {
+			return p
 		}
 	}
 	return ""
@@ -101,6 +107,12 @@ type KBResult struct {
 // or a KB of a later release for the same product is installed: for
 // updates that are cumulative and judged by KB alone (the .NET Framework's,
 // whose fixed builds are file versions, not the OS build).
+//
+// It stops at the newest release listing cve: if MSRC lists it again in a
+// later month (a re-release with a new KB), only that KB or a later one
+// counts, and a host with the first KB alone is said unfixed (over-report).
+// A cve listed only more than maxMonths releases back is not Found: the
+// caller says it cannot be checked, never fixed.
 func FixedByKB(cve string, pick func(Month) string, installedKB map[string]bool, ids []string, maxMonths int, get func(id string) (Month, error)) (KBResult, error) {
 	var res KBResult
 	later := false

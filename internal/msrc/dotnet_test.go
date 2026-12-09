@@ -11,16 +11,24 @@ func TestDotNetProduct(t *testing.T) {
 		"Microsoft .NET Framework 3.5 AND 4.8.1 on Windows Server 2022, 23H2 Edition":   nil,
 		"Windows Server 2022": nil,
 	}
-	for _, c := range []struct{ server, ver, want string }{
-		{"Windows Server 2022", "4.8.1", "Microsoft .NET Framework 3.5 AND 4.8.1 on Windows Server 2022"},
-		{"Windows Server 2022", "4.8", "Microsoft .NET Framework 3.5 AND 4.8 on Windows Server 2022"},
-		{"Windows Server 2016", "4.7.1", "Microsoft .NET Framework 3.5 AND 4.6.2/4.7/4.7.1/4.7.2 on Windows Server 2016"},
-		{"Windows Server 2016", "4.8", "Microsoft .NET Framework 4.8 on Windows Server 2016"},
-		{"Windows Server 2016", "4.8.1", ""},
-		{"Windows Server 2019", "4.8", ""},
+	for _, c := range []struct {
+		server string
+		vers   []string
+		want   string
+	}{
+		{"Windows Server 2022", []string{"4.8.1"}, "Microsoft .NET Framework 3.5 AND 4.8.1 on Windows Server 2022"},
+		{"Windows Server 2022", []string{"4.8"}, "Microsoft .NET Framework 3.5 AND 4.8 on Windows Server 2022"},
+		{"Windows Server 2016", []string{"4.7.1"}, "Microsoft .NET Framework 3.5 AND 4.6.2/4.7/4.7.1/4.7.2 on Windows Server 2016"},
+		{"Windows Server 2016", []string{"4.8"}, "Microsoft .NET Framework 4.8 on Windows Server 2016"},
+		{"Windows Server 2016", []string{"4.8.1"}, ""},
+		{"Windows Server 2019", []string{"4.8"}, ""},
+		{"Windows Server 2022", []string{"3.5", "4.8.1"}, "Microsoft .NET Framework 3.5 AND 4.8.1 on Windows Server 2022"},
+		{"Windows Server 2016", []string{"3.5", "4.7.2"}, "Microsoft .NET Framework 3.5 AND 4.6.2/4.7/4.7.1/4.7.2 on Windows Server 2016"},
+		{"Windows Server 2016", []string{"3.5", "4.8"}, ""}, // 4.8's row there does not list 3.5
+		{"Windows Server 2022", nil, ""},
 	} {
-		if got := DotNetProduct(p, c.server, c.ver); got != c.want {
-			t.Errorf("%s %s: %q, want %q", c.server, c.ver, got, c.want)
+		if got := DotNetProduct(p, c.server, c.vers...); got != c.want {
+			t.Errorf("%s %v: %q, want %q", c.server, c.vers, got, c.want)
 		}
 	}
 	if !Indexed("Microsoft .NET Framework 3.5 AND 4.8.1 on Windows Server 2025") || !Indexed("Windows Server 2025") ||

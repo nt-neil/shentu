@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nt-neil/shentu/detect"
 	"github.com/nt-neil/shentu/detect/sig"
 	"github.com/nt-neil/shentu/hostenv"
 	"github.com/nt-neil/shentu/tools"
@@ -692,8 +693,8 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 		if n, _ := r["surface_cves_missing"].(int); n > 0 {
 			partial = append(partial, fmt.Sprintf("作業系統套件有 %d 筆 advisory 查不到對應的 CVE：以 CVE 寫的簽章對不到它們", n))
 		}
-		if len(osSurface) > 0 && !sig.ComparesVersions(osSurface[0].Ecosystem) {
-			partial = append(partial, osSurface[0].Ecosystem+" 的套件版本沒有比較器：簽章對到的 CVE 一律列為版本未知（VersionUnknown），不會依版本排除")
+		if e := uncomparedEcosystem(osSurface); e != "" {
+			partial = append(partial, e+" 的套件版本沒有比較器：簽章對到的 CVE 一律列為版本未知（VersionUnknown），不會依版本排除")
 		}
 		unchecked += uncheckedVulns(dt(zh, "vuln_os"), r, err, zh)
 		if err == nil {
@@ -978,4 +979,21 @@ func osKEVFindings(r map[string]any) []finding {
 		out = append(out, newFinding("kev:"+e.Package+":"+e.CVE, "critical", e, "f_kev_os", name, e.Version, e.CVE, e.Name, r["upgrade_command"]))
 	}
 	return out
+}
+
+// uncomparedEcosystem is the ecosystem of the surface's first entry with a
+// version, when its versions are not compared (a signature's range cannot
+// place them); "" otherwise. A role-bound fix has no version: it is missing
+// already, and no range is checked for it.
+func uncomparedEcosystem(s []detect.PackageVuln) string {
+	for _, v := range s {
+		if v.Version == "" {
+			continue
+		}
+		if !sig.ComparesVersions(v.Ecosystem) {
+			return v.Ecosystem
+		}
+		return ""
+	}
+	return ""
 }

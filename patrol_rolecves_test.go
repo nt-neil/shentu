@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nt-neil/shentu/detect"
 	"github.com/nt-neil/shentu/tools"
 )
 
@@ -38,14 +39,34 @@ func TestRoleCVEFindings(t *testing.T) {
 	}
 	// exploit code public: critical, says so, install now; the role in each language
 	p := roleCVEFindings(map[string]any{"role_cves": []tools.RoleCVE{{CVE: "CVE-2026-142748", Title: ".NET Framework Remote Code Execution Vulnerability",
-		Role: "IIS with ASP.NET 4.x", RoleZh: "IIS 和 ASP.NET 4.x", KB: "KB5137284", Rated: "Critical", Severity: "critical", Text: "f_role_cve_poc",
+		Role: "IIS with ASP.NET", RoleZh: "IIS 和 ASP.NET", KB: "KB5137284", Rated: "Critical", Severity: "critical", Text: "f_role_cve_poc",
 		Detail: `service HKLM\SYSTEM\CurrentControlSet\Services\W3SVC (running); whether the applications allow runtime compilation is not checked`}}})
 	if len(p) != 1 || p[0].Key != "msrc:CVE-2026-142748" || p[0].Severity != "critical" ||
-		p[0].Summary != "This server runs IIS with ASP.NET 4.x and lacks the fix for CVE-2026-142748 (.NET Framework Remote Code Execution Vulnerability, rated Critical by Microsoft); exploit code for it is public. Install KB5137284 as soon as possible." ||
-		p[0].zh != "這台主機有 IIS 和 ASP.NET 4.x，缺少 CVE-2026-142748 的修補（.NET Framework Remote Code Execution Vulnerability，微軟評為重大）；這個漏洞的攻擊程式已經公開。請盡快安裝 KB5137284。" {
+		p[0].Summary != "This server runs IIS with ASP.NET and lacks the fix for CVE-2026-142748 (.NET Framework Remote Code Execution Vulnerability, rated Critical by Microsoft); exploit code for it is public. Install KB5137284 as soon as possible." ||
+		p[0].zh != "這台主機有 IIS 和 ASP.NET，缺少 CVE-2026-142748 的修補（.NET Framework Remote Code Execution Vulnerability，微軟評為重大）；這個漏洞的攻擊程式已經公開。請盡快安裝 KB5137284。" {
 		t.Errorf("poc: %+v %q", p, p[0].zh)
 	}
 	if len(roleCVEFindings(map[string]any{})) != 0 {
 		t.Error("findings from a result without role_cves")
+	}
+}
+
+func TestUncomparedEcosystem(t *testing.T) {
+	role := detect.PackageVuln{Source: "os", Ecosystem: "Windows", Package: "IIS with ASP.NET", CVE: "CVE-2026-142748"}
+	php := detect.PackageVuln{Source: "os", Ecosystem: "PHP", Package: "php-cgi", Version: "8.3.7"}
+	deb := detect.PackageVuln{Source: "os", Ecosystem: "Debian:12", Package: "openssl", Version: "3.0.11-1"}
+	for _, c := range []struct {
+		s    []detect.PackageVuln
+		want string
+	}{
+		{[]detect.PackageVuln{role}, ""},
+		{nil, ""},
+		{[]detect.PackageVuln{role, php}, "PHP"},
+		{[]detect.PackageVuln{php, role}, "PHP"},
+		{[]detect.PackageVuln{deb, role}, ""},
+	} {
+		if got := uncomparedEcosystem(c.s); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.s, got, c.want)
+		}
 	}
 }

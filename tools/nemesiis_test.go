@@ -121,6 +121,8 @@ func TestRoleCVEsDotNet(t *testing.T) {
 	iis := []hostenv.WinService{{Name: "W3SVC", State: "running"}}
 	asp := map[string]hostenv.RegValue{"W3SVC": {Type: "DWORD", Int: 1}, "ASPNET45": {Type: "DWORD", Int: 1}}
 	noAsp := map[string]hostenv.RegValue{"W3SVC": {Type: "DWORD", Int: 1}}
+	asp35 := map[string]hostenv.RegValue{"W3SVC": {Type: "DWORD", Int: 1}, "ASPNET": {Type: "DWORD", Int: 1}}
+	both := map[string]hostenv.RegValue{"W3SVC": {Type: "DWORD", Int: 1}, "ASPNET": {Type: "DWORD", Int: 1}, "ASPNET45": {Type: "DWORD", Int: 1}}
 	rel := func(n uint64) map[string]hostenv.RegValue {
 		return map[string]hostenv.RegValue{"Release": {Type: "DWORD", Int: n}}
 	}
@@ -135,6 +137,7 @@ func TestRoleCVEsDotNet(t *testing.T) {
 		regErr           map[string]error
 		kbsErr           error
 		kb               string // the finding's KB, "" for none
+		detail           string // in its evidence besides the service; "" for ASPNET45 = 1
 		unchecked        string
 		err              string
 	}{
@@ -149,10 +152,20 @@ func TestRoleCVEsDotNet(t *testing.T) {
 		{name: "2019 4.8", build: "17763", ubr: "9000", svcs: iis, comp: asp, release: v48, kb: "KB5137289"},
 		{name: "2016 4.7.2", build: "14393", ubr: "9000", svcs: iis, comp: asp, release: v472, kb: "KB5134786"},
 		{name: "2016 4.8 fixed", build: "14393", ubr: "9000", svcs: iis, comp: asp, release: v48, kbs: []string{"KB5137295"}},
-		{name: "IIS without ASP.NET 4.x", build: "20348", ubr: "5870", svcs: iis, comp: noAsp, release: v481},
+		{name: "IIS without ASP.NET", build: "20348", ubr: "5870", svcs: iis, comp: noAsp, release: v481},
+		// ASP.NET 3.5 (Web-Asp-Net): MSRC lists 3.5 with the 4.x installed, both fixed by its KB
+		{name: "2022 3.5 only, 4.8.1 unfixed", build: "20348", ubr: "5870", svcs: iis, comp: asp35, release: v481, kbs: []string{"KB5127693"}, kb: "KB5137284",
+			detail: `Components ASPNET = 1; .NET Framework 3.5 and 4.8.1 (Microsoft .NET Framework 3.5 AND 4.8.1 on Windows Server 2022)`},
+		{name: "2022 3.5 only, fixed", build: "20348", ubr: "5870", svcs: iis, comp: asp35, release: v481, kbs: []string{"KB5137284"}},
+		{name: "2016 3.5 with 4.7.2", build: "14393", ubr: "9000", svcs: iis, comp: asp35, release: v472, kb: "KB5134786", detail: ".NET Framework 3.5 and 4.7.2"},
+		{name: "2019 3.5 and 4.x, 4.8", build: "17763", ubr: "9000", svcs: iis, comp: both, release: v48, kb: "KB5137289", detail: "ASPNET = 1; HKLM"},
+		// 2016's 4.8 row does not name 3.5: no row to judge 3.5 by
+		{name: "2016 3.5 with 4.8", build: "14393", ubr: "9000", svcs: iis, comp: asp35, release: v48, kbs: []string{"KB5137295"},
+			unchecked: "CVE-2026-142748: this server runs IIS with ASP.NET, and MSRC lists no fix of it for the .NET Framework 3.5 and 4.8 here"},
+		{name: "2016 3.5 and 4.x, 4.8", build: "14393", ubr: "9000", svcs: iis, comp: both, release: v48, unchecked: "for the .NET Framework 3.5 and 4.8 here"},
 		{name: "no IIS", build: "20348", ubr: "5870", comp: asp, release: v481},
 		{name: "IIS components unreadable", build: "20348", ubr: "5870", svcs: iis, release: v481, regErr: map[string]error{keyIISComponents: os.ErrPermission},
-			unchecked: "CVE-2026-142748: whether this server runs IIS with ASP.NET 4.x cannot be told (the IIS components"},
+			unchecked: "CVE-2026-142748: whether this server runs IIS with ASP.NET cannot be told (the IIS components"},
 		{name: ".NET version unreadable", build: "20348", ubr: "5870", svcs: iis, comp: asp, regErr: map[string]error{keyNetFx4: os.ErrPermission},
 			unchecked: "whether it has the fix cannot be told (the .NET Framework 4 version"},
 		{name: "installed KBs unknown", build: "20348", ubr: "5870", svcs: iis, comp: asp, release: v481, kbsErr: errors.New("access denied"),
@@ -161,7 +174,7 @@ func TestRoleCVEsDotNet(t *testing.T) {
 		// the KEV alert covers the OS's missing fixes only: a .NET Framework one on the list still alerts here
 		{name: "on the KEV list", build: "20348", ubr: "5870", svcs: iis, comp: asp, release: v481, kev: true, kb: "KB5137284"},
 		{name: "2012 R2 with the role", build: "9600", ubr: "21000", svcs: iis, comp: asp, release: v481,
-			err: "CVE-2026-142748: this server runs IIS with ASP.NET 4.x, and Microsoft no longer provides fix data for this Windows version"},
+			err: "CVE-2026-142748: this server runs IIS with ASP.NET, and Microsoft no longer provides fix data for this Windows version"},
 		{name: "2012 R2 without it", build: "9600", ubr: "21000", svcs: iis, comp: noAsp, release: v481, err: "cannot tell"},
 	}
 	for _, c := range cases {
@@ -207,12 +220,15 @@ func TestRoleCVEsDotNet(t *testing.T) {
 				t.Fatalf("findings %+v, want one", hits)
 			}
 			g := hits[0]
+			if c.detail == "" {
+				c.detail = "ASPNET45 = 1"
+			}
 			if s := roleCVESurface(out); len(s) != 1 || s[0].CVE != "CVE-2026-142748" || s[0].ID != s[0].CVE || s[0].Source != "os" || s[0].Ecosystem != "Windows" ||
-				s[0].Package != "IIS with ASP.NET 4.x" || s[0].Fixed != c.kb {
+				s[0].Package != "IIS with ASP.NET" || s[0].Fixed != c.kb {
 				t.Errorf("surface %+v", s)
 			}
 			if g.CVE != "CVE-2026-142748" || g.KB != c.kb || g.Severity != "critical" || g.Rated != "Critical" || g.Text != "f_role_cve_poc" ||
-				!strings.Contains(g.Detail, `Services\W3SVC (running)`) || !strings.Contains(g.Detail, "ASPNET45 = 1") ||
+				!strings.Contains(g.Detail, `Services\W3SVC (running)`) || !strings.Contains(g.Detail, c.detail) ||
 				!strings.Contains(g.Detail, "runtime compilation is not checked") {
 				t.Errorf("finding %+v, want %s critical", g, c.kb)
 			}

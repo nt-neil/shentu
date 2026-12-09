@@ -1,5 +1,6 @@
 # v0.6 Windows acceptance, ASP.NET kit: the daily patrol's role-bound .NET Framework fix (CVE-2026-142748) on a
-# server with IIS and its ASP.NET 4.x role service (the workflow installs Web-Asp-Net45; runner only, a throwaway machine).
+# server with IIS and its ASP.NET 4.x role service (the workflow installs Web-Asp-Net45; runner only, a throwaway machine),
+# or, with ACC_NEM=35, its ASP.NET 3.5 role service alone (Web-Asp-Net): MSRC lists 3.5 with the 4.x installed, one KB.
 #   N1 the patrol alerts for CVE-2026-142748 exactly when this host lacks the fix (the KB for its .NET Framework version
 #      not installed), critical, saying exploit code is public and the KB to install
 #   N2 the vulnerability check ran: no "Not checked for vulnerabilities", no not-checked line for CVE-2026-142748
@@ -52,14 +53,16 @@ $ver = if ($rel -ge 533320) { '4.8.1' } elseif ($rel -ge 528040) { '4.8' } elsei
 $fix = @{ '20348|4.8.1' = '5137284'; '20348|4.8' = '5137287'; '26100|4.8.1' = '5137282'; '17763|4.8' = '5137289'; '17763|4.6.2-4.7.2' = '5137290'; '14393|4.8' = '5137295'; '14393|4.6.2-4.7.2' = '5134786' }["$build|$ver"]
 $kbs = @(Get-HotFix -ErrorAction SilentlyContinue | ForEach-Object { $_.HotFixID })
 $has = $kbs -contains "KB$fix"
-$asp = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\InetStp\Components' -ErrorAction SilentlyContinue).ASPNET45
+$comp = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\InetStp\Components' -ErrorAction SilentlyContinue
+$only35 = $env:ACC_NEM -eq '35'
+$role = if ($only35) { $comp.ASPNET -eq 1 -and $comp.ASPNET45 -ne 1 } else { $comp.ASPNET45 -eq 1 }
 $svc = Get-Service W3SVC -ErrorAction SilentlyContinue
-sum "build $build; .NET Release $rel ($ver); MSRC fix KB$fix; installed KBs: $($kbs -join ' '); has the fix: $has; W3SVC: $($svc.Status); ASPNET45: $asp"
+sum "build $build; .NET Release $rel ($ver); MSRC fix KB$fix; installed KBs: $($kbs -join ' '); has the fix: $has; W3SVC: $($svc.Status); ASPNET: $($comp.ASPNET); ASPNET45: $($comp.ASPNET45); want $(if ($only35) { 'ASP.NET 3.5 alone' } else { 'ASP.NET 4.x' }): $role"
 
 $po = (& $B patrol -daily -dry-run 2>&1 | Out-String)
 wr "$O\ev\patrol.out" $po
 $alert = $po -match 'lacks the fix for CVE-2026-142748'
-$ok = $svc -and $asp -eq 1 -and $fix -and $(if ($has) { -not $alert } else { $alert -and $po -match [regex]::Escape("exploit code for it is public. Install KB$fix as soon as possible.") })
+$ok = $svc -and $role -and $fix -and $(if ($has) { -not $alert } else { $alert -and $po -match [regex]::Escape("exploit code for it is public. Install KB$fix as soon as possible.") })
 res 'N1' $ok "alert for CVE-2026-142748: $alert (want $(-not $has)); KB$fix"
 res 'N2' ($po -notmatch 'Not checked for vulnerabilities' -and $po -notmatch 'CVE-2026-142748: [^\r\n]*cannot be told|CVE-2026-142748: [^\r\n]*lists no fix') "vulnerability check ran: $($po -notmatch 'Not checked for vulnerabilities'); CVE-2026-142748 not left unchecked: $($po -notmatch 'CVE-2026-142748: [^\r\n]*(cannot be told|lists no fix)')"
 if ($fl) { Stop-Process -Id $fl.Id -Force -ErrorAction SilentlyContinue }

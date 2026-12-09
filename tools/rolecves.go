@@ -24,8 +24,10 @@ type roleCVE struct {
 	RoleZh  string // the same in Chinese
 	Service string // the role's service, the key under HKLM\SYSTEM\CurrentControlSet\Services
 	// Extra is what the role needs besides its service (nil: nothing):
-	// whether it is there, what was read, or why it cannot be told.
-	Extra func(ws hostenv.WinSource) (bool, string, error)
+	// whether it is there, what was read, the .NET Framework versions it
+	// runs on (DotNet: "3.5", "4" for the 4.x installed), or why it cannot
+	// be told.
+	Extra func(ws hostenv.WinSource) (bool, string, []string, error)
 	// DotNet: the fix is a .NET Framework update, a KB of its own judged by
 	// the installed KBs (msrc.FixedByKB), not by the OS build.
 	DotNet bool
@@ -45,14 +47,15 @@ var roleCVEs = []roleCVE{
 	// response during DNSSEC validation".
 	// https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-122851
 	{CVE: "CVE-2026-122851", Role: "DNS Server", RoleZh: "DNS Server", Service: "DNS", Cond: "dnssec", Text: "f_role_cve", Grade: dnssecGrade},
-	// ASP.NET on the .NET Framework (4.x) under IIS: "an affected ASP.NET
-	// application running on .NET Framework that allows runtime compilation"
-	// (MSRC's FAQ); its finders say IIS with ASP.NET as installed is enough,
-	// Windows Server 2012 to 2025, and exploit code is public. Critical,
-	// whatever else is read. .NET 5+ and .NET Core are not affected.
+	// ASP.NET on the .NET Framework (3.5 or 4.x) under IIS: "an affected
+	// ASP.NET application running on .NET Framework that allows runtime
+	// compilation" (MSRC's FAQ; every row it lists names 3.5 too, fixed
+	// builds 2.0.50727.x); its finders say IIS with ASP.NET as installed is
+	// enough, Windows Server 2012 to 2025, and exploit code is public.
+	// Critical, whatever else is read. .NET 5+ and .NET Core are not affected.
 	// https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748
 	// https://www.slcyber.io/research/nemesiis
-	{CVE: "CVE-2026-142748", Role: "IIS with ASP.NET 4.x", RoleZh: "IIS 和 ASP.NET 4.x", Service: "W3SVC", Extra: aspnet4, DotNet: true, OldServers: true,
+	{CVE: "CVE-2026-142748", Role: "IIS with ASP.NET", RoleZh: "IIS 和 ASP.NET", Service: "W3SVC", Extra: aspnet, DotNet: true, OldServers: true,
 		Text: "f_role_cve_poc", Grade: func(hostenv.WinSource) (string, bool, string) {
 			return "critical", false, "whether the applications allow runtime compilation is not checked"
 		}},
@@ -74,9 +77,10 @@ type RoleCVE struct {
 	Detail   string `json:"detail"` // what was read: the service key, the files
 }
 
-// dotnetFix is msrcVulns's answer for a .NET Framework CVE on this host:
-// the fix, and the .NET version and product it was looked up for.
-type dotnetFix func(cve string) (msrc.KBResult, string, error)
+// dotnetFix is msrcVulns's answer for a .NET Framework CVE on this host,
+// for the versions the role runs on (Extra's): the fix, and the .NET
+// versions it was looked up for.
+type dotnetFix func(cve string, need []string) (msrc.KBResult, string, error)
 
 // roleCVEsOf matches the missing fixes against roleCVEs; a CVE alerted as
 // exploited already (kev: the OS's missing fixes on the CISA KEV list) is
@@ -93,14 +97,14 @@ func roleCVEsOf(ws hostenv.WinSource, missing, cannotTell []msrc.Missing, kev ma
 		}
 		var fix msrc.Fix
 		if r.DotNet {
-			svc, detail, why := roles.has(r)
+			svc, detail, need, why := roles.has(r)
 			if why != "" {
 				unchecked = append(unchecked, why)
 			}
 			if svc == nil {
 				continue
 			}
-			res, ver, err := dotnet(r.CVE)
+			res, ver, err := dotnet(r.CVE, need)
 			switch {
 			case err != nil:
 				unchecked = append(unchecked, r.CVE+": this server runs "+r.Role+", and whether it has the fix cannot be told ("+err.Error()+")")
@@ -128,7 +132,7 @@ func roleCVEsOf(ws hostenv.WinSource, missing, cannotTell []msrc.Missing, kev ma
 		if m == nil && !unsure {
 			continue // fixed on this host, or not for this product
 		}
-		svc, detail, why := roles.has(r)
+		svc, detail, _, why := roles.has(r)
 		if why != "" {
 			unchecked = append(unchecked, why)
 		}
@@ -169,14 +173,15 @@ type roleReader struct {
 }
 
 // has is the role's service on this host (nil: the role is not there, or
-// cannot be told, why saying which), and what else was read for it.
-func (rr *roleReader) has(r roleCVE) (svc *hostenv.WinService, detail, why string) {
+// cannot be told, why saying which), what else was read for it, and the
+// .NET Framework versions it runs on (Extra's).
+func (rr *roleReader) has(r roleCVE) (svc *hostenv.WinService, detail string, need []string, why string) {
 	if !rr.read {
 		rr.svcs, rr.err = rr.ws.Services()
 		rr.read = true
 	}
 	if rr.err != nil {
-		return nil, "", r.CVE + ": whether this server runs the " + r.Role + " role cannot be told (the service list: " + rr.err.Error() + ")"
+		return nil, "", nil, r.CVE + ": whether this server runs the " + r.Role + " role cannot be told (the service list: " + rr.err.Error() + ")"
 	}
 	for i := range rr.svcs {
 		if strings.EqualFold(rr.svcs[i].Name, r.Service) {
@@ -184,16 +189,16 @@ func (rr *roleReader) has(r roleCVE) (svc *hostenv.WinService, detail, why strin
 		}
 	}
 	if svc == nil || r.Extra == nil {
-		return svc, "", ""
+		return svc, "", nil, ""
 	}
-	ok, detail, err := r.Extra(rr.ws)
+	ok, detail, need, err := r.Extra(rr.ws)
 	if err != nil {
-		return nil, "", r.CVE + ": whether this server runs " + r.Role + " cannot be told (" + err.Error() + ")"
+		return nil, "", nil, r.CVE + ": whether this server runs " + r.Role + " cannot be told (" + err.Error() + ")"
 	}
 	if !ok {
-		return nil, "", ""
+		return nil, "", nil, ""
 	}
-	return svc, detail, ""
+	return svc, detail, need, ""
 }
 
 // oldServerUnchecked is, for a Windows Server 2012 or 2012 R2 host, what is
@@ -206,7 +211,7 @@ func oldServerUnchecked(ws hostenv.WinSource) []string {
 		if !r.OldServers {
 			continue
 		}
-		svc, _, why := roles.has(r)
+		svc, _, _, why := roles.has(r)
 		switch {
 		case why != "":
 			out = append(out, why)
@@ -220,17 +225,22 @@ func oldServerUnchecked(ws hostenv.WinSource) []string {
 // keyIISComponents lists the IIS role services installed (value 1 each).
 const keyIISComponents = `HKLM\SOFTWARE\Microsoft\InetStp\Components`
 
-// aspnet4 is whether IIS has its ASP.NET 4.x role service (ASPNET45 in
-// keyIISComponents, as Install-WindowsFeature Web-Asp-Net45 writes it).
-func aspnet4(ws hostenv.WinSource) (bool, string, error) {
+// aspnet is whether IIS has an ASP.NET role service, for the .NET
+// Framework 4.x (ASPNET45 in keyIISComponents, as Install-WindowsFeature
+// Web-Asp-Net45 writes it) or 3.5 (ASPNET, Web-Asp-Net), and which.
+func aspnet(ws hostenv.WinSource) (bool, string, []string, error) {
 	v, err := ws.RegValues(keyIISComponents)
 	if err != nil {
-		return false, "", fmt.Errorf("the IIS components (%s): %w", keyIISComponents, err)
+		return false, "", nil, fmt.Errorf("the IIS components (%s): %w", keyIISComponents, err)
 	}
-	if v["ASPNET45"].Int != 1 {
-		return false, "", nil
+	var read, need []string
+	for _, c := range []struct{ name, ver string }{{"ASPNET", "3.5"}, {"ASPNET45", "4"}} {
+		if v[c.name].Int == 1 {
+			read = append(read, keyIISComponents+" "+c.name+" = 1")
+			need = append(need, c.ver)
+		}
 	}
-	return true, keyIISComponents + ` ASPNET45 = 1`, nil
+	return len(need) > 0, strings.Join(read, "; "), need, nil
 }
 
 // keyNetFx4 holds the .NET Framework 4.x's Release number.

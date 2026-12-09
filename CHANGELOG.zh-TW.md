@@ -6,10 +6,11 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 ## v0.6.0 (unreleased)
 
 - Windows：CVE-2026-142748（IIS 上以 .NET Framework 執行的 ASP.NET，12 月公布，攻擊程式已經公開）
-  會在每日巡檢告警，一律是 critical，條件是伺服器有 IIS 和它的 ASP.NET 4.x 角色服務：裝了 .NET Framework
+  會在每日巡檢告警，一律是 critical，條件是伺服器有 IIS 和它的 ASP.NET 角色服務（.NET Framework 4.x 或 3.5 的都算）：裝了 .NET Framework
   4.8.1、還沒裝 KB5137284 的 Windows Server 2022，會收到告警，寫明攻擊程式已經公開，以及要安裝的 KB5137284。
   以前不會有任何告警：MSRC 把它列為 .NET Framework 的修補，和 MSRC 比對時沒有讀這些資料。要安裝的
-  KB 依裝的 .NET Framework 版本而定（4.6.2～4.7.2、4.8 或 4.8.1）；裝了這個 KB，或同一版本之後的
+  KB 依裝的 .NET Framework 版本而定（4.6.2～4.7.2、4.8 或 4.8.1），MSRC 把 3.5 也列在同一個 KB；
+  沒有列的（Windows Server 2016 的 4.8），有 ASP.NET 3.5 的伺服器列為未檢查。裝了這個 KB，或同一版本之後的
   .NET Framework 安全性更新，就算已修補。讀不到 .NET Framework 版本、已安裝的更新或 IIS 元件時，列為
   未檢查；有這個角色的 Windows Server 2012 和 2012 R2 也列為未檢查，因為 Microsoft 已不再提供這兩版的
   修補資料。已知問題：之後非安全性的 .NET Framework 更新也包含這個修補，但不在 MSRC 的清單裡，只裝了

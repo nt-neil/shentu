@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -138,16 +139,25 @@ func msrcVulns(ctx context.Context, hc *http.Client, cacheDir string, src hosten
 			listed[e.CVE] = true
 		}
 		server := hostenv.WindowsServerName(p.Build)
-		dotnet := func(cve string) (msrc.KBResult, string, error) {
-			ver, err := netFx4Version(ws)
+		// The fix is looked up in the row naming every version the role
+		// runs on: "4" is the 4.x installed, which picks the row for 3.5 too
+		// (MSRC lists 3.5 with a 4.x, both fixed by its KB). No such row
+		// (2016's 3.5 with 4.8) is "MSRC lists no fix": not checked.
+		dotnet := func(cve string, need []string) (msrc.KBResult, string, error) {
+			v4, err := netFx4Version(ws)
 			if err != nil {
 				return msrc.KBResult{}, "", err
 			}
+			vers := []string{v4}
+			if slices.Contains(need, "3.5") {
+				vers = []string{"3.5", v4}
+			}
+			ver := strings.Join(vers, " and ")
 			if !patches.Known() {
 				return msrc.KBResult{}, ver, fmt.Errorf("installed KBs unknown: %s", patches.Detail)
 			}
 			m := 0
-			r, err := msrc.FixedByKB(cve, func(mo msrc.Month) string { return msrc.DotNetProduct(mo.Products, server, ver) }, kbs, ids, msrcMaxMonths, func(id string) (msrc.Month, error) {
+			r, err := msrc.FixedByKB(cve, func(mo msrc.Month) string { return msrc.DotNetProduct(mo.Products, server, vers...) }, kbs, ids, msrcMaxMonths, func(id string) (msrc.Month, error) {
 				m++
 				return c.Month(ctx, id, m <= 2)
 			})
