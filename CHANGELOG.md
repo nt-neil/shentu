@@ -8,10 +8,30 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Windows: a Windows fix that matters only on a server running one role is alerted in the daily
+  patrol where that role is installed. The first is CVE-2026-122851 (Windows DNS Server, December
+  2026): a Windows Server 2022 with the DNS Server role at build 20348.5773, short of KB5133464, gets
+  an alert naming the KB to install; before, the fix was only counted among the missing updates, as
+  only those on the CISA KEV list alerted. The alert is critical where the server has DNSSEC trust
+  anchors, and otherwise a warning saying DNSSEC is not confirmed. A server without the role gets
+  none; one whose services cannot be read is reported as not checked. Windows Server 2025's hotpatch
+  (KB5134633) counts as the fix.
+- Windows: failed logons are checked every patrol, as SSH logins are on Linux. The Security log's
+  failed logons of the last hour give one alert per source address at `[patrol] ssh_threshold` (default
+  10), each with its own cooldown, saying how they came (RDP, network logons such as file sharing) and
+  how many logons from that address worked. Failed logons with no remote address (made on the host, or
+  a loopback address) are not an attack source: the report gives their count. A Security log that
+  cannot be read is reported as not checked, and one cleared within the hour as checked in part, never
+  as no failed logons. The daily 24-hour count (`auth.bruteforce`) stays, and is not pushed in a round
+  that already alerts per address.
 - Windows: a confirmation answered through a pipe from Windows PowerShell 5.1 (`'y' | shentu chat ...`)
   was read as a refusal, since PowerShell starts what it pipes with a byte order mark. One leading
   mark is now ignored in `shentu chat`'s confirmations, `shentu bot pair` and `shentu bot approve`;
   every other answer reads as before.
+- Windows: `shentu bot totp` answered by a script, which reads the key it prints and then writes
+  the code to its input with a UTF-8 byte order mark in front (as Windows PowerShell 5.1 puts before
+  what it sends to a program), read the code as wrong. One leading mark is now ignored; the code is
+  checked as before.
 - `[tools] block_max_per_hour` (default 30) and `block_max_per_day` (default 200): how many
   addresses Shentu itself may block for a remote request (Telegram: its buttons and its chat) in
   an hour and in a day, on every platform. Past either, the request is refused
@@ -527,6 +547,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
+- Windows: RDP that reaches the host through an RDP gateway or a reverse proxy on the same host can
+  log its failed logons with a loopback address. Those are counted in the report, not alerted per
+  source: the real address is not in the event.
 - Python, request values under another name are not read: `req.forms` after
   `from bottle import request as req`, or `rq.query` after `rq = bottle.request`, is no source. A
   source is matched as written, as for Flask (`from flask import request as r`) and the other

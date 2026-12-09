@@ -5,7 +5,15 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- Windows：只影響特定角色的 Windows 修補，裝了那個角色的伺服器會在每日巡檢收到告警。第一個是
+  CVE-2026-122851（Windows DNS Server，12 月公布）：有 DNS Server 角色、版本 20348.5773、還沒裝
+  KB5133464 的 Windows Server 2022，會收到告警並寫明要安裝的 KB；以前這個修補只算進缺少的更新數，
+  因為只有列在 CISA KEV 的才會告警。伺服器設有 DNSSEC 的 trust anchor 時是 critical，其他情況是 warning，
+  並寫明未確認 DNSSEC。沒有這個角色的伺服器不會收到；讀不到服務清單的，列為未檢查。Windows Server
+  2025 的 hotpatch（KB5134633）也算已修補。
+- Windows：每次巡邏都會檢查登入失敗，和 Linux 檢查 SSH 登入一樣。讀 Security 紀錄裡最近一小時的登入失敗，同一個來源位址達到 `[patrol] ssh_threshold`（預設 10）次就告警一次，每個位址分開計算，別的位址告警過也不影響；告警會寫出是怎麼登入的（RDP、檔案共用這類網路登入），以及這個位址有幾次登入成功。沒有遠端位址的登入失敗（在主機上登入，或位址是 loopback）不算攻擊來源，報告會寫出次數。Security 紀錄讀不到時，報告寫「沒檢查到」；一小時內被清除過時寫「沒有全部檢查到」，都不會當成沒有登入失敗。每天的 24 小時統計（`auth.bruteforce`）照舊，但同一輪已經依位址告警時不會再推送。
 - Windows：在 Windows PowerShell 5.1 用管線送 `'y'` 回答確認（`'y' | shentu chat ...`）時，原本會被當成拒絕，因為 PowerShell 會在管線送出的內容最前面加上一個 BOM 字元。現在 `shentu chat` 的確認、`shentu bot pair` 和 `shentu bot approve` 會先拿掉最前面的一個 BOM；其他回答的判斷都和原本相同。
+- Windows：用腳本回答 `shentu bot totp` 時，如果腳本先讀出它顯示的金鑰，再把驗證碼寫進它的輸入，而且前面加了 UTF-8 的 BOM 字元（Windows PowerShell 5.1 送內容給程式時就會加上），原本會被當成驗證碼錯誤。現在會先拿掉最前面的一個 BOM，驗證碼的檢查和原本相同。
 - 新增 `[tools] block_max_per_hour`（預設 30）和 `block_max_per_day`（預設 200）：所有平台上，遠端要求（Telegram 的按鈕和聊天）每小時、每天最多能讓 Shentu 封鎖多少個位址。超過任一個，要求就會被拒絕（`block_rate_limit`），什麼都不改，並說明下一個什麼時候可以封鎖；達到上限時按鈕仍會出現，按下才會被拒絕。在伺服器上執行的 `block_ip` 會計數，但不會被拒絕。封鎖成功才計數（失敗的不算），同一個位址一天內再封鎖只算一次。計數檔讀不到時，Telegram 的要求一律拒絕，並說明怎麼處理；在伺服器上照常封鎖，並說明計數檔有問題。計數檔寫不進去時，Telegram 的要求也會拒絕，直到可以寫入為止；bot 自己計數失敗的那幾筆會在寫入時補記，在伺服器上執行的封鎖和 bot 重啟前的不會補記。Windows 上計數檔一時被防毒或索引程式佔用時，會再試幾次。因為上限或計數檔而被拒絕時，按鈕之後還可以再按。這個上限只限制 Shentu 自己封鎖的次數，不限制任何流量；設成 0 表示不設上限。
 - Linux：`block_ip` 現在會一併切斷和該位址已建立的 TCP 連線（`ss -K`）。之前 nft 只擋掉之後的封包，已建立的連線只是暫停，封鎖結束後會接著繼續（包括沒有在用的 SSH 連線）；刪掉 conntrack 的紀錄也無法讓連線結束。只有事後用 `ss` 讀回、確認一條都不剩時，回覆才會寫「已切斷」；否則會寫明沒有切斷和原因（沒有 `ss`、事後無法用 `ss` 確認，或系統不支援關閉連線），Telegram 的回覆也一樣。IPv6 位址會加上方括號再交給 `ss`。容器自己網路空間裡的連線不會被切斷。
 - `log_search` 拒讀「屬於 root、但放在其他帳號擁有的資料夾裡」的 log 時（例如有些舊 Debian 主機把 nginx 的 log 資料夾設成 `www-data` 的），現在會說明檔案和資料夾各屬於誰，以及怎麼讓它可以讀：把資料夾改成 root 的（`chown root`）。擁有資料夾的帳號可以把自己目錄裡其他 root 的檔案搬進這個資料夾，所以這種檔案仍然不讀；擁有者和資料夾相同的 log 照常讀取。
@@ -78,6 +86,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ### 已知問題
 
+- Windows：經由同一台主機上的 RDP 閘道或轉送程式連進來的 RDP，登入失敗可能記成 loopback 位址。這些會算進報告的次數，但不會依來源告警，因為事件裡沒有真正的位址。
 - Python 的請求值換了名稱就讀不到：`from bottle import request as req` 之後的 `req.forms`，或 `rq = bottle.request` 之後的 `rq.query`，都不算 source。source 是照寫法比對，Flask（`from flask import request as r`）和其他框架也一樣。
 - Python 的 receiver 條件：檔案裡同一個名稱的每一次指定都算，不分函式、不分先後。一個函式裡的 `env = jinja2.Environment()` 會讓另一個函式的 `env` 也算成 Jinja 的 `Environment`，之後再寫 `env = Engine()` 也不算數。函式回傳的名稱，包括檔案自己定義的函式（`db = get_db()`、`with get_db() as db`、`db, n = get_db(), 0`）不算是 MongoDB 的 collection，所以 `python-nosqli-mongo-query` 不會報那裡的 `db.users.find_one(q)`。`mod.Class()` 一律算是其他類別的物件，包著規則認得的類別時也一樣：`session = aiohttp_retry.RetryClient()` 之後的 `session.get(u, ssl=False)` 不會依名稱回報。
 - `python-verify-off-tls` 讀不到經過 from-import 或 import 別名的呼叫（`from requests import get`、`import ssl as s`），也讀不到放在變數裡的選項（`requests.get(u, **opts)`）。aiohttp session 的 `ssl=False` 仍然在所有引數裡找（`session.post(u, json=dict(ssl=False))` 會報）。另外也讀不到：從參數、函式回傳拿到、名稱不同（`s`、`get_session()`）的 session 帶 `ssl=False`；urllib3 的 `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`。接收者是誰建立的（aiohttp 的 `ssl=False`、requests session 的 `.verify = False`）是從檔案裡的指派判斷，所以有些寫法會漏報或誤報：用索引取得的接收者（`sessions[k].verify = False`）、指派過不只一次的名稱（任何一次指派都算，不是看最後一次）、有型別註記的指派（`s: Session = requests.Session()`），以及指派運算式（`(s := requests.Session())`）。
