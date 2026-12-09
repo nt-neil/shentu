@@ -1,5 +1,5 @@
-# v0.6 P6 step 2a: Windows block_ip block -> renew -> unblock -> expiry (task, and the patrol's sweep) -> lockout -> uninstall,
-# on a VMware clone of base-windows (snapshot clean-base-0246). The model is fakellm06fw.py on 127.0.0.1:18767 (scripted,
+# v0.6 Windows acceptance, firewall kit: Windows block_ip block -> renew -> unblock -> expiry (task, and the patrol's sweep) -> lockout -> uninstall,
+# on a clean Windows Server VM (or a GitHub Windows runner). The model is fakellm06fw.py on 127.0.0.1:18767 (scripted,
 # no model, no network); no key of any kind is on this VM (the model's key is a random string made here, written nowhere).
 # Not checked here: that the rule drops traffic (no peer outside the SSH path, whose address block_ip refuses); see SUM.
 # Summary: C:\acc\out\summary.txt; evidence C:\acc\out\ev\.

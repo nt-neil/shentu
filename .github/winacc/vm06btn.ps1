@@ -1,5 +1,5 @@
-# v0.6 P6 step 2 (second kit): on Windows, block_ip from a Telegram proposal button (Env.Remote) and [tools] block_max_per_hour,
-# on a VMware clone of base-windows (snapshot clean-base-0246). Run after #413 is in integ.
+# v0.6 Windows acceptance, button kit: on Windows, block_ip from a Telegram proposal button (Env.Remote) and [tools] block_max_per_hour,
+# on a clean Windows Server VM (or a GitHub Windows runner). Run after #413 is in integ.
 #   X1 IIS W3C log (hand-written applicationHost.config, no IIS installed) + an SQL injection sink in app_paths -> verified L2 group
 #   X2 /ctl/say role=attack -> the proposal buttons; X3 a button blocks (count 1 of 2); X4 shentu chat blocks another (count 2)
 #   X5 the next button is refused, block_rate_limit, nothing made; X6 shentu chat blocks that same address (not refused, counted)
@@ -63,12 +63,23 @@ bg $PY @('-I', '-X', 'utf8', "$A\fakellm06fw.py", '18767', "$O\ev\llm-chat.jsonl
 bg $PY @('-I', '-X', 'utf8', "$A\tgfake06w.py") 'tgfake' | Out-Null
 Start-Sleep 3
 
+# IIS config as it was, put back in the finally below even when the run stops on an error ($iis: null = not
+# touched, true = an original kept in .accbak, false = none, the kit's removed)
+$ic = "$env:windir\System32\inetsrv\config"; $bak = "$ic\applicationHost.config.accbak"; $iis = $null
+function iisBack {
+  if ($null -eq $iis) { return }
+  if ($iis) { Move-Item -Force $bak "$ic\applicationHost.config" } else { Remove-Item -Force "$ic\applicationHost.config" -ErrorAction SilentlyContinue }
+  sum "IIS config put back: $(if ($iis) { 'the original, from .accbak' } else { 'none before, the kit''s removed' }); .accbak left: $(Test-Path $bak); applicationHost.config present: $(Test-Path "$ic\applicationHost.config")"
+}
+try {
 # ---------- X1 IIS W3C log, trusted ACL, a sink on the surface -> verified L2 group
 if (want 'X1') {
-$ic = "$env:windir\System32\inetsrv\config"; $had = Test-Path "$ic\applicationHost.config"
-sum "IIS applicationHost.config existed before: $had"
-# an IIS already configured (GitHub's runners have one): its config is set aside for the kit's and put back at the end
-if ($had) { Copy-Item -Force "$ic\applicationHost.config" "$ic\applicationHost.config.accbak" }
+# an IIS already configured (GitHub's runners have one): its config is set aside once for the kit's. An .accbak
+# already there is the original from a run that stopped before putting it back: kept, never overwritten.
+$had = (Test-Path $bak) -or (Test-Path "$ic\applicationHost.config")
+sum "IIS applicationHost.config existed before: $had (.accbak from an earlier run: $(Test-Path $bak))"
+if (-not (Test-Path $bak) -and (Test-Path "$ic\applicationHost.config")) { Copy-Item -Force "$ic\applicationHost.config" $bak }
+$iis = $had
 New-Item -ItemType Directory -Force $ic | Out-Null
 wr "$ic\applicationHost.config" "<?xml version=`"1.0`" encoding=`"UTF-8`"?>`r`n<configuration>`r`n  <system.applicationHost>`r`n    <sites>`r`n      <site name=`"acc`" id=`"1`">`r`n        <logFile directory=`"C:\inetpub\logs\LogFiles`" logFormat=`"W3C`" />`r`n      </site>`r`n    </sites>`r`n  </system.applicationHost>`r`n</configuration>"
 New-Item -ItemType Directory -Force 'C:\inetpub' | Out-Null
@@ -153,12 +164,12 @@ $aclF = (Get-Acl "$ST\blockrate.json").Access | Where-Object { $_.IdentityRefere
 res 'X7' ((($br | ForEach-Object { $_.ip }) -join ' ') -eq '203.0.113.40 203.0.113.51 203.0.113.41' -and $tmp.Count -eq 0 -and -not $aclF) "blockrate.json: $(($br | ForEach-Object { $_.ip }) -join ' '); tmp files $($tmp.Count); other ACEs: $(($aclF | ForEach-Object { $_.IdentityReference }) -join ',')"
 
 }
-# ---------- clean up: unblock all, stop the processes this run started (their PIDs), IIS config as it was (put back, or removed)
+# ---------- clean up: unblock all, stop the processes this run started (their PIDs); IIS config as it was in the finally
 foreach ($ip in '203.0.113.40', '203.0.113.41', '203.0.113.51') { chat "unblock-$ip" "do unblock_ip ip=$ip" | Out-Null }
 sum "rules left in group Shentu: $(@(Get-NetFirewallRule -Group Shentu -ErrorAction SilentlyContinue).Count)"
 foreach ($p in $pids) { Stop-Process -Id $p -Force -ErrorAction SilentlyContinue }
 sum "stopped pids $($pids -join ','): still running $(@($pids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }).Count)"
-if ($had) { Move-Item -Force "$ic\applicationHost.config.accbak" "$ic\applicationHost.config" } else { Remove-Item -Force "$ic\applicationHost.config" }
+} finally { iisBack }
 $hits = @(Get-ChildItem -LiteralPath $O -Recurse | Where-Object { -not $_.PSIsContainer } | Select-String -SimpleMatch -Pattern $env:SHENTU_FAKE_KEY, ($env:TG_BOT_TOKEN -split ':')[1] -List).Count
 res 'K1' ($hits -eq 0) "fake model key or Telegram token found in $hits evidence files"
 Remove-Item Env:SHENTU_FAKE_KEY, Env:TG_BOT_TOKEN

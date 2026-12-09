@@ -1,8 +1,8 @@
-# Windows acceptance kits (v0.6 P6 step 2) on GitHub's Windows runners: the Mac mini has no room for a
+# Windows acceptance kits (v0.6) on GitHub's Windows runners: our local VM host has no room for a
 # Windows clone through a whole run (12-09: the clone grew past 17 GB about ten minutes after boot).
 # - fw:  block_ip expiry by its scheduled task (E1, E1b) and by the patrol's sweep (E2), service install and
 #        uninstall from Program Files (S1), no rule outside group Shentu touched (N1). B1-B4 and U1 passed
-#        on the mini's VM on 12-09; L1 (the SSH peer refused) needs an SSH peer and waits for the VM.
+#        on a local Windows Server VM on 12-09; L1 (the SSH peer refused) needs an SSH peer and waits for the VM.
 # - btn: block_ip from a Telegram proposal button and [tools] block_max_per_hour (X1-X7, X5b), with a fake
 #        Telegram Bot API, fake models and a hand-written IIS log.
 #        Runner only (a throwaway machine; never done on a VM or a real host): the runners come with IIS, so
@@ -45,6 +45,8 @@ jobs:
       - name: keep LF line endings
         run: git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: "1.27.3" # go.mod's toolchain line (windows.yml checks it)
@@ -89,6 +91,16 @@ jobs:
           $pass = @($sum | Where-Object { $_ -match '^\S+\s+PASS ' }).Count
           $want = if ('${{ matrix.kit }}' -eq 'btn') { 9 } else { 6 } # X1-X7, X5b, K1 / E1, E1b, E2, S1, N1, K1
           if ($fail -or $pass -ne $want) { Write-Output "FAIL: $pass PASS (want $want), $fail FAIL"; exit 1 }
+      # Runner only: the btn kit puts the runner's IIS config back itself (try/finally); if the kit was killed
+      # before that, its .accbak is the original and goes back here.
+      - name: IIS config put back (btn)
+        if: ${{ always() && matrix.kit == 'btn' }}
+        run: |
+          $ic = "$env:windir\System32\inetsrv\config"
+          if (Test-Path "$ic\applicationHost.config.accbak") {
+            Move-Item -Force "$ic\applicationHost.config.accbak" "$ic\applicationHost.config"
+            Write-Output "IIS config: the original put back from .accbak"
+          } else { Write-Output "IIS config: no .accbak left (the kit put it back)" }
       - name: nothing of Shentu's left (rules, tasks, services)
         if: ${{ always() }}
         run: |
