@@ -63,6 +63,15 @@ jobs:
           & $env:ACC_PY --version
           # what a line piped from Windows PowerShell 5.1 reaches a program as (the kits answer from a file instead)
           powershell -NoProfile -Command "'y' | & $env:ACC_PY -c 'import sys; print(repr(sys.stdin.buffer.read()))'"
+      # GitHub's runners have IIS without its HTTP Logging role service; Shentu then reads no IIS log, as it should
+      # (IIS writes none). The btn kit's X1 needs one, so the role service is installed, as windows.yml's IIS test does.
+      - name: IIS HTTP Logging (btn)
+        if: ${{ matrix.kit == 'btn' }}
+        run: |
+          $k = 'HKLM:\SOFTWARE\Microsoft\InetStp\Components'
+          Write-Output "HttpLogging before: $((Get-ItemProperty $k -ErrorAction SilentlyContinue).HttpLogging)"
+          Install-WindowsFeature Web-Http-Logging | Out-Null
+          Write-Output "HttpLogging after: $((Get-ItemProperty $k -ErrorAction SilentlyContinue).HttpLogging)"
       - name: run the kit
         run: |
           $k = if ('${{ matrix.kit }}' -eq 'btn') { 'vm06btn.ps1' } else { 'vm06fw.ps1' }
