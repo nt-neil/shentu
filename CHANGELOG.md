@@ -8,6 +8,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Windows: `shentu bot totp` with its code piped from Windows PowerShell 5.1 (`'123456' | shentu bot
+  totp`) read the code as wrong, since PowerShell starts what it pipes with a byte order mark. One
+  leading mark is now ignored; the code is checked as before.
 - `[tools] block_max_per_hour` (default 30) and `block_max_per_day` (default 200): how many
   addresses Shentu itself may block for a remote request (Telegram: its buttons and its chat) in
   an hour and in a day, on every platform. Past either, the request is refused

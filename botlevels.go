@@ -205,7 +205,8 @@ func botTOTP(cfg *Config, in *bufio.Reader, out io.Writer) error {
 	host, _ := os.Hostname()
 	fmt.Fprintf(out, "Add this key to your authenticator app (Google Authenticator, 1Password, …):\n\n    %s\n\nor as a link: otpauth://totp/Shentu:%s?secret=%s&issuer=Shentu\n\nThen type the 6-digit code it shows: ", secret, host, secret)
 	line, _ := in.ReadString('\n')
-	step, ok := totpCheck(secret, strings.TrimSpace(line), 0, time.Now())
+	// one leading byte order mark dropped: Windows PowerShell 5.1 starts what it pipes with one
+	step, ok := totpCheck(secret, strings.TrimSpace(strings.TrimPrefix(line, "\ufeff")), 0, time.Now())
 	if !ok {
 		return errors.New("that code does not match; run `" + asAdmin("shentu bot totp") + "` again")
 	}
