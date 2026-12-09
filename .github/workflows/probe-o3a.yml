@@ -27,12 +27,11 @@ jobs:
           usesh: true
           sync: rsync
           run: |
+            set +e
             set -x
             uname -a; id
-            echo "== root crontab"; crontab -l -u root; echo "rc=$?"
-            ls -la /var/cron/tabs/ /etc/rc.d | head -60
-            echo "== rc.subr"; grep -n -E 'rc_bg|daemon_logger|daemon_user|daemon_timeout|pexp|rc_reload|rc_usercheck|_rc_wait' /etc/rc.d/rc.subr | head -80
-            echo "== a sample script"; cat /etc/rc.d/sshd; cat /etc/rc.d/cron
+            echo "== rc.conf.local before"; cat /etc/rc.conf.local; ls -la /etc/rc.conf.local
+            sed -n 170,200p /etc/rc.d/rc.subr
             # a dummy daemon under rc.d with rc_bg and daemon_logger
             mkdir -p /usr/local/shentu/bin
             printf '#!/bin/sh\necho started "$@"\nwhile :; do sleep 5; echo tick; done\n' > /usr/local/shentu/bin/dummy
@@ -43,6 +42,7 @@ jobs:
             daemon_flags="bot"
             daemon_logger="daemon.info"
             . /etc/rc.d/rc.subr
+            pexp="/bin/sh ${daemon} ${daemon_flags}"
             rc_bg=YES
             rc_reload=NO
             rc_cmd $1
