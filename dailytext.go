@@ -126,6 +126,7 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"repair_win":      {"`shentu dispatch repair` from an elevated prompt (Run as administrator)", "`shentu dispatch repair`（在以系統管理員身分開啟的命令提示字元）"},
 
 	"f_role_cve":         {"This server runs the %s role and lacks the fix for %s (%s%s); %s. Install %s.", "這台主機有 %s 角色，缺少 %s 的修補（%s%s）；%s。請安裝 %s。"},
+	"f_role_cve_poc":     {"This server runs %s and lacks the fix for %s (%s%s); exploit code for it is public. Install %s as soon as possible.", "這台主機有 %s，缺少 %s 的修補（%s%s）；這個漏洞的攻擊程式已經公開。請盡快安裝 %s。"},
 	"role_dnssec_seen":   {"it has DNSSEC trust anchors", "設有 DNSSEC 信任錨點"},
 	"role_dnssec_unseen": {"whether DNSSEC validation is on could not be confirmed", "無法確認是否啟用 DNSSEC 驗證"},
 	"role_unchecked":     {"\n\nNot checked for role-specific Windows fixes: %s.\n", "\n\n沒有檢查只影響特定角色的 Windows 修補：%s。\n"},
