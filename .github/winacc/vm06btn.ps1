@@ -66,10 +66,10 @@ Start-Sleep 3
 if (want 'X1') {
 $ic = "$env:windir\System32\inetsrv\config"; $had = Test-Path "$ic\applicationHost.config"
 sum "IIS applicationHost.config existed before: $had"
-if (-not $had) {
-  New-Item -ItemType Directory -Force $ic | Out-Null
-  wr "$ic\applicationHost.config" "<?xml version=`"1.0`" encoding=`"UTF-8`"?>`r`n<configuration>`r`n  <system.applicationHost>`r`n    <sites>`r`n      <site name=`"acc`" id=`"1`">`r`n        <logFile directory=`"C:\inetpub\logs\LogFiles`" logFormat=`"W3C`" />`r`n      </site>`r`n    </sites>`r`n  </system.applicationHost>`r`n</configuration>"
-}
+# an IIS already configured (GitHub's runners have one): its config is set aside for the kit's and put back at the end
+if ($had) { Copy-Item -Force "$ic\applicationHost.config" "$ic\applicationHost.config.accbak" }
+New-Item -ItemType Directory -Force $ic | Out-Null
+wr "$ic\applicationHost.config" "<?xml version=`"1.0`" encoding=`"UTF-8`"?>`r`n<configuration>`r`n  <system.applicationHost>`r`n    <sites>`r`n      <site name=`"acc`" id=`"1`">`r`n        <logFile directory=`"C:\inetpub\logs\LogFiles`" logFormat=`"W3C`" />`r`n      </site>`r`n    </sites>`r`n  </system.applicationHost>`r`n</configuration>"
 New-Item -ItemType Directory -Force 'C:\inetpub' | Out-Null
 icacls 'C:\inetpub' /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
 $LD = 'C:\inetpub\logs\LogFiles\W3SVC1'; New-Item -ItemType Directory -Force $LD | Out-Null
@@ -151,12 +151,12 @@ $aclF = (Get-Acl "$ST\blockrate.json").Access | Where-Object { $_.IdentityRefere
 res 'X7' ((($br | ForEach-Object { $_.ip }) -join ' ') -eq '203.0.113.40 203.0.113.51 203.0.113.41' -and $tmp.Count -eq 0 -and -not $aclF) "blockrate.json: $(($br | ForEach-Object { $_.ip }) -join ' '); tmp files $($tmp.Count); other ACEs: $(($aclF | ForEach-Object { $_.IdentityReference }) -join ',')"
 
 }
-# ---------- clean up: unblock all, stop the processes this run started (their PIDs), IIS config as it was
+# ---------- clean up: unblock all, stop the processes this run started (their PIDs), IIS config as it was (put back, or removed)
 foreach ($ip in '203.0.113.40', '203.0.113.41', '203.0.113.51') { chat "unblock-$ip" "do unblock_ip ip=$ip" | Out-Null }
 sum "rules left in group Shentu: $(@(Get-NetFirewallRule -Group Shentu -ErrorAction SilentlyContinue).Count)"
 foreach ($p in $pids) { Stop-Process -Id $p -Force -ErrorAction SilentlyContinue }
 sum "stopped pids $($pids -join ','): still running $(@($pids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }).Count)"
-if (-not $had) { Remove-Item -Force "$ic\applicationHost.config" }
+if ($had) { Move-Item -Force "$ic\applicationHost.config.accbak" "$ic\applicationHost.config" } else { Remove-Item -Force "$ic\applicationHost.config" }
 $hits = @(Get-ChildItem -LiteralPath $O -Recurse | Where-Object { -not $_.PSIsContainer } | Select-String -SimpleMatch -Pattern $env:SHENTU_FAKE_KEY, ($env:TG_BOT_TOKEN -split ':')[1] -List).Count
 res 'K1' ($hits -eq 0) "fake model key or Telegram token found in $hits evidence files"
 Remove-Item Env:SHENTU_FAKE_KEY, Env:TG_BOT_TOKEN
