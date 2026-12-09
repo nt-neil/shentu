@@ -166,7 +166,7 @@ func TestAttackEval(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := []any{e.Version, e.Nuclei, e.Commit, e.Signatures, e.Caught, e.Templates, e.Rate, e.Distinct, e.Requests, e.Routes, e.Apps, e.Upper, e.HostCVEs, e.HostAlerted, e.HostL1}
-	want := []any{"0.5.6", "10.5.2", "5442582a", 31, 1549, 3822, "40.5%", 363, 1216, 152, 8, "0.8%", 10, 3, 2}
+	want := []any{"0.6.0", "10.5.2", "5442582a", 31, 1549, 3822, "40.5%", 363, 1216, 152, 8, "0.8%", 10, 3, 2}
 	for i := range want {
 		if got[i] != want[i] {
 			t.Errorf("field %d: got %v, want %v", i, got[i], want[i])

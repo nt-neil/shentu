@@ -103,7 +103,7 @@ func TestCVE2026142748Signature(t *testing.T) {
 	}
 }
 
-// TestCVE2026142748Edges: the three-dot count and the segment's bounds, on
+// TestCVE2026142748Edges: the dot segments' count and bounds, on
 // made-up paths (as a W3C stem is logged: decoded once).
 func TestCVE2026142748Edges(t *testing.T) {
 	ss, err := sig.Load()
@@ -118,8 +118,11 @@ func TestCVE2026142748Edges(t *testing.T) {
 		{"two apart, line separator", "/a/.../b/.../c.aspx/\u2028x", "", true},
 		{"two at the end, paragraph separator", "/a\u2029b/.../...", "", true},
 		{"sent encoded (%2e)", "/a/%2e%2e%2e/%2E%2E%2E/c.aspx", `\..\x`, true},
-		{"one three-dot segment (control)", "/a/.../c.aspx/\u2028x", `\..\x`, false},
-		{"four dots are not three (control)", "/a/..../..../c.aspx", `\..\x`, false},
+		{"one three-dot segment and a line separator (the write-up's second example)", "/a/.../c.aspx/\u2028x", "", true},
+		{"four dots, read as \"..\" too", "/a/..../..../c.aspx", `\..\x`, true},
+		{"five dots, read as \"..\" too", "/a/...../c.aspx/\u2028x", "", true},
+		{"one three-dot segment, backslashes in the query (control)", "/a/.../c.aspx", `\..\x`, false},
+		{"two dots are an ordinary dot segment (control)", "/a/../../c.aspx/\u2028x", `\..\x`, false},
 		{"dots inside a name (control)", "/a/x.../...y/c.aspx", `\..\x`, false},
 		{"forward slashes in the query (control)", "/a/.../.../c.aspx", "p=../../x", false},
 	} {
