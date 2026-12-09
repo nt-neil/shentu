@@ -88,6 +88,11 @@ func printUsage(cmd string, stdout, stderr io.Writer) int {
 			"                              as root: patrol every 30 minutes and the daily report at 09:00 (cron);\n"+
 			"                              --bot: the Telegram bot (rc.d, shentu_bot)\n  shentu version\n", 1)
 	}
+	if runtime.GOOS == "openbsd" {
+		u = strings.Replace(u, "  shentu version\n", "  shentu service install|uninstall|start|stop|status [--bot]\n"+
+			"                              as root: patrol every 30 minutes and the daily report at 09:00 (root's crontab);\n"+
+			"                              --bot: the Telegram bot (rc.d, shentu_bot)\n  shentu version\n", 1)
+	}
 	if runtime.GOOS == "darwin" { // sudo with the full path (S-378-1); the long one's text on its own line
 		u = onServer(strings.Replace(u, "  sudo shentu dispatch repair move", "  sudo shentu dispatch repair\n                              move", 1))
 	}

@@ -1,7 +1,8 @@
 name: openbsd
 
 # OpenBSD O1 and O2 (plan 743e09): host facts in throwaway OpenBSD VMs,
-# recorded and replayed; package_vulns (syspatch, pkg_add -u -n) live. The formats the collector reads were taken from these VMs
+# recorded and replayed; package_vulns (syspatch, pkg_add -u -n) live; O3a:
+# shentu service installed, run and removed there. The formats the collector reads were taken from these VMs
 # first (.agent-team probes, run 47743884058). QEMU on an Ubuntu runner;
 # vmactions/openbsd-vm is third-party: pinned to a full commit (tag
 # v1.4.9, OpenBSD 7.3 to 7.9), and no secrets reach it.
@@ -156,3 +157,75 @@ jobs:
             syspatch-c.txt
             syspatch-c.err
           retention-days: 3
+
+  service:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["7.9", "7.8"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.3" # go.mod's toolchain line
+      - name: build for OpenBSD
+        run: |
+          GOOS=openbsd GOARCH=amd64 go build -trimpath -o shentu .
+          GOOS=openbsd GOARCH=amd64 go test -c -o shentu.test .
+      - name: service install, run, status, uninstall in OpenBSD ${{ matrix.release }}
+        timeout-minutes: 15 # a hang fails here, not at the job's 30
+        uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
+        with:
+          release: ${{ matrix.release }}
+          usesh: true
+          sync: rsync
+          run: |
+            set -e
+            test "$(sysctl -n kern.osrelease)" = "${{ matrix.release }}"
+            ./shentu.test -test.run 'OpenBSDService|WithBlock' -test.count=1
+            # the binary where it is installed: root's alone, every folder too
+            install -d -o root -g wheel -m 755 /usr/local/shentu /usr/local/shentu/bin
+            install -o root -g wheel -m 755 shentu /usr/local/shentu/bin/shentu
+            S=/usr/local/shentu/bin/shentu
+            # rcctl disable takes rc.conf.local away once it holds nothing,
+            # so what is compared is what rc starts, not the file
+            snap() { crontab -l -u root > "$1.crontab"; rcctl ls on > "$1.on"; find /etc -print | grep -v '^/etc/rc.conf.local$' | sort > "$1.files"; }
+            snap before
+            "$S" service install
+            "$S" service install # again: replaces, never adds
+            crontab -l -u root
+            [ "$(crontab -l -u root | grep -c "^0	9	\*	\*	\*	'$S' patrol --daily 2>&1 | /usr/bin/logger -p daemon.info -t shentu_daily$")" = 1 ] || { echo "FAIL: daily line"; exit 1; }
+            [ "$(crontab -l -u root | grep -c "^\*/30	\*	\*	\*	\*	'$S' patrol 2>&1 | /usr/bin/logger -p daemon.info -t shentu_patrol$")" = 1 ] || { echo "FAIL: patrol line"; exit 1; }
+            # cron really runs a root crontab line piped to logger, as
+            # Shentu's are (a test one, every minute; taken out after)
+            { crontab -l -u root; printf '*\t*\t*\t*\t*\t%s version 2>&1 | /usr/bin/logger -p daemon.info -t shentu_ci\n' "$S"; } | crontab -u root -
+            n=0; until grep -q 'shentu_ci.*shentu ' /var/log/daemon; do n=$((n+1)); [ $n -le 26 ] || { echo "FAIL: cron did not run the line"; exit 1; }; sleep 5; done
+            grep shentu_ci /var/log/daemon | tail -1
+            crontab -l -u root | grep -v shentu_ci | crontab -u root -
+            # the bot: no Telegram token here, so it ends at once and
+            # install says it did not start; the real binary was run by
+            # rc.d with its output in syslog, and cron will try again
+            if "$S" service install --bot; then echo "FAIL: started with no token"; exit 1; fi
+            grep 'shentu_bot.*no Telegram bot token' /var/log/daemon | tail -1 | grep . || { echo "FAIL: bot output not in /var/log/daemon"; exit 1; }
+            [ "$(stat -f '%Lp %Su' /etc/rc.d/shentu_bot)" = "555 root" ] || { echo "FAIL: rc.d script"; exit 1; }
+            rcctl ls on | grep -x shentu_bot || { echo "FAIL: not enabled"; exit 1; }
+            [ "$(rcctl get shentu_bot flags)" = bot ] || { echo "FAIL: flags"; exit 1; }
+            crontab -l -u root | grep -q '^# BEGIN shentu bot ' || { echo "FAIL: bot crontab lines"; exit 1; }
+            "$S" service status
+            "$S" service status --bot
+            "$S" service stop --bot
+            if crontab -l -u root | grep -q 'shentu bot'; then echo "FAIL: stop left cron's bot lines"; exit 1; fi
+            if "$S" service start --bot; then echo "FAIL: started with no token"; exit 1; fi
+            crontab -l -u root | grep -q '^# BEGIN shentu bot ' || { echo "FAIL: start did not put cron's bot lines back"; exit 1; }
+            "$S" service uninstall --bot
+            "$S" service uninstall
+            "$S" service uninstall # again: nothing left to do
+            snap after
+            diff before.crontab after.crontab
+            diff before.on after.on
+            diff before.files after.files
+            if ps -ax -o command | grep '[s]hentu/bin'; then echo "FAIL: a process left"; exit 1; fi
+            "$S" service status
+            "$S" service status --bot
