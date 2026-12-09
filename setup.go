@@ -332,9 +332,14 @@ func testLLM(ctx context.Context) error {
 }
 
 func ask(in *bufio.Reader, prompt string) string {
+	return strings.TrimSpace(askLine(in, prompt))
+}
+
+// askLine prints prompt and returns the line read, as typed (for answeredYes).
+func askLine(in *bufio.Reader, prompt string) string {
 	fmt.Print(prompt)
 	line, _ := in.ReadString('\n')
-	return strings.TrimSpace(line)
+	return line
 }
 
 // Where askSecret reads from; tests replace them.

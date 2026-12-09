@@ -48,6 +48,23 @@ func buildScopes(t []Token, py bool) *fileScopes {
 			fs.sc = append(fs.sc, scope{lo, hi, -1})
 		}
 	}
+	var encl []int // JavaScript: for each token, the bracket open innermost around it (-1: none)
+	if !py {
+		encl = make([]int, len(t))
+		var stack []int
+		for i, tk := range t {
+			encl[i] = -1
+			if len(stack) > 0 {
+				encl[i] = stack[len(stack)-1]
+			}
+			switch {
+			case isOpen(tk):
+				stack = append(stack, i)
+			case isClose(tk) && len(stack) > 0:
+				stack = stack[:len(stack)-1]
+			}
+		}
+	}
 	for i := 0; i < len(t); i++ {
 		if py && t[i].word("lambda") {
 			add(i, exprEnd(t, cl, i+1, true)) // lambda m, text: ...
@@ -109,8 +126,13 @@ func buildScopes(t []Token, py bool) *fileScopes {
 				add(lo, exprEnd(t, cl, i+1, false)) // x => x.trim()
 			}
 		case t[i].Kind == Ident && !jsHeadWords[t[i].Text] && i+1 < len(t) && t[i+1].op("(") && cl[i+1]+1 < len(t) &&
-			t[cl[i+1]+1].op("{") && t[cl[i+1]+1].Line == t[cl[i+1]].Line && cl[cl[i+1]+1] < len(t) && (i == 0 || !t[i-1].op(".") && !t[i-1].op("?.") && !t[i-1].word("function")):
-			add(i, cl[cl[i+1]+1]+1) // m(x) {...} in a class or an object literal; not init() then { on the next line (S-420-2)
+			t[cl[i+1]+1].op("{") && cl[cl[i+1]+1] < len(t) && (i == 0 || !t[i-1].op(".") && !t[i-1].op("?.") && !t[i-1].word("function")) &&
+			(t[cl[i+1]+1].Line == t[cl[i+1]].Line || memberAt(t, open, encl, i)):
+			// m(x) {...} in a class or an object literal. With the { on a later
+			// line (Allman), only a member at the top of a class body or an
+			// object literal: init() then { var exec } on the next lines is a
+			// call and a block (S-420-2, S-420b-1).
+			add(i, cl[cl[i+1]+1]+1)
 		}
 	}
 	// In order of where they start (the outer first where two start
@@ -153,6 +175,54 @@ func buildScopes(t []Token, py bool) *fileScopes {
 	}
 	return fs
 }
+
+// memberAt reports whether t[i] starts a member at the top of a class body
+// or an object literal: the bracket around it is a { that opens one, and it
+// follows the start of the body, a member before it, or a modifier.
+func memberAt(t []Token, open, encl []int, i int) bool {
+	o := encl[i]
+	if o < 0 || !t[o].op("{") {
+		return false
+	}
+	if p := t[i-1]; !(p.op("{") || p.op(";") || p.op("}") || p.op(",") || p.op("*") || memberWords[p.Text] && p.Kind == Ident) {
+		return false
+	}
+	if objectLit(t, o) {
+		return true
+	}
+	jumped, ext := false, false
+	for k, n := o-1, 0; k >= 0 && n < backCap; k, n = k-1, n+1 {
+		switch tk := t[k]; {
+		case tk.word("class"):
+			// class A extends B {, not x.class; a group only after extends
+			return (k == 0 || !t[k-1].op(".") && !t[k-1].op("?.")) && (!jumped || ext)
+		case tk.op(")") && open[k] >= 0:
+			k, jumped = open[k], true // extends mixin(B)
+		case tk.word("extends"):
+			ext = true
+		case tk.Kind == Ident && !jsHeadWords[tk.Text] || tk.op(".") || tk.op(",") || tk.op("<") || tk.op(">"):
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// objectLit reports whether the { at t[o] opens an object literal: it stands
+// where a value goes. A ":" is no proof (a label or a case can come before a
+// block), nor is a "return" on an earlier line (the { starts a block there).
+func objectLit(t []Token, o int) bool {
+	if o == 0 {
+		return false
+	}
+	p := t[o-1]
+	return p.op("=") || p.op("(") || p.op(",") || p.op("[") || p.op("?") || p.op("||") || p.op("&&") || p.op("??") ||
+		p.word("return") && p.Line == t[o].Line
+}
+
+// memberWords may stand before a class member's name.
+var memberWords = map[string]bool{"static": true, "async": true, "get": true, "set": true, "public": true, "private": true,
+	"protected": true, "readonly": true, "override": true, "abstract": true}
 
 // exprEnd returns where the expression from t[i] ends, the body of a lambda
 // or of an arrow function written without braces: before a comma or ";" at
