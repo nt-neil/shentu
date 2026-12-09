@@ -482,6 +482,12 @@ Chinese for the zh-TW pages; keep the two in step.
   `function exec(c)` of the file by `js-cmdi-exec`. Such a call is followed into the function, so a
   sink inside it is reported there (`def text(m): return sqlalchemy.text(m)`). A method of that name
   does not count, and PHP is as before.
+- JavaScript, TypeScript: the same holds for a method written with its `{` on the line after its
+  `)` (Allman style) at the top of a class body or an object literal. In `class A {`, `run(exec:
+  string)`, `{ return exec }`, `}`, `exec` is a parameter of `run` only, so `exec(...)` of the file's
+  own `function exec(c)` in a handler is not reported by `js-cmdi-exec`. `init()` followed by
+  `{ var exec = cp.exec }` on the next lines is still a call and a block, also after `lbl:` or
+  `case 1:`; that binding counts for the whole file and the call is reported.
 - Python, JavaScript, PHP: a conditional expression that is the whole statement (`X if C else Y`,
   `C ? X : Y;`) is read as `if C: X else: Y`, so an exit call in one branch ends the request on that
   branch's path only: `abort(403) if not p.startswith(BASE) else None` ends the request

@@ -99,6 +99,8 @@ func TestBareSinkBindingScope(t *testing.T) {
 			js("class A {", "  run(exec)", "  {", "    return exec", "  }", "}", route), nil},
 		{"an Allman static method of a class", jsExec, "js",
 			js("class A extends B {", "  static run(exec)", "  {", "    return exec", "  }", "}", route), nil},
+		{"an Allman method of a TypeScript class: a typed parameter exec", jsExec, "ts",
+			js("class A {", "  run(exec: string)", "  {", "    return exec", "  }", "}", route), nil},
 		{"an Allman method of an object literal", jsExec, "js",
 			js("const o = {", "  run(exec)", "  {", "    return exec", "  }", "}", route), nil},
 		{"neutral: a class, then init() with { var exec } on the next lines: a block", jsExec, "js",
@@ -112,7 +114,11 @@ func TestBareSinkBindingScope(t *testing.T) {
 		{"neutral: an array target over several lines with no semicolons", jsExec, "js",
 			js("let exec, x;", "[", "  exec,", "  x", "] = [cp.exec, 1]", route), []int{9}},
 	} {
-		fs, err := e.Scan(c.lang, "a."+map[string]string{"python": "py", "js": "js"}[c.lang], []byte(c.src))
+		lang, ext := c.lang, map[string]string{"python": "py", "js": "js", "ts": "ts"}[c.lang]
+		if lang == "ts" {
+			lang = "js" // TypeScript scans as JavaScript, by its file name
+		}
+		fs, err := e.Scan(lang, "a."+ext, []byte(c.src))
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
