@@ -36,13 +36,18 @@ jobs:
       - name: IIS with HTTP Logging and ASP.NET 4.x
         run: |
           Install-WindowsFeature Web-Server, Web-Http-Logging, Web-Asp-Net45 | Format-List Success, RestartNeeded, ExitCode
-          Import-Module WebAdministration
+          $ac = "$env:windir\system32\inetsrv\appcmd.exe"
           Start-Service W3SVC
-          Get-Website | Format-Table Name, State, PhysicalPath, @{n='Bindings';e={$_.bindings.Collection.bindingInformation}}
-          if (-not (Get-Website -Name 'Default Web Site')) { Write-Output 'FAIL: no Default Web Site'; exit 1 }
-          Start-Website 'Default Web Site'
-          & "$env:windir\system32\inetsrv\appcmd.exe" list config -section:system.webServer/isapiFilters
-          & "$env:windir\system32\inetsrv\appcmd.exe" list site 'Default Web Site' /config | Select-String -Pattern 'logFile|logExtFileFlags|directory'
+          & $ac list site
+          # appcmd, not the WebAdministration module (its Get-Website fails under pwsh 7 on the runners)
+          if (-not (& $ac list site 'Default Web Site')) {
+            New-Item -ItemType Directory -Force C:\inetpub\wwwroot | Out-Null
+            & $ac add site /name:'Default Web Site' /bindings:'http/*:80:' /physicalPath:'C:\inetpub\wwwroot'
+          }
+          & $ac start site 'Default Web Site'
+          & $ac list site
+          & $ac list config -section:system.webServer/isapiFilters
+          & $ac list config -section:system.applicationHost/sites | Select-String -Pattern 'logFile|logExtFileFlags|directory'
           reg query 'HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full' /v Release
       - name: send the requests to 127.0.0.1
         run: |
@@ -66,7 +71,7 @@ jobs:
         run: |
           netsh http flush logbuffer
           Start-Sleep -Seconds 5
-          Copy-Item C:\inetpub\logs\LogFiles\W3SVC1\*.log out\ -ErrorAction Continue
+          Get-ChildItem -Recurse -Filter *.log C:\inetpub\logs\LogFiles -ErrorAction Continue | Copy-Item -Destination out\
           New-Item -ItemType Directory -Force out\httperr | Out-Null
           Copy-Item "$env:windir\System32\LogFiles\HTTPERR\*.log" out\httperr\ -ErrorAction Continue
           Get-ChildItem -Recurse out | Format-Table FullName, Length
