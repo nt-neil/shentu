@@ -55,7 +55,6 @@ $acct = 'shentuacc'
 $cls = 'ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!#%+-=?@_'
 $rb = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($rb)
 $pw = -join ((0..31) | ForEach-Object { $c = $cls[$_ % 4]; $c[$rb[$_] % $c.Length] })
-$bad = "x$(rnd)"
 $made = $false
 try {
 New-LocalUser -Name $acct -Password (ConvertTo-SecureString $pw -AsPlainText -Force) -AccountNeverExpires -Description 'Shentu acceptance (removed at the end)' | Out-Null
@@ -66,9 +65,12 @@ sum "Logon auditing now: $((auditpol /get /subcategory:$LOGON /r | ConvertFrom-C
 $ip = @(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' } | Sort-Object InterfaceMetric)[0].IPAddress
 sum "this host's address: $ip"
 $t0 = Get-Date
-# wrong password over SMB: each is a failed network logon (4625); net use's own messages go nowhere
-foreach ($i in 1..25) { cmd /c "net use \\$ip\IPC$ /user:$acct $bad /persistent:no >nul 2>&1" }
-foreach ($i in 1..12) { cmd /c "net use \\127.0.0.1\IPC$ /user:$acct $bad /persistent:no >nul 2>&1" }
+# wrong password over SMB: each is a failed network logon (4625). A new wrong password each time: on Windows
+# Server 2025 the SMB client did not try the same failed one again (1 event for 25 tries, 12-09). net use's own
+# messages (no password in them) go to the evidence.
+function fail($to, $n) { foreach ($i in 1..$n) { $w = "x$(rnd)"; ap "$O\ev\netuse.txt" "$to $i $(cmd /c "net use \\$to\IPC$ /user:$acct $w /persistent:no 2>&1")" } }
+fail $ip 25
+fail '127.0.0.1' 12
 Start-Sleep 3
 $ev = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4625; StartTime = $t0 } -ErrorAction SilentlyContinue)
 $by = $ev | ForEach-Object { $x = [xml]$_.ToXml(); $d = @{}; foreach ($n in $x.Event.EventData.Data) { $d[$n.Name] = $n.'#text' }; "$($d.IpAddress) type $($d.LogonType)" } | Group-Object | ForEach-Object { "$($_.Name): $($_.Count)" }
