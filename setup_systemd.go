@@ -53,7 +53,7 @@ func startOllama(ctx context.Context, in *bufio.Reader, yes bool) error {
 	if _, err := exec.LookPath("ollama"); err != nil {
 		fmt.Println("Ollama (the local model runtime) is not installed.")
 		fmt.Println("It will be installed with its official script: curl -fsSL https://ollama.com/install.sh | sh")
-		if !yes && !strings.EqualFold(ask(in, "Install Ollama now? [y/N] "), "y") {
+		if !yes && !answeredYes(askLine(in, "Install Ollama now? [y/N] ")) {
 			return errors.New("cancelled")
 		}
 		cmd := exec.CommandContext(ctx, "sh", "-c", "curl -fsSL https://ollama.com/install.sh | sh")

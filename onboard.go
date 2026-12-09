@@ -43,10 +43,12 @@ func (w *wiz) step(n int, en, zh string) {
 	fmt.Printf("\n[%d/5] %s\n", n, w.t(en, zh))
 }
 
-// yesNo asks a question; an empty answer takes def.
+// yesNo asks a question; an empty answer takes def. One leading byte order
+// mark (Windows PowerShell 5.1 pipes) is dropped first, as in answeredYes;
+// y and yes are read as before.
 func (w *wiz) yesNo(in *bufio.Reader, question string, def bool) bool {
 	hint := map[bool]string{true: " [Y/n] ", false: " [y/N] "}[def]
-	a := strings.ToLower(ask(in, question+hint))
+	a := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(askLine(in, question+hint), "\ufeff")))
 	if a == "" {
 		return def
 	}
