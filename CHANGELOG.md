@@ -536,6 +536,14 @@ Chinese for the zh-TW pages; keep the two in step.
   `anyio.Path(target).write_bytes`) is now reported at that line. Two more bench cases, both known
   gaps: express-restify-mongoose (CVE-2026-85281, a JSON query passed to Mongoose's `where`) and
   kimai (CVE-2026-63008).
+- Attack detection has signatures for CVE-2026-142748 (MSRC: .NET Framework remote code execution,
+  CVSS 9.8, no account needed; listed as not exploited and not publicly disclosed). The request is one
+  GET whose URL carries it all; IIS's W3C log keeps three-dot segments (`/.../`), U+2028 and, with a
+  cookieless token, a `?\` left in the stem. Two three-dot segments with any one of U+2028 or U+2029,
+  `\..\` in the query, or `?\` in the stem match. Alerts only on a host whose surface has
+  CVE-2026-142748, at L2. The log lines the tests use are what IIS wrote on GitHub's Windows Server
+  2022 and 2025 runners for URL shapes sent to 127.0.0.1. A request HTTP.sys drops before IIS (the
+  longest one did) is logged only in HTTP.sys's error log, which detect does not read.
 
 ### Upgrade notes
 

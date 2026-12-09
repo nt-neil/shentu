@@ -4,7 +4,7 @@
 
 How detection works, how to read an alert and why a block needs you: [attack-detection.md](attack-detection.md).
 
-Since v0.5.6, Shentu ships 28 attack signatures, measured below; they are not extended to catch rewritten forms of an attack.
+Since v0.5.6, Shentu ships 31 attack signatures, measured below; they are not extended to catch rewritten forms of an attack.
 v0.4.1 shipped 27 (as v0.4.0 did), which caught 1548 of the same 3822 templates.
 The cases below are known misses. A miss only costs an alert: Shentu misses the request or rates it lower. None of them can make Shentu block the wrong address.
 v0.4.0 never blocks on its own: `block_ip` always needs the operator's confirmation. Its attacks are checked too: an address with attack attempts is blocked only for a verified L2 or L3 group of its own, not an overflow summary of many sources. Attempts that only reached a route (L1), could not be judged (Unknown) or come from unverified logs do not back a block; the address's SSH logins that journald itself confirms still can. An internal address (private, loopback, CGNAT and the like) is refused. `override_unverified` lifts all of these checks but one, and only from the server (`shentu chat`), never from Telegram: attempts that are unverified, L1 or Unknown no longer hold a block back, SSH logins are not checked, and an internal address may be blocked, so the block rests on the operator's own reading of the logs. An address listed in an overflow summary is still refused, unless it also has a verified L2 or L3 group of its own. From Telegram, since v0.4.1, `block_ip` blocks only an address with evidence Shentu verified (a verified L2 or L3 group listing it, or SSH login events sshd itself logged); any other address, one no group lists included, is refused there and is for the operator on the server. A group lists at most ten addresses: past those, the eleventh and later of even a verified L2 or L3 group are refused from Telegram, by design, and are to be blocked on the server.
@@ -108,6 +108,10 @@ The cost is misses. A call with a space before its parenthesis is caught only wh
 ## CVE-2024-4577: a byte that is not UTF-8
 
 The CVE-2024-4577 signature (since v0.5.6) looks for a soft hyphen at the start of a query string. Requests are matched decoded, and a decoded byte that is not UTF-8 reads as U+FFFD whatever byte it was. So a query of one word with no `=` that starts with such a byte and a letter, a Latin-1 or a Big5 or Shift-JIS word sent unencoded as UTF-8, matches it too, as `%AD` does. It alerts only on a host whose surface has CVE-2024-4577 (PHP-CGI on Windows), at L2. Telling `%AD` from the other bytes would take matching the query as it was sent, which the signatures cannot do yet.
+
+## CVE-2026-142748: what the IIS log keeps
+
+The CVE-2026-142748 signatures (since v0.6.0) read the URL as IIS's W3C log writes it, measured on GitHub's Windows Server 2022 and 2025 runners. The cookieless token the attack starts with (`/(X(...))/`) is not in the logged stem, so it is not matched. Every signature needs two three-dot segments (`/.../`) with U+2028 or U+2029, `\..\` in the query, or `?\` in the stem; a form that drops the three-dot segments is not matched. A request HTTP.sys drops before IIS (on the runners, the longest form) is written only to HTTP.sys's error log, which is not read. They alert only on a host whose surface has CVE-2026-142748, at L2.
 
 ## Measured detection
 

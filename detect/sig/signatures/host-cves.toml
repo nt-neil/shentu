@@ -36,3 +36,68 @@ path_regex = '(?:\.php(?:/.*)?|/php-cgi(?:\.exe)?|/)$'
 [[signature.match]]
 part = "query"
 regex = '^(?:[\x{fffd}\x{ad}][a-z]|-[a-z](?:\s|$))'
+
+# CVE-2026-142748. Advisory: https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748
+# (".NET Framework Remote Code Execution Vulnerability", CVSS 9.8, CWE-94,
+# no account needed; ASP.NET on .NET Framework 3.5 and 4.6.2-4.8.1 that
+# compiles at run time; .NET 5 and later not affected; MSRC lists it as
+# not exploited and not publicly disclosed) and the finders' write-up,
+# https://www.slcyber.io/research/nemesiis-writeup. One GET, all in the
+# URL: three-dot segments ("/.../") that the legacy path handling takes
+# for "..", a path over 259 characters so the check that looks for "\..\"
+# is skipped, "..?" then "\..\" in the query that the URL rewrite moves
+# into the path, and U+2028 that ends a line in the generated VB.NET code.
+# What IIS logs, measured on GitHub's Windows Server 2022 and 2025 runners
+# with URL shapes only (iislog-probe.yml; the lines are the fixtures in
+# detect/testdata): the cookieless "(X(...))" is gone from cs-uri-stem, so
+# it is not matched; "/.../" and U+2028 (as UTF-8) stay in the stem; with
+# the cookieless token the rewrite leaves "?\" in the stem and the rest in
+# the query. Each signature takes at least two three-dot segments and one
+# of the other marks, matched in the path as logged (the cleaned path
+# trims a segment's trailing dots). The longest request was dropped with
+# Connection_Abandoned_By_ReqQueue and reached only HTTP.sys's error log,
+# which detect does not read.
+[[signature]]
+id = "cve-2026-142748-aspnet-line-separator"
+title = "ASP.NET path with three-dot segments and a Unicode line separator (CVE-2026-142748)"
+class = "code"
+cwe = ["CWE-94"]
+cves = ["CVE-2026-142748"]
+source = "shentu"
+license = "Apache-2.0"
+[[signature.match]]
+part = "path"
+regex = '/\.\.\.(?:/.*)?/\.\.\.(?:/|$)'
+[[signature.match]]
+part = "path"
+regex = '[\x{2028}\x{2029}]'
+
+[[signature]]
+id = "cve-2026-142748-aspnet-backslash-query"
+title = "ASP.NET path with three-dot segments and backslash traversal in the query (CVE-2026-142748)"
+class = "code"
+cwe = ["CWE-94"]
+cves = ["CVE-2026-142748"]
+source = "shentu"
+license = "Apache-2.0"
+[[signature.match]]
+part = "path"
+regex = '/\.\.\.(?:/.*)?/\.\.\.(?:/|$)'
+[[signature.match]]
+part = "query"
+contains = ['\..\']
+
+[[signature]]
+id = "cve-2026-142748-aspnet-query-in-path"
+title = "ASP.NET path with three-dot segments and a query mark moved into the path (CVE-2026-142748)"
+class = "code"
+cwe = ["CWE-94"]
+cves = ["CVE-2026-142748"]
+source = "shentu"
+license = "Apache-2.0"
+[[signature.match]]
+part = "path"
+regex = '/\.\.\.(?:/.*)?/\.\.\.(?:/|$)'
+[[signature.match]]
+part = "path"
+contains = ['?\']
