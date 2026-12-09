@@ -1,0 +1,18 @@
+id = "GHSA-qmqf-6vxq-c7f4"
+ecosystem = "npm"
+package = "@wbce-d9/api"
+vulnerable = "12.5.11"
+fixed = "12.6.0"
+class = "open-redirect"
+lang = "js"
+source_url = "https://github.com/advisories/GHSA-qmqf-6vxq-c7f4"
+note = "The SAML assertion consumer endpoint redirects to the RelayState value from the request without checking it."
+
+# Hold-out case, measuring only: the fix diff was not read. Fix: LaWebcapsule/d9 commit fbaca913,
+# read in the built dist/ the npm package ships. The ranges are the hunks of a line diff of this
+# file between the two releases, made by script; only this file of the fix is in the release's code
+# the engine reads (the other files are tests, config or new files).
+[[fix_files]]
+path = "dist/auth/drivers/saml.js"
+vulnerable = [[118,118]]
+fixed = [[119,121]]
