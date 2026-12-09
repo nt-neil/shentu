@@ -6,7 +6,7 @@ severity = "high"
 tier = "info"
 title = "Server fetches a URL taken from the request"
 frameworks = ["django", "flask"]
-sources = ["request.args", "request.form", "request.values", "request.json", "request.get_json(", "request.GET", "request.POST", "request.data", "request.query_params", "request.path_params", "request.form(", "request.json(", "request.query", "request.match_info", "request.post(", "self.get_argument(", "self.get_query_argument(", "self.get_body_argument("]
+sources = ["request.args", "request.form", "request.forms", "request.params", "request.values", "request.json", "request.get_json(", "request.GET", "request.POST", "request.data", "request.query_params", "request.path_params", "request.form(", "request.json(", "request.query", "request.match_info", "request.post(", "self.get_argument(", "self.get_query_argument(", "self.get_body_argument("]
 sinks = ["requests.get(", "requests.post(", "requests.put(", "requests.patch(", "requests.delete(", "requests.head(", "requests.request(", "urlopen(", "urllib.request.urlopen(", "httpx.get(", "httpx.post(", "httpx.request(", "aiohttp.request("]
 sanitizers = ["url_has_allowed_host_and_scheme(", "int("]
 # httpx.get( and the others also match at the end of a chain from the same
@@ -99,3 +99,14 @@ def fetch():
     return requests.get(parts.geturl(), timeout=5).text
 '''
 
+
+[[samples]]
+kind = "vulnerable"
+note = "the same flow reading Bottle's request.params (query and form values merged)"
+code = '''
+@app.route('/preview')
+def preview():
+    url = request.params.get('url')
+    r = requests.get(url, timeout=5)
+    return r.text[:200]
+'''
