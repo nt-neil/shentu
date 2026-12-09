@@ -244,7 +244,7 @@ func botPair(ctx context.Context, cfg *Config, env *tools.Env, audit *auditLog, 
 		if p != nil {
 			fmt.Fprintf(out, "\nTelegram user %q (user id %d) wants to pair. Allow? [y/N] ", p.UserName, p.UserID)
 			line, _ := in.ReadString('\n')
-			ok := strings.EqualFold(strings.TrimSpace(line), "y")
+			ok := answeredYes(line)
 			withBotState(cfg.StateDir, func(s *botState) error {
 				if ok && s.Pending != nil && s.Pending.UserID == p.UserID {
 					s.ChatID, s.UserID, s.UserName, s.PairedAt = p.ChatID, p.UserID, p.UserName, time.Now()

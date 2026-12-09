@@ -217,7 +217,7 @@ func chat(ctx context.Context, cfg *Config, env *tools.Env, question string) err
 		confirm: func(tool, preview string) bool {
 			fmt.Printf("\n⚠️  %s wants to run:\n    %s\nAllow? [y/N] ", tool, printable(preview))
 			line, _ := in.ReadString('\n')
-			return strings.EqualFold(strings.TrimSpace(line), "y")
+			return answeredYes(line)
 		},
 	}
 	if !privileged() {

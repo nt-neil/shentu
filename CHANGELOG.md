@@ -8,6 +8,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Windows: a confirmation answered through a pipe from Windows PowerShell 5.1 (`'y' | shentu chat ...`)
+  was read as a refusal, since PowerShell starts what it pipes with a byte order mark. One leading
+  mark is now ignored in `shentu chat`'s confirmations, `shentu bot pair` and `shentu bot approve`;
+  every other answer reads as before.
 - Windows: `shentu bot totp` with its code piped from Windows PowerShell 5.1 (`'123456' | shentu bot
   totp`) read the code as wrong, since PowerShell starts what it pipes with a byte order mark. One
   leading mark is now ignored; the code is checked as before.
