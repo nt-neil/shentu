@@ -6,7 +6,7 @@ severity = "high"
 tier = "info"
 title = "Request value placed in an LDAP search filter without escaping"
 frameworks = ["django", "flask"]
-sources = ["request.args", "request.form", "request.values", "request.json", "request.GET", "request.POST", "request.data", "request.query_params", "request.form(", "request.json(", "self.get_argument(", "self.get_body_argument("]
+sources = ["request.args", "request.form", "request.forms", "request.params", "request.query", "request.values", "request.json", "request.GET", "request.POST", "request.data", "request.query_params", "request.form(", "request.json(", "self.get_argument(", "self.get_body_argument("]
 sinks = [".search_s(", ".search_st(", ".search_ext(", ".search_ext_s(", ".search(", ".paged_search("]
 sanitizers = ["escape_filter_chars(", "ldap.filter.escape_filter_chars(", "filter_format(", "ldap.filter.filter_format(", "escape_rdn(", "int("]
 fix = "Build filters with ldap.filter.filter_format() or escape each value with escape_filter_chars() (ldap3.utils.conv.escape_filter_chars for ldap3)."
@@ -111,3 +111,15 @@ def me():
     return {"e": str(directory.entries)}
 '''
 
+
+[[samples]]
+kind = "vulnerable"
+note = "the same flow reading Bottle's request.params (query and form values merged)"
+code = '''
+@app.post("/members/check")
+def member_check():
+    login = request.params["login"]
+    flt = "(&(objectClass=person)({0}={1}))".format(LOGIN_ATTR, login)
+    directory.search(search_base=PEOPLE_DN, search_filter=flt, attributes=["memberOf"])
+    return {"member": bool(directory.entries)}
+'''
