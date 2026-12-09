@@ -73,6 +73,7 @@ fail $ip 25
 fail '127.0.0.1' 12
 Start-Sleep 3
 $ev = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4625; StartTime = $t0 } -ErrorAction SilentlyContinue)
+$fromIP = @($ev | Where-Object { ([xml]$_.ToXml()).Event.EventData.Data | Where-Object { $_.Name -eq 'IpAddress' -and $_.'#text' -eq $ip } }).Count
 $by = $ev | ForEach-Object { $x = [xml]$_.ToXml(); $d = @{}; foreach ($n in $x.Event.EventData.Data) { $d[$n.Name] = $n.'#text' }; "$($d.IpAddress) type $($d.LogonType)" } | Group-Object | ForEach-Object { "$($_.Name): $($_.Count)" }
 sum "4625 events since the attempts: $($ev.Count) ($($by -join '; '))"
 
@@ -81,7 +82,8 @@ $po = (& $B patrol 2>&1 | Out-String)
 wr "$O\ev\patrol.out" $po
 $m = [regex]::Match($po, '(\d+) failed Windows logons from ' + [regex]::Escape($ip) + ' in the last hour \(([^)]*\))')
 $n = if ($m.Success) { [int]$m.Groups[1].Value } else { 0 }
-res 'A1' ($n -ge 25 -and $m.Groups[2].Value -match 'network logons') "patrol alert for ${ip}: $n failed ($($m.Groups[2].Value))"
+# the same bar on every Windows version: 25 tries must be 25 events (4625) from that address, and the alert must count them all
+res 'A1' ($fromIP -ge 25 -and $n -ge 25 -and $m.Groups[2].Value -match 'network logons') "4625 events from ${ip}: $fromIP; patrol alert for ${ip}: $n failed ($($m.Groups[2].Value))"
 $lm = [regex]::Match($po, 'Failed logons with no remote address in the last hour: (\d+)')
 $ln = if ($lm.Success) { [int]$lm.Groups[1].Value } else { 0 }
 res 'A2' ($ln -ge 12 -and $po -notmatch 'failed Windows logons from (127\.0\.0\.1|::1)') "no remote address: $ln counted; alert for loopback: $($po -match 'failed Windows logons from (127\.0\.0\.1|::1)')"
