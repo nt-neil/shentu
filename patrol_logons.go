@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/nt-neil/shentu/tools"
 )
@@ -43,8 +44,15 @@ func winLogonFindings(r map[string]any, err error, threshold int, zh bool) (out 
 		if detail == "" {
 			detail, _ = r["note"].(string)
 		}
-		if detail == "" {
-			detail = dt(zh, "ssh_cut")
+		cleared, _ := r["cleared_at"].(string)
+		cut, _ := r["cut_at"].(int)
+		switch {
+		case cleared != "": // as error says, in the report's language and local time
+			detail = fmt.Sprintf(dt(zh, "logon_cleared"), localTime(cleared))
+		case cut > 0:
+			detail = fmt.Sprintf(dt(zh, "logon_cut"), cut)
+		default:
+			detail = partialReason(detail, zh)
 		}
 		why = fmt.Sprintf(dt(zh, "logon_partial"), cutLine(mask(detail)))
 	}
@@ -151,4 +159,26 @@ func sameAddr(s string) string {
 		return a.Unmap().String()
 	}
 	return s
+}
+
+// partialReason is a partial check's reason as the tool gave it (English),
+// in a Chinese report after a Chinese lead; none is ssh_cut.
+func partialReason(detail string, zh bool) string {
+	if detail == "" {
+		return dt(zh, "ssh_cut")
+	}
+	if zh {
+		return fmt.Sprintf(dt(true, "partial_other"), detail)
+	}
+	return detail
+}
+
+// localTime is an event time (RFC 3339) in this host's local time; one
+// that does not parse is left as it is.
+func localTime(s string) string {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return s
+	}
+	return t.Local().Format("2006-01-02 15:04:05")
 }

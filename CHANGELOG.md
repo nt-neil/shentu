@@ -8,6 +8,11 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- The line saying the login check was done only in part gives its reason in the report's language:
+  the Windows Security log cleared (with the time, now in the host's local time), more matching events
+  than are read, or journald showing a user outside root, systemd-journal and adm only part of the log. Before, a
+  Chinese report gave these in English. Any other reason keeps the words the system gave, after a
+  Chinese lead in a Chinese report.
 - Windows: CVE-2026-142748 (ASP.NET on the .NET Framework under IIS, December 2026; exploit code is
   public) is alerted in the daily patrol, critical, on a server with IIS and its ASP.NET role
   service, for the .NET Framework 4.x or 3.5: a Windows Server 2022 with the .NET Framework 4.8.1 and without KB5137284 gets an alert

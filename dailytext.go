@@ -130,6 +130,11 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"role_dnssec_seen":   {"it has DNSSEC trust anchors", "設有 DNSSEC 信任錨點"},
 	"role_dnssec_unseen": {"whether DNSSEC validation is on could not be confirmed", "無法確認是否啟用 DNSSEC 驗證"},
 	"role_unchecked":     {"\n\nNot checked for role-specific Windows fixes: %s.\n", "\n\n沒有檢查只影響特定角色的 Windows 修補：%s。\n"},
+
+	"logon_cleared":    {"the Windows Security log was cleared at %s (local time): logons before that are gone", "Windows 的 Security 紀錄在 %s（本機時間）被清除過，之前的登入已經看不到"},
+	"logon_cut":        {"more than %d matching events: the rest were not read", "符合的事件超過 %d 筆，超過的沒有讀"},
+	"ssh_journal_part": {"this user is neither root nor in systemd-journal or adm: journald shows it only part of the log", "這個使用者不是 root，也不在 systemd-journal 或 adm 群組，journald 只給它看一部分紀錄"},
+	"partial_other":    {"%s", "有登入紀錄被截斷或讀不到：%s"},
 }
 
 func dt(zh bool, key string) string {
