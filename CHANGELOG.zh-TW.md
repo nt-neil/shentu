@@ -5,6 +5,12 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- Windows：只影響特定角色的 Windows 修補，裝了那個角色的伺服器會在每日巡檢收到告警。第一個是
+  CVE-2026-122851（Windows DNS Server，12 月公布）：有 DNS Server 角色、版本 20348.5773、還沒裝
+  KB5133464 的 Windows Server 2022，會收到告警並寫明要安裝的 KB；以前這個修補只算進缺少的更新數，
+  因為只有列在 CISA KEV 的才會告警。伺服器設有 DNSSEC 的 trust anchor 時是 critical，其他情況是 warning，
+  並寫明未確認 DNSSEC。沒有這個角色的伺服器不會收到；讀不到服務清單的，列為未檢查。Windows Server
+  2025 的 hotpatch（KB5134633）也算已修補。
 - Windows：每次巡邏都會檢查登入失敗，和 Linux 檢查 SSH 登入一樣。讀 Security 紀錄裡最近一小時的登入失敗，同一個來源位址達到 `[patrol] ssh_threshold`（預設 10）次就告警一次，每個位址分開計算，別的位址告警過也不影響；告警會寫出是怎麼登入的（RDP、檔案共用這類網路登入），以及這個位址有幾次登入成功。沒有遠端位址的登入失敗（在主機上登入，或位址是 loopback）不算攻擊來源，報告會寫出次數。Security 紀錄讀不到時，報告寫「沒檢查到」；一小時內被清除過時寫「沒有全部檢查到」，都不會當成沒有登入失敗。每天的 24 小時統計（`auth.bruteforce`）照舊，但同一輪已經依位址告警時不會再推送。
 - Windows：在 Windows PowerShell 5.1 用管線送 `'y'` 回答確認（`'y' | shentu chat ...`）時，原本會被當成拒絕，因為 PowerShell 會在管線送出的內容最前面加上一個 BOM 字元。現在 `shentu chat` 的確認、`shentu bot pair` 和 `shentu bot approve` 會先拿掉最前面的一個 BOM；其他回答的判斷都和原本相同。
 - Windows：用腳本回答 `shentu bot totp` 時，如果腳本先讀出它顯示的金鑰，再把驗證碼寫進它的輸入，而且前面加了 UTF-8 的 BOM 字元（Windows PowerShell 5.1 送內容給程式時就會加上），原本會被當成驗證碼錯誤。現在會先拿掉最前面的一個 BOM，驗證碼的檢查和原本相同。

@@ -124,6 +124,11 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"f_kev_site":      {"%s has %s %s installed, which has %s, exploited in the wild (%s); upgrade it", "%s 安裝了 %s %s，它有 %s，正在被實際利用（%s）；請升級"},
 	"f_pth":           {"%s has %d line(s) Python runs at every start, not a known tool's own: check what installed it", "%s 有 %d 行會在每次啟動 Python 時執行，不是已知工具自己寫的：請確認是誰安裝的"},
 	"repair_win":      {"`shentu dispatch repair` from an elevated prompt (Run as administrator)", "`shentu dispatch repair`（在以系統管理員身分開啟的命令提示字元）"},
+
+	"f_role_cve":         {"This server runs the %s role and lacks the fix for %s (%s, rated %s by Microsoft); %s. Install %s.", "這台主機有 %s 角色，缺少 %s 的修補（%s，微軟評為 %s）；%s。請安裝 %s。"},
+	"role_dnssec_seen":   {"it has DNSSEC trust anchors", "設有 DNSSEC 信任錨點"},
+	"role_dnssec_unseen": {"DNSSEC not confirmed", "未確認 DNSSEC"},
+	"role_unchecked":     {"\n\nNot checked for role-specific Windows fixes: %s.\n", "\n\n沒有檢查只影響特定角色的 Windows 修補：%s。\n"},
 }
 
 func dt(zh bool, key string) string {
