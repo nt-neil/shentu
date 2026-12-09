@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io/fs"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 
@@ -141,6 +142,9 @@ func dnssecGrade(ws hostenv.WinSource) (string, bool, string) {
 				return "critical", true, p + " has trust anchors"
 			}
 		}
+	}
+	if errors.Is(err, hostenv.ErrTruncated) {
+		return "warning", false, p + " has no trust anchor in the first " + strconv.Itoa(len(b)) + " bytes read (the rest not read): DNSSEC not confirmed"
 	}
 	return "warning", false, p + " has no trust anchor: DNSSEC not confirmed"
 }

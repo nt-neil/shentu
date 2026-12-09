@@ -36,6 +36,13 @@ func TestRoleCVEFindings(t *testing.T) {
 	if e, _ := f[0].Evidence.(tools.RoleCVE); !strings.Contains(e.Detail, `Services\DNS`) {
 		t.Errorf("evidence %+v lacks the service key", f[0].Evidence)
 	}
+	// MSRC gives no rating: that part is left out
+	u := roleCVEFindings(map[string]any{"role_cves": []tools.RoleCVE{{CVE: "CVE-2026-122851", Title: "Windows DNS Elevation of Privilege Vulnerability", Role: "DNS Server",
+		KB: "KB5133464", Severity: "warning", Cond: "dnssec"}}})
+	if len(u) != 1 || !strings.Contains(u[0].Summary, "(Windows DNS Elevation of Privilege Vulnerability); ") || !strings.Contains(u[0].zh, "（Windows DNS Elevation of Privilege Vulnerability）；") ||
+		strings.Contains(u[0].Summary+u[0].zh, "rated") || strings.Contains(u[0].zh, "微軟評為") {
+		t.Errorf("no rating: %+v %q", u, u[0].zh)
+	}
 	if len(roleCVEFindings(map[string]any{})) != 0 {
 		t.Error("findings from a result without role_cves")
 	}

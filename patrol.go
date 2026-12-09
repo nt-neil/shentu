@@ -944,8 +944,12 @@ func roleCVEFindings(r map[string]any) []finding {
 		if c.Seen {
 			cond = "role_" + c.Cond + "_seen"
 		}
+		en, zh := "", "" // MSRC's rating, left out when MSRC gives none
+		if c.Rated != "" {
+			en, zh = ", rated "+c.Rated+" by Microsoft", "，微軟評為"+msrcRatingZh(c.Rated)
+		}
 		out = append(out, newFindingIn("msrc:"+c.CVE, c.Severity, c, "f_role_cve",
-			[]any{c.Role, c.CVE, c.Title, c.Rated, dt(false, cond), c.KB}, []any{c.Role, c.CVE, c.Title, msrcRatingZh(c.Rated), dt(true, cond), c.KB}))
+			[]any{c.Role, c.CVE, c.Title, en, dt(false, cond), c.KB}, []any{c.Role, c.CVE, c.Title, zh, dt(true, cond), c.KB}))
 	}
 	return out
 }
