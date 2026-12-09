@@ -35,6 +35,13 @@ func TestCVE2026142748Signature(t *testing.T) {
 		"shape-short": {"cve-2026-142748-aspnet-line-separator", "cve-2026-142748-aspnet-backslash-query", "cve-2026-142748-aspnet-query-in-path"},
 		// no query: the line separator and four three-dot segments
 		"shape-noq": {"cve-2026-142748-aspnet-line-separator"},
+		// "/(X(A))/a%E2%80%A8b\....\c.aspx\s\..?\..\..\x": IIS turns the
+		// backslashes into slashes, stem "/a\u2028b/..../c.aspx/?\", query
+		// ".\..\x"; one four-dot segment, so only the line separator's
+		"bs-shape": {"cve-2026-142748-aspnet-line-separator"},
+		// "/a\...\...\c.aspx" is logged "/a/.../.../c.aspx" and four and five
+		// dots as sent: the segments alone, no other mark
+		"bs-threedot": nil, "fourfive": nil,
 		// controls, one mark each or none
 		"base": nil, "cookieless": nil, "cookieless-s": nil, "threedot": nil, "dotdotq": nil, "ls-enc": nil,
 		"ls-raw": nil, "rdq-enc": nil, "long": nil, "plain-dots": nil, "plain-query": nil,
