@@ -97,7 +97,7 @@ function sent { if (Test-Path "$O\tg-sent.jsonl") { @(lines "$O\tg-sent.jsonl" |
 function since($n) { @(sent | Select-Object -Skip $n) }
 function waitfor($n, [scriptblock]$pred, $secs) { $t0 = Get-Date; while (((Get-Date) - $t0).TotalSeconds -lt $secs) { $m = @(since $n | Where-Object $pred); if ($m.Count) { return $m }; Start-Sleep 2 }; @() }
 function rule($ip) { [bool](Get-NetFirewallRule -Name ('Shentu-Block-' + ($ip -replace ':', '-')) -ErrorAction SilentlyContinue) }
-function chat($tag, $text) { $env:SHENTU_CONFIG = "$W\c-chat.toml"; $co = ('y' | & $B chat $text 2>&1 | Out-String); $env:SHENTU_CONFIG = "$W\c.toml"; wr "$O\ev\$tag.out" $co; $co }
+function chat($tag, $text) { $env:SHENTU_CONFIG = "$W\c-chat.toml"; [IO.File]::WriteAllText("$O\ev\$tag.in", "y`r`n", [Text.Encoding]::ASCII); $co = (cmd /c "`"$B`" chat `"$text`" < `"$O\ev\$tag.in`" 2>&1" | Out-String); $env:SHENTU_CONFIG = "$W\c.toml"; wr "$O\ev\$tag.out" $co; $co }
 
 # ---------- X2 a Telegram request dispatches an attack sub-agent: its proposals come as buttons
 if (want 'X2') {

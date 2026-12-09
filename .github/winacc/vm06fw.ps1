@@ -51,7 +51,9 @@ $n = 0
 function chat($tag, $text, $answer) {
   $script:n = [int]$script:n + 1; $f = "$O\ev\" + $script:n.ToString('00') + "-$tag"
   wr "$f.cmd" "echo $answer | shentu chat '$text'"
-  $out = ($answer | & $B chat $text 2>&1 | Out-String); $rc = $LASTEXITCODE
+  # the answer from an ASCII file through cmd's <: piped from PowerShell it did not read as y on GitHub's runners (12-09)
+  [IO.File]::WriteAllText("$f.in", "$answer`r`n", [Text.Encoding]::ASCII)
+  $out = (cmd /c "`"$B`" chat `"$text`" < `"$f.in`" 2>&1" | Out-String); $rc = $LASTEXITCODE
   wr "$f.out" $out; wr "$f.rc" "$rc"
   return $out
 }

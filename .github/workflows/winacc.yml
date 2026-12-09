@@ -38,6 +38,7 @@ jobs:
         shell: pwsh
     env:
       ACC_PY: python
+      PYTHONUTF8: "1" # the fakes' logs: the runner's default code page (cp1252) failed on non-ASCII (12-09)
     steps:
       - name: keep LF line endings
         run: git config --global core.autocrlf false
@@ -61,6 +62,8 @@ jobs:
           Copy-Item .github\winacc\fakellm06fw.py, .github\winacc\parsechk.ps1 C:\acc\
           [IO.File]::WriteAllText('C:\acc\commit.txt', '${{ github.sha }}')
           & $env:ACC_PY --version
+          # what a line piped from Windows PowerShell 5.1 reaches a program as (the kits answer from a file instead)
+          powershell -NoProfile -Command "'y' | & $env:ACC_PY -c 'import sys; print(repr(sys.stdin.buffer.read()))'"
       - name: run the kit
         run: |
           $k = if ('${{ matrix.kit }}' -eq 'btn') { 'vm06btn.ps1' } else { 'vm06fw.ps1' }
