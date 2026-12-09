@@ -28,6 +28,11 @@ Chinese for the zh-TW pages; keep the two in step.
   `ss`); otherwise it says they were not cut and why (no `ss`, `ss` could not check them after, or
   a kernel that cannot close them), in the Telegram reply too. An IPv6 address is given to `ss`
   in brackets.
+- `log_search` refusing a log because it is root's but sits in a folder another account owns (an
+  nginx log folder made `www-data`'s, as on some older Debian hosts) now says which owners and how to
+  read it: make the folder root's (`chown root`). That account could move a root file from elsewhere
+  in its own tree into the folder, so such a file is still not read; a log owned by the folder's owner
+  is read as before.
   Connections inside containers' own network namespaces are not cut.
 - FreeBSD, a first step: host facts on FreeBSD 14 (platform, memory and load, pkg's packages,
   accounts, processes, listening sockets from `sockstat`, sshd's settings and authorized keys).
