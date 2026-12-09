@@ -2,7 +2,8 @@
 # source, how they came, loopback counted but not alerted), and block_ip refusing the host's own address.
 # Runner only (a throwaway machine): a local test account with a random password made here and never printed, and
 # logon failure auditing turned on; both put back in the finally below (the workflow checks the account is gone).
-#   A1 25 failed network logons from this host's own (non-loopback) address -> the patrol's alert names it, 25 or more
+#   A1 25 failed network logons from this host's own (non-loopback) address -> the patrol's alert names it, 25 or more,
+#      and the survey's 24-hour "Repeated failed logins" alert for the same logons is not pushed with it
 #   A2 12 more to 127.0.0.1 -> counted in the report as no remote address, no alert for 127.0.0.1
 #   A3 block_ip on that address (the host's own) is refused, nothing blocked
 #   K1 no password and no fake model key in the evidence
@@ -83,7 +84,8 @@ wr "$O\ev\patrol.out" $po
 $m = [regex]::Match($po, '(\d+) failed Windows logons from ' + [regex]::Escape($ip) + ' in the last hour \(([^)]*\))')
 $n = if ($m.Success) { [int]$m.Groups[1].Value } else { 0 }
 # the same bar on every Windows version: 25 tries must be 25 events (4625) from that address, and the alert must count them all
-res 'A1' ($fromIP -ge 25 -and $n -ge 25 -and $m.Groups[2].Value -match 'network logons') "4625 events from ${ip}: $fromIP; patrol alert for ${ip}: $n failed ($($m.Groups[2].Value))"
+$dup = $po -match 'Repeated failed logins'
+res 'A1' ($fromIP -ge 25 -and $n -ge 25 -and $m.Groups[2].Value -match 'network logons' -and -not $dup) "4625 events from ${ip}: $fromIP; patrol alert for ${ip}: $n failed ($($m.Groups[2].Value)); daily alert pushed too: $dup"
 $lm = [regex]::Match($po, 'Failed logons with no remote address in the last hour: (\d+)')
 $ln = if ($lm.Success) { [int]$lm.Groups[1].Value } else { 0 }
 res 'A2' ($ln -ge 12 -and $po -notmatch 'failed Windows logons from (127\.0\.0\.1|::1)') "no remote address: $ln counted; alert for loopback: $($po -match 'failed Windows logons from (127\.0\.0\.1|::1)')"

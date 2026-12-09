@@ -65,13 +65,33 @@ func logonKinds(k map[string]int, zh bool) string {
 	return strings.Join(parts, map[bool]string{false: ", ", true: "、"}[zh])
 }
 
-// withoutDailyBruteforce drops the survey's auth.bruteforce finding from a
-// round that has per-source logon findings: the same failed logons, pushed
-// once.
+// loginRound adds the last hour's failed logins to a round's findings
+// (out, the survey's so far): SSH's, or on Windows the Security log's, where
+// a round with per-source findings drops the survey's 24-hour alert for the
+// same failed logons.
+func loginRound(out []finding, goos string, r map[string]any, err error, threshold int, zh bool) ([]finding, string) {
+	if goos != "windows" {
+		f, why := sshFindings(r, err, threshold, zh)
+		return append(out, f...), why
+	}
+	f, why := winLogonFindings(r, err, threshold, zh)
+	if len(f) > 0 {
+		out = withoutDailyBruteforce(out)
+	}
+	return append(out, f...), why
+}
+
+// dailyBruteforceKey is the survey's 24-hour alert for repeated failed
+// logins (checks/more.go bruteforce; the risk key is check:title).
+const dailyBruteforceKey = "auth.bruteforce:Repeated failed logins from one source"
+
+// withoutDailyBruteforce drops the survey's repeated-failed-logins alert from
+// a round that has per-source logon findings: the same failed logons, pushed
+// once. Its notes on what could not be read stay.
 func withoutDailyBruteforce(all []finding) []finding {
 	out := all[:0:0]
 	for _, f := range all {
-		if !strings.HasPrefix(f.Key, "auth.bruteforce:") {
+		if f.Key != dailyBruteforceKey {
 			out = append(out, f)
 		}
 	}

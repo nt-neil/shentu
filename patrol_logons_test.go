@@ -57,9 +57,42 @@ func TestWinLogonFindings(t *testing.T) {
 // The survey's 24-hour auth.bruteforce is not pushed in a round that has
 // per-source logon findings; other findings stay.
 func TestWithoutDailyBruteforce(t *testing.T) {
-	all := []finding{{Key: "auth.bruteforce:Repeated failed logins from one source"}, {Key: "port:3389"}}
+	all := []finding{{Key: "auth.bruteforce:Repeated failed logins from one source"}, {Key: "port:3389"},
+		{Key: "auth.bruteforce:Some login events could not be read"}, {Key: "auth.bruteforce:Login events could not be read"}}
 	got := withoutDailyBruteforce(all)
-	if len(got) != 1 || got[0].Key != "port:3389" || len(all) != 2 || all[0].Key == "port:3389" {
+	if len(got) != 3 || got[0].Key != "port:3389" || got[1].Key != all[2].Key || got[2].Key != all[3].Key || len(all) != 4 || all[0].Key == "port:3389" {
 		t.Errorf("got %+v (input %+v)", got, all)
+	}
+}
+
+// The round's call site: on Windows a per-source alert drops the survey's
+// repeated-failed-logins alert, and nothing else; with no per-source alert,
+// or on Linux (SSH), the survey's alert stays.
+func TestLoginRound(t *testing.T) {
+	survey := func() []finding {
+		return []finding{{Key: dailyBruteforceKey}, {Key: "auth.bruteforce:Some login events could not be read"}, {Key: "port:3389"}}
+	}
+	keys := func(f []finding) string {
+		var k []string
+		for _, x := range f {
+			k = append(k, x.Key)
+		}
+		return strings.Join(k, " ")
+	}
+	over := map[string]any{"complete": true, "sources": []tools.SSHSource{{IP: "203.0.113.9", Failed: 12, FailedKinds: map[string]int{"network": 12}}}}
+	under := map[string]any{"complete": true, "sources": []tools.SSHSource{{IP: "203.0.113.9", Failed: 3}}}
+	for _, c := range []struct {
+		name, goos string
+		r          map[string]any
+		want       string
+	}{
+		{"windows alert", "windows", over, "auth.bruteforce:Some login events could not be read port:3389 logon:203.0.113.9"},
+		{"windows under the threshold", "windows", under, dailyBruteforceKey + " auth.bruteforce:Some login events could not be read port:3389"},
+		{"linux", "linux", map[string]any{"complete": true}, dailyBruteforceKey + " auth.bruteforce:Some login events could not be read port:3389"},
+	} {
+		got, _ := loginRound(survey(), c.goos, c.r, nil, 10, false)
+		if keys(got) != c.want {
+			t.Errorf("%s: %s, want %s", c.name, keys(got), c.want)
+		}
 	}
 }
