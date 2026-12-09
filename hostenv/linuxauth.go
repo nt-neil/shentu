@@ -134,11 +134,13 @@ type SSHSource struct {
 	InvalidUser int    `json:"invalid_user"`
 	Accepted    int    `json:"accepted"`
 	// Kept apart so a model cannot mistake an attempted name for a login that worked.
-	FailedUsers   []string  `json:"failed_users,omitempty"`   // existing accounts, wrong credentials
-	InvalidUsers  []string  `json:"invalid_users,omitempty"`  // names that do not exist here
-	AcceptedUsers []string  `json:"accepted_users,omitempty"` // logged in successfully
-	First         time.Time `json:"first"`
-	Last          time.Time `json:"last"`
+	FailedUsers   []string `json:"failed_users,omitempty"`   // existing accounts, wrong credentials
+	InvalidUsers  []string `json:"invalid_users,omitempty"`  // names that do not exist here
+	AcceptedUsers []string `json:"accepted_users,omitempty"` // logged in successfully
+	// Windows only: failed logons by kind ("rdp", "network", "other"), from the logon type.
+	FailedKinds map[string]int `json:"failed_kinds,omitempty"`
+	First       time.Time      `json:"first"`
+	Last        time.Time      `json:"last"`
 	// Uncertainty is set only when more sources were seen than are tracked:
 	// the events this source may have had before it was tracked (its counts
 	// are a lower bound; counts plus Uncertainty an upper one).

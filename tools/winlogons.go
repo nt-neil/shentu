@@ -24,11 +24,25 @@ const maxListedUsers = 10
 
 // logonXPath selects failed logons (4625) and remote successful ones
 // (4624 of logon type 3 network, 8 cleartext as OpenSSH uses, 10 RDP)
-// since a time.
+// since a time, and the log being cleared (1102, written by the event log
+// service itself): logons before it are gone, so the counts are a lower bound.
 func logonXPath(since, now time.Time) string {
 	ms := max(now.Sub(since).Milliseconds(), 1)
-	return fmt.Sprintf("*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and TimeCreated[timediff(@SystemTime) <= %d]] and (System[EventID=4625] or "+
-		"(System[EventID=4624] and EventData[Data[@Name='LogonType']='3' or Data[@Name='LogonType']='8' or Data[@Name='LogonType']='10']))]", ms)
+	return fmt.Sprintf("*[System[TimeCreated[timediff(@SystemTime) <= %d]] and (System[EventID=1102] or (System[Provider[@Name='Microsoft-Windows-Security-Auditing']] and (System[EventID=4625] or "+
+		"(System[EventID=4624] and EventData[Data[@Name='LogonType']='3' or Data[@Name='LogonType']='8' or Data[@Name='LogonType']='10']))))]", ms)
+}
+
+// logonKind names a failed logon's logon type: 10 is RDP; 3 is a network
+// logon (file sharing, and RDP with Network Level Authentication, which
+// fails before the session starts).
+func logonKind(t string) string {
+	switch strings.TrimSpace(t) {
+	case "10":
+		return "rdp"
+	case "3":
+		return "network"
+	}
+	return "other"
 }
 
 // winLogonSummary is ssh_logins on Windows: the Security log's failed and
@@ -43,7 +57,12 @@ func winLogonSummary(since time.Time, onlyIP string) (map[string]any, error) {
 		return nil, fmt.Errorf("the Windows Security log could not be read (Shentu must run elevated): %w", err)
 	}
 	by := map[string]*SSHSource{}
+	var cleared []string
 	for _, e := range evs {
+		if e.ID == 1102 {
+			cleared = append(cleared, e.Time)
+			continue
+		}
 		ip := e.Data["IpAddress"]
 		if ip == "" || ip == "-" {
 			if e.ID == 4624 {
@@ -76,6 +95,10 @@ func winLogonSummary(since time.Time, onlyIP string) (map[string]any, error) {
 		switch e.ID {
 		case 4625:
 			s.Failed++
+			if s.FailedKinds == nil {
+				s.FailedKinds = map[string]int{}
+			}
+			s.FailedKinds[logonKind(e.Data["LogonType"])]++
 		case 4624:
 			s.Accepted++
 			if user != "" && len(s.AcceptedUsers) < maxListedUsers && !contains(s.AcceptedUsers, user) {
@@ -100,10 +123,14 @@ func winLogonSummary(since time.Time, onlyIP string) (map[string]any, error) {
 		"since":    since,
 		"sources":  list,
 		// As on Linux: false when the counts are a lower bound.
-		"complete": len(evs) < hostenv.MaxEvents,
+		"complete": len(evs) < hostenv.MaxEvents && len(cleared) == 0,
 	}
 	if len(evs) >= hostenv.MaxEvents {
 		out["note"] = fmt.Sprintf("more than %d matching events: counts are a lower bound", hostenv.MaxEvents)
+	}
+	if len(cleared) > 0 {
+		sort.Strings(cleared)
+		out["error"] = "the Windows Security log was cleared at " + cleared[len(cleared)-1] + ": logons before that are gone"
 	}
 	return out, nil
 }
