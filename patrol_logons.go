@@ -87,7 +87,9 @@ const dailyBruteforceKey = "auth.bruteforce:Repeated failed logins from one sour
 
 // withoutDailyBruteforce drops the survey's repeated-failed-logins alert from
 // a round that has per-source logon findings: the same failed logons, pushed
-// once. Its notes on what could not be read stay.
+// once. Any other finding of the round stays (the survey's note that login
+// events could not be read is unchecked:auth.bruteforce, a not-checked line,
+// never a finding here).
 func withoutDailyBruteforce(all []finding) []finding {
 	out := all[:0:0]
 	for _, f := range all {

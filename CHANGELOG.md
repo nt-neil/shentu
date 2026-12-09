@@ -13,9 +13,10 @@ Chinese for the zh-TW pages; keep the two in step.
   2026): a Windows Server 2022 with the DNS Server role at build 20348.5773, short of KB5133464, gets
   an alert naming the KB to install; before, the fix was only counted among the missing updates, as
   only those on the CISA KEV list alerted. The alert is critical where the server has DNSSEC trust
-  anchors, and otherwise a warning saying DNSSEC is not confirmed. A server without the role gets
-  none; one whose services cannot be read is reported as not checked. Windows Server 2025's hotpatch
-  (KB5134633) counts as the fix.
+  anchors, and otherwise a warning saying whether DNSSEC validation is on could not be confirmed. A
+  server without the role gets none; one whose services cannot be read is reported as not checked.
+  Windows Server 2025's hotpatch (KB5134633) counts as the fix. A fix on the CISA KEV list alerts
+  once, as exploited.
 - Windows: failed logons are checked every patrol, as SSH logins are on Linux. The Security log's
   failed logons of the last hour give one alert per source address at `[patrol] ssh_threshold` (default
   10), each with its own cooldown, saying how they came (RDP, network logons such as file sharing) and
@@ -536,6 +537,13 @@ Chinese for the zh-TW pages; keep the two in step.
   `anyio.Path(target).write_bytes`) is now reported at that line. Two more bench cases, both known
   gaps: express-restify-mongoose (CVE-2026-85281, a JSON query passed to Mongoose's `where`) and
   kimai (CVE-2026-63008).
+- Python request sources made uniform across the rules: `request.cookies` (and Django's
+  `request.COOKIES`) is now a source in 16 rules that read other request values but not cookies;
+  `request.headers` in the four SQL injection rules, both SSRF rules and
+  `python-open-redirect-redirect`; a JSON body (`request.json`, `request.get_json(`,
+  `request.json(`) in `python-open-redirect-redirect`, `python-path-traversal-send-file` and
+  `python-xss-response`. A request value of these kinds that reaches the rule's sink is now
+  reported where another request value already was.
 - Attack detection has signatures for CVE-2026-142748 (MSRC: .NET Framework remote code execution,
   CVSS 9.8, no account needed; listed as not exploited and not publicly disclosed). The request is one
   GET whose URL carries it all; IIS's W3C log keeps three-dot segments (`/.../`), U+2028 and, with a

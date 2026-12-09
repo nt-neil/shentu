@@ -945,9 +945,18 @@ func roleCVEFindings(r map[string]any) []finding {
 			cond = "role_" + c.Cond + "_seen"
 		}
 		out = append(out, newFindingIn("msrc:"+c.CVE, c.Severity, c, "f_role_cve",
-			[]any{c.Role, c.CVE, c.Title, c.Rated, dt(false, cond), c.KB}, []any{c.Role, c.CVE, c.Title, c.Rated, dt(true, cond), c.KB}))
+			[]any{c.Role, c.CVE, c.Title, c.Rated, dt(false, cond), c.KB}, []any{c.Role, c.CVE, c.Title, msrcRatingZh(c.Rated), dt(true, cond), c.KB}))
 	}
 	return out
+}
+
+// msrcRatingZh is MSRC's severity rating in Chinese; one it does not list
+// stays as MSRC wrote it.
+func msrcRatingZh(r string) string {
+	if z, ok := map[string]string{"Critical": "重大", "Important": "重要", "Moderate": "中", "Low": "低"}[r]; ok {
+		return z
+	}
+	return r
 }
 
 // osKEVFindings are the critical findings of the OS packages' actively

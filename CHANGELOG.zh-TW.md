@@ -9,8 +9,9 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
   CVE-2026-122851（Windows DNS Server，12 月公布）：有 DNS Server 角色、版本 20348.5773、還沒裝
   KB5133464 的 Windows Server 2022，會收到告警並寫明要安裝的 KB；以前這個修補只算進缺少的更新數，
   因為只有列在 CISA KEV 的才會告警。伺服器設有 DNSSEC 的 trust anchor 時是 critical，其他情況是 warning，
-  並寫明未確認 DNSSEC。沒有這個角色的伺服器不會收到；讀不到服務清單的，列為未檢查。Windows Server
-  2025 的 hotpatch（KB5134633）也算已修補。
+  並寫明無法確認是否啟用 DNSSEC 驗證。沒有這個角色的伺服器不會收到；讀不到服務清單的，列為未檢查。
+  Windows Server 2025 的 hotpatch（KB5134633）也算已修補。已列在 CISA KEV 的修補，只會以正在被利用的
+  漏洞告警一次。
 - Windows：每次巡邏都會檢查登入失敗，和 Linux 檢查 SSH 登入一樣。讀 Security 紀錄裡最近一小時的登入失敗，同一個來源位址達到 `[patrol] ssh_threshold`（預設 10）次就告警一次，每個位址分開計算，別的位址告警過也不影響；告警會寫出是怎麼登入的（RDP、檔案共用這類網路登入），以及這個位址有幾次登入成功。沒有遠端位址的登入失敗（在主機上登入，或位址是 loopback）不算攻擊來源，報告會寫出次數。Security 紀錄讀不到時，報告寫「沒檢查到」；一小時內被清除過時寫「沒有全部檢查到」，都不會當成沒有登入失敗。每天的 24 小時統計（`auth.bruteforce`）照舊，但同一輪已經依位址告警時不會再推送。
 - Windows：在 Windows PowerShell 5.1 用管線送 `'y'` 回答確認（`'y' | shentu chat ...`）時，原本會被當成拒絕，因為 PowerShell 會在管線送出的內容最前面加上一個 BOM 字元。現在 `shentu chat` 的確認、`shentu bot pair` 和 `shentu bot approve` 會先拿掉最前面的一個 BOM；其他回答的判斷都和原本相同。
 - Windows：用腳本回答 `shentu bot totp` 時，如果腳本先讀出它顯示的金鑰，再把驗證碼寫進它的輸入，而且前面加了 UTF-8 的 BOM 字元（Windows PowerShell 5.1 送內容給程式時就會加上），原本會被當成驗證碼錯誤。現在會先拿掉最前面的一個 BOM，驗證碼的檢查和原本相同。
@@ -79,6 +80,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - JavaScript、TypeScript：方法的 `{` 寫在 `)` 的下一行（Allman 寫法）時，只要方法在類別本體或物件字面值的最上層，也照上一條判斷。例如 `class A {`、`run(exec: string)`、`{ return exec }`、`}` 這樣分行寫，`exec` 只是 `run` 的參數，handler 裡呼叫檔案自己的 `function exec(c)` 時，`js-cmdi-exec` 不再回報。`init()` 下一行接 `{ var exec = cp.exec }` 仍是呼叫加上區塊，寫在 `lbl:` 或 `case 1:` 後面也一樣，這時綁定算整個檔案，呼叫照報。
 - Python、JavaScript、PHP：整個敘述就是條件運算式時（`X if C else Y`、`C ? X : Y;`），會當成 `if C: X else: Y` 處理，所以其中一個分支裡結束請求的呼叫，只在那個分支的路徑上結束請求：`abort(403) if not p.startswith(BASE) else None` 會在路徑不在 `BASE` 裡時結束請求，後面的程式就和寫成 `if` 一樣受到保護；`ok ? null : process.exit(1);`、`!ok ? die('no') : null;`，以及寫在巢狀 `else` 分支裡的結束呼叫也一樣。運算式是一個值時不算：被指定（`x = ... if ... else ...`）、被 return、被 echo、是一串值裡的一項，或寫在 class 裡（TypeScript 的 `m?(): T;`）。
 - `python-path-traversal-upload-filename`：用上傳檔名建立的 `anyio.Path(...)` 路徑物件也算 sink，和原本的 `pathlib.Path(...)` 一樣。用 `from anyio import Path` 之後寫 `Path(...)`，原本就會報（和其他只寫 `Path(` 的呼叫一樣）；換了名稱（`import anyio as aio` 再寫 `aio.Path(...)`，或 `from anyio import Path as P`）則不報。CVE-2026-115875（everos：上傳文件的原始檔名接在資料夾後面，再用 `anyio.Path(target).write_bytes` 寫入）現在會在那一行報出來。另外新增兩個 bench 案例，都是已知抓不到的：express-restify-mongoose（CVE-2026-85281，JSON 查詢直接交給 Mongoose 的 `where`）和 kimai（CVE-2026-63008）。
+- Python 規則的請求來源統一：16 條原本讀其他請求值但不讀 cookie 的規則，現在把 `request.cookies`（和 Django 的 `request.COOKIES`）當來源；四條 SQL 注入規則、兩條 SSRF 規則和 `python-open-redirect-redirect` 加上 `request.headers`；`python-open-redirect-redirect`、`python-path-traversal-send-file` 和 `python-xss-response` 加上 JSON 內容（`request.json`、`request.get_json(`、`request.json(`）。這幾種請求值一路傳到規則的 sink，現在也會報，和其他請求值原本就會報一樣。
 - 攻擊偵測新增 CVE-2026-142748 的特徵（MSRC：.NET Framework 遠端執行程式碼，CVSS 9.8，不需要帳號；MSRC 標示尚未遭利用、未公開）。攻擊是一個 GET，內容全在網址裡；IIS 的 W3C log 會留下三個點的路徑段（`/.../`）、U+2028，以及帶 cookieless 標記時留在路徑裡的 `?\`。路徑有兩段三個點，再加上 U+2028 或 U+2029、查詢字串裡的 `\..\`、或路徑裡的 `?\` 其中一項，就會比中。只有 surface 裡有 CVE-2026-142748 的主機才會告警，等級 L2。測試用的 log 行，是 GitHub 的 Windows Server 2022 和 2025 runner 上，對 127.0.0.1 送出同形網址後 IIS 實際寫下的。HTTP.sys 沒有交給 IIS 的請求（最長的那種就是）只記在 HTTP.sys 的錯誤 log，detect 不讀那個 log。
 
 ### 升級說明

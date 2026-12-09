@@ -126,7 +126,11 @@ func msrcVulns(ctx context.Context, hc *http.Client, cacheDir string, src hosten
 	}
 	out["missing"] = list
 	if ws, ok := src.(hostenv.WinSource); ok {
-		hits, unchecked := roleCVEsOf(ws, res.Missing, res.CannotTell)
+		listed := map[string]bool{}
+		for _, e := range exploited {
+			listed[e.CVE] = true
+		}
+		hits, unchecked := roleCVEsOf(ws, res.Missing, res.CannotTell, listed)
 		out["role_cves"] = hits
 		if len(unchecked) > 0 {
 			out["role_cves_unchecked"] = strings.Join(unchecked, "; ")

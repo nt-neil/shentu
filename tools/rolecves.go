@@ -1,9 +1,12 @@
 package tools
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
 	"io/fs"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/nt-neil/shentu/hostenv"
 	"github.com/nt-neil/shentu/internal/msrc"
@@ -45,14 +48,18 @@ type RoleCVE struct {
 	Detail   string `json:"detail"` // what was read: the service key, the files
 }
 
-// roleCVEsOf matches the missing fixes against roleCVEs. A row whose role
+// roleCVEsOf matches the missing fixes against roleCVEs; a CVE on the CISA
+// KEV list (kev) is skipped: it alerts as exploited already. A row whose role
 // cannot be told (the service list unreadable), or whose fix cannot be told
 // from the build (hotpatch only), is in unchecked, never left out quietly.
-func roleCVEsOf(ws hostenv.WinSource, missing, cannotTell []msrc.Missing) (hits []RoleCVE, unchecked []string) {
+func roleCVEsOf(ws hostenv.WinSource, missing, cannotTell []msrc.Missing, kev map[string]bool) (hits []RoleCVE, unchecked []string) {
 	var svcs []hostenv.WinService
 	var svcErr error
 	read := false
 	for _, r := range roleCVEs {
+		if kev[r.CVE] {
+			continue
+		}
 		var m *msrc.Missing
 		for i := range missing {
 			if missing[i].CVE == r.CVE {
@@ -125,7 +132,7 @@ func dnssecGrade(ws hostenv.WinSource) (string, bool, string) {
 	case err != nil && !errors.Is(err, hostenv.ErrTruncated):
 		return "warning", false, p + " unreadable (" + err.Error() + "): DNSSEC not confirmed"
 	}
-	for _, l := range strings.Split(string(b), "\n") {
+	for _, l := range strings.Split(anchorText(b), "\n") {
 		if i := strings.IndexByte(l, ';'); i >= 0 {
 			l = l[:i]
 		}
@@ -136,4 +143,24 @@ func dnssecGrade(ws hostenv.WinSource) (string, bool, string) {
 		}
 	}
 	return "warning", false, p + " has no trust anchor: DNSSEC not confirmed"
+}
+
+// anchorText is TrustAnchors.dns as text. No Microsoft page says which
+// encoding the DNS server writes it in, so a UTF-16 file (by its byte order
+// mark, either order) reads as well as UTF-8, with or without a mark.
+func anchorText(b []byte) string {
+	var order binary.ByteOrder
+	switch {
+	case bytes.HasPrefix(b, []byte{0xFF, 0xFE}):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(b, []byte{0xFE, 0xFF}):
+		order = binary.BigEndian
+	default:
+		return string(bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF}))
+	}
+	u := make([]uint16, (len(b)-2)/2)
+	for i := range u {
+		u[i] = order.Uint16(b[2+2*i:])
+	}
+	return string(utf16.Decode(u))
 }
