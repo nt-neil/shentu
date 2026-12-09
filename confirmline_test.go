@@ -64,3 +64,32 @@ func TestBotApproveBOM(t *testing.T) {
 		}
 	}
 }
+
+// shentu setup's questions (yesNo): one leading mark dropped, the rest as
+// before (Enter takes the default, y and yes are yes).
+func TestSetupYesNoBOM(t *testing.T) {
+	const bom = "\ufeff"
+	for _, def := range []bool{false, true} {
+		for line, want := range map[string]bool{
+			bom + "y\r\n":       true,
+			bom + "yes\r\n":     true,
+			bom + "n\r\n":       false,
+			bom + "\r\n":        def,
+			bom + bom + "y\r\n": false,
+			"y" + bom + "\r\n":  false,
+			" " + bom + "y\n":   false,
+			// as before
+			"y\n":   true,
+			"yes\n": true,
+			"Y\n":   true,
+			"n\n":   false,
+			"\n":    def,
+			"":      def,
+			"ｙ\n":   false,
+		} {
+			if got := (&wiz{}).yesNo(bufio.NewReader(strings.NewReader(line)), "q?", def); got != want {
+				t.Errorf("default %v, %q: %v, want %v", def, line, got, want)
+			}
+		}
+	}
+}
