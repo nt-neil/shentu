@@ -3093,6 +3093,13 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 				tainted = reaches(arg)
 			} else if spread := a.spreadArg(args); spread != nil {
 				tainted = reaches(spread) // ...$args may hold it
+			} else if a.php && a.namedArgs(args) {
+				for _, arg := range args {
+					if reaches(arg) {
+						tainted = true // PHP's redirect(status: 302, to: $u): the argument may be any of those passed by name (Python's keywords are named in the rules' when and name)
+						break
+					}
+				}
 			}
 			break
 		}
@@ -3454,6 +3461,16 @@ func (a *analysis) condArg(args [][]Token, cond *argCond) ([]Token, bool) {
 		return args[*cond.arg-1], true
 	}
 	return nil, false
+}
+
+// namedArgs reports whether some argument of a call is passed by name.
+func (a *analysis) namedArgs(args [][]Token) bool {
+	for _, arg := range args {
+		if _, ok := a.argName(arg); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // argName returns the name of an argument passed by name (PHP name: $x, Python name=x).

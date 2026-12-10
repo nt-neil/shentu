@@ -555,11 +555,11 @@ Chinese for the zh-TW pages; keep the two in step.
   `request.json(`) in `python-open-redirect-redirect`, `python-path-traversal-send-file` and
   `python-xss-response`. A request value of these kinds that reaches the rule's sink is now
   reported where another request value already was.
-- Fewer false positives from two PHP rules. `php-open-redirect-redirect` reads only the first
-  argument of `redirect(` and `->redirect(` as the URL: a later one is a status or a message
-  (`$this->redirect($url, 'success', $message)`). `php-path-traversal-laravel-storage` counts
-  `->delete(` only on Storage (`Storage::disk('public')->delete($path)`), not a session's
-  `delete($key)`. A CakePHP route array whose `_host` comes from the request is still reported.
+- Fewer false positives from `php-open-redirect-redirect`: it reads only the first argument of
+  `redirect(` and `->redirect(` as the URL, as a later one is a status or a message
+  (`$this->redirect($url, 'success', $message)`). A call that passes arguments by name
+  (`redirect(status: 302, to: $url)`) has every argument read, as before. A CakePHP route array
+  whose `_host` comes from the request is still reported.
 - Attack detection has signatures for CVE-2026-142748 (MSRC: .NET Framework remote code execution,
   CVSS 9.8, no account needed; listed as not exploited and not publicly disclosed). The request is one
   GET whose URL carries it all; IIS's W3C log keeps three-dot segments (`/.../`), U+2028 and, with a

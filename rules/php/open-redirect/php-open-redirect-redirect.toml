@@ -146,3 +146,24 @@ public function go()
     return $this->redirect(['_host' => $_GET['host'], 'action' => 'index']);
 }
 '''
+
+[[samples]]
+kind = "vulnerable"
+note = "the URL passed by name: every argument is read"
+code = '''
+<?php
+public function next()
+{
+    return redirect(status: 302, to: $_GET['next']);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+code = '''
+<?php
+public function go()
+{
+    return $this->redirect(url: $_GET['u']);
+}
+'''

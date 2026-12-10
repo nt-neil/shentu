@@ -11,12 +11,6 @@ sanitizers = ["basename(", "Rule::in"]
 fix = "Do not accept storage paths from the client: look the file up from the model record the user is allowed to change, or accept a basename and build the path on the server."
 refs = ["CVE-2026-54178"]
 
-# ->delete( is Storage's (Storage::disk('public')->delete($path)), not a
-# session's or a model's ($session->delete($key)).
-[[args]]
-sinks = ["->delete("]
-receiver = ["Storage::", "Storage", "Filesystem", "disk("]
-
 [[samples]]
 kind = "vulnerable"
 code = '''
@@ -57,16 +51,4 @@ code = '''
 Route::get('/invoice/{invoice}', function (Invoice $invoice) {
     return response()->download(storage_path('app/invoices/' . $invoice->file_name));
 })->can('view', 'invoice');
-'''
-
-[[samples]]
-kind = "safe"
-note = "a session's delete() removes a key, not a file"
-code = '''
-<?php
-public function forget(Request $request)
-{
-    $session = $request->session();
-    $session->delete($request->input('key'));
-}
 '''
