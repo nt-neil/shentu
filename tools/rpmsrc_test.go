@@ -178,11 +178,12 @@ func TestPackageVulnsRockySourceSameAdvisory(t *testing.T) {
 }
 
 // N-461-2: the source is looked up at the source rpm's version-release
-// (with the package's epoch), not at the package's own version:
-// pam_ssh_agent_auth 0.10.4 is built from openssh 8.7p1.
+// (with the epoch of its packages at that version-release), not at a
+// package's own version: pam_ssh_agent_auth 0.10.4 is built from openssh
+// 8.7p1, as openssh-clients is.
 func TestPackageVulnsRockySourceVersion(t *testing.T) {
-	h := rpmHost("rocky", "pam_ssh_agent_auth\t0:0.10.4-5.el9\tx86_64\n",
-		"pam_ssh_agent_auth\tx86_64\topenssh-8.7p1-45.el9.src.rpm\n")
+	h := rpmHost("rocky", "pam_ssh_agent_auth\t0:0.10.4-5.el9\tx86_64\nopenssh-clients\t0:8.7p1-45.el9\tx86_64\n",
+		"pam_ssh_agent_auth\tx86_64\topenssh-8.7p1-45.el9.src.rpm\nopenssh-clients\tx86_64\topenssh-8.7p1-45.el9.src.rpm\n")
 	out, asked := srcRunHits(t, h, map[string][]string{
 		"openssh@0:8.7p1-45.el9": {"RLSA-2099:0010"},
 		"openssh@0:0.10.4-5.el9": {"RLSA-2099:0010", "RLSA-2099:0011", "RLSA-2099:0012"},
@@ -190,8 +191,80 @@ func TestPackageVulnsRockySourceVersion(t *testing.T) {
 	if !slices.Contains(asked, "openssh@0:8.7p1-45.el9") || slices.Contains(asked, "openssh@0:0.10.4-5.el9") {
 		t.Errorf("asked %q, want openssh at 0:8.7p1-45.el9 only", asked)
 	}
-	if out["total_vulns"] != 1 || out["packages_checked"] != 1 {
-		t.Errorf("total_vulns %v, packages_checked %v, want 1 and 1: %v", out["total_vulns"], out["packages_checked"], out)
+	if out["total_vulns"] != 1 || out["packages_checked"] != 2 {
+		t.Errorf("total_vulns %v, packages_checked %v, want 1 and 2: %v", out["total_vulns"], out["packages_checked"], out)
+	}
+}
+
+const perlSrc = "perl-5.32.1-481.el9.src.rpm"
+
+// N-461-3: the epoch is the source's, from its packages at its
+// version-release (perl-libs 4:5.32.1-481), not a package's own
+// (perl-Errno 0:1.30-481). With none of them, or epochs that differ, the
+// source is not looked up, and that is said.
+func TestPackageVulnsRockySourceEpoch(t *testing.T) {
+	hits := map[string][]string{"perl@4:5.32.1-481.el9": {"RLSA-2099:0020"}, "perl@0:5.32.1-481.el9": {"RLSA-2099:0021"}}
+	for _, c := range []struct {
+		name, list, src, asked, unsure string
+	}{
+		{"perl-libs epoch 4",
+			"perl-libs\t4:5.32.1-481.el9\tx86_64\nperl-Errno\t0:1.30-481.el9\tx86_64\n",
+			"perl-libs\tx86_64\t" + perlSrc + "\nperl-Errno\tx86_64\t" + perlSrc + "\n", "perl@4:5.32.1-481.el9", ""},
+		{"no package at the version-release",
+			"perl-Errno\t0:1.30-481.el9\tx86_64\n", "perl-Errno\tx86_64\t" + perlSrc + "\n", "", "perl-5.32.1-481.el9"},
+		{"epochs differ",
+			"perl-libs\t4:5.32.1-481.el9\tx86_64\nperl-odd\t0:5.32.1-481.el9\tx86_64\n",
+			"perl-libs\tx86_64\t" + perlSrc + "\nperl-odd\tx86_64\t" + perlSrc + "\n", "", "perl-5.32.1-481.el9"},
+	} {
+		out, asked := srcRunHits(t, rpmHost("rocky", c.list, c.src), hits)
+		var perl []string
+		for _, a := range asked {
+			if strings.HasPrefix(a, "perl@") {
+				perl = append(perl, a)
+			}
+		}
+		p, _ := out["partial"].(string)
+		switch {
+		case c.asked != "" && (!slices.Equal(perl, []string{c.asked}) || out["total_vulns"] != 1 || p != ""):
+			t.Errorf("%s: asked %q, total_vulns %v, partial %q; want %s only, 1", c.name, perl, out["total_vulns"], p, c.asked)
+		case c.asked == "" && (len(perl) > 0 || out["total_vulns"] != 0 || !strings.Contains(p, "epoch not told") || !strings.Contains(p, c.unsure)):
+			t.Errorf("%s: asked %q, total_vulns %v, partial %q; want perl not asked and %s said", c.name, perl, out["total_vulns"], p, c.unsure)
+		}
+	}
+}
+
+// S-461-2: an installed package of the source's name at another version
+// (glibc 60, glibc-common from glibc 50) does not stop the lookup at the
+// source's version; an advisory both find counts once.
+func TestPackageVulnsRockySourceOtherVersion(t *testing.T) {
+	h := rpmHost("rocky", "glibc\t0:2.34-60.el9\tx86_64\nglibc-common\t0:2.34-50.el9\tx86_64\n",
+		"glibc\tx86_64\tglibc-2.34-60.el9.src.rpm\nglibc-common\tx86_64\tglibc-2.34-50.el9.src.rpm\n")
+	out, asked := srcRunHits(t, h, map[string][]string{
+		"glibc@0:2.34-60.el9": {"RLSA-2099:0030"},
+		"glibc@0:2.34-50.el9": {"RLSA-2099:0030", "RLSA-2099:0031"},
+	})
+	if !slices.Contains(asked, "glibc@0:2.34-50.el9") || !slices.Contains(asked, "glibc@0:2.34-60.el9") {
+		t.Errorf("asked %q, want glibc at 60 (installed) and 50 (glibc-common's source)", asked)
+	}
+	if out["total_vulns"] != 2 || out["packages_checked"] != 2 {
+		t.Errorf("total_vulns %v, packages_checked %v; want 2 (0030 once, 0031) and 2", out["total_vulns"], out["packages_checked"])
+	}
+}
+
+// The source of the same name and version as an installed package is not
+// asked twice (glibc 60 and glibc-common 60).
+func TestPackageVulnsRockySourceSameEVR(t *testing.T) {
+	h := rpmHost("rocky", "glibc\t0:2.34-60.el9\tx86_64\nglibc-common\t0:2.34-60.el9\tx86_64\n",
+		"glibc\tx86_64\tglibc-2.34-60.el9.src.rpm\nglibc-common\tx86_64\tglibc-2.34-60.el9.src.rpm\n")
+	_, asked := srcRunHits(t, h, nil)
+	n := 0
+	for _, a := range asked {
+		if a == "glibc@0:2.34-60.el9" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("asked %q: glibc at 0:2.34-60.el9 %d times, want once", asked, n)
 	}
 }
 

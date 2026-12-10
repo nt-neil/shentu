@@ -97,7 +97,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		return nil, nil, err
 	}
 	items := set.Items
-	pkgs, installedN, srcOnly := pkgsOf(items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems))
+	pkgs, installedN, srcQ, srcUnsure := pkgsOf(items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems))
 	if len(pkgs) == 0 { // a package list that parsed to nothing is not "no vulnerabilities"
 		return nil, nil, fmt.Errorf("cannot tell: no installed packages were read from the %s package list", eco)
 	}
@@ -139,6 +139,11 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		}
 		at := map[string]int{} // package -> index in found (SLES asks one ecosystem per module)
 		var cut []string       // packages OSV had more pages for than are read
+		type srcHit struct {
+			p  pkg
+			id string
+		}
+		var srcHits []srcHit // the source lookups' advisories, in order
 		for _, e := range feed.Ecosystems {
 			for start := 0; start < len(pkgs); start += 500 {
 				chunk := pkgs[start:min(start+500, len(pkgs))]
@@ -184,6 +189,12 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 						if len(r.Vulns) == 0 {
 							continue
 						}
+						if srcQ[c] { // a source's: counted after, less what installed packages found
+							for _, v := range r.Vulns {
+								srcHits = append(srcHits, srcHit{c, v.ID})
+							}
+							continue
+						}
 						k, ok := at[c.Name]
 						if !ok {
 							k = len(found)
@@ -201,30 +212,29 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				}
 			}
 		}
-		// An advisory a source name found that an installed package found
-		// too is counted once, under the installed one.
-		if len(srcOnly) > 0 {
-			byInstalled := map[string]bool{}
-			for _, a := range found {
-				if !srcOnly[a.Package] {
-					for _, id := range a.IDs {
-						byInstalled[id] = true
-					}
-				}
+		// A source's advisory is counted unless an installed package found
+		// it: under the source's name (with an installed package's of that
+		// name when there is one).
+		byInstalled := map[string]bool{}
+		for _, a := range found {
+			for _, id := range a.IDs {
+				byInstalled[id] = true
 			}
-			var kept []affected
-			for _, a := range found {
-				if srcOnly[a.Package] {
-					n := len(a.IDs)
-					a.IDs = slices.DeleteFunc(a.IDs, func(id string) bool { return byInstalled[id] })
-					total -= n - len(a.IDs)
-					if len(a.IDs) == 0 {
-						continue
-					}
-				}
-				kept = append(kept, a)
+		}
+		for _, h := range srcHits {
+			if byInstalled[h.id] {
+				continue
 			}
-			found = kept
+			k, ok := at[h.p.Name]
+			if !ok {
+				k = len(found)
+				at[h.p.Name] = k
+				found = append(found, affected{Package: h.p.Name, Version: h.p.Version})
+			}
+			if !slices.Contains(found[k].IDs, h.id) {
+				found[k].IDs = append(found[k].IDs, h.id)
+				total++
+			}
 		}
 		if len(cut) > 0 {
 			slices.Sort(cut)
@@ -232,6 +242,9 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		}
 	}
 	out := map[string]any{"ecosystem": eco, "packages_checked": installedN, "affected_packages": len(found), "total_vulns": total}
+	if len(srcUnsure) > 0 {
+		partial = strings.TrimPrefix(partial+"; not looked up by source package, its epoch not told (no installed package of it at its version-release, or several epochs): "+strings.Join(srcUnsure, ", "), "; ")
+	}
 	if setPartial != "" { // the package list was read in part: those packages are not checked either
 		partial = strings.TrimPrefix(partial+"; package list: "+setPartial, "; ")
 	}
@@ -810,38 +823,72 @@ func installedPackages(ctx context.Context) (string, hostenv.PatchFeed, []pkg, e
 	if err != nil {
 		return "", feed, nil, err
 	}
-	pkgs, _, _ := pkgsOf(set.Items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems))
+	pkgs, _, _, _ := pkgsOf(set.Items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems))
 	return eco, feed, pkgs, nil
 }
 
 // pkgsOf names each item as the security feed does (dpkg's source
 // package), one per name and version; installed counts them. With bySrc,
-// an rpm package is also looked up by its source rpm (SrcRPM, at the source
-// rpm's version-release and the package's epoch) when no package of that
-// name is installed: Rocky Linux's and SUSE's advisories in OSV may name
-// only the source (AlmaLinux's name every binary package). srcOnly are
-// those names, none of them installed.
-func pkgsOf(items []hostenv.Package, bySrc bool) (pkgs []pkg, installed int, srcOnly map[string]bool) {
-	names := map[string]bool{}
+// an rpm package's source rpm (SrcRPM) is also looked up, at its
+// version-release (SrcRPMVR) and the epoch of the installed packages built
+// from it at that version-release: Rocky Linux's and SUSE's advisories in
+// OSV may name only the source (AlmaLinux's name every binary package).
+// srcQ are those lookups; one the same as an installed package's (name and
+// version) is not added. unsure names the sources not looked up: no package
+// of theirs at their version-release, or several epochs.
+func pkgsOf(items []hostenv.Package, bySrc bool) (pkgs []pkg, installed int, srcQ map[pkg]bool, unsure []string) {
 	for _, p := range items {
-		names[sourceOf(p)] = true
 		pkgs = append(pkgs, pkg{sourceOf(p), p.Version})
 	}
 	pkgs = uniq(pkgs)
 	installed = len(pkgs)
-	srcOnly = map[string]bool{}
+	srcQ = map[pkg]bool{}
+	if !bySrc {
+		return pkgs, installed, srcQ, nil
+	}
+	type srpm struct{ name, vr string }
+	var order []srpm
+	epochs := map[srpm]map[string]bool{}
+	wanted := map[srpm]bool{} // a package of it has another name
 	for _, p := range items {
-		if !bySrc || p.SrcRPM == "" || p.SrcRPMVR == "" || names[p.SrcRPM] {
+		if p.SrcRPMVR == "" {
 			continue
 		}
-		v := p.SrcRPMVR
-		if e, _, ok := strings.Cut(p.Version, ":"); ok {
-			v = e + ":" + v
+		k := srpm{p.SrcRPM, p.SrcRPMVR}
+		if k.name == "" {
+			k.name = p.Name
 		}
-		pkgs = append(pkgs, pkg{p.SrcRPM, v})
-		srcOnly[p.SrcRPM] = true
+		if epochs[k] == nil {
+			epochs[k] = map[string]bool{}
+			order = append(order, k)
+		}
+		if e, vr, ok := strings.Cut(p.Version, ":"); ok && vr == p.SrcRPMVR {
+			epochs[k][e] = true
+		}
+		wanted[k] = wanted[k] || p.SrcRPM != ""
 	}
-	return uniq(pkgs), installed, srcOnly
+	have := map[pkg]bool{}
+	for _, p := range pkgs {
+		have[p] = true
+	}
+	for _, k := range order {
+		if !wanted[k] {
+			continue
+		}
+		if len(epochs[k]) != 1 {
+			unsure = append(unsure, k.name+"-"+k.vr)
+			continue
+		}
+		var e string
+		for e = range epochs[k] {
+		}
+		q := pkg{k.name, e + ":" + k.vr}
+		if !have[q] {
+			pkgs = append(pkgs, q)
+			srcQ[q] = true
+		}
+	}
+	return uniq(pkgs), installed, srcQ, unsure
 }
 
 // bySourceRPM: the ecosystems whose advisories name source rpms only.
