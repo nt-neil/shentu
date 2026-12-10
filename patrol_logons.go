@@ -175,6 +175,39 @@ func dailyBruteforceCooling(summary string) string {
 	return strings.Join(slices.Compact(src), ",")
 }
 
+// maxSourceMarks caps the 24-hour alert's per-source keys in alerted.
+const maxSourceMarks = 4096
+
+// pruneSourceMarks drops the 24-hour alert's per-source keys (Key#source)
+// past cooldown, which freshFindings no longer reads, then the oldest past
+// maxSourceMarks. No other key is touched: one not known to be the 24-hour
+// alert's is kept.
+func pruneSourceMarks(alerted map[string]time.Time, cooldown time.Duration, now time.Time) {
+	var keys []string
+	for k, t := range alerted {
+		if !strings.HasPrefix(k, dailyBruteforceKey+"#") {
+			continue
+		}
+		if now.Sub(t) >= cooldown {
+			delete(alerted, k)
+			continue
+		}
+		keys = append(keys, k)
+	}
+	if len(keys) <= maxSourceMarks {
+		return
+	}
+	slices.SortFunc(keys, func(a, b string) int {
+		if c := alerted[a].Compare(alerted[b]); c != 0 {
+			return c
+		}
+		return strings.Compare(a, b)
+	})
+	for _, k := range keys[:len(keys)-maxSourceMarks] {
+		delete(alerted, k)
+	}
+}
+
 // sameAddr is an address as the two counts compare it: the survey has the
 // event's address as written, the patrol's per-address alert its parsed form.
 func sameAddr(s string) string {

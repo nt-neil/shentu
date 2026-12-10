@@ -51,24 +51,46 @@ func riskFindings(prof tools.SiteProfile, risks []tools.Risk) []finding {
 	return out
 }
 
-// freshFindings are the findings not alerted within cooldown (by coolKey).
+// freshFindings are the findings with a coolKeys key not alerted within
+// cooldown.
 func freshFindings(all []finding, alerted map[string]time.Time, cooldown time.Duration, now time.Time) []finding {
 	var fresh []finding
 	for _, f := range all {
-		if t, ok := alerted[coolKey(f)]; ok && now.Sub(t) < cooldown {
-			continue
+		for _, k := range coolKeys(f) {
+			if t, ok := alerted[k]; !ok || now.Sub(t) >= cooldown {
+				fresh = append(fresh, f)
+				break
+			}
 		}
-		fresh = append(fresh, f)
 	}
 	return fresh
 }
 
-// markAlerted records the findings sent, by coolKey: what freshFindings
-// reads on the next patrol.
-func markAlerted(alerted map[string]time.Time, sent []finding, now time.Time) {
+// markAlerted records the findings sent, by coolKeys: what freshFindings
+// reads on the next patrol. The 24-hour alert's per-source keys past
+// cooldown are dropped, the oldest past maxSourceMarks too (N-456-2);
+// every other key is kept as it is.
+func markAlerted(alerted map[string]time.Time, sent []finding, cooldown time.Duration, now time.Time) {
 	for _, f := range sent {
-		alerted[coolKey(f)] = now
+		for _, k := range coolKeys(f) {
+			alerted[k] = now
+		}
 	}
+	pruneSourceMarks(alerted, cooldown, now)
+}
+
+// coolKeys are the keys f's cooldown reads: the 24-hour alert's one per
+// source (N-456-1: pushed while any source is not cooling), coolKey for
+// every other finding.
+func coolKeys(f finding) []string {
+	if f.Key != dailyBruteforceKey || f.cooling == "" {
+		return []string{coolKey(f)}
+	}
+	var ks []string
+	for _, s := range strings.Split(f.cooling, ",") {
+		ks = append(ks, f.Key+"#"+s)
+	}
+	return ks
 }
 
 // coolKey is the cooldown's key of f: Key, and what it joins when its
@@ -843,7 +865,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 	if carry != "" {
 		clearCarryOver(cfg.StateDir) // said in this report
 	}
-	markAlerted(st.Alerted, fresh, time.Now())
+	markAlerted(st.Alerted, fresh, dur(cfg.Patrol.Cooldown), time.Now())
 	return st.save(cfg.StateDir)
 }
 
