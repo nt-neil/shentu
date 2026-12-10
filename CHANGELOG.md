@@ -18,6 +18,10 @@ Chinese for the zh-TW pages; keep the two in step.
   doas on OpenBSD. On Linux and macOS, `install.sh` runs as before.
 - A scoped IPv6 address (with `%zone`) in a login record counts as one source however its letters
   are written (`FE80::1%12` and `fe80::1%12`); before, it was counted as two in the login counts.
+- The daily patrol's alert for repeated failed logins over 24 hours is pushed again within the
+  cooldown when a source not pushed within it joins; sources already pushed are not, with more
+  failures or with fewer sources left. Before,
+  once the alert was pushed, a new source over the threshold waited for the cooldown to end.
 - The daily report says a vulnerability feed it could not reach (MSRC, OSV, the CISA KEV list,
   Amazon Linux's ALAS) by a fixed reason only: a timeout, a failed name lookup, a proxy that could
   not be reached, a refused connection, TLS, or a failed connection. Before, the error was passed
