@@ -13,7 +13,12 @@ source = "shentu"
 license = "Apache-2.0"
 [[signature.match]]
 part = "any_param"
-regex = '''['"`)]\s*(?:or|and|\|\||&&)\s+['"]?(\w+)['"]?\s*(?:=|like)\s*['"]?\w+'''
+# After a quote, as before. After a parenthesis the left side is a literal,
+# a number or a quoted string (1) or 2=2): "(see note) and size = large" is
+# how prose reads, and RE2 cannot compare the two sides, so ) or a=a is
+# taken only before more SQL: a comment, a ), a null byte, and/or, limit,
+# order, group, having, union, into, procedure.
+regex = '''['"`]\s*(?:or|and|\|\||&&)\s+['"]?(\w+)['"]?\s*(?:=|like)\s*['"]?\w+|\)\s*(?:or|and|\|\||&&)\s+['"]?\w+['"]?\s*(?:=|like)\s*['"]?\w+['"]?\s*(?:--|#|/\*|;|\)|\x00|\|\||&&|\b(?:or|and|xor|limit|order|group|having|union|into|procedure)\b)|\)\s*(?:or|and|\|\||&&)\s+(?:\d\w*|true\b|false\b|null\b|'[^']*'|"[^"]*"|`[^`]*`)\s*(?:=|like)\s*['"]?\w+'''
 
 [[signature]]
 id = "sqli-time-delay"
@@ -24,7 +29,11 @@ source = "shentu"
 license = "Apache-2.0"
 [[signature.match]]
 part = "any_param"
-regex = '''\b(?:sleep|pg_sleep|benchmark|dbms_lock\.sleep)\s*\(\s*\d|\bwaitfor\s+delay\s+['"]'''
+# sleep, pg_sleep and benchmark are not a method or a member (time.sleep(1),
+# Thread.sleep(500), $this->sleep(1), Foo::sleep(1)): SQL calls them bare.
+# pg_catalog.pg_sleep (quoted, or with comments around the dot),
+# dbms_lock.sleep and dbms_session.sleep are taken by name.
+regex = '''(?:^|[^\w.$:>]|[^-]>)(?:sleep|pg_sleep|benchmark)\s*\(\s*\d|"?\bpg_catalog"?(?:\s|/\*.*?\*/)*\.(?:\s|/\*.*?\*/)*"?pg_sleep"?\s*\(\s*\d|\bdbms_(?:lock|session)\.sleep\s*\(\s*\d|\bwaitfor\s+delay\s+['"]'''
 
 [[signature]]
 id = "sqli-catalog"
@@ -122,7 +131,10 @@ source = "shentu"
 license = "Apache-2.0"
 [[signature.match]]
 part = "any_param"
-regex = '169\.254\.169\.254|metadata\.google\.internal|100\.100\.100\.200|\[?fd00:ec2::254\]?|169\.254\.170\.2'
+# The address is where a host is: at the start of the value or after a
+# separator (//, \\, @, =, a quote, the . or - of a nip.io-style name), not
+# after a space in prose about cloud metadata.
+regex = '(?:^\s*|[^\w\s])\[?(?:169\.254\.169\.254|metadata\.google\.internal|100\.100\.100\.200|fd00:ec2::254|169\.254\.170\.2)'
 
 [[signature]]
 id = "ssrf-scheme"
@@ -242,7 +254,11 @@ source = "shentu"
 license = "Apache-2.0"
 [[signature.match]]
 part = "any_param"
-regex = '<script\b|<\w+[^>]*\bon(?:error|load|mouseover|focus|toggle|animationstart|pointerover)\s*=|^\s*javascript:|<iframe\b[^>]*\bsrc\s*='
+# javascript: is skipped only when a space and nothing but letters, digits
+# and spaces follow it ("JavaScript: The Good Parts", a title): any other
+# character after it, a line break included, is taken. JS without one
+# calls nothing.
+regex = '<script\b|<\w+[^>]*\bon(?:error|load|mouseover|focus|toggle|animationstart|pointerover)\s*=|^\s*javascript:(?:\S|[ \t]*[\w ]*[^\w ])|<iframe\b[^>]*\bsrc\s*='
 
 # --- Scanners (no vulnerability: counted, tells a campaign) ---
 
