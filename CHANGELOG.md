@@ -157,6 +157,15 @@ Chinese for the zh-TW pages; keep the two in step.
   else: marker lines not in pairs or found twice, or a marker's words anywhere else (in a comment,
   after spaces), are refused by install and uninstall, and the crontab is left alone. The binary and every folder
   above it must be root's alone (`/usr/local/shentu/bin/shentu`), or install refuses.
+- OpenBSD: attack detection reads the web logs in `/var/www/logs` (`access.log`, `error.log`):
+  httpd's when `/etc/httpd.conf` is there, the nginx package's when only it is installed. httpd's
+  `common` and `combined` log styles are read (its lines begin with the server's name); the style
+  comes from `log style` in httpd.conf. Another style (`connection`, `forwarded`), two different
+  styles, or httpd and nginx both installed (both write the same file) leave the access log's format
+  unknown, not guessed. The logs are read only when they and every folder above them are root's
+  alone, and are never verified: what they show is reported, never enough alone to block. Known
+  limits: a log written elsewhere (`log access` in httpd.conf, nginx's `access_log`) is not read;
+  httpd logs a path after resolving `..`, so `/../../etc/passwd` reads as `/etc/passwd`.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.
