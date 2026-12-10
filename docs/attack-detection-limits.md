@@ -105,13 +105,12 @@ Ordinary text of other forms still matches, for example:
 
 The cost is misses. A call with a space before its parenthesis is caught only when its argument looks like code (a quote, `$` or another call). After the quote, only `--` must end the value when a space comes first; `#` and `/*` are still caught after a space. `id` after a separator is not caught when arguments or a quote follow it.
 
-Five more were narrowed after a set of requests written to look like attacks was counted. Each still catches the attack forms; each gives up one form, listed with it:
+Four more were narrowed after a set of requests written to look like attacks was counted. Each still catches the attack forms; each gives up one form, listed with it:
 
-- **xss-script.** `javascript:` followed by a space and plain words ("JavaScript: The Good Parts") no longer matches. Anything right after the colon, a word followed by punctuation, or a JS keyword still matches. The event-handler branch is unchanged: bounding its length or refusing a `<` inside the tag would let padding or a `<` in an attribute value through.
-- **generic-sqli-union-select.** `union select` must be followed by a select list: a number, null, a symbol, `case`, a session keyword such as `user`, or a name (and an alias) followed by a symbol or by `from`, `as`, `into` and the like. After a number, a quote or a parenthesis (`-1 union select password`) any name is taken; a bare column name with only words before `union` ("id union select password") is missed: it reads as prose does.
-- **ssrf-metadata.** A metadata address must be at the start of the value or after a separator (`//`, `\`, `/`, `:`, `@`, `=`, a quote). An address after a space in prose no longer matches.
-- **sqli-time-delay.** `sleep`, `pg_sleep` and `benchmark` after `.`, `$`, `::` or `->` (a method, such as `time.sleep(1)`) no longer match. `pg_catalog.pg_sleep` is still caught by name.
-- **sqli-tautology.** After a quote it is as before. After a parenthesis the left side must be a number or a quoted string (`1) or 2=2`); a column compared with itself after a parenthesis (`) or a=a`) is caught only before a comment (`--`, `#`, `/*`, `;`), a `)` or another `and`/`or`; at the end of the value it is missed.
+- **xss-script.** `javascript:` followed by a space and nothing but letters, digits and spaces ("JavaScript: The Good Parts") no longer matches. Any other character after it, a line break included, still matches: JS without one calls nothing. The event-handler branch is unchanged: bounding its length or refusing a `<` inside the tag would let padding or a `<` in an attribute value through.
+- **ssrf-metadata.** A metadata address must be at the start of the value or after a separator (`//`, `\`, `/`, `:`, `@`, `=`, a quote, or the `.` or `-` of a nip.io-style name). An address after a space in prose no longer matches.
+- **sqli-time-delay.** `sleep`, `pg_sleep` and `benchmark` after `.`, `$`, `::` or `->` (a method, such as `time.sleep(1)`) no longer match. `pg_catalog.pg_sleep` (quoted, or with comments around the dot), `dbms_lock.sleep` and `dbms_session.sleep` are caught by name.
+- **sqli-tautology.** After a quote it is as before. After a parenthesis the left side must be a number, `true`, `false`, `null` or a quoted string (`1) or 2=2`); a column compared with itself after a parenthesis (`) or a=a`) is caught only when more SQL follows: a comment, a `)`, a null byte, `and`/`or`, `limit`, `order`, `group`, `having`, `union`, `into` or `procedure`. At the end of the value, or before other text, it is missed.
 
 ## Ordinary text that still matches
 
@@ -120,6 +119,7 @@ These forms were left as they are: narrowing them would let an attacker drop the
 - **Path text with a space.** A relative link (`../../images/a.png`) in an editor's body, or an article that names `/etc/passwd` or `/etc/hosts`, matches the path traversal and sensitive-file signatures.
 - **`file://` links.** A bookmark or a document field holding `file:///C:/...` matches the scheme signature.
 - **`ldap://` settings.** An admin form's LDAP server field matches the scheme signature: a setting and an attack look the same.
+- **`union select` in prose.** A search for "trade union select committee" matches the UNION SELECT signature: a column or sort parameter injected with `id union select password`, or `null union select …`, is written the same way.
 - **A search for `<script>`.** A search box or a forum post holding an HTML tag matches the XSS signature: it is written exactly as a probe is.
 
 ## CVE-2024-4577: a byte that is not UTF-8
