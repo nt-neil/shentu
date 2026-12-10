@@ -555,6 +555,11 @@ Chinese for the zh-TW pages; keep the two in step.
   `request.json(`) in `python-open-redirect-redirect`, `python-path-traversal-send-file` and
   `python-xss-response`. A request value of these kinds that reaches the rule's sink is now
   reported where another request value already was.
+- `js-open-redirect-framework` reads the Referer header as input when read through Koa's getters
+  (`ctx.get('Referer')`, `ctx.request.get('Referrer')`, either spelling) or `ctx.request.header.referer`.
+  CVE-2025-62595 (koa: `ctx.back()` redirected to a Referer starting with `/`, as `//other.example`
+  does) is now reported at that line. Known issue: the fixed release is still reported, since a
+  comparison of the parsed URL's host with the request's host is not read as a check.
 - Attack detection has signatures for CVE-2026-142748 (MSRC: .NET Framework remote code execution,
   CVSS 9.8, no account needed; listed as not exploited and not publicly disclosed). The request is one
   GET whose URL carries it all; IIS's W3C log keeps three-dot segments (`/.../`), U+2028 and, with a
