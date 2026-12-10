@@ -12,6 +12,10 @@ Chinese for the zh-TW pages; keep the two in step.
   was read as a refusal, since PowerShell starts what it pipes with a byte order mark. One leading
   mark is now ignored in `shentu chat`'s confirmations, `shentu bot pair` and `shentu bot approve`;
   every other answer reads as before.
+- Windows: `shentu bot totp` answered by a script, which reads the key it prints and then writes
+  the code to its input with a UTF-8 byte order mark in front (as Windows PowerShell 5.1 puts before
+  what it sends to a program), read the code as wrong. One leading mark is now ignored; the code is
+  checked as before.
 - `[tools] block_max_per_hour` (default 30) and `block_max_per_day` (default 200): how many
   addresses Shentu itself may block for a remote request (Telegram: its buttons and its chat) in
   an hour and in a day, on every platform. Past either, the request is refused
@@ -103,6 +107,34 @@ Chinese for the zh-TW pages; keep the two in step.
   `/var/syspatch` against init's start). The first boot after an install or upgrade unpacks those
   objects again, and does not count. Known limit: only the mirror in
   `/etc/installurl` is asked, not other sources a `PKG_PATH` names.
+- OpenBSD: `shentu service install|uninstall|start|stop|status [--bot]`, run as root. Root's
+  crontab runs the patrol every 30 minutes and the daily report at 09:00. OpenBSD has no cron.d, so
+  these lines sit between marker lines of Shentu's own, and uninstall takes out only those, leaving
+  the rest of the crontab byte for byte as it was. rc.d runs the bot (`/etc/rc.d/shentu_bot`,
+  enabled and started with rcctl). rc.d does not start again a process that ended, so one more
+  crontab line checks every 5 minutes and starts the bot when it is not running. Stop the bot with
+  `service stop --bot`, which takes that line out first: `rcctl stop` alone is undone within 5
+  minutes. All output goes to syslog (`/var/log/daemon`), turned over by the system's newsyslog.
+  With no Telegram token set yet, `install --bot` neither starts the bot nor adds that line, and
+  says to run `service start --bot` once the token is set. A marker is a whole line and nothing
+  else: marker lines not in pairs or found twice, or a marker's words anywhere else (in a comment,
+  after spaces), are refused by install and uninstall, and the crontab is left alone. The binary and every folder
+  above it must be root's alone (`/usr/local/shentu/bin/shentu`), or install refuses.
+- OpenBSD: attack detection reads the web logs in `/var/www/logs` (`access.log`, `error.log`):
+  httpd's when `/etc/httpd.conf` is there, the nginx package's when only it is installed. httpd's
+  `common` and `combined` log styles are read (its lines begin with the server's name); the style
+  comes from `log style` in each server block of httpd.conf (a server that sets none logs
+  `common`). What httpd.conf does not make plain is not guessed: another style (`connection`,
+  `forwarded`), servers logging in different styles, a server setting its style twice, a style set
+  in a `location` block, an `include` (but the top `types` block's, for mime.types), a macro in a
+  log statement, a macro not defined, a macro whose value holds `log`, `style`, `access`, `include`
+  or a brace (httpd puts the value in as it is), a quote not closed, braces that
+  do not balance, an httpd.conf that cannot be read, or httpd and nginx both installed (both write
+  the same file) leave the access log's format unknown. The logs are read only when they and every folder above them are root's
+  alone, and are never verified: what they show is reported, never enough alone to block. Known
+  limits: a log written elsewhere (`log access` in httpd.conf, nginx's `access_log`) is not read;
+  httpd logs a path after resolving `..`, so `/../../etc/passwd` reads as `/etc/passwd`: path
+  traversal attacks (`../`) cannot be seen in OpenBSD httpd's log.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.
@@ -508,12 +540,78 @@ Chinese for the zh-TW pages; keep the two in step.
   `ok ? null : process.exit(1);` and `!ok ? die('no') : null;` too, and an exit in a nested `else`
   branch. Not where the expression is a value: assigned (`x = ... if ... else ...`), returned, echoed,
   one of a list, or in a class body (`m?(): T;` in TypeScript).
+- `python-path-traversal-upload-filename`: a path object built with `anyio.Path(...)` from an
+  upload's file name is a sink, as `pathlib.Path(...)` already was. Written as `Path(...)` after
+  `from anyio import Path` it was already reported, as any bare `Path(`; under another name
+  (`import anyio as aio` then `aio.Path(...)`, or `from anyio import Path as P`) it is not.
+  CVE-2026-115875 (everos: an uploaded document's own name joined to its folder and written with
+  `anyio.Path(target).write_bytes`) is now reported at that line. Two more bench cases, both known
+  gaps: express-restify-mongoose (CVE-2026-85281, a JSON query passed to Mongoose's `where`) and
+  kimai (CVE-2026-63008).
+- Python request sources made uniform across the rules: `request.cookies` (and Django's
+  `request.COOKIES`) is now a source in 16 rules that read other request values but not cookies;
+  `request.headers` in the four SQL injection rules, both SSRF rules and
+  `python-open-redirect-redirect`; a JSON body (`request.json`, `request.get_json(`,
+  `request.json(`) in `python-open-redirect-redirect`, `python-path-traversal-send-file` and
+  `python-xss-response`. A request value of these kinds that reaches the rule's sink is now
+  reported where another request value already was.
+- Attack detection has signatures for CVE-2026-142748 (MSRC: .NET Framework remote code execution,
+  CVSS 9.8, no account needed; listed as not exploited and not publicly disclosed). The request is one
+  GET whose URL carries it all; IIS's W3C log keeps three-dot segments (`/.../`), U+2028 and, with a
+  cookieless token, a `?\` left in the stem. A segment of three or more dots with U+2028 or U+2029
+  matches, and two such segments with `\..\` in the query or `?\` in the stem. Alerts only on a host whose surface has
+  CVE-2026-142748, at L2. The log lines the tests use are what IIS wrote on GitHub's Windows Server
+  2022 and 2025 runners for URL shapes sent to 127.0.0.1. A request HTTP.sys drops before IIS (the
+  longest one did) is logged only in HTTP.sys's error log, which detect does not read.
 - PHP: a method called on a parameter typed with an interface (`FilesServiceInterface $service`,
   which the framework's container fills) is followed into the one class of the project that
   implements the interface, as where the parameter is typed with that class:
   `$service->copy($_POST['p'])` is reported at the `copy(...)` sink inside
   `class FileService implements FilesServiceInterface`. Where that class has no such method of its
   own, its parent's runs.
+- Attack detection: four signatures no longer alert on ordinary text that looked like an attack.
+  A title such as "JavaScript: The Good Parts", a comment naming 169.254.169.254, a search for
+  `time.sleep(1)`, and text such as "(see note) and size = large" each hit one before. Each still
+  catches the attack forms; the UNION SELECT signature also catches a digit right before `union`
+  (`1union select`), which it missed. What each gives up, and the forms left matching on purpose, are in
+  [the limits document](docs/attack-detection-limits.md#narrowed-to-spare-ordinary-text).
+- The line saying the login check was done only in part gives its reason in the report's language:
+  the Windows Security log cleared (with the time, now in the host's time with its offset, as in
+  `2026-12-09 16:00:00 UTC+08:00`), more matching events
+  than are read, or journald showing a user outside root, systemd-journal and adm only part of the log. Before, a
+  Chinese report gave these in English. Any other reason keeps the words the system gave, after a
+  Chinese lead in a Chinese report.
+- Windows: CVE-2026-142748 (ASP.NET on the .NET Framework under IIS, December 2026; exploit code is
+  public) is alerted in the daily patrol, critical, on a server with IIS and its ASP.NET role
+  service, for the .NET Framework 4.x or 3.5: a Windows Server 2022 with the .NET Framework 4.8.1 and without KB5137284 gets an alert
+  saying exploit code is public and to install KB5137284 as soon as possible. Before, nothing was said:
+  MSRC lists this fix for the .NET Framework, whose rows the comparison with MSRC did not read. The
+  KB is the one for the .NET Framework version installed (4.6.2 to 4.7.2, 4.8 or 4.8.1), which MSRC
+  lists with 3.5 too; where it does not (Windows Server 2016 with 4.8), a server with ASP.NET 3.5 is
+  reported as not checked. The fix counts as installed when its KB, or a later .NET Framework security update for the same version,
+  is. A server whose .NET Framework version, installed updates or IIS components cannot be read is
+  reported as not checked, and so is Windows Server 2012 or 2012 R2 with the role, for which Microsoft
+  no longer provides fix data. Known issue: a later non-security .NET Framework update, which carries
+  the fix too, is not in MSRC's lists, so a server with only that is still alerted.
+- Windows: a Windows fix that matters only on a server running one role is alerted in the daily
+  patrol where that role is installed. The first is CVE-2026-122851 (Windows DNS Server, December
+  2026): a Windows Server 2022 with the DNS Server role at build 20348.5773, short of KB5133464, gets
+  an alert naming the KB to install; before, the fix was only counted among the missing updates, as
+  only those on the CISA KEV list alerted. The alert is critical where the server has DNSSEC trust
+  anchors, and otherwise a warning saying whether DNSSEC validation is on could not be confirmed. A
+  server without the role gets none; one whose services cannot be read is reported as not checked.
+  Windows Server 2025's hotpatch (KB5134633) counts as the fix. A fix on the CISA KEV list alerts
+  once, as exploited.
+- Windows: failed logons are checked every patrol, as SSH logins are on Linux. The Security log's
+  failed logons of the last hour give one alert per source address at `[patrol] ssh_threshold` (default
+  10), each with its own cooldown, saying how they came (RDP, network logons such as file sharing) and
+  how many logons from that address worked. Failed logons with no remote address (made on the host, or
+  a loopback address) are not an attack source: the report gives their count. A Security log that
+  cannot be read is reported as not checked, and one cleared within the hour as checked in part, never
+  as no failed logons. The daily 24-hour count (`auth.bruteforce`) stays; in a round that alerts for an
+  address it leaves that address out, and is still pushed for the other addresses over the 24-hour
+  count (one trying slowly while another is alerted by the hour). Its addresses are now read as the
+  hourly check reads them, so `::ffff:203.0.113.9` and `203.0.113.9` are one address there too, not two.
 
 ### Upgrade notes
 
@@ -748,6 +846,9 @@ Chinese for the zh-TW pages; keep the two in step.
   `req`, is still read as an HTTP request too: its arguments are input for every rule, path and
   fetch rules included. An HTTP route can be declared the same way (Fastify's
   `route({ name, url, schema, handler })`), and its request must stay input.
+- Windows: RDP that reaches the host through an RDP gateway or a reverse proxy on the same host can
+  log its failed logons with a loopback address. Those are counted in the report, not alerted per
+  source: the real address is not in the event.
 
 ## v0.5.9 — 2026-11-30
 

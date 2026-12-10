@@ -4,7 +4,7 @@
 
 How detection works, how to read an alert and why a block needs you: [attack-detection.md](attack-detection.md).
 
-Since v0.5.6, Shentu ships 28 attack signatures, measured below; they are not extended to catch rewritten forms of an attack.
+Since v0.6.0, Shentu ships 31 attack signatures, measured below; they are not extended to catch rewritten forms of an attack.
 v0.4.1 shipped 27 (as v0.4.0 did), which caught 1548 of the same 3822 templates.
 The cases below are known misses. A miss only costs an alert: Shentu misses the request or rates it lower. None of them can make Shentu block the wrong address.
 v0.4.0 never blocks on its own: `block_ip` always needs the operator's confirmation. Its attacks are checked too: an address with attack attempts is blocked only for a verified L2 or L3 group of its own, not an overflow summary of many sources. Attempts that only reached a route (L1), could not be judged (Unknown) or come from unverified logs do not back a block; the address's SSH logins that journald itself confirms still can. An internal address (private, loopback, CGNAT and the like) is refused. `override_unverified` lifts all of these checks but one, and only from the server (`shentu chat`), never from Telegram: attempts that are unverified, L1 or Unknown no longer hold a block back, SSH logins are not checked, and an internal address may be blocked, so the block rests on the operator's own reading of the logs. An address listed in an overflow summary is still refused, unless it also has a verified L2 or L3 group of its own. From Telegram, since v0.4.1, `block_ip` blocks only an address with evidence Shentu verified (a verified L2 or L3 group listing it, or SSH login events sshd itself logged); any other address, one no group lists included, is refused there and is for the operator on the server. A group lists at most ten addresses: past those, the eleventh and later of even a verified L2 or L3 group are refused from Telegram, by design, and are to be blocked on the server.
@@ -105,9 +105,30 @@ Ordinary text of other forms still matches, for example:
 
 The cost is misses. A call with a space before its parenthesis is caught only when its argument looks like code (a quote, `$` or another call). After the quote, only `--` must end the value when a space comes first; `#` and `/*` are still caught after a space. `id` after a separator is not caught when arguments or a quote follow it.
 
+Four more were narrowed after a set of requests written to look like attacks was counted. Each still catches the attack forms; each gives up one form, listed with it:
+
+- **xss-script.** `javascript:` followed by a space and nothing but letters, digits and spaces ("JavaScript: The Good Parts") no longer matches. Any other character after it, a line break included, still matches: JS without one calls nothing. The event-handler branch is unchanged: bounding its length or refusing a `<` inside the tag would let padding or a `<` in an attribute value through.
+- **ssrf-metadata.** A metadata address must be at the start of the value or after a separator (`//`, `\`, `/`, `:`, `@`, `=`, a quote, or the `.` or `-` of a nip.io-style name). An address after a space in prose no longer matches.
+- **sqli-time-delay.** `sleep`, `pg_sleep` and `benchmark` after `.`, `$`, `::` or `->` (a method, such as `time.sleep(1)`) no longer match. `pg_catalog.pg_sleep` (quoted, or with comments around the dot), `dbms_lock.sleep` and `dbms_session.sleep` are caught by name.
+- **sqli-tautology.** After a quote it is as before. After a parenthesis the left side must be a number, `true`, `false`, `null` or a quoted string (`1) or 2=2`); a column compared with itself after a parenthesis (`) or a=a`) is caught only when more SQL follows: a comment, a `)`, a null byte, `and`/`or`, `limit`, `order`, `group`, `having`, `union`, `into` or `procedure`. At the end of the value, or before other text, it is missed.
+
+## Ordinary text that still matches
+
+These forms were left as they are: narrowing them would let an attacker drop the alert by adding a space or pointing elsewhere, and a miss costs more than an extra L2.
+
+- **Path text with a space.** A relative link (`../../images/a.png`) in an editor's body, or an article that names `/etc/passwd` or `/etc/hosts`, matches the path traversal and sensitive-file signatures.
+- **`file://` links.** A bookmark or a document field holding `file:///C:/...` matches the scheme signature.
+- **`ldap://` settings.** An admin form's LDAP server field matches the scheme signature: a setting and an attack look the same.
+- **`union select` in prose.** A search for "trade union select committee" matches the UNION SELECT signature: a column or sort parameter injected with `id union select password`, or `null union select …`, is written the same way.
+- **A search for `<script>`.** A search box or a forum post holding an HTML tag matches the XSS signature: it is written exactly as a probe is.
+
 ## CVE-2024-4577: a byte that is not UTF-8
 
 The CVE-2024-4577 signature (since v0.5.6) looks for a soft hyphen at the start of a query string. Requests are matched decoded, and a decoded byte that is not UTF-8 reads as U+FFFD whatever byte it was. So a query of one word with no `=` that starts with such a byte and a letter, a Latin-1 or a Big5 or Shift-JIS word sent unencoded as UTF-8, matches it too, as `%AD` does. It alerts only on a host whose surface has CVE-2024-4577 (PHP-CGI on Windows), at L2. Telling `%AD` from the other bytes would take matching the query as it was sent, which the signatures cannot do yet.
+
+## CVE-2026-142748: what the IIS log keeps
+
+The CVE-2026-142748 signatures (since v0.6.0) read the URL as IIS's W3C log writes it, measured on GitHub's Windows Server 2022 and 2025 runners. The cookieless token the attack starts with (`/(X(...))/`) is not in the logged stem, so it is not matched. A segment of three or more dots (`/.../`; four or five are read as `..` too) with U+2028 or U+2029 matches; two such segments with `\..\` in the query or `?\` in the stem match too. IIS logs backslashes in the path as slashes (`\...\` is logged `/.../`), so a path written with backslashes is matched the same. A form with no such segment is not matched. U+2028 sent without encoding is logged garbled (its UTF-8 bytes read as another code page) and is not matched. A request HTTP.sys drops before IIS (on the runners, the longest form) is written only to HTTP.sys's error log, which is not read. They alert only on a host whose surface has CVE-2026-142748, at L2: one the Windows role check found running IIS with ASP.NET (3.5 or 4.x) and missing the fix. Where that check could not read the .NET version, the IIS components or the installed updates (Windows Server 2012 and 2012 R2 too), the host is not in the surface and hits stay noise.
 
 ## Measured detection
 

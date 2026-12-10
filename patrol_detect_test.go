@@ -416,7 +416,10 @@ func TestDetectOnWindows(t *testing.T) {
 	if _, ok := detectSourcesFor("freebsd").(hostenv.FreeBSDCollector); !ok {
 		t.Error("freebsd sources")
 	}
-	if !detectOn("windows") || !detectOn("linux") || !detectOn("darwin") || !detectOn("freebsd") || detectOn("openbsd") {
+	if _, ok := detectSourcesFor("openbsd").(hostenv.OpenBSDCollector); !ok {
+		t.Error("openbsd sources")
+	}
+	if !detectOn("windows") || !detectOn("linux") || !detectOn("darwin") || !detectOn("freebsd") || !detectOn("openbsd") || detectOn("netbsd") {
 		t.Error("detectOn")
 	}
 	if _, ok := detectSourcesFor("windows").(hostenv.WindowsCollector); !ok {

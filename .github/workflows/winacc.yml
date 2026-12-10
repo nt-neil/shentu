@@ -5,6 +5,14 @@
 #        on a local Windows Server VM on 12-09; L1 (the SSH peer refused) needs an SSH peer and waits for the VM.
 # - btn: block_ip from a Telegram proposal button and [tools] block_max_per_hour (X1-X7, X5b), with a fake
 #        Telegram Bot API, fake models and a hand-written IIS log.
+# - auth: failed logons from the Security log in the patrol (A1-A3, K1): real failed network logons made with a local
+#        test account (runner only: a random password never printed, removed at the end; the workflow checks it is
+#        gone) and logon failure auditing turned on and put back.
+# - dns: the daily patrol's role-bound Windows fix (CVE-2026-122851) on a server with the DNS Server role (D1, D2);
+#        runner only: the job installs the DNS Server role (below) on the throwaway machine.
+# - nem: the daily patrol's role-bound .NET Framework fix (CVE-2026-142748) on IIS with ASP.NET 4.x (N1, N2);
+#        runner only: the job installs IIS's ASP.NET 4.x role service (below) on the throwaway machine.
+# - nem35: the same with IIS's ASP.NET 3.5 role service alone (Web-Asp-Net, below; the kit with ACC_NEM=35).
 #        Runner only (a throwaway machine; never done on a VM or a real host): the runners come with IIS, so
 #        the btn job installs IIS's HTTP Logging role service (below), and the kit sets the runner's
 #        applicationHost.config aside for its own site and puts it back at the end.
@@ -25,6 +33,12 @@ on:
       - "tools/renameheld_windows.go"
       - "dispatchbutton.go"
       - "service_windows.go"
+      - "tools/winlogons*.go"
+      - "patrol_logons*.go"
+      - "tools/rolecves*.go"
+      - "tools/msrcvulns*.go"
+      - "patrol_rolecves*.go"
+      - "internal/msrc/**"
 permissions:
   contents: read
 jobs:
@@ -33,7 +47,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        kit: [fw, btn]
+        kit: [fw, btn, auth, dns, nem, nem35]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -56,6 +70,15 @@ jobs:
           if ('${{ matrix.kit }}' -eq 'btn') {
             go build -trimpath -ldflags "-X main.telegramBotAPI=http://127.0.0.1:8099" -o C:\acc\shentu.exe .
             Copy-Item .github\winacc\vm06btn.ps1, .github\winacc\fakellm052r.py, .github\winacc\tgfake06w.py, .github\winacc\app.py C:\acc\
+          } elseif ('${{ matrix.kit }}' -eq 'auth') {
+            go build -trimpath -o C:\acc\shentu.exe .
+            Copy-Item .github\winacc\vm06auth.ps1 C:\acc\
+          } elseif ('${{ matrix.kit }}' -eq 'dns') {
+            go build -trimpath -o C:\acc\shentu.exe .
+            Copy-Item .github\winacc\vm06dns.ps1 C:\acc\
+          } elseif ('${{ matrix.kit }}' -in 'nem', 'nem35') {
+            go build -trimpath -o C:\acc\shentu.exe .
+            Copy-Item .github\winacc\vm06nem.ps1 C:\acc\
           } else {
             go build -trimpath -o C:\acc\shentu.exe .
             Copy-Item .github\winacc\vm06fw.ps1 C:\acc\
@@ -77,9 +100,30 @@ jobs:
           Write-Output "HttpLogging before: $((Get-ItemProperty $k -ErrorAction SilentlyContinue).HttpLogging)"
           Install-WindowsFeature Web-Http-Logging | Out-Null
           Write-Output "HttpLogging after: $((Get-ItemProperty $k -ErrorAction SilentlyContinue).HttpLogging)"
+      # Runner only (a throwaway machine): the dns kit needs a server with the DNS Server role.
+      - name: DNS Server role (dns)
+        if: ${{ matrix.kit == 'dns' }}
+        run: |
+          Install-WindowsFeature DNS | Format-List Success, RestartNeeded, ExitCode
+          Get-Service DNS | Format-List Name, Status, StartType
+      # Runner only (a throwaway machine): the nem kit needs IIS with its ASP.NET 4.x role service.
+      - name: IIS ASP.NET 4.x (nem)
+        if: ${{ matrix.kit == 'nem' }}
+        run: |
+          Install-WindowsFeature Web-Asp-Net45 | Format-List Success, RestartNeeded, ExitCode
+          Get-ItemProperty HKLM:\SOFTWARE\Microsoft\InetStp\Components | Format-List W3SVC, ASPNET45, NetFxExtensibility45
+      # Runner only (a throwaway machine): the nem35 kit needs IIS with its ASP.NET 3.5 role service alone.
+      # The runners come with ASP.NET 4.x (Web-Asp-Net45 installed: NoChangeNeeded above), so it is removed here.
+      - name: IIS ASP.NET 3.5 (nem35)
+        if: ${{ matrix.kit == 'nem35' }}
+        run: |
+          Install-WindowsFeature Web-Asp-Net | Format-List Success, RestartNeeded, ExitCode
+          Uninstall-WindowsFeature Web-Asp-Net45 | Format-List Success, RestartNeeded, ExitCode
+          Get-ItemProperty HKLM:\SOFTWARE\Microsoft\InetStp\Components | Format-List W3SVC, ASPNET, ASPNET45, NetFxExtensibility
       - name: run the kit
         run: |
-          $k = if ('${{ matrix.kit }}' -eq 'btn') { 'vm06btn.ps1' } else { 'vm06fw.ps1' }
+          $k = @{ btn = 'vm06btn.ps1'; fw = 'vm06fw.ps1'; auth = 'vm06auth.ps1'; dns = 'vm06dns.ps1'; nem = 'vm06nem.ps1'; nem35 = 'vm06nem.ps1' }['${{ matrix.kit }}']
+          if ('${{ matrix.kit }}' -eq 'nem35') { $env:ACC_NEM = '35' }
           $p = (powershell -NoProfile -ExecutionPolicy Bypass -File C:\acc\parsechk.ps1 "C:\acc\$k") -join "`n"
           Write-Output $p
           if ($p -notmatch 'PARSE-OK') { exit 1 }
@@ -89,7 +133,7 @@ jobs:
           $sum = Get-Content C:\acc\out\summary.txt
           $fail = @($sum | Where-Object { $_ -match '^\S+\s+FAIL ' }).Count
           $pass = @($sum | Where-Object { $_ -match '^\S+\s+PASS ' }).Count
-          $want = if ('${{ matrix.kit }}' -eq 'btn') { 9 } else { 6 } # X1-X7, X5b, K1 / E1, E1b, E2, S1, N1, K1
+          $want = @{ btn = 9; fw = 6; auth = 4; dns = 2; nem = 2; nem35 = 2 }['${{ matrix.kit }}'] # X1-X7, X5b, K1 / E1, E1b, E2, S1, N1, K1 / A1-A3, K1 / D1, D2 / N1, N2 / N1, N2
           if ($fail -or $pass -ne $want) { Write-Output "FAIL: $pass PASS (want $want), $fail FAIL"; exit 1 }
       # Runner only: the btn kit puts the runner's IIS config back itself (try/finally); if the kit was killed
       # before that, its .accbak is the original and goes back here.
@@ -101,6 +145,20 @@ jobs:
             Move-Item -Force "$ic\applicationHost.config.accbak" "$ic\applicationHost.config"
             Write-Output "IIS config: the original put back from .accbak"
           } else { Write-Output "IIS config: no .accbak left (the kit put it back)" }
+      # Runner only: the auth kit removes its test account and puts the Logon auditing back itself (finally); if the
+      # kit was killed before that, it is done here, and a left account fails the job.
+      - name: test account gone, auditing put back (auth)
+        if: ${{ always() && matrix.kit == 'auth' }}
+        run: |
+          $left = [bool](Get-LocalUser shentuacc -ErrorAction SilentlyContinue)
+          Write-Output "test account left by the kit: $left"
+          if ($left) { Remove-LocalUser shentuacc }
+          if (Test-Path C:\acc\auditpol.before) {
+            $s = if ((Get-Content C:\acc\auditpol.before -Raw) -match 'Failure') { 'enable' } else { 'disable' }
+            auditpol /set /subcategory:'{0CCE9215-69AE-11D9-BED3-505054503030}' /failure:$s | Out-Null
+          }
+          if (Get-LocalUser shentuacc -ErrorAction SilentlyContinue) { Write-Output "FAIL: the test account is still there"; exit 1 }
+          if ($left) { Write-Output "FAIL: the kit left its test account"; exit 1 }
       - name: nothing of Shentu's left (rules, tasks, services)
         if: ${{ always() }}
         run: |

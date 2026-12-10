@@ -333,6 +333,8 @@ func JudgeLog(src Source, p string, web WebAccounts) TrustResult {
 		return no(ReasonWebUserWritable, darwinLogWhy)
 	case "freebsd":
 		return no(ReasonWebUserWritable, freebsdLogWhy)
+	case "openbsd":
+		return no(ReasonWebUserWritable, openbsdLogWhy)
 	}
 	owner := func(uid int) bool { // root, or a server's own account
 		_, ok := web.ServerUIDs[web.judging][uid]

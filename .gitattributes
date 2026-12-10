@@ -1,3 +1,5 @@
 # Recorded host fixtures and their goldens are compared byte for byte:
 # never convert their line ends (Windows checkouts default to CRLF).
 hostenv/testdata/** -text
+# The IIS logs a GitHub Windows runner wrote (iislog-probe.yml), kept byte for byte (CRLF).
+detect/testdata/iis-*.log -text

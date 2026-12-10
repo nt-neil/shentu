@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -40,6 +41,13 @@ func msrcVulns(ctx context.Context, hc *http.Client, cacheDir string, src hosten
 	p := plat.Value
 	product, err := msrcProduct(p)
 	if err != nil {
+		if b := strings.SplitN(p.Build, ".", 2)[0]; p.Family == "windows-server" && (b == "9200" || b == "9600") {
+			if ws, ok := src.(hostenv.WinSource); ok { // 2012, 2012 R2: what a role-bound CVE there cannot be checked against
+				if notes := oldServerUnchecked(ws); len(notes) > 0 {
+					err = fmt.Errorf("%w; %s", err, strings.Join(notes, "; "))
+				}
+			}
+		}
 		return nil, err
 	}
 	kbs := map[string]bool{}
@@ -125,6 +133,45 @@ func msrcVulns(ctx context.Context, hc *http.Client, cacheDir string, src hosten
 		list = append(list, listed{m.CVE, m.Severity, "KB" + m.KB, m.FixedBuild, m.Month, Cut(m.Title, 120)})
 	}
 	out["missing"] = list
+	if ws, ok := src.(hostenv.WinSource); ok {
+		listed := map[string]bool{}
+		for _, e := range exploited {
+			listed[e.CVE] = true
+		}
+		server := hostenv.WindowsServerName(p.Build)
+		// The fix is looked up in the row naming every version the role
+		// runs on: "4" is the 4.x installed, which picks the row for 3.5 too
+		// (MSRC lists 3.5 with a 4.x, both fixed by its KB). No such row
+		// (2016's 3.5 with 4.8) is "MSRC lists no fix": not checked.
+		dotnet := func(cve string, need []string) (msrc.KBResult, string, error) {
+			v4, err := netFx4Version(ws)
+			if err != nil {
+				return msrc.KBResult{}, "", err
+			}
+			vers := []string{v4}
+			if slices.Contains(need, "3.5") {
+				vers = []string{"3.5", v4}
+			}
+			ver := strings.Join(vers, " and ")
+			if !patches.Known() {
+				return msrc.KBResult{}, ver, fmt.Errorf("installed KBs unknown: %s", patches.Detail)
+			}
+			m := 0
+			r, err := msrc.FixedByKB(cve, func(mo msrc.Month) string { return msrc.DotNetProduct(mo.Products, server, vers...) }, kbs, ids, msrcMaxMonths, func(id string) (msrc.Month, error) {
+				m++
+				return c.Month(ctx, id, m <= 2)
+			})
+			if err != nil {
+				return r, ver, fmt.Errorf("MSRC data unavailable: %w", err)
+			}
+			return r, ver, nil
+		}
+		hits, unchecked := roleCVEsOf(ws, res.Missing, res.CannotTell, listed, dotnet)
+		out["role_cves"] = hits
+		if len(unchecked) > 0 {
+			out["role_cves_unchecked"] = strings.Join(unchecked, "; ")
+		}
+	}
 	return out, nil
 }
 

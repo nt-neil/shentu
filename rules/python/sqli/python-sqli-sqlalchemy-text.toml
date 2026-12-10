@@ -7,7 +7,7 @@ title = "Request input formatted into sqlalchemy text() or a raw SQL string"
 frameworks = ["flask"]
 # python-sqli-dbapi-format's sources: SQL text in text() is this rule's, SQL
 # text passed to execute() as such that rule's.
-sources = ["request.args", "request.form", "request.forms", "request.params", "request.values", "request.json", "request.GET", "request.POST", "request.query_params", "request.path_params", "request.form(", "request.json(", "request.body(", "request.query", "request.match_info", "request.post(", "request.text(", "request.read(", "self.get_argument(", "self.get_arguments(", "self.get_query_argument(", "self.get_body_argument(", "self.request.body", "self.request.arguments"]
+sources = ["request.args", "request.form", "request.forms", "request.params", "request.values", "request.json", "request.GET", "request.POST", "request.query_params", "request.path_params", "request.form(", "request.json(", "request.body(", "request.query", "request.match_info", "request.post(", "request.text(", "request.read(", "self.get_argument(", "self.get_arguments(", "self.get_query_argument(", "self.get_body_argument(", "self.request.body", "self.request.arguments", "request.cookies", "request.COOKIES", "request.headers"]
 # Module-qualified spellings are written out: import sqlalchemy as sa.
 sinks = ["text(", "literal_column(", "sa.text(", "sa.literal_column(", "sqlalchemy.text(", "sqlalchemy.literal_column("]
 sanitizers = [".bindparams(", "int("]

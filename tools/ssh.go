@@ -103,6 +103,9 @@ func SSHSummary(ctx context.Context, env *Env, since time.Time, onlyIP string) (
 		source += " (only part of it: this user is neither root nor in systemd-journal or adm)"
 	}
 	out := map[string]any{"source": source, "verified": verified, "complete": complete, "since": since, "sources": sources}
+	if partial {
+		out["journal_partial"] = true // the report says why in its own language
+	}
 	if err != nil {
 		out["error"] = err.Error()
 	}

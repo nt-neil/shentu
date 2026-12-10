@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nt-neil/shentu/detect"
 	"github.com/nt-neil/shentu/detect/sig"
 	"github.com/nt-neil/shentu/hostenv"
 	"github.com/nt-neil/shentu/tools"
@@ -193,11 +194,14 @@ func sshFindings(r map[string]any, err error, threshold int, zh bool) (out []fin
 		// The reason is the error, else what was read (source says why it is
 		// not enough: an empty journal with no text log to confirm it, ...).
 		detail, _ := r["error"].(string)
-		if detail == "" {
-			detail, _ = r["source"].(string)
-		}
-		if detail == "" {
-			detail = dt(zh, "ssh_cut")
+		if jp, _ := r["journal_partial"].(bool); jp && detail == "" {
+			detail = dt(zh, "ssh_journal_part")
+		} else {
+			if src, _ := r["source"].(string); detail == "" && src != "" {
+				detail = fmt.Sprintf(dt(zh, "partial_source"), src) // what was read, not an error (S-441-1)
+			} else {
+				detail = partialReason(detail, zh)
+			}
 		}
 		detail = cutLine(mask(detail))
 		if u, _ := r["unsupported"].(bool); u {
@@ -545,14 +549,11 @@ func checks(ctx context.Context, cfg *Config, env *tools.Env, st *state, daily b
 		since = time.Now().Add(-1 * time.Hour)
 	}
 
-	// On Windows logon failures come from the survey's checks (auth.bruteforce);
-	// a second alert for the same source would say "SSH" for RDP or SMB.
-	if runtime.GOOS != "windows" {
-		r, err := tools.SSHSummary(ctx, env, time.Now().Add(-1*time.Hour), "")
-		f, why := sshFindings(r, err, cfg.Patrol.SSHThreshold, isZh(cfg))
-		out = append(out, f...)
-		sshUnchecked = why
-	}
+	// On Windows the same summary is the Security log's failed logons (RDP,
+	// file sharing, ...): findings that name them so, not SSH. A round with
+	// those does not push the survey's 24-hour auth.bruteforce as well.
+	r, err := tools.SSHSummary(ctx, env, time.Now().Add(-1*time.Hour), "")
+	out, sshUnchecked = loginRound(out, runtime.GOOS, r, err, cfg.Patrol.SSHThreshold, isZh(cfg))
 
 	if ports, err := tools.ListeningPorts(); err == nil {
 		out = append(out, portFindings(st, ports)...)
@@ -695,12 +696,16 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 		if n, _ := r["surface_cves_missing"].(int); n > 0 {
 			partial = append(partial, fmt.Sprintf("作業系統套件有 %d 筆 advisory 查不到對應的 CVE：以 CVE 寫的簽章對不到它們", n))
 		}
-		if len(osSurface) > 0 && !sig.ComparesVersions(osSurface[0].Ecosystem) {
-			partial = append(partial, osSurface[0].Ecosystem+" 的套件版本沒有比較器：簽章對到的 CVE 一律列為版本未知（VersionUnknown），不會依版本排除")
+		if e := uncomparedEcosystem(osSurface); e != "" {
+			partial = append(partial, e+" 的套件版本沒有比較器：簽章對到的 CVE 一律列為版本未知（VersionUnknown），不會依版本排除")
 		}
 		unchecked += uncheckedVulns(dt(zh, "vuln_os"), r, err, zh)
 		if err == nil {
 			all = append(all, osKEVFindings(r)...)
+			all = append(all, roleCVEFindings(r)...)
+			if s, _ := r["role_cves_unchecked"].(string); s != "" {
+				unchecked += fmt.Sprintf(dt(zh, "role_unchecked"), cutLine(mask(s)))
+			}
 		}
 		// The same for application dependencies (npm, PyPI, Composer, Go, RubyGems).
 		r, err = tools.AppVulns(ctx, env.HTTP, env.AppPaths)
@@ -932,6 +937,41 @@ func fileChangesUnchecked(r map[string]any) string {
 	return fmt.Sprintf("\n\nNot checked: file changes under %d paths (%q).\n", len(unread), cutLine(mask(strings.Join(unread, ", "))))
 }
 
+// roleCVEFindings are the Windows fixes missing on a server that runs the
+// role they matter to (tools.roleCVEs): one finding per CVE, the severity
+// the row's grade gave. What was read stays in the evidence, not the text.
+func roleCVEFindings(r map[string]any) []finding {
+	var out []finding
+	list, _ := r["role_cves"].([]tools.RoleCVE)
+	for _, c := range list {
+		en, zh := "", "" // MSRC's rating, left out when MSRC gives none
+		if c.Rated != "" {
+			en, zh = ", rated "+c.Rated+" by Microsoft", "，微軟評為"+msrcRatingZh(c.Rated)
+		}
+		if c.Text == "f_role_cve_poc" { // exploit code public: no condition, install now
+			out = append(out, newFindingIn("msrc:"+c.CVE, c.Severity, c, c.Text,
+				[]any{c.Role, c.CVE, c.Title, en, c.KB}, []any{c.RoleZh, c.CVE, c.Title, zh, c.KB}))
+			continue
+		}
+		cond := "role_" + c.Cond + "_unseen"
+		if c.Seen {
+			cond = "role_" + c.Cond + "_seen"
+		}
+		out = append(out, newFindingIn("msrc:"+c.CVE, c.Severity, c, "f_role_cve",
+			[]any{c.Role, c.CVE, c.Title, en, dt(false, cond), c.KB}, []any{c.Role, c.CVE, c.Title, zh, dt(true, cond), c.KB}))
+	}
+	return out
+}
+
+// msrcRatingZh is MSRC's severity rating in Chinese; one it does not list
+// stays as MSRC wrote it.
+func msrcRatingZh(r string) string {
+	if z, ok := map[string]string{"Critical": "重大", "Important": "重要", "Moderate": "中", "Low": "低"}[r]; ok {
+		return z
+	}
+	return r
+}
+
 // osKEVFindings are the critical findings of the OS packages' actively
 // exploited vulnerabilities (CISA KEV): OSV's and the third-party PHP and
 // nginx compared with their upstream alike.
@@ -946,4 +986,21 @@ func osKEVFindings(r map[string]any) []finding {
 		out = append(out, newFinding("kev:"+e.Package+":"+e.CVE, "critical", e, "f_kev_os", name, e.Version, e.CVE, e.Name, r["upgrade_command"]))
 	}
 	return out
+}
+
+// uncomparedEcosystem is the ecosystem of the surface's first entry with a
+// version, when its versions are not compared (a signature's range cannot
+// place them); "" otherwise. A role-bound fix has no version: it is missing
+// already, and no range is checked for it.
+func uncomparedEcosystem(s []detect.PackageVuln) string {
+	for _, v := range s {
+		if v.Version == "" {
+			continue
+		}
+		if !sig.ComparesVersions(v.Ecosystem) {
+			return v.Ecosystem
+		}
+		return ""
+	}
+	return ""
 }
