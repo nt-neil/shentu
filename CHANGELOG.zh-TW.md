@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- 登入紀錄裡帶 `%zone` 的 IPv6 位址，不論大寫還是小寫（`FE80::1%12` 和 `fe80::1%12`）都算同一個來源；原本在登入次數的統計裡會被算成兩個。
 - 每日報告連不上弱點資料來源（MSRC、OSV、CISA KEV 清單、Amazon Linux 的 ALAS）時，只會寫出固定的原因：超時、DNS 查詢失敗、連不上 proxy、連線被拒、TLS 失敗或連線失敗。原本會把錯誤原樣寫出，裡面有 proxy 或這台主機的位址和 port，並跟著報告送到 Telegram。DNS 查詢失敗時，也不再寫出主機名稱。
 - Windows：CVE-2026-145705（MSRC：HTTP.sys Information Disclosure Vulnerability，12 月公布，MSRC 評為 Important；MSRC 標示尚未遭利用、未公開）。裝有 IIS（W3SVC 服務，不論是否在執行）但沒有裝當月累積更新的主機，每日巡檢會發出警告：Windows Server 2019 是 KB5134640、2022 是 KB5133464、2025 是 KB5134635（或 hotpatch KB5134633）。內容寫出 MSRC 的標題、評等和 KB。原本缺這個更新只會和其他修補一起計數。除了服務之外不讀其他設定，因為 MSRC 沒有列出任何條件。Windows Server 2016 不在 MSRC 的清單裡。
 - Windows：在 Windows PowerShell 5.1 用管線送 `'y'` 回答確認（`'y' | shentu chat ...`）時，原本會被當成拒絕，因為 PowerShell 會在管線送出的內容最前面加上一個 BOM 字元。現在 `shentu chat` 的確認、`shentu bot pair` 和 `shentu bot approve` 會先拿掉最前面的一個 BOM；其他回答的判斷都和原本相同。

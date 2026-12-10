@@ -8,6 +8,8 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- A scoped IPv6 address (with `%zone`) in a login record counts as one source however its letters
+  are written (`FE80::1%12` and `fe80::1%12`); before, it was counted as two in the login counts.
 - The daily report says a vulnerability feed it could not reach (MSRC, OSV, the CISA KEV list,
   Amazon Linux's ALAS) by a fixed reason only: a timeout, a failed name lookup, a proxy that could
   not be reached, a refused connection, TLS, or a failed connection. Before, the error was passed
