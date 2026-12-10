@@ -21,11 +21,29 @@ func TestLibraryHelperEmbeds(t *testing.T) {
 		{"helper array then string", P + "  private function buildWhere($id) { $p = ['SELECT * FROM t WHERE id =', $id]; return implode(' ', $p); }\n}\n", 3},
 		{"two helpers", P + "  private function buildWhere($id) { return 'SELECT * FROM t WHERE ' . $this->cond($id); }\n  private function cond($id) { return \"id = $id\"; }\n}\n", 3},
 		{"helper reassigns, then returns", P + "  private function buildWhere($id) { $s = 'SELECT * FROM t'; $s .= \" WHERE id = $id\"; return $s; }\n}\n", 3},
-		{"zz relevant via intval", P + "  private function buildWhere($id) { intval(0); return \"SELECT * FROM t WHERE id = $id\"; }\n}\n", 3},
+		{"helper with an unrelated call", P + "  private function buildWhere($id) { intval(0); return \"SELECT * FROM t WHERE id = $id\"; }\n}\n", 3},
 		{"helper returns a count", P + "  private function buildWhere($id) { return count($id); }\n}\n", 0},
 		{"helper returns a constant", P + "  private function buildWhere($id) { return 'SELECT * FROM t'; }\n}\n", 0},
 		{"helper casts", P + "  private function buildWhere($id) { return (int) $id; }\n}\n", 0},
 		{"helper returns the argument as is", P + "  private function buildWhere($id) { return $id; }\n}\n", 0},
+	}
+	other := []struct {
+		name, lang, src string
+		want            int
+	}{
+		{"python helper formats", "python", "def find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    return \"SELECT * FROM t WHERE k = '%s'\" % kind\n", 2},
+		{"python helper returns a length", "python", "def find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    return len(kind)\n", 0},
+		{"js helper builds code", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  return 'with (' + v + ') { return 1 }'\n}\n", 2},
+	}
+	for _, c := range other {
+		fs, _ := lib.Scan(c.lang, "f", []byte(c.src))
+		got := 0
+		if len(fs) > 0 {
+			got = fs[0].Line
+		}
+		if got != c.want {
+			t.Errorf("%s: reported line %d, want %d (%+v)", c.name, got, c.want, fs)
+		}
 	}
 	for _, c := range cases {
 		fs, err := lib.Scan("php", "f", []byte(c.src))
