@@ -8,6 +8,12 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Windows: CVE-2026-145705 (MSRC: HTTP.sys information disclosure, December 2026, rated Important;
+  not exploited, not publicly disclosed) is a warning in the daily patrol on a server running IIS
+  (the W3SVC service) without the month's cumulative update: Windows Server 2019 KB5134640, 2022
+  KB5133464, 2025 KB5134635 (or its hotpatch KB5134633). The text gives MSRC's title, its rating and
+  the KB. Before, the missing update was only counted with the others. Nothing else is read: MSRC
+  names no condition. Windows Server 2016 is not in MSRC's list.
 - Windows: a confirmation answered through a pipe from Windows PowerShell 5.1 (`'y' | shentu chat ...`)
   was read as a refusal, since PowerShell starts what it pipes with a byte order mark. One leading
   mark is now ignored in `shentu chat`'s confirmations, `shentu bot pair` and `shentu bot approve`;
