@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -202,5 +203,44 @@ func TestPartialReasonsInLanguage(t *testing.T) {
 				t.Errorf("%s: English left in the Chinese line: %q %s", c.name, left, zh)
 			}
 		}
+	}
+}
+
+// S-438-2: the 24-hour alert's cooldown compares its sources. Within the
+// cooldown the same sources (counts changed) are not pushed again; a new
+// source is, on Linux (the alert as the survey gives it) and on Windows
+// (the sources alerted by the hour taken out first). A summary not read as
+// sources is cooled by its key alone, as before.
+func TestDailyBruteforceCooldownSources(t *testing.T) {
+	a, b, c := "203.0.113.9: %d failures in 24h", "198.51.100.4: %d failures in 24h", "::ffff:192.0.2.7: %d failures in 24h"
+	daily := func(parts ...string) []finding {
+		return riskFindings(tools.SiteProfile{}, []tools.Risk{{Key: dailyBruteforceKey, Severity: "warning", Summary: dailyBruteforceTitle + " " + strings.Join(parts, "; ")}})
+	}
+	now, cd := time.Now(), 6*time.Hour
+	alerted := map[string]time.Time{}
+	round := func(name string, all []finding, want bool) {
+		t.Helper()
+		fresh := freshFindings(all, alerted, cd, now)
+		if (len(fresh) == 1) != want {
+			t.Errorf("%s: pushed %+v, want pushed %v", name, fresh, want)
+		}
+		markAlerted(alerted, fresh, now)
+		now = now.Add(30 * time.Minute)
+	}
+	round("first: B", daily(fmt.Sprintf(b, 25)), true)
+	round("B again, more failures", daily(fmt.Sprintf(b, 31)), false)
+	round("C joins", daily(fmt.Sprintf(b, 33), fmt.Sprintf(c, 22)), true)
+	round("B and C again", daily(fmt.Sprintf(c, 23), fmt.Sprintf(b, 34)), false)
+	// Windows: A is alerted by the hour this round, so the alert says B and C,
+	// already pushed; then D joins.
+	win := func(parts ...string) []finding {
+		return withoutDailyBruteforce(daily(parts...), map[string]bool{"203.0.113.9": true})
+	}
+	round("Windows: A by the hour, B and C as before", win(fmt.Sprintf(a, 40), fmt.Sprintf(b, 35), fmt.Sprintf(c, 24)), false)
+	round("Windows: D joins", win(fmt.Sprintf(a, 41), fmt.Sprintf(b, 35), fmt.Sprintf(c, 24), "198.51.100.200: 21 failures in 24h"), true)
+	// Not read as sources: the key alone, as before.
+	odd := riskFindings(tools.SiteProfile{}, []tools.Risk{{Key: dailyBruteforceKey, Severity: "warning", Summary: dailyBruteforceTitle + " 203.0.113.9: 30 failures in 24h (unverified)"}})
+	if coolKey(odd[0]) != dailyBruteforceKey {
+		t.Errorf("unread summary: %q", coolKey(odd[0]))
 	}
 }

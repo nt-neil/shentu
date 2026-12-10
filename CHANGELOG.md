@@ -8,6 +8,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- The daily patrol's alert for repeated failed logins over 24 hours is pushed again within the
+  cooldown when a new source joins it; the same sources, with more failures, are still not. Before,
+  once the alert was pushed, a new source over the threshold waited for the cooldown to end.
 - The daily report says a vulnerability feed it could not reach (MSRC, OSV, the CISA KEV list,
   Amazon Linux's ALAS) by a fixed reason only: a timeout, a failed name lookup, a proxy that could
   not be reached, a refused connection, TLS, or a failed connection. Before, the error was passed

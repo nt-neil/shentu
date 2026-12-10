@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -125,6 +126,7 @@ func withoutDailyBruteforce(all []finding, alerted map[string]bool) []finding {
 			}
 			if ok {
 				f.Summary, f.zh = dailyBruteforceTitle+" "+rest, ""
+				f.cooling = dailyBruteforceCooling(f.Summary)
 			}
 		}
 		out = append(out, f)
@@ -150,6 +152,27 @@ func otherSources(summary string, alerted map[string]bool) (string, bool) {
 		}
 	}
 	return strings.Join(kept, "; "), true
+}
+
+// dailyBruteforceCooling is what the cooldown of the 24-hour alert compares
+// besides its key: its sources, so a source new to it within the cooldown
+// is pushed (S-438-2), and the same sources are not; "" (the key alone, as
+// before) when the summary is not read as sources.
+func dailyBruteforceCooling(summary string) string {
+	body, ok := strings.CutPrefix(summary, dailyBruteforceTitle+" ")
+	if !ok {
+		return ""
+	}
+	var src []string
+	for _, p := range strings.Split(body, "; ") {
+		m := dailyBruteforcePart.FindStringSubmatch(p)
+		if m == nil {
+			return ""
+		}
+		src = append(src, sameAddr(m[1]))
+	}
+	slices.Sort(src)
+	return strings.Join(slices.Compact(src), ",")
 }
 
 // sameAddr is an address as the two counts compare it: the survey has the

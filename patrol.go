@@ -41,7 +41,11 @@ func riskFindings(prof tools.SiteProfile, risks []tools.Risk) []finding {
 	var out []finding
 	for _, r := range risks {
 		if r.Severity != "info" {
-			out = append(out, finding{Key: r.Key, Severity: r.Severity, Summary: r.Summary, cooling: prof.Cooling[r.Key]})
+			cooling := prof.Cooling[r.Key]
+			if r.Key == dailyBruteforceKey {
+				cooling = dailyBruteforceCooling(r.Summary)
+			}
+			out = append(out, finding{Key: r.Key, Severity: r.Severity, Summary: r.Summary, cooling: cooling})
 		}
 	}
 	return out
