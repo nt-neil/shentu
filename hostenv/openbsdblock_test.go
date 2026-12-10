@@ -23,45 +23,42 @@ func TestOpenBSDGatewaysDNS(t *testing.T) {
 }
 
 // O3c: the remote end of every connected TCP socket on port 22, from
-// netstat (both families); listening sockets and other ports are not
-// peers; a TCP line or an address not understood, no header, or netstat
-// failing is an error.
+// fstat -n, IPv6 in full (netstat would cut it); listening sockets, UDP
+// and other ports are not peers; a TCP line or an address not
+// understood, no header, or fstat failing is an error.
 func TestOpenBSDSessionPeers(t *testing.T) {
-	v4 := `Active Internet connections (including servers)
-Proto   Recv-Q Send-Q  Local Address          Foreign Address        TCP-State
-tcp          0      0  10.0.2.15.22           10.0.2.2.42768         ESTABLISHED
-tcp          0      0  10.0.2.15.8080         198.51.100.7.5555      ESTABLISHED
-tcp          0      0  *.22                   *.*                    LISTEN
-Proto   Recv-Q Send-Q  Local Address          Foreign Address
-udp          0      0  10.0.2.15.68           *.*
-`
-	v6 := `Active Internet connections (including servers)
-Proto   Recv-Q Send-Q  Local Address          Foreign Address        TCP-State
-tcp6         0      0  2001:db8::5.22         2001:db8::9.40000      ESTABLISHED
-tcp6         0      0  fe80::5%vio0.22        fe80::9%vio0.40001     TIME_WAIT
-tcp6         0      0  *.22                   *.*                    LISTEN
+	out := `USER     CMD          PID   FD  DEV      INUM        MODE    R/W    SZ|DV
+root     sshd-session 54669    7* internet stream tcp 0xffff800000c0e000 10.0.2.15:22 <-- 10.0.2.2:42768
+ops      sshd-session 54700    7* internet6 stream tcp 0xffff800000c0e100 [2001:db8:1234:5678:9abc:def0:1234:5678]:22 <-- [2001:db8:aaaa:bbbb:cccc:dddd:eeee:ffff]:40000
+root     sshd-session 54701    7* internet6 stream tcp 0xffff800000c0e200 [fe80::5%vio0]:22 <-- [fe80::9%vio0]:40001
+www      my daemon  910    5* internet stream tcp 0xffff800000c0e300 10.0.2.15:8080 <-- 198.51.100.7:5555
+root     sshd        4264    6* internet stream tcp 0xffff800000c0eb80 *:22
+root     sshd        4264    7* internet6 stream tcp 0xffff800000c0e8a0 *:22
+_ntp     ntpd       15859    6* internet dgram udp 10.0.2.15:21509 <-> 198.51.100.7:123
+root     fstat      76988 text  4,5   1840387       100555    r    22424
 `
 	h := openbsdHost()
-	h.cmds[argvKey(netstatInet4Argv)] = CmdResult{Stdout: []byte(v4)}
-	h.cmds[argvKey(netstatInet6Argv)] = CmdResult{Stdout: []byte(v6)}
+	h.cmds[argvKey(fstatArgv)] = CmdResult{Stdout: []byte(out)}
 	got, err := OpenBSDSessionPeers(context.Background(), h, map[int]bool{22: true})
-	if err != nil || len(got) != 3 || !got["10.0.2.2"] || !got["2001:db8::9"] || !got["fe80::9"] {
+	if err != nil || len(got) != 3 || !got["10.0.2.2"] || !got["2001:db8:aaaa:bbbb:cccc:dddd:eeee:ffff"] || !got["fe80::9"] {
 		t.Fatalf("%v %v", got, err)
 	}
+	hdr := "USER     CMD          PID   FD  DEV      INUM        MODE    R/W    SZ|DV\n"
 	for name, o := range map[string]string{
-		"no header":   "tcp 0 0 10.0.2.15.22 10.0.2.2.42768 ESTABLISHED\n",
-		"short line":  "Proto Recv-Q Send-Q Local Foreign State\ntcp 0 0 10.0.2.15.22\n",
-		"bad address": "Proto Recv-Q Send-Q Local Foreign State\ntcp 0 0 10.0.2.15.22 10.0.2.2 ESTABLISHED\n",
+		"no header":      "root sshd-session 54669 7* internet stream tcp 0xffff800000c0e000 10.0.2.15:22 <-- 10.0.2.2:42768\n",
+		"no arrow":       hdr + "root sshd-session 54669 7* internet stream tcp 0xffff800000c0e000 10.0.2.15:22 10.0.2.2:42768\n",
+		"odd arrow":      hdr + "root sshd-session 54669 7* internet stream tcp 0xffff800000c0e000 10.0.2.15:22 ==> 10.0.2.2:42768\n",
+		"bad address":    hdr + "root sshd-session 54669 7* internet stream tcp 0xffff800000c0e000 10.0.2.15:22 <-- 10.0.2.2\n",
+		"v6 unbracketed": hdr + "root sshd-session 54669 7* internet6 stream tcp 0xffff800000c0e000 [2001:db8::5]:22 <-- 2001:db8::9:40000\n",
 	} {
 		h := openbsdHost()
-		h.cmds[argvKey(netstatInet4Argv)] = CmdResult{Stdout: []byte(o)}
-		h.cmds[argvKey(netstatInet6Argv)] = CmdResult{Stdout: []byte(v6)}
+		h.cmds[argvKey(fstatArgv)] = CmdResult{Stdout: []byte(o)}
 		if got, err := OpenBSDSessionPeers(context.Background(), h, map[int]bool{22: true}); err == nil {
 			t.Errorf("%s: %v, no error", name, got)
 		}
 	}
-	h.cmds[argvKey(netstatInet6Argv)] = CmdResult{ExitCode: 1, Stderr: "netstat: x"}
+	h.cmds[argvKey(fstatArgv)] = CmdResult{ExitCode: 1, Stderr: "fstat: x"}
 	if _, err := OpenBSDSessionPeers(context.Background(), h, map[int]bool{22: true}); err == nil {
-		t.Error("netstat failing: no error")
+		t.Error("fstat failing: no error")
 	}
 }

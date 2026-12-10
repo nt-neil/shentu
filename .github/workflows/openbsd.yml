@@ -281,7 +281,7 @@ jobs:
             # what the lockout readers read, for the record
             route -n get default
             route -n get -inet6 default || true
-            netstat -an -f inet | grep -E 'Proto|\.22 '
+            fstat -n | grep -E 'USER|internet.* tcp .*:22 '
             pfctl -s info | grep -q 'Status: Enabled' || { echo "FAIL: pf is not on in a fresh OpenBSD"; exit 1; }
             cp -p /etc/pf.conf pf.conf.before
             stat -f '%Lp %Su' /etc/pf.conf > mode.before
