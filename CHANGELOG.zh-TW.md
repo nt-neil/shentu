@@ -130,7 +130,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - Python：只掃單一檔案時，看不出專案自己有和框架同名的模組（專案裡的 `flask.py`），所以那裡的 `flask.abort(...)` 會當成 Flask 的，和透過這種模組呼叫清理輸入的函式時一樣，用別名時也是（`import flask as fl` 之後的 `fl.abort(...)`、`import markupsafe as m` 之後的 `m.escape(...)`）；掃整個專案時分得出來。
 - FreeBSD 的 `package_vulns` 目前只認得 pkg 2.x 在 FreeBSD 14.5 上的輸出格式，其他格式會回報無法判斷。
 - 錄製主機資料供測試使用時，所有 UUID 形狀的字串都會遮掉，公開的檔名也可能被遮掉。
-- FreeBSD：bot 由 daemon(8) 以 root 執行，和 macOS 的 launchd 一樣；Linux 上由 systemd 以專用使用者（DynamicUser）執行，並套用 systemd 的防護設定。
+- FreeBSD 和 OpenBSD：bot 以 root 執行（daemon(8)、rc.d），和 macOS（launchd）、Linux 相同。Linux 上 systemd 也是用 root 執行它，但只給讀取需要的權限（`CAP_DAC_READ_SEARCH`、`CAP_SYS_PTRACE`；`[bot] interaction` 為 3 或 4 時再加 `CAP_NET_ADMIN`），並套用 `ProtectSystem=strict`；BSD 上沒有這層限制。
 - FreeBSD：不讀 web 伺服器的設定檔，寫到其他位置的 log 不會讀，讀到的也一律不算驗證過。newsyslog 輪替出來的 `auth.log.0.bz2` 不讀。`anchor "shentu"` 加在原有 `/etc/pf.conf` 的最後面，前面如果有 `pass quick` 規則，那個位址仍然會放行。
 - FreeBSD：pf 規則檔本身或所在的任何一層資料夾是 symlink 時不支援：`service install --pf` 會拒絕，什麼都不改；`uninstall --pf` 也不會動這樣的檔案。
 - FreeBSD：`block_ip` 只保護 `route -n get default` 列出的預設閘道；其他 FIB 的閘道，或多路徑路由的其他路徑，不受保護（封鎖只擋來源是閘道本身的封包）。
