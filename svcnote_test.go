@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"context"
 	"strings"
 	"testing"
 )
@@ -20,5 +22,28 @@ func TestUnsupportedServicesNote(t *testing.T) {
 	}
 	if !strings.Contains(unsupportedServices("netbsd").en, "not supported") {
 		t.Error(unsupportedServices("netbsd").en)
+	}
+}
+
+// S-457-1: where setup installs no patrol, step 5 says so and asks nothing
+// (the answer waiting on the input is not read).
+func TestPatrolStepUnsupportedAsksNothing(t *testing.T) {
+	prev := patrolsUnsupported
+	patrolsUnsupported = unsupportedServices("netbsd")
+	defer func() { patrolsUnsupported = prev }()
+	for _, zh := range []bool{false, true} {
+		in := bufio.NewReader(strings.NewReader("y\n"))
+		out := stdoutOf(t, func() { (&wiz{zh: zh}).patrolStep(context.Background(), in, &Config{}) })
+		n := unsupportedServices("netbsd")
+		want := n.en
+		if zh {
+			want = n.zh
+		}
+		if !strings.Contains(out, want) || strings.Contains(out, "30") {
+			t.Errorf("zh %v: %q", zh, out)
+		}
+		if rest, _ := in.ReadString('\n'); rest != "y\n" {
+			t.Errorf("zh %v: the input was read (%q left)", zh, rest)
+		}
 	}
 }

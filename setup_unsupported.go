@@ -39,7 +39,10 @@ func disableBot(context.Context) {}
 
 func restartBot(context.Context, *Config) error { return unsupportedServices(runtime.GOOS) }
 
-func init() { botOffNote = unsupportedServices(runtime.GOOS) }
+func init() {
+	botOffNote = unsupportedServices(runtime.GOOS)
+	patrolsUnsupported = unsupportedServices(runtime.GOOS)
+}
 
 // How the bot is started here: by hand, as no service runs it.
 var (
