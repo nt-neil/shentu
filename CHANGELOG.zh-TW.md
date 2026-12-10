@@ -5,6 +5,10 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- 攻擊偵測：五條特徵不再對寫法和攻擊相近的一般文字告警。以前標題「JavaScript: The Good Parts」、
+  查詢「trade union select committee」、提到 169.254.169.254 的留言、查詢 `time.sleep(1)`，
+  以及「(see note) and size = large」這類文字，都會各命中一條。每一條仍然抓得到攻擊的寫法；
+  各自放掉的寫法，以及特地不改、仍會命中的寫法，寫在[限制文件](docs/attack-detection-limits.zh-TW.md)。
 - 「沒有全部檢查到」登入那一行的原因，改用報告的語言寫：Windows 的 Security 紀錄被清除過（時間改用主機時間並寫出時區，例如 `2026-12-09 16:00:00 UTC+08:00`）、
   符合的事件超過讀取上限，或是 journald 只給不是 root、也不在 systemd-journal 或 adm 群組的使用者看一部分紀錄。
   以前中文報告會照樣顯示英文。其他原因仍保留系統給的原文，中文報告會在前面加上中文說明。

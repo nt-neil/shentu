@@ -8,6 +8,12 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Attack detection: five signatures no longer alert on ordinary text that looked like an attack.
+  A title such as "JavaScript: The Good Parts", a search for "trade union select committee", a
+  comment naming 169.254.169.254, a search for `time.sleep(1)`, and text such as "(see note) and
+  size = large" each hit one before. Each still catches the attack forms; the one form each gives
+  up, and the forms left matching on purpose, are in
+  [the limits document](docs/attack-detection-limits.md#narrowed-to-spare-ordinary-text).
 - The line saying the login check was done only in part gives its reason in the report's language:
   the Windows Security log cleared (with the time, now in the host's time with its offset, as in
   `2026-12-09 16:00:00 UTC+08:00`), more matching events
