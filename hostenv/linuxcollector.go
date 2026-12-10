@@ -349,10 +349,10 @@ func rpmSources(ctx context.Context, src Source, items []Package) string {
 	srcs, bad := ParseRpmSources(res.Stdout)
 	for i := range items {
 		s := srcs[items[i].Name+"\t"+items[i].Arch]
-		if s.Src != "" && s.Src != items[i].Name {
-			items[i].SrcRPM, items[i].SrcRPMVR = s.Src, s.SrcVR
+		if s.Src != items[i].Name {
+			items[i].SrcRPM = s.Src
 		}
-		items[i].Module = s.Module
+		items[i].SrcRPMVR, items[i].Module = s.SrcVR, s.Module
 	}
 	if len(bad) > 0 {
 		listed, more := bad, ""

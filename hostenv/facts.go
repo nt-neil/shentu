@@ -170,8 +170,9 @@ type Package struct {
 	// SrcRPM is the name of rpm's source package when it differs from
 	// Name: Rocky Linux's and SUSE's advisories in OSV name only it.
 	SrcRPM string `json:"src_rpm,omitempty"`
-	// SrcRPMVR is the source rpm's version-release, set with SrcRPM: a
-	// package may have a version of its own (openssh's pam_ssh_agent_auth).
+	// SrcRPMVR is the source rpm's version-release (also when SrcRPM is
+	// the package's own name): a package may have a version of its own
+	// (openssh's pam_ssh_agent_auth), and an epoch (perl 4, perl-Errno 0).
 	SrcRPMVR string `json:"src_rpm_vr,omitempty"`
 	// Module is the rpm's module stream (name:stream, from MODULARITYLABEL):
 	// Red Hat's advisories of a module apply to its stream only.

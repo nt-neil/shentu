@@ -61,6 +61,7 @@
         },
         {
           "name": "filesystem",
+          "src_rpm_vr": "3.8-6.el8",
           "version": "0:3.8-6.el8",
           "arch": "x86_64"
         },
@@ -73,6 +74,7 @@
         },
         {
           "name": "basesystem",
+          "src_rpm_vr": "11-5.el8",
           "version": "0:11-5.el8",
           "arch": "noarch"
         },
@@ -85,6 +87,7 @@
         },
         {
           "name": "pcre2",
+          "src_rpm_vr": "10.32-4.el8_10",
           "version": "0:10.32-4.el8_10",
           "arch": "x86_64"
         },
@@ -104,11 +107,13 @@
         },
         {
           "name": "bash",
+          "src_rpm_vr": "4.4.20-6.el8_10",
           "version": "0:4.4.20-6.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "zlib",
+          "src_rpm_vr": "1.2.11-25.el8",
           "version": "0:1.2.11-25.el8",
           "arch": "x86_64"
         },
@@ -121,6 +126,7 @@
         },
         {
           "name": "libgpg-error",
+          "src_rpm_vr": "1.31-1.el8",
           "version": "0:1.31-1.el8",
           "arch": "x86_64"
         },
@@ -140,31 +146,37 @@
         },
         {
           "name": "popt",
+          "src_rpm_vr": "1.18-1.el8",
           "version": "0:1.18-1.el8",
           "arch": "x86_64"
         },
         {
           "name": "libxml2",
+          "src_rpm_vr": "2.9.7-21.el8_10.10",
           "version": "0:2.9.7-21.el8_10.10",
           "arch": "x86_64"
         },
         {
           "name": "json-c",
+          "src_rpm_vr": "0.13.1-3.el8",
           "version": "0:0.13.1-3.el8",
           "arch": "x86_64"
         },
         {
           "name": "libffi",
+          "src_rpm_vr": "3.1-24.el8",
           "version": "0:3.1-24.el8",
           "arch": "x86_64"
         },
         {
           "name": "readline",
+          "src_rpm_vr": "7.0-10.el8",
           "version": "0:7.0-10.el8",
           "arch": "x86_64"
         },
         {
           "name": "gmp",
+          "src_rpm_vr": "6.1.2-11.el8",
           "version": "1:6.1.2-11.el8",
           "arch": "x86_64"
         },
@@ -177,21 +189,25 @@
         },
         {
           "name": "p11-kit",
+          "src_rpm_vr": "0.23.22-2.el8",
           "version": "0:0.23.22-2.el8",
           "arch": "x86_64"
         },
         {
           "name": "libunistring",
+          "src_rpm_vr": "0.9.9-3.el8",
           "version": "0:0.9.9-3.el8",
           "arch": "x86_64"
         },
         {
           "name": "libgcrypt",
+          "src_rpm_vr": "1.8.5-8.el8_10",
           "version": "0:1.8.5-8.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "dmidecode",
+          "src_rpm_vr": "3.5-1.el8",
           "version": "1:3.5-1.el8",
           "arch": "x86_64"
         },
@@ -204,6 +220,7 @@
         },
         {
           "name": "libassuan",
+          "src_rpm_vr": "2.5.1-3.el8",
           "version": "0:2.5.1-3.el8",
           "arch": "x86_64"
         },
@@ -237,6 +254,7 @@
         },
         {
           "name": "grep",
+          "src_rpm_vr": "3.1-6.el8",
           "version": "0:3.1-6.el8",
           "arch": "x86_64"
         },
@@ -263,36 +281,43 @@
         },
         {
           "name": "cracklib",
+          "src_rpm_vr": "2.9.6-15.el8",
           "version": "0:2.9.6-15.el8",
           "arch": "x86_64"
         },
         {
           "name": "which",
+          "src_rpm_vr": "2.21-21.el8_10",
           "version": "0:2.21-21.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "libsemanage",
+          "src_rpm_vr": "2.9-12.el8_10",
           "version": "0:2.9-12.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "libutempter",
+          "src_rpm_vr": "1.1.6-14.el8",
           "version": "0:1.1.6-14.el8",
           "arch": "x86_64"
         },
         {
           "name": "mpfr",
+          "src_rpm_vr": "3.1.6-1.el8",
           "version": "0:3.1.6-1.el8",
           "arch": "x86_64"
         },
         {
           "name": "libcomps",
+          "src_rpm_vr": "0.1.18-1.el8",
           "version": "0:0.1.18-1.el8",
           "arch": "x86_64"
         },
         {
           "name": "acl",
+          "src_rpm_vr": "2.4.0-1.el8_10",
           "version": "0:2.4.0-1.el8_10",
           "arch": "x86_64"
         },
@@ -305,16 +330,19 @@
         },
         {
           "name": "libseccomp",
+          "src_rpm_vr": "2.5.2-1.el8",
           "version": "0:2.5.2-1.el8",
           "arch": "x86_64"
         },
         {
           "name": "gawk",
+          "src_rpm_vr": "4.2.1-5.el8_10",
           "version": "0:4.2.1-5.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "libnsl2",
+          "src_rpm_vr": "1.2.0-2.20180605git4a062cf.el8",
           "version": "0:1.2.0-2.20180605git4a062cf.el8",
           "arch": "x86_64"
         },
@@ -327,6 +355,7 @@
         },
         {
           "name": "crypto-policies",
+          "src_rpm_vr": "20230731-1.git3177e06.el8",
           "version": "0:20230731-1.git3177e06.el8",
           "arch": "noarch"
         },
@@ -346,6 +375,7 @@
         },
         {
           "name": "libpwquality",
+          "src_rpm_vr": "1.4.4-6.el8",
           "version": "0:1.4.4-6.el8",
           "arch": "x86_64"
         },
@@ -365,36 +395,43 @@
         },
         {
           "name": "glib2",
+          "src_rpm_vr": "2.56.4-179.el8_10",
           "version": "0:2.56.4-179.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "librhsm",
+          "src_rpm_vr": "0.0.3-5.el8",
           "version": "0:0.0.3-5.el8",
           "arch": "x86_64"
         },
         {
           "name": "dbus-glib",
+          "src_rpm_vr": "0.110-2.el8",
           "version": "0:0.110-2.el8",
           "arch": "x86_64"
         },
         {
           "name": "gobject-introspection",
+          "src_rpm_vr": "1.56.1-3.el8_10",
           "version": "0:1.56.1-3.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "virt-what",
+          "src_rpm_vr": "1.25-4.el8",
           "version": "0:1.25-4.el8",
           "arch": "x86_64"
         },
         {
           "name": "openldap",
+          "src_rpm_vr": "2.4.46-21.el8_10",
           "version": "0:2.4.46-21.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "passwd",
+          "src_rpm_vr": "0.80-4.el8",
           "version": "0:0.80-4.el8",
           "arch": "x86_64"
         },
@@ -477,26 +514,31 @@
         },
         {
           "name": "systemd",
+          "src_rpm_vr": "239-82.el8_10.21",
           "version": "0:239-82.el8_10.21",
           "arch": "x86_64"
         },
         {
           "name": "libarchive",
+          "src_rpm_vr": "3.3.3-7.el8_10",
           "version": "0:3.3.3-7.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "ima-evm-utils",
+          "src_rpm_vr": "1.3.2-12.el8",
           "version": "0:1.3.2-12.el8",
           "arch": "x86_64"
         },
         {
           "name": "npth",
+          "src_rpm_vr": "1.5-4.el8",
           "version": "0:1.5-4.el8",
           "arch": "x86_64"
         },
         {
           "name": "gpgme",
+          "src_rpm_vr": "1.13.1-12.el8",
           "version": "0:1.13.1-12.el8",
           "arch": "x86_64"
         },
@@ -523,16 +565,19 @@
         },
         {
           "name": "rpm",
+          "src_rpm_vr": "4.14.3-34.el8_10",
           "version": "0:4.14.3-34.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "libmodulemd",
+          "src_rpm_vr": "2.13.0-2.el8_10",
           "version": "0:2.13.0-2.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "libdnf",
+          "src_rpm_vr": "0.63.0-21.el8_10",
           "version": "0:0.63.0-21.el8_10",
           "arch": "x86_64"
         },
@@ -573,6 +618,7 @@
         },
         {
           "name": "subscription-manager",
+          "src_rpm_vr": "1.28.44-1.el8_10",
           "version": "0:1.28.44-1.el8_10",
           "arch": "x86_64"
         },
@@ -585,11 +631,13 @@
         },
         {
           "name": "tar",
+          "src_rpm_vr": "1.30-13.el8_10",
           "version": "2:1.30-13.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "rootfiles",
+          "src_rpm_vr": "8.1-22.el8",
           "version": "0:8.1-22.el8",
           "arch": "noarch"
         },
@@ -611,12 +659,14 @@
         },
         {
           "name": "nodejs",
+          "src_rpm_vr": "20.20.2-1.module+el8.10.0+24197+1602b452",
           "module": "nodejs:20",
           "version": "1:20.20.2-1.module+el8.10.0+24197+1602b452",
           "arch": "x86_64"
         },
         {
           "name": "redhat-release",
+          "src_rpm_vr": "8.10-0.3.el8",
           "version": "0:8.10-0.3.el8",
           "arch": "x86_64"
         },
@@ -627,11 +677,13 @@
         },
         {
           "name": "setup",
+          "src_rpm_vr": "2.12.2-9.el8",
           "version": "0:2.12.2-9.el8",
           "arch": "noarch"
         },
         {
           "name": "tzdata",
+          "src_rpm_vr": "2026f-1.el8_10",
           "version": "0:2026f-1.el8_10",
           "arch": "noarch"
         },
@@ -644,6 +696,7 @@
         },
         {
           "name": "subscription-manager-rhsm-certificates",
+          "src_rpm_vr": "20220623-1.el8",
           "version": "0:20220623-1.el8",
           "arch": "noarch"
         },
@@ -656,6 +709,7 @@
         },
         {
           "name": "libselinux",
+          "src_rpm_vr": "2.9-11.el8_10",
           "version": "0:2.9-11.el8_10",
           "arch": "x86_64"
         },
@@ -668,11 +722,13 @@
         },
         {
           "name": "glibc",
+          "src_rpm_vr": "2.28-251.el8_10.55",
           "version": "0:2.28-251.el8_10.55",
           "arch": "x86_64"
         },
         {
           "name": "libsepol",
+          "src_rpm_vr": "2.9-3.el8",
           "version": "0:2.9-3.el8",
           "arch": "x86_64"
         },
@@ -699,11 +755,13 @@
         },
         {
           "name": "libcap",
+          "src_rpm_vr": "2.48-6.el8_10.1",
           "version": "0:2.48-6.el8_10.1",
           "arch": "x86_64"
         },
         {
           "name": "libxcrypt",
+          "src_rpm_vr": "4.1.1-6.el8",
           "version": "0:4.1.1-6.el8",
           "arch": "x86_64"
         },
@@ -716,6 +774,7 @@
         },
         {
           "name": "expat",
+          "src_rpm_vr": "2.5.0-10.el8_10",
           "version": "0:2.5.0-10.el8_10",
           "arch": "x86_64"
         },
@@ -735,6 +794,7 @@
         },
         {
           "name": "sed",
+          "src_rpm_vr": "4.5-5.el8_10",
           "version": "0:4.5-5.el8_10",
           "arch": "x86_64"
         },
@@ -754,11 +814,13 @@
         },
         {
           "name": "chkconfig",
+          "src_rpm_vr": "1.19.2-1.el8",
           "version": "0:1.19.2-1.el8",
           "arch": "x86_64"
         },
         {
           "name": "libidn2",
+          "src_rpm_vr": "2.2.0-1.el8",
           "version": "0:2.2.0-1.el8",
           "arch": "x86_64"
         },
@@ -771,6 +833,7 @@
         },
         {
           "name": "libcap-ng",
+          "src_rpm_vr": "0.7.11-1.el8",
           "version": "0:0.7.11-1.el8",
           "arch": "x86_64"
         },
@@ -804,11 +867,13 @@
         },
         {
           "name": "libtasn1",
+          "src_rpm_vr": "4.13-6.el8_10",
           "version": "0:4.13-6.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "pcre",
+          "src_rpm_vr": "8.42-6.el8",
           "version": "0:8.42-6.el8",
           "arch": "x86_64"
         },
@@ -821,16 +886,19 @@
         },
         {
           "name": "ca-certificates",
+          "src_rpm_vr": "2026.2.92_v9.0.319-81.3.el8_10",
           "version": "0:2026.2.92_v9.0.319-81.3.el8_10",
           "arch": "noarch"
         },
         {
           "name": "libusbx",
+          "src_rpm_vr": "1.0.30-1.el8_10",
           "version": "0:1.0.30-1.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "gzip",
+          "src_rpm_vr": "1.9-15.el8_10",
           "version": "0:1.9-15.el8_10",
           "arch": "x86_64"
         },
@@ -843,51 +911,61 @@
         },
         {
           "name": "gdbm",
+          "src_rpm_vr": "1.18-2.el8",
           "version": "1:1.18-2.el8",
           "arch": "x86_64"
         },
         {
           "name": "shadow-utils",
+          "src_rpm_vr": "4.6-23.el8_10",
           "version": "2:4.6-23.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "libpsl",
+          "src_rpm_vr": "0.20.2-6.el8",
           "version": "0:0.20.2-6.el8",
           "arch": "x86_64"
         },
         {
           "name": "nettle",
+          "src_rpm_vr": "3.4.1-7.el8",
           "version": "0:3.4.1-7.el8",
           "arch": "x86_64"
         },
         {
           "name": "libksba",
+          "src_rpm_vr": "1.3.5-9.el8_7",
           "version": "0:1.3.5-9.el8_7",
           "arch": "x86_64"
         },
         {
           "name": "brotli",
+          "src_rpm_vr": "1.0.6-5.el8_10",
           "version": "0:1.0.6-5.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "libnl3",
+          "src_rpm_vr": "3.7.0-1.el8",
           "version": "0:3.7.0-1.el8",
           "arch": "x86_64"
         },
         {
           "name": "libsigsegv",
+          "src_rpm_vr": "2.11-5.el8",
           "version": "0:2.11-5.el8",
           "arch": "x86_64"
         },
         {
           "name": "libverto",
+          "src_rpm_vr": "0.3.2-2.el8",
           "version": "0:0.3.2-2.el8",
           "arch": "x86_64"
         },
         {
           "name": "libtirpc",
+          "src_rpm_vr": "1.1.4-12.el8_10",
           "version": "0:1.1.4-12.el8_10",
           "arch": "x86_64"
         },
@@ -914,26 +992,31 @@
         },
         {
           "name": "libdb",
+          "src_rpm_vr": "5.3.28-42.el8_4",
           "version": "0:5.3.28-42.el8_4",
           "arch": "x86_64"
         },
         {
           "name": "pam",
+          "src_rpm_vr": "1.3.1-40.el8_10",
           "version": "0:1.3.1-40.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "util-linux",
+          "src_rpm_vr": "2.32.1-50.el8_10",
           "version": "0:2.32.1-50.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "gnutls",
+          "src_rpm_vr": "3.6.16-8.el8_10.6",
           "version": "0:3.6.16-8.el8_10.6",
           "arch": "x86_64"
         },
         {
           "name": "json-glib",
+          "src_rpm_vr": "1.4.4-2.el8_10",
           "version": "0:1.4.4-2.el8_10",
           "arch": "x86_64"
         },
@@ -967,11 +1050,13 @@
         },
         {
           "name": "libuser",
+          "src_rpm_vr": "0.62-26.el8_10",
           "version": "0:0.62-26.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "usermode",
+          "src_rpm_vr": "1.113-2.el8",
           "version": "0:1.113-2.el8",
           "arch": "x86_64"
         },
@@ -1054,21 +1139,25 @@
         },
         {
           "name": "dbus",
+          "src_rpm_vr": "1.12.8-28.el8_10",
           "version": "1:1.12.8-28.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "tpm2-tss",
+          "src_rpm_vr": "2.3.2-6.el8",
           "version": "0:2.3.2-6.el8",
           "arch": "x86_64"
         },
         {
           "name": "libyaml",
+          "src_rpm_vr": "0.1.7-5.el8",
           "version": "0:0.1.7-5.el8",
           "arch": "x86_64"
         },
         {
           "name": "gnupg2",
+          "src_rpm_vr": "2.2.20-4.el8_10",
           "version": "0:2.2.20-4.el8_10",
           "arch": "x86_64"
         },
@@ -1081,16 +1170,19 @@
         },
         {
           "name": "libssh",
+          "src_rpm_vr": "0.9.6-17.el8_10",
           "version": "0:0.9.6-17.el8_10",
           "arch": "x86_64"
         },
         {
           "name": "librepo",
+          "src_rpm_vr": "1.14.2-5.el8",
           "version": "0:1.14.2-5.el8",
           "arch": "x86_64"
         },
         {
           "name": "curl",
+          "src_rpm_vr": "7.61.1-34.el8_10.21",
           "version": "0:7.61.1-34.el8_10.21",
           "arch": "x86_64"
         },
@@ -1103,6 +1195,7 @@
         },
         {
           "name": "libsolv",
+          "src_rpm_vr": "0.7.20-7.el8_10",
           "version": "0:0.7.20-7.el8_10",
           "arch": "x86_64"
         },
@@ -1136,6 +1229,7 @@
         },
         {
           "name": "dnf",
+          "src_rpm_vr": "4.7.0-21.el8_10",
           "version": "0:4.7.0-21.el8_10",
           "arch": "noarch"
         },
@@ -1155,6 +1249,7 @@
         },
         {
           "name": "findutils",
+          "src_rpm_vr": "4.6.0-24.el8_10",
           "version": "1:4.6.0-24.el8_10",
           "arch": "x86_64"
         },
@@ -1174,6 +1269,7 @@
         },
         {
           "name": "openssl",
+          "src_rpm_vr": "1.1.1k-19.el8_10",
           "version": "1:1.1.1k-19.el8_10",
           "arch": "x86_64"
         },
