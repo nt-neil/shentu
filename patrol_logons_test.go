@@ -224,7 +224,7 @@ func TestDailyBruteforceCooldownSources(t *testing.T) {
 		if (len(fresh) == 1) != want {
 			t.Errorf("%s: pushed %+v, want pushed %v", name, fresh, want)
 		}
-		markAlerted(alerted, fresh, cd, now)
+		markAlerted(alerted, all, fresh, cd, now)
 		now = now.Add(30 * time.Minute)
 	}
 	round("first: B", daily(fmt.Sprintf(b, 25)), true)
@@ -264,7 +264,7 @@ func TestDailyBruteforceCooldownPerSource(t *testing.T) {
 		if (len(fresh) == 1) != want {
 			t.Errorf("%s: pushed %+v, want pushed %v", name, fresh, want)
 		}
-		markAlerted(alerted, fresh, cd, now)
+		markAlerted(alerted, all, fresh, cd, now)
 		now = now.Add(time.Hour)
 	}
 	// Linux: B leaves the 24-hour window, A is left.
@@ -299,7 +299,7 @@ func TestDailyBruteforceSourceMarksPruned(t *testing.T) {
 			parts = append(parts, fmt.Sprintf("10.%d.%d.%d: 30 failures in 24h", h/256, h%256, i))
 		}
 		f := riskFindings(tools.SiteProfile{}, []tools.Risk{{Key: dailyBruteforceKey, Severity: "warning", Summary: dailyBruteforceTitle + " " + strings.Join(parts, "; ")}})
-		markAlerted(alerted, freshFindings(f, alerted, cd, now), cd, now)
+		markAlerted(alerted, f, freshFindings(f, alerted, cd, now), cd, now)
 		n := 0
 		for k, t0 := range alerted {
 			if strings.HasPrefix(k, dailyBruteforceKey+"#") {
@@ -325,5 +325,64 @@ func TestDailyBruteforceSourceMarksPruned(t *testing.T) {
 		if _, ok := alerted[fmt.Sprintf("%s#10.%d.%d.%d", dailyBruteforceKey, h/256, h%256, i)]; !ok {
 			t.Fatalf("last hour's source %d dropped", i)
 		}
+	}
+}
+
+// N-456-3: one round over maxSourceMarks keeps every source it marked, so
+// they are not pushed again. A 24-hour window: 300 new sources an hour for
+// the first 24 hours (7200 at most in a round), then none; each round says
+// the sources of the last 24 hours. Every round with a new source is pushed,
+// none without.
+func TestDailyBruteforceCapKeepsThisRound(t *testing.T) {
+	now, cd := time.Now(), 24*time.Hour
+	alerted := map[string]time.Time{}
+	src := func(h, i int) string { return fmt.Sprintf("10.0.%d.%d", h, i) }
+	for h := 0; h < 72; h++ {
+		var parts []string
+		for s := max(0, h-23); s <= min(h, 23); s++ {
+			for i := 0; i < 300; i++ {
+				parts = append(parts, src(s, i)+": 30 failures in 24h")
+			}
+		}
+		if len(parts) == 0 {
+			break
+		}
+		f := riskFindings(tools.SiteProfile{}, []tools.Risk{{Key: dailyBruteforceKey, Severity: "warning", Summary: dailyBruteforceTitle + " " + strings.Join(parts, "; ")}})
+		fresh := freshFindings(f, alerted, cd, now)
+		if want := h < 24; (len(fresh) == 1) != want {
+			t.Fatalf("hour %d (%d sources): pushed %v, want %v", h, len(parts), len(fresh) == 1, want)
+		}
+		markAlerted(alerted, f, fresh, cd, now)
+		n := 0
+		for k, t0 := range alerted {
+			if strings.HasPrefix(k, dailyBruteforceKey+"#") {
+				n++
+				if now.Sub(t0) >= cd {
+					t.Fatalf("hour %d: %s past the cooldown kept", h, k)
+				}
+			}
+		}
+		if n > max(maxSourceMarks, len(parts)) {
+			t.Fatalf("hour %d: %d per-source keys, %d this round, cap %d", h, n, len(parts), maxSourceMarks)
+		}
+		now = now.Add(time.Hour)
+	}
+}
+
+// S-456-1: the alert's key alone (a release before per-source keys, or a
+// summary not read as sources) goes past the cooldown; within it, it stays.
+func TestDailyBruteforceBareKeyPruned(t *testing.T) {
+	now, cd := time.Now(), 24*time.Hour
+	alerted := map[string]time.Time{dailyBruteforceKey: now.Add(-time.Hour), dailyBruteforceKey + "x": now.Add(-90 * cd)}
+	markAlerted(alerted, nil, nil, cd, now)
+	if _, ok := alerted[dailyBruteforceKey]; !ok {
+		t.Error("the key alone, within the cooldown, was dropped")
+	}
+	markAlerted(alerted, nil, nil, cd, now.Add(cd))
+	if _, ok := alerted[dailyBruteforceKey]; ok {
+		t.Error("the key alone, past the cooldown, was kept")
+	}
+	if _, ok := alerted[dailyBruteforceKey+"x"]; !ok {
+		t.Error("another key starting with it was dropped")
 	}
 }

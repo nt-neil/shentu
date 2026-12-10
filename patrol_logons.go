@@ -180,9 +180,15 @@ const maxSourceMarks = 4096
 
 // pruneSourceMarks drops the 24-hour alert's per-source keys (Key#source)
 // past cooldown, which freshFindings no longer reads, then the oldest past
-// maxSourceMarks. No other key is touched: one not known to be the 24-hour
+// maxSourceMarks, never one of current, this round's (N-456-3: those are
+// bounded by the 24-hour window; dropped, they would be pushed again). The alert's key alone (a summary not read
+// as sources, or a release before per-source keys) goes past cooldown too
+// (S-456-1). No other key is touched: one not known to be the 24-hour
 // alert's is kept.
-func pruneSourceMarks(alerted map[string]time.Time, cooldown time.Duration, now time.Time) {
+func pruneSourceMarks(alerted map[string]time.Time, current map[string]bool, cooldown time.Duration, now time.Time) {
+	if t, ok := alerted[dailyBruteforceKey]; ok && now.Sub(t) >= cooldown {
+		delete(alerted, dailyBruteforceKey)
+	}
 	var keys []string
 	for k, t := range alerted {
 		if !strings.HasPrefix(k, dailyBruteforceKey+"#") {
@@ -192,18 +198,27 @@ func pruneSourceMarks(alerted map[string]time.Time, cooldown time.Duration, now 
 			delete(alerted, k)
 			continue
 		}
-		keys = append(keys, k)
+		if !current[k] {
+			keys = append(keys, k)
+		}
 	}
-	if len(keys) <= maxSourceMarks {
+	n := 0
+	for k := range alerted {
+		if strings.HasPrefix(k, dailyBruteforceKey+"#") {
+			n++
+		}
+	}
+	if n <= maxSourceMarks {
 		return
 	}
+	drop := min(len(keys), n-maxSourceMarks)
 	slices.SortFunc(keys, func(a, b string) int {
 		if c := alerted[a].Compare(alerted[b]); c != 0 {
 			return c
 		}
 		return strings.Compare(a, b)
 	})
-	for _, k := range keys[:len(keys)-maxSourceMarks] {
+	for _, k := range keys[:drop] {
 		delete(alerted, k)
 	}
 }

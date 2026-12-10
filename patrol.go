@@ -68,15 +68,22 @@ func freshFindings(all []finding, alerted map[string]time.Time, cooldown time.Du
 
 // markAlerted records the findings sent, by coolKeys: what freshFindings
 // reads on the next patrol. The 24-hour alert's per-source keys past
-// cooldown are dropped, the oldest past maxSourceMarks too (N-456-2);
+// cooldown are dropped, the oldest past maxSourceMarks too (N-456-2) but
+// none of a source in this round's findings (all, sent or not: N-456-3);
 // every other key is kept as it is.
-func markAlerted(alerted map[string]time.Time, sent []finding, cooldown time.Duration, now time.Time) {
+func markAlerted(alerted map[string]time.Time, all, sent []finding, cooldown time.Duration, now time.Time) {
 	for _, f := range sent {
 		for _, k := range coolKeys(f) {
 			alerted[k] = now
 		}
 	}
-	pruneSourceMarks(alerted, cooldown, now)
+	current := map[string]bool{}
+	for _, f := range all {
+		for _, k := range coolKeys(f) {
+			current[k] = true
+		}
+	}
+	pruneSourceMarks(alerted, current, cooldown, now)
 }
 
 // coolKeys are the keys f's cooldown reads: the 24-hour alert's one per
@@ -865,7 +872,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 	if carry != "" {
 		clearCarryOver(cfg.StateDir) // said in this report
 	}
-	markAlerted(st.Alerted, fresh, dur(cfg.Patrol.Cooldown), time.Now())
+	markAlerted(st.Alerted, all, fresh, dur(cfg.Patrol.Cooldown), time.Now())
 	return st.save(cfg.StateDir)
 }
 
