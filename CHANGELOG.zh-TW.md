@@ -5,6 +5,9 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- 「沒有全部檢查到」登入那一行的原因，改用報告的語言寫：Windows 的 Security 紀錄被清除過（時間改用主機時間並寫出時區，例如 `2026-12-09 16:00:00 UTC+08:00`）、
+  符合的事件超過讀取上限，或是 journald 只給不是 root、也不在 systemd-journal 或 adm 群組的使用者看一部分紀錄。
+  以前中文報告會照樣顯示英文。其他原因仍保留系統給的原文，中文報告會在前面加上中文說明。
 - Windows：CVE-2026-142748（IIS 上以 .NET Framework 執行的 ASP.NET，12 月公布，攻擊程式已經公開）
   會在每日巡檢告警，一律是 critical，條件是伺服器有 IIS 和它的 ASP.NET 角色服務（.NET Framework 4.x 或 3.5 的都算）：裝了 .NET Framework
   4.8.1、還沒裝 KB5137284 的 Windows Server 2022，會收到告警，寫明攻擊程式已經公開，以及要安裝的 KB5137284。
