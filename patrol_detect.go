@@ -181,9 +181,10 @@ var (
 
 // detectOn: attack detection reads this OS's web logs (Linux: nginx and
 // Apache; Windows: IIS; macOS: Homebrew's nginx and Apache, unverified;
-// FreeBSD: the packages' default nginx and Apache logs, unverified).
+// FreeBSD: the packages' default nginx and Apache logs, unverified;
+// OpenBSD: httpd's or the nginx package's default logs, unverified).
 func detectOn(goos string) bool {
-	return goos == "linux" || goos == "windows" || goos == "darwin" || goos == "freebsd"
+	return goos == "linux" || goos == "windows" || goos == "darwin" || goos == "freebsd" || goos == "openbsd"
 }
 
 // detectSourcesFor is where an OS's web logs are listed.
@@ -195,6 +196,8 @@ func detectSourcesFor(goos string) detect.Sources {
 		return hostenv.DarwinCollector{}
 	case "freebsd":
 		return hostenv.FreeBSDCollector{}
+	case "openbsd":
+		return hostenv.OpenBSDCollector{}
 	}
 	return hostenv.LinuxCollector{}
 }
@@ -613,7 +616,7 @@ func detectSection(s detectSummary, zh bool) string {
 // round's notices.
 func detectCommand(ctx context.Context, cfg *Config, since time.Duration, asJSON bool, out io.Writer) error {
 	if !detectOn(detectOS) {
-		return errors.New("attack detection reads Linux web logs (nginx, Apache), Windows IIS logs, Homebrew's nginx and Apache logs on macOS and the default nginx and Apache logs on FreeBSD; this host is " + detectOS)
+		return errors.New("attack detection reads Linux web logs (nginx, Apache), Windows IIS logs, Homebrew's nginx and Apache logs on macOS, the default nginx and Apache logs on FreeBSD and the default httpd and nginx logs on OpenBSD; this host is " + detectOS)
 	}
 	now := time.Now()
 	surface, roots, notes := loadSurface(cfg.StateDir, now)
