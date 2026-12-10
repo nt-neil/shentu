@@ -301,6 +301,7 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 	for i := range items {
 		p := &items[i]
 		p.Name, p.Source, p.SrcRPM, p.Version, p.Arch = MaskSecrets(p.Name), MaskSecrets(p.Source), MaskSecrets(p.SrcRPM), MaskSecrets(p.Version), MaskSecrets(p.Arch)
+		p.SrcRPMVR = MaskSecrets(p.SrcRPMVR)
 		p.Origin = MaskSecrets(p.Origin)
 	}
 	for i := range set.NotChecked {
@@ -329,8 +330,8 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 	return OK(set), apkOwned
 }
 
-// rpmSources sets each item's SrcRPM where it differs from its name, and
-// says why none was read ("" when they were).
+// rpmSources sets each item's SrcRPM and SrcRPMVR where its source differs
+// from its name, and says why some or none were read ("" when all were).
 func rpmSources(ctx context.Context, src Source, items []Package) string {
 	res, err := RunUnmasked(ctx, src, rpmSourceArgv)
 	switch {
@@ -339,11 +340,18 @@ func rpmSources(ctx context.Context, src Source, items []Package) string {
 	case res.ExitCode != 0:
 		return fmt.Sprintf("rpm exit %d: %s", res.ExitCode, MaskSecrets(firstLine(res.Stderr)))
 	}
-	srcs := ParseRpmSources(res.Stdout)
+	srcs, bad := ParseRpmSources(res.Stdout)
 	for i := range items {
-		if n := srcs[items[i].Name+"\t"+items[i].Arch]; n != "" && n != items[i].Name {
-			items[i].SrcRPM = n
+		if s := srcs[items[i].Name+"\t"+items[i].Arch]; s.Src != "" && s.Src != items[i].Name {
+			items[i].SrcRPM, items[i].SrcRPMVR = s.Src, s.SrcVR
 		}
+	}
+	if len(bad) > 0 {
+		listed, more := bad, ""
+		if len(listed) > maxHalfListed {
+			listed, more = listed[:maxHalfListed], fmt.Sprintf(", and %d more", len(bad)-maxHalfListed)
+		}
+		return MaskSecrets(fmt.Sprintf("the source rpm of %d package(s) is not name-version-release.src.rpm: %s%s", len(bad), strings.Join(listed, ", "), more))
 	}
 	return ""
 }

@@ -227,39 +227,51 @@ func ParseDpkgQueryStates(b []byte) (pkgs []Package, other, half []string) {
 // package list's (RpmQueryFormat) recordings stay as they are.
 const RpmSourceFormat = "%{NAME}\t%{ARCH}\t%{SOURCERPM}\n"
 
-// ParseRpmSources is name<TAB>arch to the source package's name, from
-// RpmSourceFormat's output; a SOURCERPM not of the form
-// <name>-<version>-<release>.src.rpm (gpg-pubkey's "(none)") is left out.
-func ParseRpmSources(b []byte) map[string]string {
-	out := map[string]string{}
+// RpmSource is a package's source rpm: its name and version-release (from
+// the file name; the epoch is not in it, and is the package's own).
+type RpmSource struct{ Src, SrcVR string }
+
+// ParseRpmSources is name<TAB>arch to the source rpm, from RpmSourceFormat's
+// output. bad names the packages whose SOURCERPM is not of the form
+// <name>-<version>-<release>.src.rpm (gpg-pubkey's "(none)" is not one).
+func ParseRpmSources(b []byte) (out map[string]RpmSource, bad []string) {
+	out = map[string]RpmSource{}
 	for _, l := range strings.Split(string(b), "\n") {
 		f := strings.Split(l, "\t")
 		if len(f) != 3 || f[0] == "" {
 			continue
 		}
-		if n := srpmName(f[2]); n != "" {
-			out[f[0]+"\t"+f[1]] = n
+		if f[2] == "(none)" || f[2] == "" {
+			continue
 		}
+		n, vr := srpmSplit(f[2])
+		if n == "" {
+			bad = append(bad, f[0])
+			continue
+		}
+		out[f[0]+"\t"+f[1]] = RpmSource{Src: n, SrcVR: vr}
 	}
-	return out
+	return out, bad
 }
 
-// srpmName is <name> of <name>-<version>-<release>.src.rpm (or .nosrc.rpm).
-func srpmName(s string) string {
+// srpmSplit is <name> and <version>-<release> of
+// <name>-<version>-<release>.src.rpm (or .nosrc.rpm); "" when not of it.
+func srpmSplit(s string) (name, vr string) {
 	s, ok := strings.CutSuffix(s, ".src.rpm")
 	if !ok {
 		if s, ok = strings.CutSuffix(s, ".nosrc.rpm"); !ok {
-			return ""
+			return "", ""
 		}
 	}
-	for range 2 {
-		i := strings.LastIndexByte(s, '-')
-		if i <= 0 {
-			return ""
-		}
-		s = s[:i]
+	r := strings.LastIndexByte(s, '-')
+	if r <= 0 || r == len(s)-1 {
+		return "", ""
 	}
-	return s
+	v := strings.LastIndexByte(s[:r], '-')
+	if v <= 0 || v == r-1 {
+		return "", ""
+	}
+	return s[:v], s[v+1:]
 }
 
 // RpmQueryFormat is the --qf argument the Linux collector passes to rpm -qa.
