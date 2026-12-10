@@ -82,7 +82,12 @@ func TestLibraryModeKeepsProjectModes(t *testing.T) {
 	scan := func(e *Engine, pr *Project) string {
 		var out []string
 		for _, p := range paths {
-			for _, f := range auditPath(t, e, pr, p, []byte(files[p])) {
+			// the pass that follows calls through the project, where its summaries are kept
+			part, err := pr.ScanCallsPart(p, []byte(files[p]), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range part.Found {
 				out = append(out, fmt.Sprintf("%s %s:%d", f.RuleID, f.Path, f.Line))
 			}
 		}
