@@ -37,55 +37,174 @@ const openbsdLogWhy = "the web servers' processes are not judged on OpenBSD, so 
 // guessed at.
 const httpdConfMax = 1 << 20
 
-// uncomment is a line of httpd.conf without its comment: from a # that is
-// not between quotes to the end (N-443-1).
-func uncomment(l string) string {
-	quoted := false
-	for i, c := range l {
-		switch {
-		case c == '"':
-			quoted = !quoted
-		case c == '#' && !quoted:
-			return l[:i]
-		}
-	}
-	return l
+// httpdTok is a word of httpd.conf: quoted (its quotes off), a bare word,
+// or one of { } ; and "\n" (a statement ends at ; or a line's end).
+type httpdTok struct {
+	text   string
+	quoted bool
 }
 
-// httpdStyle is the log style httpd.conf sets (common when it sets none),
-// or why it cannot be told: two styles (a server that sets none writes
-// common), one detect does not read, or files included, which are not
-// read (N-443-1). httpd.conf's words are read with its comments out and
-// braces and semicolons as spaces, so "log style combined" and
-// "log {style combined}" are both seen; "style" is a word of log's alone.
-func httpdStyle(conf string) (style, why string) {
-	var b strings.Builder
-	for _, l := range strings.Split(conf, "\n") {
-		b.WriteString(strings.NewReplacer("{", " ", "}", " ", ";", " ").Replace(uncomment(l)) + "\n")
-	}
-	style = "common"
-	seen := map[string]bool{}
-	servers, styles := 0, 0
-	words := strings.Fields(b.String())
-	for i, w := range words {
-		switch {
-		case w == "include":
-			return "", "httpd.conf includes other files, which are not read"
-		case w == "server" && i+1 < len(words) && strings.HasPrefix(words[i+1], `"`):
-			servers++
-		case w == "style" && i+1 < len(words):
-			style = strings.Trim(words[i+1], `"`)
-			seen[style] = true
-			styles++
+// httpdTokens splits httpd.conf as its parser does: words between single
+// or double quotes (a backslash takes the next character as it is), #
+// outside quotes to the line's end a comment, { } ; and line ends tokens
+// of their own. A quote not closed, or a backslash outside quotes, is not
+// guessed at: an error.
+func httpdTokens(conf string) ([]httpdTok, error) {
+	var out []httpdTok
+	var word strings.Builder
+	end := func() {
+		if word.Len() > 0 {
+			out = append(out, httpdTok{text: word.String()})
+			word.Reset()
 		}
 	}
-	if styles < servers { // a server that sets no style writes common
-		seen["common"] = true
+	rs := []rune(conf)
+	for i := 0; i < len(rs); i++ {
+		switch c := rs[i]; {
+		case c == ' ' || c == '\t' || c == '\r':
+			end()
+		case c == '\n' || c == '{' || c == '}' || c == ';':
+			end()
+			out = append(out, httpdTok{text: string(c)})
+		case c == '#':
+			end()
+			for i+1 < len(rs) && rs[i+1] != '\n' {
+				i++
+			}
+		case c == '"' || c == '\'':
+			end()
+			var q strings.Builder
+			closed := false
+			for i++; i < len(rs); i++ {
+				if rs[i] == '\\' && i+1 < len(rs) {
+					i++
+					q.WriteRune(rs[i])
+					continue
+				}
+				if rs[i] == c {
+					closed = true
+					break
+				}
+				q.WriteRune(rs[i])
+			}
+			if !closed {
+				return nil, errors.New("httpd.conf has a quote not closed")
+			}
+			out = append(out, httpdTok{text: q.String(), quoted: true})
+		case c == '\\':
+			return nil, errors.New("httpd.conf has a backslash outside quotes")
+		default:
+			word.WriteRune(c)
+		}
 	}
-	switch {
-	case len(seen) > 1:
-		return "", "httpd.conf's servers log in more than one style"
-	case httpdStyles[style] == "":
+	end()
+	return out, nil
+}
+
+// httpdStyle is the log style httpd.conf's servers write (common when a
+// server sets none), or why it cannot be told; what is not understood is
+// never guessed at (N-443-3). Each server block (found by its braces,
+// whatever its name) decides alone: no style is common, one is that one,
+// two or more (even the same) cannot be told. The servers must all agree.
+// Cannot be told either: a log style set in a location block, or outside
+// a server; an include (its files are not read); a macro ($name) in a log
+// statement; braces that do not balance; a quote not closed.
+func httpdStyle(conf string) (style, why string) {
+	toks, err := httpdTokens(conf)
+	if err != nil {
+		return "", err.Error()
+	}
+	type block struct{ kind string } // "server", "location", "log", "other"
+	var stack []block
+	in := func(kind string) bool {
+		for _, b := range stack {
+			if b.kind == kind {
+				return true
+			}
+		}
+		return false
+	}
+	var styles []int // per server, how many styles it sets
+	var names []string
+	pending := ""  // the block the next { opens
+	inLog := false // in a log statement (to its end, or its block's)
+	for i, t := range toks {
+		if t.quoted {
+			continue
+		}
+		switch t.text {
+		case "include":
+			return "", "httpd.conf includes other files, which are not read"
+		case "{":
+			kind := pending
+			if kind == "" {
+				kind = "other"
+			}
+			if kind == "server" {
+				styles, names = append(styles, 0), append(names, "")
+			}
+			stack, pending = append(stack, block{kind}), ""
+			continue
+		case "}":
+			if len(stack) == 0 {
+				return "", "httpd.conf's braces do not balance"
+			}
+			if stack[len(stack)-1].kind == "log" {
+				inLog = false
+			}
+			stack = stack[:len(stack)-1]
+			continue
+		case ";", "\n":
+			if !in("log") {
+				inLog = false
+			}
+			continue
+		}
+		switch {
+		case t.text == "server" && len(stack) == 0:
+			pending = "server"
+		case t.text == "server":
+			return "", "httpd.conf has a server inside a block"
+		case t.text == "location" && in("server"):
+			pending = "location"
+		case t.text == "log" && in("server"):
+			inLog, pending = true, "log"
+		case inLog && strings.HasPrefix(t.text, "$"):
+			return "", "httpd.conf's log statement uses a macro"
+		case t.text == "style" && inLog:
+			if in("location") {
+				return "", "httpd.conf sets a log style in a location block"
+			}
+			if i+1 >= len(toks) || toks[i+1].text == "" || !toks[i+1].quoted && strings.ContainsAny(toks[i+1].text, "{};\n") {
+				return "", "httpd.conf's log style is not understood"
+			}
+			styles[len(styles)-1]++
+			names[len(names)-1] = toks[i+1].text
+		case t.text == "style":
+			return "", "httpd.conf sets a log style outside a server's log statement"
+		}
+		if pending == "log" && t.text != "log" {
+			pending = "" // "log style x": no block follows
+		}
+	}
+	if len(stack) != 0 {
+		return "", "httpd.conf's braces do not balance"
+	}
+	style = "common"
+	for k, n := range styles {
+		s := "common"
+		switch {
+		case n > 1:
+			return "", "a server in httpd.conf sets its log style more than once"
+		case n == 1:
+			s = names[k]
+		}
+		if k > 0 && s != style {
+			return "", "httpd.conf's servers log in more than one style"
+		}
+		style = s
+	}
+	if httpdStyles[style] == "" {
 		return "", "httpd's log style " + style + " is not read"
 	}
 	return style, ""

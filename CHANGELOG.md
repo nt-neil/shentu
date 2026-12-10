@@ -160,10 +160,12 @@ Chinese for the zh-TW pages; keep the two in step.
 - OpenBSD: attack detection reads the web logs in `/var/www/logs` (`access.log`, `error.log`):
   httpd's when `/etc/httpd.conf` is there, the nginx package's when only it is installed. httpd's
   `common` and `combined` log styles are read (its lines begin with the server's name); the style
-  comes from `log style` in httpd.conf (a server that sets none logs `common`). Another style
-  (`connection`, `forwarded`), servers logging in different styles, an `include` in httpd.conf, an
-  httpd.conf that cannot be read, or httpd and nginx both installed (both write the same file) leave
-  the access log's format unknown, not guessed. The logs are read only when they and every folder above them are root's
+  comes from `log style` in each server block of httpd.conf (a server that sets none logs
+  `common`). What httpd.conf does not make plain is not guessed: another style (`connection`,
+  `forwarded`), servers logging in different styles, a server setting its style twice, a style set
+  in a `location` block, an `include`, a macro in a log statement, a quote not closed, braces that
+  do not balance, an httpd.conf that cannot be read, or httpd and nginx both installed (both write
+  the same file) leave the access log's format unknown. The logs are read only when they and every folder above them are root's
   alone, and are never verified: what they show is reported, never enough alone to block. Known
   limits: a log written elsewhere (`log access` in httpd.conf, nginx's `access_log`) is not read;
   httpd logs a path after resolving `..`, so `/../../etc/passwd` reads as `/etc/passwd`: path
