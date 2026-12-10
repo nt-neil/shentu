@@ -58,6 +58,9 @@ root     fstat      76988 text  4,5   1840387       100555    r    22424
 		"odd arrow":      hdr + "root sshd-session 54669 7* internet stream tcp 0xffff800000c0e000 10.0.2.15:22 ==> 10.0.2.2:42768\n",
 		"bad address":    hdr + "root sshd-session 54669 7* internet stream tcp 0xffff800000c0e000 10.0.2.15:22 <-- 10.0.2.2\n",
 		"v6 unbracketed": hdr + "root sshd-session 54669 7* internet6 stream tcp 0xffff800000c0e000 [2001:db8::5]:22 <-- 2001:db8::9:40000\n",
+		// S-445-2: more fields after a socket's are neither form, not skipped
+		"field after":           hdr + "root sshd-session 54669 7* internet stream tcp 0xffff800000c0e000 10.0.2.15:22 <-- 10.0.2.2:42768 x\n",
+		"field after listening": hdr + "root sshd 4264 6* internet stream tcp 0xffff800000c0eb80 *:22 x\n",
 	} {
 		h := openbsdHost()
 		h.cmds[argvKey(fstatRootArgv)] = CmdResult{Stdout: []byte(o)}

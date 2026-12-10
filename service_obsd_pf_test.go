@@ -187,3 +187,26 @@ func TestOpenBSDPfStatusUsage(t *testing.T) {
 		t.Errorf("not root: %v", err)
 	}
 }
+
+// S-445-3: when pf.conf does not load with the anchor and cannot be put
+// back (changed meanwhile), the error says so rather than "left as it was".
+func TestOpenBSDPfRestoreFails(t *testing.T) {
+	obsdPfFake(t, true, "yes\n", true)
+	run := obsdRun
+	obsdRun = func(ctx context.Context, stdin, name string, args ...string) ([]byte, error) {
+		if name == "/sbin/pfctl" && len(args) > 0 && args[0] == "-n" { // someone edits shentu's lines meanwhile
+			b, err := os.ReadFile(obsdPfConf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(obsdPfConf, []byte(strings.Replace(string(b), bsdPfAdded, "\n"+bsdPfAnchorLine+"\n", 1)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return run(ctx, stdin, name, args...)
+	}
+	err := obsdPfRun(t, "install", "--pf")
+	if err == nil || !strings.Contains(err.Error(), "does not load with shentu's anchor") || !strings.Contains(err.Error(), "back as it was failed") || strings.Contains(err.Error(), "left as it was") {
+		t.Fatal(err)
+	}
+}

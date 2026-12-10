@@ -229,11 +229,20 @@ jobs:
             pfctl -s info | grep 'Status: Enabled'
             pfctl -s rules | grep -x 'anchor "shentu" all'
             [ "$(sysrc -n pf_enable)" = "YES" ] || { echo "FAIL: pf_enable"; exit 1; }
+            # the bot (root) may block while pf is ready, and says it cannot
+            # once the anchor is removed (FreeBSD read Linux's CapEff before
+            # and never could); Telegram is a dead local address, the token
+            # made up here
+            grep -q api.telegram.org /etc/hosts || echo '127.0.0.1 api.telegram.org' >> /etc/hosts
+            bd=$(mktemp -d); printf '[bot]\ninteraction = 3\ntelegram_token = "1:%s"\n' "$(openssl rand -hex 16)" > "$bd/s.toml"
+            botsays() { env SHENTU_CONFIG="$bd/s.toml" "$S" bot > "$bd/out" 2>&1 || true; cat "$bd/out"; }
+            if botsays | grep 'cannot change the firewall'; then echo "FAIL: the bot says it cannot block, pf ready"; exit 1; fi
             cat /etc/pf.conf
             # blocks on lo0 (shentu's pf.conf skips nothing), unblock, the
             # sweep at a block's end, the anchor emptied
             (cd tools && env SHENTU_LIVE_FIREWALL=1 SHENTU_FREEBSD_VM=1 ../tools.test -test.run 'TestPfLiveFreeBSD' -test.count=1 -test.v)
             "$S" service uninstall --pf
+            botsays | grep 'cannot change the firewall' || { echo "FAIL: the bot does not say pf cannot block"; exit 1; }
             "$S" service status --pf
             snap after
             cat after.pfconf after.pfon
