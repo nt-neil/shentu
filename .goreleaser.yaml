@@ -27,6 +27,15 @@ builds:
     flags: [-trimpath]
     ldflags: ["-s -w -X main.version={{.Version}}"]
     mod_timestamp: "{{ .CommitTimestamp }}"
+  # FreeBSD and OpenBSD: a tar.gz with shentu and install.sh, which puts it
+  # in /usr/local/shentu/bin, where `shentu service` runs it from.
+  - id: bsd
+    env: [CGO_ENABLED=0]
+    goos: [freebsd, openbsd]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{.Version}}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
 archives:
   - ids: [shentu]
     formats: [tar.gz]
@@ -56,6 +65,11 @@ archives:
       - packaging/shentu.toml
       - src: packaging/macos/INSTALL.md
         dst: INSTALL.md
+  - id: bsd
+    ids: [bsd]
+    formats: [tar.gz]
+    name_template: "shentu_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md, install.sh, packaging/shentu.toml]
 checksum:
   name_template: checksums.txt
 sboms:
