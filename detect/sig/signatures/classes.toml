@@ -242,7 +242,10 @@ source = "shentu"
 license = "Apache-2.0"
 [[signature.match]]
 part = "any_param"
-regex = '<script\b|<\w+[^>]*\bon(?:error|load|mouseover|focus|toggle|animationstart|pointerover)\s*=|^\s*javascript:|<iframe\b[^>]*\bsrc\s*='
+# javascript: is skipped only when a space and plain words follow it
+# ("JavaScript: The Good Parts", a title): anything right after the colon, a
+# word followed by punctuation, or a JS keyword is still taken.
+regex = '<script\b|<\w+[^>]*\bon(?:error|load|mouseover|focus|toggle|animationstart|pointerover)\s*=|^\s*javascript:(?:\S|\s+(?:[^\s\w]|\w+\s*[^\s\w]|(?:new|void|typeof|throw|delete|await|var|let|const|function|async|if|for|while|do|with|return|class|import|yield)\s))|<iframe\b[^>]*\bsrc\s*='
 
 # --- Scanners (no vulnerability: counted, tells a campaign) ---
 
