@@ -8,6 +8,14 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- FreeBSD and OpenBSD: release archives (`shentu_freebsd_amd64.tar.gz`, `shentu_freebsd_arm64.tar.gz`,
+  `shentu_openbsd_amd64.tar.gz`, `shentu_openbsd_arm64.tar.gz`, in `checksums.txt` with the others)
+  and `install.sh` for them: `shentu` goes in `/usr/local/shentu/bin`, root's alone, where
+  `shentu service` runs it from, with a link in `/usr/local/bin`; settings in `/etc/shentu` (kept on
+  an upgrade), state in `/var/lib/shentu`. Piped from the release, `install.sh` fetches with the base
+  system's `fetch` (FreeBSD) or `ftp` (OpenBSD) and checks the archive with `sha256`. The patrols and
+  the bot are installed by `shentu service install` (and `--bot`, `--pf`), with sudo on FreeBSD and
+  doas on OpenBSD. On Linux and macOS, `install.sh` runs as before.
 - A scoped IPv6 address (with `%zone`) in a login record counts as one source however its letters
   are written (`FE80::1%12` and `fe80::1%12`); before, it was counted as two in the login counts.
 - The daily report says a vulnerability feed it could not reach (MSRC, OSV, the CISA KEV list,
@@ -57,8 +65,7 @@ Chinese for the zh-TW pages; keep the two in step.
   is read as before.
 - FreeBSD, a first step: host facts on FreeBSD 14 (platform, memory and load, pkg's packages,
   accounts, processes, listening sockets from `sockstat`, sshd's settings and authorized keys).
-  Patches, services, pf and sign-in events are said not collected yet. There is no FreeBSD release
-  archive yet. sshd settings not in its config are FreeBSD's own defaults (no root login, no
+  Patches, services, pf and sign-in events are said not collected yet. sshd settings not in its config are FreeBSD's own defaults (no root login, no
   `PasswordAuthentication`). Not run as root, processes and listeners are said partial (other users'
   may be hidden). An answer from pkg, sockstat, freebsd-version or ps that is empty or not understood
   is said unknown or partial, never read as none.
@@ -95,7 +102,7 @@ Chinese for the zh-TW pages; keep the two in step.
   sockets listen, sshd's settings and authorized keys, and sshd's failed logins in `/var/log/authlog`,
   not verified). sshd settings not in its config are OpenSSH's own defaults (root by key only,
   passwords yes), as `sshd -T` says on OpenBSD. Patches, services and pf are said not collected yet.
-  There is no OpenBSD release archive yet. An answer from fstat, netstat, pkg_info or sysctl that is
+  An answer from fstat, netstat, pkg_info or sysctl that is
   empty or not understood is said unknown or partial, never read as none. `ssh_logins` reads
   `/var/log/authlog` (not verified).
 - OpenBSD: sshd's failed logins (host facts, `ssh_logins`) also come from `/var/log/authlog.0.gz`,
@@ -732,8 +739,6 @@ Chinese for the zh-TW pages; keep the two in step.
   said to be one it cannot tell.
 - Recording host facts for tests masks every string of a UUID's shape, so a public file name of that
   shape is masked too.
-- FreeBSD: there is no release archive or `install.sh` yet (put the binary in
-  `/usr/local/shentu/bin` yourself), and `shentu setup` is for Linux, macOS and Windows.
 - FreeBSD: the bot runs as root under daemon(8), as under launchd on macOS; on Linux systemd runs it
   as a user of its own (DynamicUser), with its hardening.
 - FreeBSD: the web servers' configurations are not read: a log written elsewhere is not read, and none
