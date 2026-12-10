@@ -3,7 +3,8 @@ name: openbsd
 # OpenBSD O1 and O2 (plan 743e09): host facts in throwaway OpenBSD VMs,
 # recorded and replayed; package_vulns (syspatch, pkg_add -u -n) live; O3a:
 # shentu service installed, run and removed there; O3b: httpd's access log
-# read by attack detection there. The formats the collector reads were taken from these VMs
+# read by attack detection there; O3c: block_ip with pf (install --pf)
+# there. The formats the collector reads were taken from these VMs
 # first (.agent-team probes, run 47743884058). QEMU on an Ubuntu runner;
 # vmactions/openbsd-vm is third-party: pinned to a full commit (tag
 # v1.4.9, OpenBSD 7.3 to 7.9), and no secrets reach it.
@@ -245,6 +246,78 @@ jobs:
             if ps -ax -o command | grep '[s]hentu/bin'; then echo "FAIL: a process left"; exit 1; fi
             "$S" service status
             "$S" service status --bot
+
+  pf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["7.9", "7.8"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.3" # go.mod's toolchain line
+      - name: build for OpenBSD
+        run: |
+          GOOS=openbsd GOARCH=amd64 go build -trimpath -o shentu .
+          GOOS=openbsd GOARCH=amd64 go test -c -o shentu.test .
+          GOOS=openbsd GOARCH=amd64 go test -c -o tools.test ./tools
+      - name: service install --pf, block, unblock, sweep, uninstall in OpenBSD ${{ matrix.release }}
+        timeout-minutes: 15 # a hang fails here, not at the job's 30
+        uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
+        with:
+          release: ${{ matrix.release }}
+          usesh: true
+          sync: rsync
+          run: |
+            set -e
+            test "$(sysctl -n kern.osrelease)" = "${{ matrix.release }}"
+            ./shentu.test -test.run 'OpenBSDPf' -test.count=1
+            install -d -o root -g wheel -m 755 /usr/local/shentu /usr/local/shentu/bin
+            install -o root -g wheel -m 755 shentu /usr/local/shentu/bin/shentu
+            S=/usr/local/shentu/bin/shentu
+            # what the lockout readers read, for the record
+            route -n get default
+            route -n get -inet6 default || true
+            fstat -n -u root | grep -E 'USER|internet.* tcp .*:22 '
+            pfctl -s info | grep -q 'Status: Enabled' || { echo "FAIL: pf is not on in a fresh OpenBSD"; exit 1; }
+            cp -p /etc/pf.conf pf.conf.before
+            stat -f '%Lp %Su' /etc/pf.conf > mode.before
+            pfctl -s rules > rules.before
+            same() { cmp /etc/pf.conf pf.conf.before && stat -f '%Lp %Su' /etc/pf.conf | cmp - mode.before && pfctl -s rules | cmp - rules.before; }
+            # not yes: nothing changes
+            if echo no | "$S" service install --pf; then echo "FAIL: install --pf went through without yes"; exit 1; fi
+            same || { echo "FAIL: changed without yes"; exit 1; }
+            # pf off: refused, and shentu does not turn it on
+            pfctl -d
+            if echo yes | "$S" service install --pf; then echo "FAIL: install --pf went through with pf off"; exit 1; fi
+            if pfctl -s info | grep -q 'Status: Enabled'; then echo "FAIL: pf turned on"; exit 1; fi
+            pfctl -e
+            same || { echo "FAIL: changed with pf off"; exit 1; }
+            # the stock pf.conf: the anchor added at its end and loaded
+            echo yes | "$S" service install --pf
+            tail -3 /etc/pf.conf
+            pfctl -s rules | grep -x 'anchor "shentu" all' || { echo "FAIL: anchor not loaded"; exit 1; }
+            "$S" service install --pf < /dev/null # again: no question, nothing added
+            [ "$(grep -c '^anchor "shentu"$' /etc/pf.conf)" = 1 ] || { echo "FAIL: anchor line twice"; exit 1; }
+            "$S" service status --pf
+            "$S" service uninstall --pf
+            "$S" service uninstall --pf # again: nothing left to do
+            same || { echo "FAIL: uninstall --pf did not put pf back"; exit 1; }
+            # blocking for real: OpenBSD's "set skip on lo" would let lo0's
+            # test connections through, so the stock file without that line
+            grep -v '^set skip on lo$' pf.conf.before > /etc/pf.conf
+            pfctl -f /etc/pf.conf
+            echo yes | "$S" service install --pf
+            (cd tools && env SHENTU_LIVE_FIREWALL=1 SHENTU_OPENBSD_VM=1 ../tools.test -test.run 'TestPfLiveOpenBSD' -test.count=1 -test.v)
+            "$S" service uninstall --pf
+            cp pf.conf.before /etc/pf.conf
+            pfctl -f /etc/pf.conf
+            same || { echo "FAIL: pf not as it was"; exit 1; }
+            ls /var/db/shentu-pf.json 2> /dev/null && { echo "FAIL: state left"; exit 1; }
+            "$S" service status --pf
 
   detect:
     runs-on: ubuntu-24.04
