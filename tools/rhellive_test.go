@@ -44,6 +44,32 @@ func TestPackageVulnsLiveRHEL(t *testing.T) {
 	if p, _ := out["partial"].(string); strings.Contains(p, "module streams not read") {
 		t.Errorf("partial %q", p)
 	}
+	// OSV itself lists other streams' advisories for this nodejs (a
+	// nodejs:22 fix is newer than any nodejs:20): none of them is reported.
+	var version string
+	for _, p := range set.Items {
+		if p.Name == "nodejs" {
+			version = p.Version
+		}
+	}
+	other := 0
+	for _, e := range feed.Ecosystems {
+		var q struct {
+			Vulns []struct {
+				ID      string `json:"id"`
+				Summary string `json:"summary"`
+			} `json:"vulns"`
+		}
+		if err := postJSON(ctx, hc, osvAPI+"/query", map[string]any{"package": map[string]string{"name": "nodejs", "ecosystem": e}, "version": version}, &q); err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range q.Vulns {
+			if !strings.Contains(v.Summary, module) {
+				other++
+			}
+		}
+	}
+	t.Logf("OSV lists %d advisories of other nodejs streams for nodejs %s (%s)", other, version, module)
 	// nodejs's advisories listed are of its own stream, by their records.
 	var rows []struct {
 		Package string   `json:"package"`
