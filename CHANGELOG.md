@@ -16,6 +16,8 @@ Chinese for the zh-TW pages; keep the two in step.
   system's `fetch` (FreeBSD) or `ftp` (OpenBSD) and checks the archive with `sha256`. The patrols and
   the bot are installed by `shentu service install` (and `--bot`, `--pf`), with sudo on FreeBSD and
   doas on OpenBSD. On Linux and macOS, `install.sh` runs as before.
+- A scoped IPv6 address (with `%zone`) in a login record counts as one source however its letters
+  are written (`FE80::1%12` and `fe80::1%12`); before, it was counted as two in the login counts.
 - The daily patrol's alert for repeated failed logins over 24 hours is pushed again within the
   cooldown when a source not pushed within it joins; sources already pushed are not, with more
   failures or with fewer sources left. Before,
