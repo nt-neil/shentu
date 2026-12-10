@@ -50,6 +50,10 @@ type Finding struct {
 	// line). Absent for a sink in the file itself, so a file scanned on its
 	// own reports as before.
 	Via []Site `json:"via,omitempty"`
+	// Stored: the input reaches the sink only as a value the project wrote
+	// from the request under a literal key and read back by it (storekeys.go):
+	// those writes, with the key (at most maxStored). Absent otherwise.
+	Stored []StoreSite `json:"stored,omitempty"`
 }
 
 // Site is a line of a file.
@@ -618,6 +622,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 		}
 		return vias[r.rule.ID]
 	}
+	stored := map[string]map[loc][]StoreSite{} // rule id: the writes of stored input each line is reached through alone (storekeys.go)
 	add := func(r *crule, lines ...[]loc) {
 		seen := map[loc]bool{}
 		for _, ls := range lines {
@@ -634,7 +639,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 					proj.seen[k] = true
 				}
 				out = append(out, Finding{RuleID: r.rule.ID, Path: l.path, Line: l.line, Severity: r.rule.Severity,
-					Title: r.rule.Title, CWE: r.rule.CWE, Fix: r.rule.Fix, Tier: r.rule.Tier, Via: viaSites(vias[r.rule.ID][l])})
+					Title: r.rule.Title, CWE: r.rule.CWE, Fix: r.rule.Fix, Tier: r.rule.Tier, Via: viaSites(vias[r.rule.ID][l]), Stored: stored[r.rule.ID][l]})
 			}
 		}
 	}
@@ -654,6 +659,10 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 	nextHdrs := base == "js" && importsModule(toks, "next/headers") // h = await headers(): h.get( is a source no text shows (reqalias.go)
 	si := newSrcIndex(toks, b)
 	var strs map[string]bool
+	var readKeys []string // the store reads of the file with a literal key (storekeys.go)
+	if base == "php" && proj != nil && len(proj.stores) > 0 {
+		readKeys = storeReadKeys(toks)
+	}
 	for _, r := range rs {
 		if time.Now().After(b.deadline) { // cheap: once per rule
 			b.hit, b.timeHit = true, true
@@ -669,7 +678,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 		// In a project a file without a sink may pass input, its own or a route
 		// handler's parameters, to another file's sink; on its own it has nothing
 		// to find.
-		if !hs && (proj == nil || len(routeFns) == 0 && (len(r.sources) == 0 && len(r.textSources) == 0 || !si.hasSource(r))) {
+		if !hs && (proj == nil || len(routeFns) == 0 && (len(r.sources) == 0 && len(r.textSources) == 0 || !si.hasSource(r)) && !proj.storedIn(r, readKeys)) {
 			continue
 		}
 		// No source of it in the file: nothing to find, in either pass. Only for
@@ -762,7 +771,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 			}
 			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b2, kw: keywords[base], seen: map[loc]bool{}, sc: sc,
 				defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, hooks: hooks, mws: mws, sinkSpans: spansOf(r), via: viasOf(r), retCls: retCls, props: props}
-			if !e.Library && !a.r.output && !viaProject && !forced[r.rule.ID] && !a.crossNeeded(tree) && !(proj != nil && proj.laravel && a.php && r.memberWild) {
+			if !e.Library && !a.r.output && !viaProject && !forced[r.rule.ID] && !a.crossNeeded(tree) && !(proj != nil && proj.laravel && a.php && r.memberWild) && !(proj != nil && proj.storedIn(r, readKeys)) {
 				// no call can change this rule's result: the first pass stands. Output
 				// rules read calls to the file's own functions in this pass only
 				// (htmlctx.go); handlers registered in another file need it too. In a
@@ -777,6 +786,25 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 				forced[to] = true
 			}
 			a.block(tree, state{})
+			if len(a.storedHit) > 0 && len(a.lines) > 0 && !b2.hit {
+				// Run again without the stored input: what only it reaches names the writes.
+				b0 := *b2
+				b0.charged, b0.maxWork = maps.Clone(b2.charged), b2.work+perRule
+				a0 := &analysis{r: r, php: a.php, py: a.py, js: a.js, b: &b0, kw: a.kw, seen: map[loc]bool{}, sc: sc, defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl,
+					routes: routeFns, hooks: hooks, mws: mws, sinkSpans: map[loc][]string{}, via: map[loc][]loc{}, retCls: retCls, props: props, noStore: true}
+				a0.block(tree, state{})
+				if !b0.hit {
+					sites := proj.storedSites(r, a.storedHit)
+					for _, l := range a.lines {
+						if !slices.Contains(a0.lines, l) {
+							if stored[r.rule.ID] == nil {
+								stored[r.rule.ID] = map[loc][]StoreSite{}
+							}
+							stored[r.rule.ID][l] = sites
+						}
+					}
+				}
+			}
 			if e.Library && libClasses[r.rule.Class] && !testPath(path) && !b2.hit {
 				l := &analysis{r: r, php: a.php, py: a.py, js: a.js, b: b2, kw: a.kw, seen: a.seen, sc: sc, lib: true, defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, mws: mws,
 					sinkSpans: a.sinkSpans, via: a.via}

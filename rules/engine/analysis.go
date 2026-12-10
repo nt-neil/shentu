@@ -195,10 +195,12 @@ type analysis struct {
 	routes  map[*fn]*seed // functions a framework calls with request data, and which parameters carry it (routes.go)
 	hooks   []hookRef     // PHP: the file's add_filter / add_action registrations (hooks.go)
 
-	noSrc  bool   // the rule's sources are off (a summary run for parameters)
-	cls    string // class of the method being analysed, and its parent
-	parent string
-	sfuncs []*fn // the function literals of the statement being analysed
+	noSrc     bool            // the rule's sources are off (a summary run for parameters)
+	noStore   bool            // the project's stored input is no source (storekeys.go): the run telling which findings only it makes
+	storedHit map[string]bool // the stored keys read as a source, "kind\x00key" (storedAt)
+	cls       string          // class of the method being analysed, and its parent
+	parent    string
+	sfuncs    []*fn // the function literals of the statement being analysed
 	// cparents: the classes the file declares and the parents they extend
 	// (routes.go, extending), built on first use
 	cparents map[string]string
@@ -1687,6 +1689,7 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 		key = t[start].Text
 	}
 	srcEnd := -1
+	stored := false                // the source at srcEnd is input the project stored (storedAt): read whatever nonce the request had
 	byKeys, litIdx := false, false // the value so far is an array tainted only under literal keys; the last access is a literal index
 	ext := false                   // the value so far is tainted only by extract(): a string or an array
 	source := func(pos int) {
@@ -1695,13 +1698,16 @@ func (a *analysis) postfix(st state, t []Token, start, baseEnd int, v val, whole
 		}
 		for _, s := range a.r.sources {
 			if e, ok := a.srcMatch(s, t, pos); ok && (srcEnd < 0 || e < srcEnd) {
-				srcEnd = e
+				srcEnd, stored = e, false
 			}
+		}
+		if e, ok := a.storedAt(t, pos); ok && (srcEnd < 0 || e < srcEnd) {
+			srcEnd, stored = e, true
 		}
 	}
 	apply := func(pos int) {
 		if srcEnd >= 0 && pos >= srcEnd {
-			v, srcEnd = val{taint: !a.nonced(st)}, -2 // read after a nonce check: the site's own request (context.go)
+			v, srcEnd = val{taint: stored || !a.nonced(st)}, -2 // read after a nonce check: the site's own request (context.go)
 		}
 		if key != "" {
 			if e, ok := st[key]; ok {
