@@ -13,7 +13,11 @@ source = "shentu"
 license = "Apache-2.0"
 [[signature.match]]
 part = "any_param"
-regex = '''['"`)]\s*(?:or|and|\|\||&&)\s+['"]?(\w+)['"]?\s*(?:=|like)\s*['"]?\w+'''
+# After a quote, as before. After a parenthesis the left side is a literal,
+# a number or a quoted string (1) or 2=2): "(see note) and size = large" is
+# how prose reads, and RE2 cannot compare the two sides, so ) or a=a is
+# taken only before a comment (--, #, /*, ;).
+regex = '''['"`]\s*(?:or|and|\|\||&&)\s+['"]?(\w+)['"]?\s*(?:=|like)\s*['"]?\w+|\)\s*(?:or|and|\|\||&&)\s+['"]?\w+['"]?\s*(?:=|like)\s*['"]?\w+['"]?\s*(?:--|#|/\*|;)|\)\s*(?:or|and|\|\||&&)\s+(?:\d\w*|'[^']*'|"[^"]*"|`[^`]*`)\s*(?:=|like)\s*['"]?\w+'''
 
 [[signature]]
 id = "sqli-time-delay"

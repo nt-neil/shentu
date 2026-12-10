@@ -88,6 +88,17 @@ func TestClassNarrowing(t *testing.T) {
 				"q=time.sleep(1)+in+a+loop", "q=Thread.sleep(500)+vs+wait()", "code=%24this-%3Esleep(2)", "q=Carbon::sleep(1)",
 			},
 		},
+		{
+			id: "sqli-tautology",
+			attacks: []string{
+				"id=1%27+or+1=1--+", "id=1%27+OR+%271%27=%271", "u=admin%22+or+%22a%22=%22a",
+				"id=1)+or+2=2", "u=a%27+and+%27x%27+like+%27x", "id=1%27+||+1=1", "id=1%27+or+0x1=0x1", "id=1%27+or+id=id--+", "u=a%22+or+name+like+name", "id=1)+or+id=id--+", "id=1)+or+id=id%23", "id=1)+or+a=a;",
+			},
+			ordinary: []string{
+				"note=(see+note)+and+size+=+large",
+			},
+			givenUp: []string{"id=1)+or+id=id"},
+		},
 	}
 	for _, c := range cases {
 		for _, q := range c.attacks {
