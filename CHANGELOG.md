@@ -163,7 +163,9 @@ Chinese for the zh-TW pages; keep the two in step.
   comes from `log style` in each server block of httpd.conf (a server that sets none logs
   `common`). What httpd.conf does not make plain is not guessed: another style (`connection`,
   `forwarded`), servers logging in different styles, a server setting its style twice, a style set
-  in a `location` block, an `include`, a macro in a log statement, a quote not closed, braces that
+  in a `location` block, an `include` (but the top `types` block's, for mime.types), a macro in a
+  log statement, a macro not defined, a macro whose value holds `log`, `style`, `access`, `include`
+  or a brace (httpd puts the value in as it is), a quote not closed, braces that
   do not balance, an httpd.conf that cannot be read, or httpd and nginx both installed (both write
   the same file) leave the access log's format unknown. The logs are read only when they and every folder above them are root's
   alone, and are never verified: what they show is reported, never enough alone to block. Known

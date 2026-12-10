@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"path"
+	"strconv"
 	"strings"
 )
 
@@ -38,7 +39,7 @@ const openbsdLogWhy = "the web servers' processes are not judged on OpenBSD, so 
 const httpdConfMax = 1 << 20
 
 // httpdTok is a word of httpd.conf: quoted (its quotes off), a bare word,
-// or one of { } ; and "\n" (a statement ends at ; or a line's end).
+// or one of { } ; = and "\n" (a statement ends at ; or a line's end).
 type httpdTok struct {
 	text   string
 	quoted bool
@@ -46,7 +47,7 @@ type httpdTok struct {
 
 // httpdTokens splits httpd.conf as its parser does: words between single
 // or double quotes (a backslash takes the next character as it is), #
-// outside quotes to the line's end a comment, { } ; and line ends tokens
+// outside quotes to the line's end a comment, { } ; = and line ends tokens
 // of their own. A quote not closed, or a backslash outside quotes, is not
 // guessed at: an error.
 func httpdTokens(conf string) ([]httpdTok, error) {
@@ -63,7 +64,7 @@ func httpdTokens(conf string) ([]httpdTok, error) {
 		switch c := rs[i]; {
 		case c == ' ' || c == '\t' || c == '\r':
 			end()
-		case c == '\n' || c == '{' || c == '}' || c == ';':
+		case c == '\n' || c == '{' || c == '}' || c == ';' || c == '=':
 			end()
 			out = append(out, httpdTok{text: string(c)})
 		case c == '#':
@@ -101,20 +102,56 @@ func httpdTokens(conf string) ([]httpdTok, error) {
 	return out, nil
 }
 
+// httpdMacroWords are the words a macro's value must not hold: put in
+// where it is used, they would set or change a log (N-443-4).
+var httpdMacroWords = map[string]bool{"log": true, "style": true, "access": true, "{": true, "}": true, "include": true}
+
+// httpdMacros is why httpd.conf's macros cannot be told apart from what
+// they would put in: a value holding one of httpdMacroWords, or a macro
+// used and not defined before. "" when they can.
+func httpdMacros(toks []httpdTok) string {
+	defined := map[string]bool{}
+	for i, t := range toks {
+		if !t.quoted && i+2 < len(toks) && toks[i+1].text == "=" && !toks[i+1].quoted && (i == 0 || toks[i-1].text == "\n") {
+			val, err := httpdTokens(toks[i+2].text)
+			if err != nil {
+				return "httpd.conf has a macro not understood"
+			}
+			for _, v := range val {
+				if httpdMacroWords[v.text] {
+					return "httpd.conf has a macro whose value holds " + strconv.Quote(v.text)
+				}
+			}
+			defined[t.text] = true
+			continue
+		}
+		if !t.quoted && strings.HasPrefix(t.text, "$") && !defined[t.text[1:]] {
+			return "httpd.conf uses a macro not defined before"
+		}
+	}
+	return ""
+}
+
 // httpdStyle is the log style httpd.conf's servers write (common when a
 // server sets none), or why it cannot be told; what is not understood is
 // never guessed at (N-443-3). Each server block (found by its braces,
 // whatever its name) decides alone: no style is common, one is that one,
 // two or more (even the same) cannot be told. The servers must all agree.
 // Cannot be told either: a log style set in a location block, or outside
-// a server; an include (its files are not read); a macro ($name) in a log
-// statement; braces that do not balance; a quote not closed.
+// a server; an include (its files are not read) but in the top types
+// block (mime.types, S-443-4); a macro ($name) in a log statement, one
+// not defined, or one whose value holds a word that would change the
+// logs (httpd puts the value in as it is, N-443-4); braces that do not
+// balance; a quote not closed.
 func httpdStyle(conf string) (style, why string) {
 	toks, err := httpdTokens(conf)
 	if err != nil {
 		return "", err.Error()
 	}
-	type block struct{ kind string } // "server", "location", "log", "other"
+	if why := httpdMacros(toks); why != "" {
+		return "", why
+	}
+	type block struct{ kind string } // "server", "location", "log", "types", "other"
 	var stack []block
 	in := func(kind string) bool {
 		for _, b := range stack {
@@ -134,6 +171,9 @@ func httpdStyle(conf string) (style, why string) {
 		}
 		switch t.text {
 		case "include":
+			if len(stack) == 1 && stack[0].kind == "types" {
+				continue // mime.types: no server or log in it
+			}
 			return "", "httpd.conf includes other files, which are not read"
 		case "{":
 			kind := pending
@@ -163,6 +203,8 @@ func httpdStyle(conf string) (style, why string) {
 		switch {
 		case t.text == "server" && len(stack) == 0:
 			pending = "server"
+		case t.text == "types" && len(stack) == 0:
+			pending = "types"
 		case t.text == "server":
 			return "", "httpd.conf has a server inside a block"
 		case t.text == "location" && in("server"):

@@ -70,6 +70,15 @@ func TestOpenBSDWebLogs(t *testing.T) {
 		{"httpd backslash outside quotes", server + "\tlog style \\\n\t\tcombined\n}\n", false, "httpd", "httpd.conf has a backslash outside quotes", ""},
 		{"httpd server inside a block", server + "\tserver \"b\" {\n\t}\n}\n", false, "httpd", "httpd.conf has a server inside a block", ""},
 		{"httpd style without log", server + "\tstyle combined\n}\n", false, "httpd", "httpd.conf sets a log style outside a server's log statement", ""},
+		// N-443-4: macros as httpd.conf(5)'s example uses them are read; one
+		// whose value would set a log, or one not defined, cannot be told
+		{"httpd example macro", "ext_addr=\"egress\"\n" + "server \"default\" {\n\tlisten on $ext_addr port 80\n\tlog style combined\n}\n", false, "httpd", "combined", httpdStyles["combined"]},
+		{"httpd macro holding log style", "m = \"log style combined\"\n" + server + "\t$m\n}\n", false, "httpd", "httpd.conf has a macro whose value holds \"log\"", ""},
+		{"httpd macro holding a brace", "m = \"{\"\n" + server + "\t$m\n}\n", false, "httpd", "httpd.conf has a macro whose value holds \"{\"", ""},
+		{"httpd macro not defined", server + "\tlisten on $nope port 80\n}\n", false, "httpd", "httpd.conf uses a macro not defined before", ""},
+		// S-443-4: an include in the top types block only (mime.types)
+		{"httpd types include", "types {\n\tinclude \"/usr/share/misc/mime.types\"\n}\n" + server + "}\n", false, "httpd", "common", httpdStyles["common"]},
+		{"httpd include in a server", server + "\tinclude \"/etc/b.conf\"\n}\n", false, "httpd", "httpd.conf includes other files, which are not read", ""},
 		{"httpd log block with access", server + "\tlog {\n\t\taccess \"access.log\"\n\t\tstyle combined\n\t}\n}\n", false, "httpd", "combined", httpdStyles["combined"]},
 		{"httpd tls block, quoted style", server + "\ttls {\n\t\tkey \"/k\"\n\t}\n\tlog style \"combined\"\n}\n", false, "httpd", "combined", httpdStyles["combined"]},
 		{"nginx only", "", true, "nginx", "combined", ngxCombined},
