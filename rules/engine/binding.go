@@ -115,6 +115,9 @@ func (p *Project) tokensOf(f, lang string) []Token {
 		return nil
 	}
 	p.lexFile, p.lexToks = f, lex(lang, string(src), newBudget(p.e.Limits))
+	if baseLang(lang) == "php" {
+		p.lexToks = globalWpdb(p.lexToks, p.wpdbG)
+	}
 	return p.lexToks
 }
 
