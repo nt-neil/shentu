@@ -105,7 +105,7 @@ func TestSSHPasswordLoginOpenBSDDefaults(t *testing.T) {
 	if got := sshPasswordLogin(c, "openbsd"); got != "no" {
 		t.Errorf("openbsd, passwords off: %s", got)
 	}
-	if !SupportedOn("ssh_logins", "openbsd") || SupportedOn("block_ip", "openbsd") {
+	if !SupportedOn("ssh_logins", "openbsd") || !SupportedOn("block_ip", "openbsd") { // O3c: pf
 		t.Error("openbsd tools")
 	}
 }

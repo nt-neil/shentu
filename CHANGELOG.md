@@ -163,7 +163,7 @@ Chinese for the zh-TW pages; keep the two in step.
   comes from `log style` in each server block of httpd.conf (a server that sets none logs
   `common`). What httpd.conf does not make plain is not guessed: another style (`connection`,
   `forwarded`), servers logging in different styles, a server setting its style twice, a style set
-  in a `location` block, an `include` (but the top `types` block's, for mime.types), a macro in a
+  in a `location` block, an `include` (but the top `types` block's of `/usr/share/misc/mime.types`), a macro in a
   log statement, a macro not defined, a macro whose value holds `log`, `style`, `access`, `include`
   or a brace (httpd puts the value in as it is), a quote not closed, braces that
   do not balance, an httpd.conf that cannot be read, or httpd and nginx both installed (both write
@@ -172,6 +172,17 @@ Chinese for the zh-TW pages; keep the two in step.
   limits: a log written elsewhere (`log access` in httpd.conf, nginx's `access_log`) is not read;
   httpd logs a path after resolving `..`, so `/../../etc/passwd` reads as `/etc/passwd`: path
   traversal attacks (`../`) cannot be seen in OpenBSD httpd's log.
+- OpenBSD: `block_ip` and `unblock_ip` block with pf, in the anchor `shentu`, as on FreeBSD; the
+  patrol removes a block up to 30 minutes after its end. `doas /usr/local/shentu/bin/shentu service
+  install --pf` shows the two lines it adds at the end of `/etc/pf.conf` and adds them only when
+  `yes` is typed, then checks the file with `pfctl -n` and loads it; `service uninstall --pf` (and
+  `service uninstall`) removes the blocks and those lines and loads the file again, as it was. pf is
+  on in a fresh OpenBSD: one turned off is refused, saying how to turn it on, and shentu does not
+  turn it on. A `/etc/pf.conf` that is a symbolic link, or missing while pf is on, is refused.
+  block_ip never blocks the default gateways, the DNS servers or the address of an SSH session (read
+  with netstat: OpenBSD has no sockstat). The bot service, run as root from rc.d, blocks once pf is
+  ready. Known limit: the anchor is at the end of `/etc/pf.conf`, so a `pass quick` rule before it
+  lets a blocked address through.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.
