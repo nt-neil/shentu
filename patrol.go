@@ -194,11 +194,14 @@ func sshFindings(r map[string]any, err error, threshold int, zh bool) (out []fin
 		// The reason is the error, else what was read (source says why it is
 		// not enough: an empty journal with no text log to confirm it, ...).
 		detail, _ := r["error"].(string)
-		if detail == "" {
-			detail, _ = r["source"].(string)
-		}
-		if detail == "" {
-			detail = dt(zh, "ssh_cut")
+		if jp, _ := r["journal_partial"].(bool); jp && detail == "" {
+			detail = dt(zh, "ssh_journal_part")
+		} else {
+			if src, _ := r["source"].(string); detail == "" && src != "" {
+				detail = fmt.Sprintf(dt(zh, "partial_source"), src) // what was read, not an error (S-441-1)
+			} else {
+				detail = partialReason(detail, zh)
+			}
 		}
 		detail = cutLine(mask(detail))
 		if u, _ := r["unsupported"].(bool); u {

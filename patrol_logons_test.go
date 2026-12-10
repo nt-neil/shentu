@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	shchecks "github.com/nt-neil/shentu/checks"
 	"github.com/nt-neil/shentu/hostenv"
@@ -155,6 +156,51 @@ func TestLoginRound(t *testing.T) {
 		got, _ := loginRound(c.survey, c.goos, c.r, nil, 10, false)
 		if show(got) != c.want {
 			t.Errorf("%s:\n%s\nwant\n%s", c.name, show(got), c.want)
+		}
+	}
+}
+
+// A partial check's reason in the report's own language: the Security log
+// cleared (host time, with its UTC offset), the event cap, journald shown only in part; any
+// other reason the tool gave keeps its words after a Chinese lead (S-431-2).
+func TestPartialReasonsInLanguage(t *testing.T) {
+	old := time.Local
+	time.Local = time.FixedZone("UTC+8", 8*3600)
+	t.Cleanup(func() { time.Local = old })
+	src := []tools.SSHSource{{IP: "203.0.113.9", Failed: 1}}
+	cleared := map[string]any{"complete": false, "error": "the Windows Security log was cleared at 2026-12-09T08:00:00.1234567Z: logons before that are gone",
+		"cleared_at": "2026-12-09T08:00:00.1234567Z", "sources": src}
+	cut := map[string]any{"complete": false, "note": "more than 10000 matching events: counts are a lower bound", "cut_at": 10000, "sources": src}
+	other := map[string]any{"complete": false, "error": "the event log service is not running", "sources": src}
+	journal := map[string]any{"complete": false, "permission": true, "journal_partial": true,
+		"source": "journald (only part of it: this user is neither root nor in systemd-journal or adm)"}
+	for _, c := range []struct {
+		name, en, zh string
+		ssh          bool
+		r            map[string]any
+	}{
+		{"cleared", "was cleared at 2026-12-09 16:00:00 UTC+08:00 (host time): logons before that are gone", "（\"Windows 的 Security 紀錄在 2026-12-09 16:00:00 UTC+08:00（主機時間）被清除過，之前的登入已經看不到\"）", false, cleared},
+		{"cut", "more than 10000 matching events: the rest were not read", "符合的事件超過 10000 筆，超過的沒有讀", false, cut},
+		{"other", "(\"the event log service is not running\")", "有登入紀錄被截斷或讀不到：the event log service is not running", false, other},
+		{"journald in part", "neither root nor in systemd-journal or adm: journald shows it only part of the log", "journald 只給它看一部分紀錄", true, journal},
+		{"SSH other", "(\"journalctl: exit status 1\")", "有登入紀錄被截斷或讀不到：journalctl: exit status 1", true, map[string]any{"complete": false, "error": "journalctl: exit status 1"}},
+		{"SSH source", "(\"/var/log/secure (no journal to confirm it)\")", "登入紀錄只讀到一部分（來源：/var/log/secure (no journal to confirm it)）", true, map[string]any{"complete": false, "source": "/var/log/secure (no journal to confirm it)"}},
+	} {
+		var en, zh string
+		if c.ssh {
+			_, en = sshFindings(c.r, nil, 5, false)
+			_, zh = sshFindings(c.r, nil, 5, true)
+		} else {
+			_, en = winLogonFindings(c.r, nil, 10, false)
+			_, zh = winLogonFindings(c.r, nil, 10, true)
+		}
+		if !strings.Contains(en, c.en) || !strings.Contains(zh, c.zh) {
+			t.Errorf("%s:\n%s\n%s", c.name, en, zh)
+		}
+		if c.name != "other" && c.name != "SSH other" && c.name != "SSH source" {
+			if left := englishLeft(zh); len(left) > 0 {
+				t.Errorf("%s: English left in the Chinese line: %q %s", c.name, left, zh)
+			}
 		}
 	}
 }

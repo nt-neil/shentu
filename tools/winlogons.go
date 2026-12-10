@@ -125,12 +125,16 @@ func winLogonSummary(since time.Time, onlyIP string) (map[string]any, error) {
 		// As on Linux: false when the counts are a lower bound.
 		"complete": len(evs) < hostenv.MaxEvents && len(cleared) == 0,
 	}
+	// note and error say it in English; cut_at and cleared_at are the same
+	// for the report to say in its own language.
 	if len(evs) >= hostenv.MaxEvents {
 		out["note"] = fmt.Sprintf("more than %d matching events: counts are a lower bound", hostenv.MaxEvents)
+		out["cut_at"] = hostenv.MaxEvents
 	}
 	if len(cleared) > 0 {
 		sort.Strings(cleared)
 		out["error"] = "the Windows Security log was cleared at " + cleared[len(cleared)-1] + ": logons before that are gone"
+		out["cleared_at"] = cleared[len(cleared)-1]
 	}
 	return out, nil
 }
