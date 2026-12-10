@@ -42,6 +42,9 @@ func TestCollectLeavesHostUnchanged(t *testing.T) {
 	time.Sleep(took) // after → post: a control the length of the collection
 	post := hostSnapshot(t, live)
 
+	for _, d := range append(snapshotDiff(pre, before), snapshotDiff(after, post)...) { // S-440-2: each one, as before #440
+		t.Logf("control (no collection) saw %s %s", d.kind, d.key)
+	}
 	writes, ignored := collectionWrites(pre, before, after, post)
 	for _, d := range ignored {
 		t.Logf("ignored as noise: %s %s", d.kind, d.key)
