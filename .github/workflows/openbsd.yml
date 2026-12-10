@@ -316,11 +316,14 @@ jobs:
             # local address, the token made up here
             grep -q api.telegram.org /etc/hosts || echo '127.0.0.1 api.telegram.org' >> /etc/hosts
             bd=$(mktemp -d); printf '[bot]\ninteraction = 3\ntelegram_token = "1:%s"\n' "$(openssl rand -hex 16)" > "$bd/s.toml"
-            botsays() { env SHENTU_CONFIG="$bd/s.toml" "$S" bot > "$bd/out" 2>&1 || true; cat "$bd/out"; }
-            if botsays | grep 'cannot change the firewall'; then echo "FAIL: the bot says it cannot block, pf ready"; exit 1; fi
+            # it started when it tried Telegram (deleteWebhook), after the line checked (S-447-1)
+            botsays() { env SHENTU_CONFIG="$bd/s.toml" "$S" bot > "$bd/out" 2>&1 || true; cat "$bd/out"; grep -q 'telegram deleteWebhook' "$bd/out"; }
+            botsays || { echo "FAIL: the bot did not start"; exit 1; }
+            if grep 'cannot change the firewall' "$bd/out"; then echo "FAIL: the bot says it cannot block, pf ready"; exit 1; fi
             (cd tools && env SHENTU_LIVE_FIREWALL=1 SHENTU_OPENBSD_VM=1 ../tools.test -test.run 'TestPfLiveOpenBSD' -test.count=1 -test.v)
             "$S" service uninstall --pf
-            botsays | grep 'cannot change the firewall' || { echo "FAIL: the bot does not say pf cannot block"; exit 1; }
+            botsays || { echo "FAIL: the bot did not start"; exit 1; }
+            grep 'cannot change the firewall' "$bd/out" || { echo "FAIL: the bot does not say pf cannot block"; exit 1; }
             cp pf.conf.before /etc/pf.conf
             pfctl -f /etc/pf.conf
             same || { echo "FAIL: pf not as it was"; exit 1; }

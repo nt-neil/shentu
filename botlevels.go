@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -242,7 +243,8 @@ func botApprove(cfg *Config, in *bufio.Reader, out io.Writer) error {
 // ShentuBot runs as LocalSystem. Tests swap it.
 var netAdmin = hasNetAdmin
 
-const netAdminDropIn = "/etc/systemd/system/shentu-bot.service.d/actions.conf"
+// netAdminDropIn is the systemd drop-in (Linux only; tests replace it).
+var netAdminDropIn = "/etc/systemd/system/shentu-bot.service.d/actions.conf"
 
 // writeActionDropIn gives the bot service CAP_NET_ADMIN, or takes it away again.
 func writeActionDropIn(enable bool) error {
@@ -252,7 +254,7 @@ func writeActionDropIn(enable bool) error {
 		}
 		return nil
 	}
-	if err := os.MkdirAll("/etc/systemd/system/shentu-bot.service.d", 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(netAdminDropIn), 0o755); err != nil {
 		return err
 	}
 	text := "# Written by `shentu setup` for [bot] interaction = 3 or 4: lets block_ip change the firewall.\n[Service]\nCapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE CAP_NET_ADMIN\n"

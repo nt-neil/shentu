@@ -157,6 +157,12 @@ Chinese for the zh-TW pages; keep the two in step.
   OpenBSD when fstat writes more fields after a socket's than expected (they were skipped). When
   `service install --pf` cannot put the rules file back after a failed check, it says so rather
   than that the file was left as it was.
+- FreeBSD and OpenBSD: `shentu setup` writes no systemd file. Choosing interaction 3 or 4 wrote a
+  systemd drop-in under `/etc/systemd`, which these systems do not use; setup now says the bot can
+  block once pf is ready (`service install --pf`) when it is not, and says how to install, restart
+  or remove the bot's rc.d service rather than running systemctl. block_ip's refusal when the
+  default route names no gateway address says why (a route straight out of an interface, as over a
+  VPN tunnel or PPP) and what to do.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.

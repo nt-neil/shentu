@@ -88,16 +88,44 @@ func enablePatrols(ctx context.Context, _ *Config) error {
 	return nil
 }
 
-// botActions lets the bot service change the firewall, or not.
-func botActions(enable bool) error { return writeActionDropIn(enable) }
+// botActions lets the bot service change the firewall, or not. On FreeBSD
+// and OpenBSD no systemd file is written: the bot (root, from rc.d) may
+// block once pf is ready, which service install --pf does; if it is not,
+// setup says so.
+func botActions(enable bool) error {
+	if !netAdminBSD() {
+		return writeActionDropIn(enable)
+	}
+	if err := tools.PFCheck(); enable && err != nil {
+		return fmt.Errorf("the bot can block only once pf is ready (%v): %s", err, netAdminFix)
+	}
+	return nil
+}
 
-// disableBot stops the bot service and keeps it off.
+// bsdShentu is how shentu's service command is run as root on FreeBSD and OpenBSD.
+func bsdShentu() string {
+	if netAdminOS == "openbsd" {
+		return "doas /usr/local/shentu/bin/shentu"
+	}
+	return "sudo /usr/local/shentu/bin/shentu"
+}
+
+// disableBot stops the bot service and keeps it off. On FreeBSD and
+// OpenBSD the bot is an rc.d service shentu service installs: setup says
+// how to remove it rather than run systemctl.
 func disableBot(ctx context.Context) {
+	if netAdminBSD() {
+		fmt.Println("The bot service is not changed here; to remove it: " + bsdShentu() + " service uninstall --bot")
+		return
+	}
 	exec.CommandContext(ctx, "systemctl", "disable", "--now", "shentu-bot").Run()
 }
 
 // restartBot (re)starts the bot service so it reads the levels just saved.
 func restartBot(ctx context.Context, _ *Config) error {
+	if netAdminBSD() { // an rc.d service: setup does not start it
+		return errors.New("on this system the bot runs from rc.d: install it with " + bsdShentu() + " service install --bot, or, installed, restart it (service stop --bot, then service start --bot)")
+	}
 	exec.CommandContext(ctx, "systemctl", "daemon-reload").Run()
 	exec.CommandContext(ctx, "systemctl", "enable", "shentu-bot").Run()
 	if out, err := exec.CommandContext(ctx, "systemctl", "restart", "shentu-bot").CombinedOutput(); err != nil {
