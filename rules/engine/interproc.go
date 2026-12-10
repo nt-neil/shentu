@@ -140,6 +140,7 @@ type summaries struct {
 	cross  map[string][]relNode // the functions of other files the function calls
 	retUnk map[string]uint8     // 1: the function returns the result of a call the analysis does not know; 2: it does not
 	keyed  map[string]*summary  // sinks a parameter reaches when only some keys of its argument carry input (keyedSinks)
+	lib    bool                 // a library mode scan (relevance.go: a helper that returns from a parameter matters)
 	capped bool                 // a summary hit a cap (depth, runs, rounds, parameters) and may say too little
 	runs   int
 	depth  int

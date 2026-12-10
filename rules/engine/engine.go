@@ -760,6 +760,9 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 				}
 				proj.sums[key] = sc
 			}
+			if sc != nil {
+				sc.lib = e.Library // relevance.go: helpers returning from a parameter get summaries
+			}
 			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b2, kw: keywords[base], seen: map[loc]bool{}, sc: sc,
 				defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, hooks: hooks, mws: mws, sinkSpans: spansOf(r), via: viasOf(r), retCls: retCls, props: props}
 			if !e.Library && !a.r.output && !viaProject && !forced[r.rule.ID] && !a.crossNeeded(tree) && !(proj != nil && proj.laravel && a.php && r.memberWild) {

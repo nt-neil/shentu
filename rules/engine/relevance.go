@@ -142,6 +142,13 @@ func (a *analysis) build() bool {
 				if !direct[k] && a.php && callsParamIn(t, fi.params) {
 					direct[k] = true // it calls a callable it is given: what that does is the caller's (summary.pcall)
 				}
+				if !direct[k] && sc.lib && len(fi.params) > 0 && len(t) > 2 && t[0].word("return") {
+					// Library mode reports only input embedded in a larger string, and the default for a
+					// function left without a summary does not say whether its result embeds an argument:
+					// a helper that builds SQL from its parameter would hide the sink behind it. Its
+					// summary says what the result holds (embedded, counted, cast, constant).
+					direct[k] = true
+				}
 				if a.proj == nil {
 					return
 				}

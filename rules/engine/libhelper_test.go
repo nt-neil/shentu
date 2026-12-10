@@ -1,0 +1,45 @@
+package engine
+
+import "testing"
+
+// Library mode reports input embedded in a larger string. A helper with no
+// source, sink or sanitizer of the rule used to be left without a summary, and
+// its result was taken as the argument as is: SQL built from a parameter by a
+// helper and handed to the sink was never reported.
+func TestLibraryHelperEmbeds(t *testing.T) {
+	lib := engineForTest(t)
+	lib.Library = true
+	P := "<?php\nclass Q {\n  public function find($id) { return $this->db->query($this->buildWhere($id)); }\n"
+	cases := []struct {
+		name, src string
+		want      int
+	}{
+		{"helper interpolates", P + "  private function buildWhere($id) { return \"SELECT * FROM t WHERE id = $id\"; }\n}\n", 3},
+		{"helper concatenates", P + "  private function buildWhere($id) { return 'SELECT * FROM t WHERE id = ' . $id; }\n}\n", 3},
+		{"helper sprintf", P + "  private function buildWhere($id) { return sprintf('SELECT * FROM t WHERE id = %s', $id); }\n}\n", 3},
+		{"helper implode", P + "  private function buildWhere($id) { return 'SELECT * FROM t WHERE ' . implode(' AND ', [$id, 'a = 1']); }\n}\n", 3},
+		{"helper array then string", P + "  private function buildWhere($id) { $p = ['SELECT * FROM t WHERE id =', $id]; return implode(' ', $p); }\n}\n", 3},
+		{"two helpers", P + "  private function buildWhere($id) { return 'SELECT * FROM t WHERE ' . $this->cond($id); }\n  private function cond($id) { return \"id = $id\"; }\n}\n", 3},
+		{"helper reassigns, then returns", P + "  private function buildWhere($id) { $s = 'SELECT * FROM t'; $s .= \" WHERE id = $id\"; return $s; }\n}\n", 3},
+		{"zz relevant via intval", P + "  private function buildWhere($id) { intval(0); return \"SELECT * FROM t WHERE id = $id\"; }\n}\n", 3},
+		{"helper returns a count", P + "  private function buildWhere($id) { return count($id); }\n}\n", 0},
+		{"helper returns a constant", P + "  private function buildWhere($id) { return 'SELECT * FROM t'; }\n}\n", 0},
+		{"helper casts", P + "  private function buildWhere($id) { return (int) $id; }\n}\n", 0},
+		{"helper returns the argument as is", P + "  private function buildWhere($id) { return $id; }\n}\n", 0},
+	}
+	for _, c := range cases {
+		fs, err := lib.Scan("php", "f", []byte(c.src))
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		got := 0
+		for _, f := range fs {
+			if f.RuleID == "php-sqli-string-concat" || got == 0 {
+				got = f.Line
+			}
+		}
+		if got != c.want {
+			t.Errorf("%s: reported line %d, want %d (%+v)", c.name, got, c.want, fs)
+		}
+	}
+}
