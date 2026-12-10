@@ -71,7 +71,7 @@ func TestWinLogonSummary(t *testing.T) {
 	if err != nil || len(src) != 1 || src[0].Failed != 5 || src[0].FailedKinds["rdp"] != 1 || src[0].FailedKinds["network"] != 2 || src[0].FailedKinds["other"] != 2 {
 		t.Errorf("kinds: %v %+v", err, src)
 	}
-	if e, _ := out["error"].(string); out["complete"] != false || !strings.Contains(e, "cleared at 2026-11-12T14:59:00Z") {
+	if e, _ := out["error"].(string); out["complete"] != false || !strings.Contains(e, "cleared at 2026-11-12T14:59:00Z") || out["cleared_at"] != "2026-11-12T14:59:00Z" {
 		t.Errorf("a cleared log: complete %v, error %q", out["complete"], out["error"])
 	}
 

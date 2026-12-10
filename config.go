@@ -114,8 +114,8 @@ func loadConfig(path string) (*Config, error) {
 	if runtime.GOOS == "freebsd" { // F4: syslog's auth.log (sshd), the default nginx and Apache logs
 		c.Tools.LogPaths = []string{"/var/log/auth.log", "/var/log/messages", "/var/log/nginx/*.log", "/var/log/httpd-*.log"}
 	}
-	if runtime.GOOS == "openbsd" { // O1: syslog's authlog (sshd); web logs are O3's
-		c.Tools.LogPaths = []string{"/var/log/authlog", "/var/log/messages"}
+	if runtime.GOOS == "openbsd" { // O1: syslog's authlog (sshd); O3b: httpd's or nginx's default logs
+		c.Tools.LogPaths = []string{"/var/log/authlog", "/var/log/messages", "/var/www/logs/*.log"}
 	}
 	c.Tools.WebUsers = []string{"www-data", "apache", "nginx", "http"}
 	c.Tools.AppPaths = []string{"/var/www", "/srv", "/opt", "/home", "/root"}

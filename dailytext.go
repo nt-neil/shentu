@@ -125,11 +125,17 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"f_pth":           {"%s has %d line(s) Python runs at every start, not a known tool's own: check what installed it", "%s 有 %d 行會在每次啟動 Python 時執行，不是已知工具自己寫的：請確認是誰安裝的"},
 	"repair_win":      {"`shentu dispatch repair` from an elevated prompt (Run as administrator)", "`shentu dispatch repair`（在以系統管理員身分開啟的命令提示字元）"},
 
-	"f_role_cve":         {"This server runs the %s role and lacks the fix for %s (%s, rated %s by Microsoft); %s. Install %s.", "這台主機有 %s 角色，缺少 %s 的修補（%s，微軟評為%s）；%s。請安裝 %s。"},
-	"f_role_cve_poc":     {"This server runs %s and lacks the fix for %s (%s, rated %s by Microsoft); exploit code for it is public. Install %s as soon as possible.", "這台主機有 %s，缺少 %s 的修補（%s，微軟評為%s）；這個漏洞的攻擊程式已經公開。請盡快安裝 %s。"},
+	"f_role_cve":         {"This server runs the %s role and lacks the fix for %s (%s%s); %s. Install %s.", "這台主機有 %s 角色，缺少 %s 的修補（%s%s）；%s。請安裝 %s。"},
+	"f_role_cve_poc":     {"This server runs %s and lacks the fix for %s (%s%s); exploit code for it is public. Install %s as soon as possible.", "這台主機有 %s，缺少 %s 的修補（%s%s）；這個漏洞的攻擊程式已經公開。請盡快安裝 %s。"},
 	"role_dnssec_seen":   {"it has DNSSEC trust anchors", "設有 DNSSEC 信任錨點"},
 	"role_dnssec_unseen": {"whether DNSSEC validation is on could not be confirmed", "無法確認是否啟用 DNSSEC 驗證"},
 	"role_unchecked":     {"\n\nNot checked for role-specific Windows fixes: %s.\n", "\n\n沒有檢查只影響特定角色的 Windows 修補：%s。\n"},
+
+	"logon_cleared":    {"the Windows Security log was cleared at %s (host time): logons before that are gone", "Windows 的 Security 紀錄在 %s（主機時間）被清除過，之前的登入已經看不到"},
+	"logon_cut":        {"more than %d matching events: the rest were not read", "符合的事件超過 %d 筆，超過的沒有讀"},
+	"ssh_journal_part": {"this user is neither root nor in systemd-journal or adm: journald shows it only part of the log", "這個使用者不是 root，也不在 systemd-journal 或 adm 群組，journald 只給它看一部分紀錄"},
+	"partial_other":    {"%s", "有登入紀錄被截斷或讀不到：%s"},
+	"partial_source":   {"%s", "登入紀錄只讀到一部分（來源：%s）"},
 }
 
 func dt(zh bool, key string) string {

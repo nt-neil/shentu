@@ -4,7 +4,10 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
+	shchecks "github.com/nt-neil/shentu/checks"
+	"github.com/nt-neil/shentu/hostenv"
 	"github.com/nt-neil/shentu/tools"
 )
 
@@ -56,44 +59,148 @@ func TestWinLogonFindings(t *testing.T) {
 
 // The survey's 24-hour auth.bruteforce is not pushed in a round that has
 // per-source logon findings; other findings stay.
-func TestWithoutDailyBruteforce(t *testing.T) {
-	// keys the product makes: checks/more.go bruteforce's alert and the log-cleared alert beside it
-	all := []finding{{Key: "auth.bruteforce:Repeated failed logins from one source"}, {Key: "port:3389"},
-		{Key: "auth.log_cleared:The security log was cleared"}, {Key: "logon:203.0.113.9"}}
-	got := withoutDailyBruteforce(all)
-	if len(got) != 3 || got[0].Key != "port:3389" || got[1].Key != all[2].Key || got[2].Key != all[3].Key || len(all) != 4 || all[0].Key == "port:3389" {
-		t.Errorf("got %+v (input %+v)", got, all)
+// The survey's 24-hour alert, as checks/more.go bruteforce writes it and the
+// survey joins it (tools/winsurvey.go: title, then each source's evidence).
+func dailyAlert(parts ...string) finding {
+	return finding{Key: dailyBruteforceKey, Severity: "warning", Summary: dailyBruteforceTitle + " " + strings.Join(parts, "; ")}
+}
+
+// The format the dedup reads is the one checks writes.
+func TestDailyBruteforceFormat(t *testing.T) {
+	o := hostenv.OK(hostenv.AuthEvents{WindowHours: 24, FailedBySrc: map[string]int{"203.0.113.9": 30, "::ffff:198.51.100.4": 25}})
+	var parts []string
+	for _, x := range shchecks.Run(&hostenv.Facts{AuthEvents: o}) {
+		if x.Check == "auth.bruteforce" && x.Status == shchecks.StatusFail {
+			if x.Title != dailyBruteforceTitle || !dailyBruteforcePart.MatchString(x.Evidence) {
+				t.Errorf("checks writes %q / %q", x.Title, x.Evidence)
+			}
+			parts = append(parts, x.Evidence)
+		}
+	}
+	if len(parts) != 2 {
+		t.Fatalf("parts %q", parts)
+	}
+	rest, ok := otherSources(dailyAlert(parts...).Summary, map[string]bool{"198.51.100.4": true})
+	if !ok || rest != "203.0.113.9: 30 failures in 24h" {
+		t.Errorf("rest %q %v", rest, ok)
 	}
 }
 
-// The round's call site: on Windows a per-source alert drops the survey's
-// repeated-failed-logins alert, and nothing else; with no per-source alert,
-// or on Linux (SSH), the survey's alert stays.
-func TestLoginRound(t *testing.T) {
-	survey := func() []finding {
-		return []finding{{Key: dailyBruteforceKey}, {Key: "auth.log_cleared:The security log was cleared"}, {Key: "port:3389"}}
+func TestWithoutDailyBruteforce(t *testing.T) {
+	a, b := "203.0.113.9: 30 failures in 24h", "198.51.100.4: 25 failures in 24h"
+	other := []finding{{Key: "port:3389"}, {Key: "auth.log_cleared:The security log was cleared"}}
+	for _, c := range []struct {
+		name    string
+		daily   finding
+		alerted map[string]bool
+		want    string // the daily alert's summary left, "" for none
+	}{
+		{"its one source alerted", dailyAlert(a), map[string]bool{"203.0.113.9": true}, ""},
+		{"another source slow over the day", dailyAlert(a, b), map[string]bool{"203.0.113.9": true}, dailyBruteforceTitle + " " + b},
+		{"both alerted", dailyAlert(a, b), map[string]bool{"203.0.113.9": true, "198.51.100.4": true}, ""},
+		{"mapped address", dailyAlert("::ffff:203.0.113.9: 30 failures in 24h"), map[string]bool{"203.0.113.9": true}, ""},
+		{"none of its sources", dailyAlert(b), map[string]bool{"203.0.113.9": true}, dailyBruteforceTitle + " " + b},
+		{"not read as sources: kept whole", finding{Key: dailyBruteforceKey, Summary: dailyBruteforceTitle + " " + a + " (from a log any local user can write to)"},
+			map[string]bool{"203.0.113.9": true}, dailyBruteforceTitle + " " + a + " (from a log any local user can write to)"},
+	} {
+		all := append([]finding{c.daily}, other...)
+		got := withoutDailyBruteforce(all, c.alerted)
+		var left string
+		for _, f := range got {
+			if f.Key == dailyBruteforceKey {
+				left = f.Summary
+			}
+		}
+		if left != c.want || len(got) != len(other)+map[bool]int{true: 1}[c.want != ""] || got[len(got)-1].Key != other[1].Key {
+			t.Errorf("%s: %q (%d findings), want %q", c.name, left, len(got), c.want)
+		}
+		if all[0].Summary != c.daily.Summary {
+			t.Errorf("%s: the input changed", c.name)
+		}
 	}
-	keys := func(f []finding) string {
+}
+
+// The round's call site: on Windows a per-address alert takes its address
+// out of the survey's 24-hour alert, which stays for the others; under the
+// threshold, or on Linux (SSH), it stays whole.
+func TestLoginRound(t *testing.T) {
+	a, b := "203.0.113.9: 30 failures in 24h", "198.51.100.4: 25 failures in 24h"
+	survey := func(parts ...string) []finding {
+		return []finding{dailyAlert(parts...), {Key: "auth.log_cleared:The security log was cleared"}, {Key: "port:3389"}}
+	}
+	show := func(f []finding) string {
 		var k []string
 		for _, x := range f {
-			k = append(k, x.Key)
+			if x.Key == dailyBruteforceKey {
+				k = append(k, x.Summary)
+			} else {
+				k = append(k, x.Key)
+			}
 		}
-		return strings.Join(k, " ")
+		return strings.Join(k, " | ")
 	}
 	over := map[string]any{"complete": true, "sources": []tools.SSHSource{{IP: "203.0.113.9", Failed: 12, FailedKinds: map[string]int{"network": 12}}}}
 	under := map[string]any{"complete": true, "sources": []tools.SSHSource{{IP: "203.0.113.9", Failed: 3}}}
 	for _, c := range []struct {
 		name, goos string
+		survey     []finding
 		r          map[string]any
 		want       string
 	}{
-		{"windows alert", "windows", over, "auth.log_cleared:The security log was cleared port:3389 logon:203.0.113.9"},
-		{"windows under the threshold", "windows", under, dailyBruteforceKey + " auth.log_cleared:The security log was cleared port:3389"},
-		{"linux", "linux", map[string]any{"complete": true}, dailyBruteforceKey + " auth.log_cleared:The security log was cleared port:3389"},
+		{"windows alert", "windows", survey(a), over, "auth.log_cleared:The security log was cleared | port:3389 | logon:203.0.113.9"},
+		{"windows alert, another source slow", "windows", survey(a, b), over,
+			dailyBruteforceTitle + " " + b + " | auth.log_cleared:The security log was cleared | port:3389 | logon:203.0.113.9"},
+		{"windows under the threshold", "windows", survey(a), under, dailyBruteforceTitle + " " + a + " | auth.log_cleared:The security log was cleared | port:3389"},
+		{"linux", "linux", survey(a), map[string]any{"complete": true}, dailyBruteforceTitle + " " + a + " | auth.log_cleared:The security log was cleared | port:3389"},
 	} {
-		got, _ := loginRound(survey(), c.goos, c.r, nil, 10, false)
-		if keys(got) != c.want {
-			t.Errorf("%s: %s, want %s", c.name, keys(got), c.want)
+		got, _ := loginRound(c.survey, c.goos, c.r, nil, 10, false)
+		if show(got) != c.want {
+			t.Errorf("%s:\n%s\nwant\n%s", c.name, show(got), c.want)
+		}
+	}
+}
+
+// A partial check's reason in the report's own language: the Security log
+// cleared (host time, with its UTC offset), the event cap, journald shown only in part; any
+// other reason the tool gave keeps its words after a Chinese lead (S-431-2).
+func TestPartialReasonsInLanguage(t *testing.T) {
+	old := time.Local
+	time.Local = time.FixedZone("UTC+8", 8*3600)
+	t.Cleanup(func() { time.Local = old })
+	src := []tools.SSHSource{{IP: "203.0.113.9", Failed: 1}}
+	cleared := map[string]any{"complete": false, "error": "the Windows Security log was cleared at 2026-12-09T08:00:00.1234567Z: logons before that are gone",
+		"cleared_at": "2026-12-09T08:00:00.1234567Z", "sources": src}
+	cut := map[string]any{"complete": false, "note": "more than 10000 matching events: counts are a lower bound", "cut_at": 10000, "sources": src}
+	other := map[string]any{"complete": false, "error": "the event log service is not running", "sources": src}
+	journal := map[string]any{"complete": false, "permission": true, "journal_partial": true,
+		"source": "journald (only part of it: this user is neither root nor in systemd-journal or adm)"}
+	for _, c := range []struct {
+		name, en, zh string
+		ssh          bool
+		r            map[string]any
+	}{
+		{"cleared", "was cleared at 2026-12-09 16:00:00 UTC+08:00 (host time): logons before that are gone", "（\"Windows 的 Security 紀錄在 2026-12-09 16:00:00 UTC+08:00（主機時間）被清除過，之前的登入已經看不到\"）", false, cleared},
+		{"cut", "more than 10000 matching events: the rest were not read", "符合的事件超過 10000 筆，超過的沒有讀", false, cut},
+		{"other", "(\"the event log service is not running\")", "有登入紀錄被截斷或讀不到：the event log service is not running", false, other},
+		{"journald in part", "neither root nor in systemd-journal or adm: journald shows it only part of the log", "journald 只給它看一部分紀錄", true, journal},
+		{"SSH other", "(\"journalctl: exit status 1\")", "有登入紀錄被截斷或讀不到：journalctl: exit status 1", true, map[string]any{"complete": false, "error": "journalctl: exit status 1"}},
+		{"SSH source", "(\"/var/log/secure (no journal to confirm it)\")", "登入紀錄只讀到一部分（來源：/var/log/secure (no journal to confirm it)）", true, map[string]any{"complete": false, "source": "/var/log/secure (no journal to confirm it)"}},
+	} {
+		var en, zh string
+		if c.ssh {
+			_, en = sshFindings(c.r, nil, 5, false)
+			_, zh = sshFindings(c.r, nil, 5, true)
+		} else {
+			_, en = winLogonFindings(c.r, nil, 10, false)
+			_, zh = winLogonFindings(c.r, nil, 10, true)
+		}
+		if !strings.Contains(en, c.en) || !strings.Contains(zh, c.zh) {
+			t.Errorf("%s:\n%s\n%s", c.name, en, zh)
+		}
+		if c.name != "other" && c.name != "SSH other" && c.name != "SSH source" {
+			if left := englishLeft(zh); len(left) > 0 {
+				t.Errorf("%s: English left in the Chinese line: %q %s", c.name, left, zh)
+			}
 		}
 	}
 }

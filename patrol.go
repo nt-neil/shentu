@@ -194,11 +194,14 @@ func sshFindings(r map[string]any, err error, threshold int, zh bool) (out []fin
 		// The reason is the error, else what was read (source says why it is
 		// not enough: an empty journal with no text log to confirm it, ...).
 		detail, _ := r["error"].(string)
-		if detail == "" {
-			detail, _ = r["source"].(string)
-		}
-		if detail == "" {
-			detail = dt(zh, "ssh_cut")
+		if jp, _ := r["journal_partial"].(bool); jp && detail == "" {
+			detail = dt(zh, "ssh_journal_part")
+		} else {
+			if src, _ := r["source"].(string); detail == "" && src != "" {
+				detail = fmt.Sprintf(dt(zh, "partial_source"), src) // what was read, not an error (S-441-1)
+			} else {
+				detail = partialReason(detail, zh)
+			}
 		}
 		detail = cutLine(mask(detail))
 		if u, _ := r["unsupported"].(bool); u {
@@ -941,9 +944,13 @@ func roleCVEFindings(r map[string]any) []finding {
 	var out []finding
 	list, _ := r["role_cves"].([]tools.RoleCVE)
 	for _, c := range list {
+		en, zh := "", "" // MSRC's rating, left out when MSRC gives none
+		if c.Rated != "" {
+			en, zh = ", rated "+c.Rated+" by Microsoft", "，微軟評為"+msrcRatingZh(c.Rated)
+		}
 		if c.Text == "f_role_cve_poc" { // exploit code public: no condition, install now
 			out = append(out, newFindingIn("msrc:"+c.CVE, c.Severity, c, c.Text,
-				[]any{c.Role, c.CVE, c.Title, c.Rated, c.KB}, []any{c.RoleZh, c.CVE, c.Title, msrcRatingZh(c.Rated), c.KB}))
+				[]any{c.Role, c.CVE, c.Title, en, c.KB}, []any{c.RoleZh, c.CVE, c.Title, zh, c.KB}))
 			continue
 		}
 		cond := "role_" + c.Cond + "_unseen"
@@ -951,7 +958,7 @@ func roleCVEFindings(r map[string]any) []finding {
 			cond = "role_" + c.Cond + "_seen"
 		}
 		out = append(out, newFindingIn("msrc:"+c.CVE, c.Severity, c, "f_role_cve",
-			[]any{c.Role, c.CVE, c.Title, c.Rated, dt(false, cond), c.KB}, []any{c.Role, c.CVE, c.Title, msrcRatingZh(c.Rated), dt(true, cond), c.KB}))
+			[]any{c.Role, c.CVE, c.Title, en, dt(false, cond), c.KB}, []any{c.Role, c.CVE, c.Title, zh, dt(true, cond), c.KB}))
 	}
 	return out
 }

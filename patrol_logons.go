@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"net/netip"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/nt-neil/shentu/tools"
 )
@@ -42,8 +44,15 @@ func winLogonFindings(r map[string]any, err error, threshold int, zh bool) (out 
 		if detail == "" {
 			detail, _ = r["note"].(string)
 		}
-		if detail == "" {
-			detail = dt(zh, "ssh_cut")
+		cleared, _ := r["cleared_at"].(string)
+		cut, _ := r["cut_at"].(int)
+		switch {
+		case cleared != "": // as error says, in the report's language and local time
+			detail = fmt.Sprintf(dt(zh, "logon_cleared"), localTime(cleared))
+		case cut > 0:
+			detail = fmt.Sprintf(dt(zh, "logon_cut"), cut)
+		default:
+			detail = partialReason(detail, zh)
 		}
 		why = fmt.Sprintf(dt(zh, "logon_partial"), cutLine(mask(detail)))
 	}
@@ -76,26 +85,101 @@ func loginRound(out []finding, goos string, r map[string]any, err error, thresho
 	}
 	f, why := winLogonFindings(r, err, threshold, zh)
 	if len(f) > 0 {
-		out = withoutDailyBruteforce(out)
+		alerted := map[string]bool{}
+		for _, x := range f {
+			if ip, ok := strings.CutPrefix(x.Key, "logon:"); ok {
+				alerted[sameAddr(ip)] = true
+			}
+		}
+		out = withoutDailyBruteforce(out, alerted)
 	}
 	return append(out, f...), why
 }
 
 // dailyBruteforceKey is the survey's 24-hour alert for repeated failed
-// logins (checks/more.go bruteforce; the risk key is check:title).
-const dailyBruteforceKey = "auth.bruteforce:Repeated failed logins from one source"
+// logins (checks/more.go bruteforce; the risk key is check:title). One risk
+// holds every source over the 24-hour threshold, its summary the title and
+// each source's "<address>: <n> failures in <h>h", joined with "; ".
+const (
+	dailyBruteforceKey   = "auth.bruteforce:" + dailyBruteforceTitle
+	dailyBruteforceTitle = "Repeated failed logins from one source"
+)
 
-// withoutDailyBruteforce drops the survey's repeated-failed-logins alert from
-// a round that has per-source logon findings: the same failed logons, pushed
-// once. Any other finding of the round stays (the survey's note that login
-// events could not be read is unchecked:auth.bruteforce, a not-checked line,
-// never a finding here).
-func withoutDailyBruteforce(all []finding) []finding {
+var dailyBruteforcePart = regexp.MustCompile(`^(.+): \d+ failures in \d+h$`)
+
+// withoutDailyBruteforce takes the sources alerted this round per address
+// (alerted, by sameAddr) out of the survey's 24-hour alert: the same failed
+// logons, pushed once. The alert stays for the other sources, so one slow
+// over a day is still said while another is alerted by the hour; it goes
+// only when all of its sources were alerted. A summary not read as sources
+// stays whole. Any other finding of the round stays (the survey's note that
+// login events could not be read is unchecked:auth.bruteforce, a not-checked
+// line, never a finding here).
+func withoutDailyBruteforce(all []finding, alerted map[string]bool) []finding {
 	out := all[:0:0]
 	for _, f := range all {
-		if f.Key != dailyBruteforceKey {
-			out = append(out, f)
+		if f.Key == dailyBruteforceKey {
+			rest, ok := otherSources(f.Summary, alerted)
+			if ok && rest == "" {
+				continue
+			}
+			if ok {
+				f.Summary, f.zh = dailyBruteforceTitle+" "+rest, ""
+			}
 		}
+		out = append(out, f)
 	}
 	return out
+}
+
+// otherSources is the 24-hour alert's sources not in alerted; ok is false
+// when a part of the summary is not a source.
+func otherSources(summary string, alerted map[string]bool) (string, bool) {
+	body, ok := strings.CutPrefix(summary, dailyBruteforceTitle+" ")
+	if !ok {
+		return "", false
+	}
+	var kept []string
+	for _, p := range strings.Split(body, "; ") {
+		m := dailyBruteforcePart.FindStringSubmatch(p)
+		if m == nil {
+			return "", false
+		}
+		if !alerted[sameAddr(m[1])] {
+			kept = append(kept, p)
+		}
+	}
+	return strings.Join(kept, "; "), true
+}
+
+// sameAddr is an address as the two counts compare it: the survey has the
+// event's address as written, the patrol's per-address alert its parsed form.
+func sameAddr(s string) string {
+	if a, err := netip.ParseAddr(s); err == nil {
+		return a.Unmap().String()
+	}
+	return s
+}
+
+// partialReason is a partial check's reason as the tool gave it (English),
+// in a Chinese report after a Chinese lead; none is ssh_cut.
+func partialReason(detail string, zh bool) string {
+	if detail == "" {
+		return dt(zh, "ssh_cut")
+	}
+	if zh {
+		return fmt.Sprintf(dt(true, "partial_other"), detail)
+	}
+	return detail
+}
+
+// localTime is an event time (RFC 3339) in this host's local time, with
+// its offset from UTC (who reads the report may be elsewhere, N-441-1);
+// one that does not parse is left as it is.
+func localTime(s string) string {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return s
+	}
+	return t.Local().Format("2006-01-02 15:04:05 UTC-07:00")
 }

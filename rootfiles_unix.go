@@ -1,4 +1,4 @@
-//go:build darwin || freebsd
+//go:build darwin || freebsd || openbsd
 
 package main
 
@@ -7,10 +7,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 )
 
-// trustedBinary: launchd (macOS) or cron and rc.d (FreeBSD) run exe as
+// trustedBinary: launchd (macOS) or cron and rc.d (FreeBSD, OpenBSD) run exe as
 // root, so exe and every folder above it must be root's alone (owner
 // root, no write for group or others), or the user who could replace it
 // would run code as root. Homebrew's
@@ -36,6 +37,9 @@ func trustedBinary(exe string) error {
 		}
 	}
 }
+
+// shQuote quotes s for sh.
+func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // writeRootFile replaces p with b, mode 0644, by a rename in its folder.
 func writeRootFile(p string, b []byte) error {

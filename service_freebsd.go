@@ -109,9 +109,6 @@ func bsdExe() (string, error) {
 	return exe, nil
 }
 
-// shQuote quotes s for sh.
-func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-
 // bsdCronText is the cron.d file: root runs the patrol and the daily
 // report, writing root-only logs.
 func bsdCronText(exe string) string {

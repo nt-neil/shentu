@@ -1195,3 +1195,16 @@ func TestCapRows(t *testing.T) {
 		t.Errorf("one more: cut %v, %d kept", cut, len(k))
 	}
 }
+
+// The daily count reads the source address as the hourly check does
+// (tools/winlogons.go): trimmed and canonical, so one address is one row.
+func TestWinAuthEventsSourceCanonical(t *testing.T) {
+	w := newFakeWin()
+	for _, ip := range []string{"203.0.113.9", " 203.0.113.9 ", "::ffff:203.0.113.9", "2001:DB8::1", "2001:db8:0:0:0:0:0:1", " - ", ""} {
+		w.events["Security"] = append(w.events["Security"], WinEvent{Channel: "Security", ID: 4625, Time: "2026-11-12T02:00:00Z", Data: map[string]string{"IpAddress": ip}})
+	}
+	got := winAuthEvents(w).Value.FailedBySrc
+	if len(got) != 3 || got["203.0.113.9"] != 3 || got["2001:db8::1"] != 2 || got["local"] != 2 {
+		t.Errorf("FailedBySrc %v", got)
+	}
+}
