@@ -8,6 +8,11 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- The daily report says a vulnerability feed it could not reach (MSRC, OSV, the CISA KEV list,
+  Amazon Linux's ALAS) by a fixed reason only: a timeout, a failed name lookup, a proxy that could
+  not be reached, a refused connection, TLS, or a failed connection. Before, the error was passed
+  on as it came, with the address and port of a proxy or of this host, and went to Telegram with
+  the report. A failed name lookup no longer names the host either.
 - Windows: CVE-2026-145705 (MSRC: HTTP.sys information disclosure, December 2026, rated Important;
   not exploited, not publicly disclosed) is a warning in the daily patrol on a server with IIS installed
   (the W3SVC service, running or not) without the month's cumulative update: Windows Server 2019 KB5134640, 2022

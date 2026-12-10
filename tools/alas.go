@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/nt-neil/shentu/hostenv"
+	"github.com/nt-neil/shentu/internal/netfail"
 )
 
 type alasHit struct {
@@ -321,7 +322,7 @@ func httpStream(ctx context.Context, hc *http.Client, url string) (io.ReadCloser
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, netfail.Wrap(err)
 	}
 	if resp.StatusCode != 200 {
 		resp.Body.Close()
@@ -330,7 +331,7 @@ func httpStream(ctx context.Context, hc *http.Client, url string) (io.ReadCloser
 	return struct {
 		io.Reader
 		io.Closer
-	}{io.LimitReader(resp.Body, 512<<20), resp.Body}, nil
+	}{io.LimitReader(netfail.Body(resp.Body), 512<<20), resp.Body}, nil
 }
 
 func httpFirstLine(ctx context.Context, hc *http.Client, url string) (string, error) {
@@ -356,11 +357,11 @@ func httpBody(ctx context.Context, hc *http.Client, url string, max int64) ([]by
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, netfail.Wrap(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, max))
+	return io.ReadAll(io.LimitReader(netfail.Body(resp.Body), max))
 }

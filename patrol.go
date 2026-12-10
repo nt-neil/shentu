@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -18,6 +17,7 @@ import (
 	"github.com/nt-neil/shentu/detect"
 	"github.com/nt-neil/shentu/detect/sig"
 	"github.com/nt-neil/shentu/hostenv"
+	"github.com/nt-neil/shentu/internal/netfail"
 	"github.com/nt-neil/shentu/tools"
 )
 
@@ -218,12 +218,12 @@ func sshFindings(r map[string]any, err error, threshold int, zh bool) (out []fin
 
 // dnsHint says, after an error, that a failed name lookup is a DNS problem on
 // this host (the resolver in /etc/resolv.conf), not the service's; "" otherwise.
+// It names no host (S-450-1).
 func dnsHint(err error, zh bool) string {
-	var d *net.DNSError
-	if !errors.As(err, &d) {
+	if netfail.Kind(err) != "name lookup failed" {
 		return ""
 	}
-	return fmt.Sprintf(dt(zh, "vuln_dns"), mask(d.Name))
+	return dt(zh, "vuln_dns")
 }
 
 // uncheckedSection lists, at the end of a report, the checks that could not
