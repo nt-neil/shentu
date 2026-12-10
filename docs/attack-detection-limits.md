@@ -111,7 +111,7 @@ Five more were narrowed after a set of requests written to look like attacks was
 - **generic-sqli-union-select.** `union select` must be followed by a select list: a number, null, a symbol, `case`, a session keyword such as `user`, or a name (and an alias) followed by a symbol or by `from`, `as`, `into` and the like. After a number, a quote or a parenthesis (`-1 union select password`) any name is taken; a bare column name with only words before `union` ("id union select password") is missed: it reads as prose does.
 - **ssrf-metadata.** A metadata address must be at the start of the value or after a separator (`//`, `\`, `/`, `:`, `@`, `=`, a quote). An address after a space in prose no longer matches.
 - **sqli-time-delay.** `sleep`, `pg_sleep` and `benchmark` after `.`, `$`, `::` or `->` (a method, such as `time.sleep(1)`) no longer match. `pg_catalog.pg_sleep` is still caught by name.
-- **sqli-tautology.** After a quote it is as before. After a parenthesis the left side must be a number or a quoted string (`1) or 2=2`); a column compared with itself after a parenthesis (`) or a=a`) is caught only before a comment (`--`, `#`, `/*`, `;`).
+- **sqli-tautology.** After a quote it is as before. After a parenthesis the left side must be a number or a quoted string (`1) or 2=2`); a column compared with itself after a parenthesis (`) or a=a`) is caught only before a comment (`--`, `#`, `/*`, `;`), a `)` or another `and`/`or`; at the end of the value it is missed.
 
 ## Ordinary text that still matches
 

@@ -92,7 +92,7 @@ func TestClassNarrowing(t *testing.T) {
 			id: "sqli-tautology",
 			attacks: []string{
 				"id=1%27+or+1=1--+", "id=1%27+OR+%271%27=%271", "u=admin%22+or+%22a%22=%22a",
-				"id=1)+or+2=2", "u=a%27+and+%27x%27+like+%27x", "id=1%27+||+1=1", "id=1%27+or+0x1=0x1", "id=1%27+or+id=id--+", "u=a%22+or+name+like+name", "id=1)+or+id=id--+", "id=1)+or+id=id%23", "id=1)+or+a=a;",
+				"id=1)+or+2=2", "u=a%27+and+%27x%27+like+%27x", "id=1%27+||+1=1", "id=1%27+or+0x1=0x1", "id=1%27+or+id=id--+", "u=a%22+or+name+like+name", "id=1)+or+id=id--+", "id=1)+or+id=id%23", "id=1)+or+a=a;", "id=1)+or+id=id)", "id=1)+or+id=id+and+1",
 			},
 			ordinary: []string{
 				"note=(see+note)+and+size+=+large",
