@@ -223,22 +223,32 @@ func ParseDpkgQueryStates(b []byte) (pkgs []Package, other, half []string) {
 }
 
 // RpmSourceFormat: each package's source rpm, for the advisories that name
-// only it (Rocky Linux, SUSE, openSUSE in OSV). A second query, so the
-// package list's (RpmQueryFormat) recordings stay as they are.
-const RpmSourceFormat = "%{NAME}\t%{ARCH}\t%{SOURCERPM}\n"
+// only it (Rocky Linux, SUSE, openSUSE in OSV), and its module stream, for
+// Red Hat's (an advisory of one stream is not another's). A second query, so
+// the package list's (RpmQueryFormat) recordings stay as they are.
+const RpmSourceFormat = "%{NAME}\t%{ARCH}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n"
 
-// ParseRpmSources is name<TAB>arch to the source package's name, from
-// RpmSourceFormat's output; a SOURCERPM not of the form
-// <name>-<version>-<release>.src.rpm (gpg-pubkey's "(none)") is left out.
-func ParseRpmSources(b []byte) map[string]string {
-	out := map[string]string{}
+// RpmSource is a package's source rpm name and module stream (name:stream,
+// "" when not from a module).
+type RpmSource struct{ Src, Module string }
+
+// ParseRpmSources is name<TAB>arch to the source package's name and module
+// stream, from RpmSourceFormat's output; a SOURCERPM not of the form
+// <name>-<version>-<release>.src.rpm (gpg-pubkey's "(none)") leaves Src
+// empty, a MODULARITYLABEL not name:stream:version:context leaves Module.
+func ParseRpmSources(b []byte) map[string]RpmSource {
+	out := map[string]RpmSource{}
 	for _, l := range strings.Split(string(b), "\n") {
 		f := strings.Split(l, "\t")
-		if len(f) != 3 || f[0] == "" {
+		if len(f) != 4 || f[0] == "" {
 			continue
 		}
-		if n := srpmName(f[2]); n != "" {
-			out[f[0]+"\t"+f[1]] = n
+		s := RpmSource{Src: srpmName(f[2])}
+		if m := strings.Split(f[3], ":"); len(m) == 4 && m[0] != "" && m[1] != "" {
+			s.Module = m[0] + ":" + m[1]
+		}
+		if s != (RpmSource{}) {
+			out[f[0]+"\t"+f[1]] = s
 		}
 	}
 	return out

@@ -14,7 +14,7 @@ import (
 
 // rpmSourceQF is hostenv.RpmSourceFormat, spelled out so this file builds on
 // a base without it (the reverse check runs it there).
-const rpmSourceQF = "%{NAME}\t%{ARCH}\t%{SOURCERPM}\n"
+const rpmSourceQF = "%{NAME}\t%{ARCH}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n"
 
 // rpmSubHost is a host (id rocky, almalinux or opensuse-leap) with glibc-common
 // installed and not glibc: Rocky's advisories in OSV name the source rpm
@@ -26,7 +26,7 @@ func rpmSubHost(id string, src bool) dirHost {
 	}
 	if src {
 		cmds[strings.Join([]string{"/usr/bin/rpm", "-qa", "--qf", rpmSourceQF}, " ")] = hostenv.CmdResult{Stdout: []byte(
-			"glibc-common\tx86_64\tglibc-2.34-60.el9.src.rpm\nbash\tx86_64\tbash-5.1.8-6.el9_1.src.rpm\ngpg-pubkey\t(none)\t(none)\n")}
+			"glibc-common\tx86_64\tglibc-2.34-60.el9.src.rpm\t(none)\nbash\tx86_64\tbash-5.1.8-6.el9_1.src.rpm\t(none)\ngpg-pubkey\t(none)\t(none)\t(none)\n")}
 	}
 	return dirHost{scriptHost{memHost: memHost{
 		"/etc/os-release": map[string]string{

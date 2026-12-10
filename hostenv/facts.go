@@ -156,8 +156,8 @@ type PackageSet struct {
 	// in full ("name version (state)": dpkg's config-files, half-installed,
 	// unpacked...): not in Items, so not checked, and said.
 	NotChecked []string `json:"not_checked,omitempty"`
-	// SrcRPMUnread says why rpm's source package names were not read
-	// (each package is then looked up by its own name only).
+	// SrcRPMUnread says why rpm's source package names and module streams
+	// were not read (each package is then looked up by its own name only).
 	SrcRPMUnread string `json:"src_rpm_unread,omitempty"`
 }
 
@@ -166,7 +166,10 @@ type Package struct {
 	Source string `json:"source,omitempty"` // source package (dpkg) when it differs
 	// SrcRPM is the name of rpm's source package when it differs from
 	// Name: Rocky Linux's and SUSE's advisories in OSV name only it.
-	SrcRPM  string `json:"src_rpm,omitempty"`
+	SrcRPM string `json:"src_rpm,omitempty"`
+	// Module is the rpm's module stream (name:stream, from MODULARITYLABEL):
+	// Red Hat's advisories of a module apply to its stream only.
+	Module  string `json:"module,omitempty"`
 	Version string `json:"version"`
 	Arch    string `json:"arch,omitempty"`
 	// Origin is the third-party repository the package came from ("" for
