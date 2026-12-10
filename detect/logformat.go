@@ -87,7 +87,7 @@ func ParserFor(s hostenv.LogSource) (*Parser, error) {
 		return nil, fmt.Errorf("%w: format %q is defined nowhere read", ErrFormatUnrecognized, s.Format)
 	}
 	switch s.Server {
-	case "nginx":
+	case "nginx", "httpd": // OpenBSD's httpd: its styles are given as nginx formats (O3b)
 		return NginxParser(s.Spec, s.Escape)
 	case "apache":
 		return apacheParser(s.Spec, s.HostnameLookups, s.IdentityCheck)
