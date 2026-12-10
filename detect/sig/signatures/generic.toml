@@ -11,7 +11,13 @@ license = "Apache-2.0"
 
 [[signature.match]]
 part = "any_param"
-regex = '(?i)\bunion\b[\s/*()]+(?:all\b[\s/*()]+)?select\b'
+# select is followed by what an injected select lists: a number, null, a
+# symbol (*, @, a quote, a parenthesis), case, a session keyword (user,
+# current_user), or a name (and an alias) followed by a symbol (a comma, a
+# call, a comment) or by from, as, into and the like. After a number, a
+# quote or a parenthesis (-1 union select password) any name is taken; a
+# bare name with only words before union is given up: it reads as prose. "trade union select committee" lists nothing.
+regex = '(?i)(?:\d|[\x27"\x60)])[\s/*()]*union\b[\s/*()]+(?:all\b[\s/*()]+)?select\b[\s/*()]*[a-z_]|\bunion\b[\s/*()]+(?:all\b[\s/*()]+)?select\b[\s/*()]*(?:distinct\b[\s/*()]*)?(?:[^\s\w/]|\d|null\b|case\b|(?:current_user|session_user|system_user|user|current_schema|current_database|database|schema)\b|[a-z_][\w.]*(?:[\s/*()]+[a-z_][\w.]*)?[\s/*()]*(?:[^\s\w]|\b(?:from|as|into|where|limit|order|group|having|union|procedure|for)\b))'
 
 [[signature]]
 id = "generic-path-traversal-dotdot"

@@ -46,6 +46,24 @@ func TestClassNarrowing(t *testing.T) {
 				"title=JavaScript:+The+Good+Parts", "title=javascript:+the+definitive+guide",
 			},
 		},
+		{
+			id: "generic-sqli-union-select",
+			attacks: []string{
+				"id=-1+union+select+1,2,3", "id=1+UNION+ALL+SELECT+NULL,NULL", "id=1+union/**/select/**/user()",
+				"id=1+union+select+table_name+from+information_schema.tables", "id=1+union+select+%27a%27,%27b%27",
+				"id=1+union+select+@@version", "id=1+union+select+(select+password+from+users)",
+				"id=1+union+select+distinct+name,pass+from+t",
+				"id=1+union+select+concat(a,b)", "id=1+union+select+-1", "id=1+union+select+password/**/from/**/users",
+				"id=1+union+select+password+as+p+from+users", "id=1+union+select+/*!50000+1*/", "id=1+union+select+%60password%60+from+users",
+				"id=1+union+select+n%27a%27", "id=1+union+select+a||b+from+t", "id=1+union+select+password%23", "id=1+union+select+password--+",
+				"id=1+union+select+password+p+from+users", "id=1+union+select+case+when+1=1+then+1+end", "id=-1+union+select+current_user",
+				"id=-1+union+select+password", "id=1%27+union+select+password+pw", "id=1)+union+select+password",
+			},
+			ordinary: []string{
+				"q=trade+union+select+committee", "title=the+union+select+board+meets+today",
+			},
+			givenUp: []string{"id=id+union+select+password", "id=id+union+select+password+pw"},
+		},
 	}
 	for _, c := range cases {
 		for _, q := range c.attacks {
