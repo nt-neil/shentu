@@ -46,7 +46,12 @@ func TestOpenBSDWebLogs(t *testing.T) {
 		{"httpd on one line", "server \"a\" { listen on * port 80; log style combined }\n", false, "httpd", "combined", httpdStyles["combined"]},
 		{"httpd connection", server + "\tlog style connection\n}\n", false, "httpd", "httpd's log style connection is not read", ""},
 		{"httpd forwarded", server + "\tlog style forwarded\n}\n", false, "httpd", "httpd's log style forwarded is not read", ""},
-		{"httpd two styles", server + "\tlog style combined\n}\nserver \"b\" {\n\tlog style common\n}\n", false, "httpd", "httpd.conf sets more than one log style", ""},
+		{"httpd two styles", server + "\tlog style combined\n}\nserver \"b\" {\n\tlog style common\n}\n", false, "httpd", "httpd.conf's servers log in more than one style", ""},
+		// N-443-1: what cannot be told is not guessed
+		{"httpd one combined, one unset", server + "\tlog style combined\n}\nserver \"b\" {\n\tlisten on * port 8080\n}\n", false, "httpd", "httpd.conf's servers log in more than one style", ""},
+		{"httpd both combined", server + "\tlog style combined\n}\nserver \"b\" {\n\tlog style combined\n}\n", false, "httpd", "combined", httpdStyles["combined"]},
+		{"httpd include", server + "}\ninclude \"/etc/httpd.d/b.conf\"\n", false, "httpd", "httpd.conf includes other files, which are not read", ""},
+		{"httpd # in quotes", "server \"a\" { root \"/htdocs/a#b\"; log style combined }\n", false, "httpd", "combined", httpdStyles["combined"]},
 		{"nginx only", "", true, "nginx", "combined", ngxCombined},
 		{"both", server + "}\n", true, "httpd", "httpd and nginx (both write /var/www/logs)", ""},
 	} {
@@ -66,6 +71,30 @@ func TestOpenBSDWebLogs(t *testing.T) {
 	if got := (OpenBSDCollector{}).WebLogs(host("", false)); len(got.Value) != 0 {
 		t.Errorf("neither httpd nor nginx: %+v", got)
 	}
+	// S-443-2: httpd.conf there but not read, or too long: unknown, never
+	// nginx's format
+	for name, mod := range map[string]func(lstatHost){
+		"httpd.conf denied":   func(h lstatHost) { h.denied[httpdConf] = true },
+		"httpd.conf too long": func(h lstatHost) { h.files[httpdConf] = server + "}\n" + strings.Repeat("#\n", httpdConfMax/2) },
+	} {
+		for _, nginx := range []bool{false, true} {
+			h := host(server+"}\n", nginx)
+			mod(h)
+			listed := false
+			for _, l := range (OpenBSDCollector{}).WebLogs(h).Value {
+				if l.Kind != "access" {
+					continue
+				}
+				listed = true
+				if l.Server != "httpd" || l.Spec != "" || !nginx && !strings.HasPrefix(l.Format, "httpd.conf ") {
+					t.Errorf("%s, nginx %v: %+v", name, nginx, l)
+				}
+			}
+			if !listed {
+				t.Errorf("%s, nginx %v: access log not listed", name, nginx)
+			}
+		}
+	}
 	for name, d := range map[string]FileStat{
 		"logs folder a user's":       {Mode: fs.ModeDir | 0o755, UID: 67},
 		"logs folder group-writable": {Mode: fs.ModeDir | 0o775},
@@ -73,6 +102,16 @@ func TestOpenBSDWebLogs(t *testing.T) {
 	} {
 		h := host(server+"}\n", false)
 		h.st = map[string]FileStat{"/": dir, "/var": dir, "/var/www": dir, "/var/www/logs": d, "/var/www/logs/access.log": file}
+		if got := (OpenBSDCollector{}).WebLogs(h).Value; len(got) != 0 {
+			t.Errorf("%s: %+v listed", name, got)
+		}
+	}
+	for name, d := range map[string]FileStat{ // a folder above (S-443-1)
+		"/var/www group-writable": {Mode: fs.ModeDir | 0o775},
+		"/var/www a user's":       {Mode: fs.ModeDir | 0o755, UID: 1000},
+	} {
+		h := host(server+"}\n", false)
+		h.st = map[string]FileStat{"/": dir, "/var": dir, "/var/www": d, "/var/www/logs": dir, "/var/www/logs/access.log": file}
 		if got := (OpenBSDCollector{}).WebLogs(h).Value; len(got) != 0 {
 			t.Errorf("%s: %+v listed", name, got)
 		}

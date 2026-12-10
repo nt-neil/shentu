@@ -1,6 +1,8 @@
 package hostenv
 
 import (
+	"errors"
+	"io/fs"
 	"path"
 	"strings"
 )
@@ -31,32 +33,58 @@ const (
 // be told. Its lines are reported, never enough alone to block.
 const openbsdLogWhy = "the web servers' processes are not judged on OpenBSD, so their logs are read but never verified"
 
+// httpdConfMax is the most of httpd.conf read; a longer one is not
+// guessed at.
+const httpdConfMax = 1 << 20
+
+// uncomment is a line of httpd.conf without its comment: from a # that is
+// not between quotes to the end (N-443-1).
+func uncomment(l string) string {
+	quoted := false
+	for i, c := range l {
+		switch {
+		case c == '"':
+			quoted = !quoted
+		case c == '#' && !quoted:
+			return l[:i]
+		}
+	}
+	return l
+}
+
 // httpdStyle is the log style httpd.conf sets (common when it sets none),
-// or why it cannot be told: two styles (servers differ), or one detect
-// does not read. httpd.conf's words are read with its comments out and
+// or why it cannot be told: two styles (a server that sets none writes
+// common), one detect does not read, or files included, which are not
+// read (N-443-1). httpd.conf's words are read with its comments out and
 // braces and semicolons as spaces, so "log style combined" and
-// "log { style combined }" are both seen; "style" is a word of log's
-// alone.
+// "log {style combined}" are both seen; "style" is a word of log's alone.
 func httpdStyle(conf string) (style, why string) {
 	var b strings.Builder
 	for _, l := range strings.Split(conf, "\n") {
-		if i := strings.IndexByte(l, '#'); i >= 0 {
-			l = l[:i]
-		}
-		b.WriteString(strings.NewReplacer("{", " ", "}", " ", ";", " ").Replace(l) + "\n")
+		b.WriteString(strings.NewReplacer("{", " ", "}", " ", ";", " ").Replace(uncomment(l)) + "\n")
 	}
 	style = "common"
 	seen := map[string]bool{}
+	servers, styles := 0, 0
 	words := strings.Fields(b.String())
 	for i, w := range words {
-		if w == "style" && i+1 < len(words) {
+		switch {
+		case w == "include":
+			return "", "httpd.conf includes other files, which are not read"
+		case w == "server" && i+1 < len(words) && strings.HasPrefix(words[i+1], `"`):
+			servers++
+		case w == "style" && i+1 < len(words):
 			style = strings.Trim(words[i+1], `"`)
 			seen[style] = true
+			styles++
 		}
+	}
+	if styles < servers { // a server that sets no style writes common
+		seen["common"] = true
 	}
 	switch {
 	case len(seen) > 1:
-		return "", "httpd.conf sets more than one log style"
+		return "", "httpd.conf's servers log in more than one style"
 	case httpdStyles[style] == "":
 		return "", "httpd's log style " + style + " is not read"
 	}
@@ -67,11 +95,22 @@ func httpdStyle(conf string) (style, why string) {
 // in a folder tree of root's no one else can write, owner root, none
 // verified. Whose they are: httpd's when httpd.conf is there, nginx's when
 // only the nginx package is; both there, the access log's format is not
-// guessed (the two may write the same file). A configuration that writes
-// elsewhere is not read (known limit).
+// guessed (the two may write the same file). httpd.conf there but not
+// read, or too long, leaves the format unknown: never taken for nginx's
+// (S-443-2). A configuration that writes elsewhere is not read (known
+// limit). The folders are looked at here; the log file itself (a regular
+// file with one link, owned by root) is checked when detect opens it,
+// against OwnerUID and OwnerRoot (detect's logread, S-443-1).
 func (OpenBSDCollector) WebLogs(src Source) Obs[[]LogSource] {
-	conf, confErr := ReadFileMax(src, httpdConf, 1<<20)
-	httpd, nginx := confErr == nil, exists(src, openbsdNginx)
+	conf, confErr := ReadFileMax(src, httpdConf, httpdConfMax+1)
+	httpd, nginx := !errors.Is(confErr, fs.ErrNotExist), exists(src, openbsdNginx)
+	confWhy := ""
+	switch {
+	case confErr != nil && httpd:
+		confWhy = "httpd.conf cannot be read"
+	case len(conf) > httpdConfMax:
+		confWhy = "httpd.conf is longer than is read"
+	}
 	if !httpd && !nginx {
 		return OK[[]LogSource](nil)
 	}
@@ -84,6 +123,9 @@ func (OpenBSDCollector) WebLogs(src Source) Obs[[]LogSource] {
 	case httpd:
 		access.Server, errLog.Server = "httpd", "httpd"
 		style, why := httpdStyle(string(conf))
+		if confWhy != "" {
+			style, why = "", confWhy
+		}
 		access.Format, access.Spec = style, httpdStyles[style]
 		if why != "" {
 			access.Format = why
