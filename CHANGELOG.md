@@ -144,6 +144,19 @@ Chinese for the zh-TW pages; keep the two in step.
   `/var/syspatch` against init's start). The first boot after an install or upgrade unpacks those
   objects again, and does not count. Known limit: only the mirror in
   `/etc/installurl` is asked, not other sources a `PKG_PATH` names.
+- OpenBSD: `shentu service install|uninstall|start|stop|status [--bot]`, run as root. Root's
+  crontab runs the patrol every 30 minutes and the daily report at 09:00. OpenBSD has no cron.d, so
+  these lines sit between marker lines of Shentu's own, and uninstall takes out only those, leaving
+  the rest of the crontab byte for byte as it was. rc.d runs the bot (`/etc/rc.d/shentu_bot`,
+  enabled and started with rcctl). rc.d does not start again a process that ended, so one more
+  crontab line checks every 5 minutes and starts the bot when it is not running. Stop the bot with
+  `service stop --bot`, which takes that line out first: `rcctl stop` alone is undone within 5
+  minutes. All output goes to syslog (`/var/log/daemon`), turned over by the system's newsyslog.
+  With no Telegram token set yet, `install --bot` neither starts the bot nor adds that line, and
+  says to run `service start --bot` once the token is set. A marker is a whole line and nothing
+  else: marker lines not in pairs or found twice, or a marker's words anywhere else (in a comment,
+  after spaces), are refused by install and uninstall, and the crontab is left alone. The binary and every folder
+  above it must be root's alone (`/usr/local/shentu/bin/shentu`), or install refuses.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.
