@@ -146,6 +146,11 @@ jobs:
           ./bin/hostfacts -replay fixture > replayed.json
           grep -qF '"${{ matrix.eco }}"' replayed.json || { echo "FAIL: feed is not ${{ matrix.eco }}"; grep -n '"feed"' -A6 replayed.json; exit 1; }
           echo "feed ${{ matrix.eco }}"
+      - name: rpm's source package names read (Rocky's advisories name only them)
+        if: ${{ startsWith(matrix.name, 'rocky') || startsWith(matrix.name, 'alma') }}
+        run: |
+          if grep -n '"src_rpm_unread"' replayed.json; then echo "FAIL: source package names not read"; exit 1; fi
+          grep -c '"src_rpm": "glibc"' replayed.json || { echo "FAIL: glibc-common etc. have no src_rpm glibc"; exit 1; }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
