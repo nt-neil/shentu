@@ -105,6 +105,23 @@ Ordinary text of other forms still matches, for example:
 
 The cost is misses. A call with a space before its parenthesis is caught only when its argument looks like code (a quote, `$` or another call). After the quote, only `--` must end the value when a space comes first; `#` and `/*` are still caught after a space. `id` after a separator is not caught when arguments or a quote follow it.
 
+Four more were narrowed after a set of requests written to look like attacks was counted. Each still catches the attack forms; each gives up one form, listed with it:
+
+- **xss-script.** `javascript:` followed by a space and nothing but letters, digits and spaces ("JavaScript: The Good Parts") no longer matches. Any other character after it, a line break included, still matches: JS without one calls nothing. The event-handler branch is unchanged: bounding its length or refusing a `<` inside the tag would let padding or a `<` in an attribute value through.
+- **ssrf-metadata.** A metadata address must be at the start of the value or after a separator (`//`, `\`, `/`, `:`, `@`, `=`, a quote, or the `.` or `-` of a nip.io-style name). An address after a space in prose no longer matches.
+- **sqli-time-delay.** `sleep`, `pg_sleep` and `benchmark` after `.`, `$`, `::` or `->` (a method, such as `time.sleep(1)`) no longer match. `pg_catalog.pg_sleep` (quoted, or with comments around the dot), `dbms_lock.sleep` and `dbms_session.sleep` are caught by name.
+- **sqli-tautology.** After a quote it is as before. After a parenthesis the left side must be a number, `true`, `false`, `null` or a quoted string (`1) or 2=2`); a column compared with itself after a parenthesis (`) or a=a`) is caught only when more SQL follows: a comment, a `)`, a null byte, `and`/`or`, `limit`, `order`, `group`, `having`, `union`, `into` or `procedure`. At the end of the value, or before other text, it is missed.
+
+## Ordinary text that still matches
+
+These forms were left as they are: narrowing them would let an attacker drop the alert by adding a space or pointing elsewhere, and a miss costs more than an extra L2.
+
+- **Path text with a space.** A relative link (`../../images/a.png`) in an editor's body, or an article that names `/etc/passwd` or `/etc/hosts`, matches the path traversal and sensitive-file signatures.
+- **`file://` links.** A bookmark or a document field holding `file:///C:/...` matches the scheme signature.
+- **`ldap://` settings.** An admin form's LDAP server field matches the scheme signature: a setting and an attack look the same.
+- **`union select` in prose.** A search for "trade union select committee" matches the UNION SELECT signature: a column or sort parameter injected with `id union select password`, or `null union select …`, is written the same way.
+- **A search for `<script>`.** A search box or a forum post holding an HTML tag matches the XSS signature: it is written exactly as a probe is.
+
 ## CVE-2024-4577: a byte that is not UTF-8
 
 The CVE-2024-4577 signature (since v0.5.6) looks for a soft hyphen at the start of a query string. Requests are matched decoded, and a decoded byte that is not UTF-8 reads as U+FFFD whatever byte it was. So a query of one word with no `=` that starts with such a byte and a letter, a Latin-1 or a Big5 or Shift-JIS word sent unencoded as UTF-8, matches it too, as `%AD` does. It alerts only on a host whose surface has CVE-2024-4577 (PHP-CGI on Windows), at L2. Telling `%AD` from the other bytes would take matching the query as it was sent, which the signatures cannot do yet.

@@ -11,7 +11,10 @@ license = "Apache-2.0"
 
 [[signature.match]]
 part = "any_param"
-regex = '(?i)\bunion\b[\s/*()]+(?:all\b[\s/*()]+)?select\b'
+# A digit right before union (1union select) is taken too: MySQL reads it.
+# Not narrowed further: a column or sort parameter (id union select
+# password) and null or true as the value read as prose does.
+regex = '(?i)(?:\b|\d)union\b[\s/*()]+(?:all\b[\s/*()]+)?select\b'
 
 [[signature]]
 id = "generic-path-traversal-dotdot"

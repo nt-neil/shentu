@@ -2,7 +2,8 @@ name: openbsd
 
 # OpenBSD O1 and O2 (plan 743e09): host facts in throwaway OpenBSD VMs,
 # recorded and replayed; package_vulns (syspatch, pkg_add -u -n) live; O3a:
-# shentu service installed, run and removed there. The formats the collector reads were taken from these VMs
+# shentu service installed, run and removed there; O3b: httpd's access log
+# read by attack detection there. The formats the collector reads were taken from these VMs
 # first (.agent-team probes, run 47743884058). QEMU on an Ubuntu runner;
 # vmactions/openbsd-vm is third-party: pinned to a full commit (tag
 # v1.4.9, OpenBSD 7.3 to 7.9), and no secrets reach it.
@@ -244,3 +245,32 @@ jobs:
             if ps -ax -o command | grep '[s]hentu/bin'; then echo "FAIL: a process left"; exit 1; fi
             "$S" service status
             "$S" service status --bot
+
+  detect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["7.9", "7.8"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.3" # go.mod's toolchain line
+      - name: build for OpenBSD
+        run: GOOS=openbsd GOARCH=amd64 go test -c -o detect.test ./detect
+      - name: httpd's access log read in OpenBSD ${{ matrix.release }}
+        timeout-minutes: 15
+        uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
+        with:
+          release: ${{ matrix.release }}
+          usesh: true
+          sync: rsync
+          run: |
+            set -e
+            test "$(sysctl -n kern.osrelease)" = "${{ matrix.release }}"
+            printf 'server "default" {\n\tlisten on * port 80\n}\n' > /etc/httpd.conf
+            rcctl -f start httpd
+            (cd detect && GITHUB_ACTIONS=true SHENTU_LIVE_HTTPD=1 ../detect.test -test.run '^TestHttpdLive$' -test.v -test.count=1)
+            rcctl -f stop httpd

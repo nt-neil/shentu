@@ -5,27 +5,6 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
-- 「沒有全部檢查到」登入那一行的原因，改用報告的語言寫：Windows 的 Security 紀錄被清除過（時間改用主機時間並寫出時區，例如 `2026-12-09 16:00:00 UTC+08:00`）、
-  符合的事件超過讀取上限，或是 journald 只給不是 root、也不在 systemd-journal 或 adm 群組的使用者看一部分紀錄。
-  以前中文報告會照樣顯示英文。其他原因仍保留系統給的原文，中文報告會在前面加上中文說明。
-- Windows：CVE-2026-142748（IIS 上以 .NET Framework 執行的 ASP.NET，12 月公布，攻擊程式已經公開）
-  會在每日巡檢告警，一律是 critical，條件是伺服器有 IIS 和它的 ASP.NET 角色服務（.NET Framework 4.x 或 3.5 的都算）：裝了 .NET Framework
-  4.8.1、還沒裝 KB5137284 的 Windows Server 2022，會收到告警，寫明攻擊程式已經公開，以及要安裝的 KB5137284。
-  以前不會有任何告警：MSRC 把它列為 .NET Framework 的修補，和 MSRC 比對時沒有讀這些資料。要安裝的
-  KB 依裝的 .NET Framework 版本而定（4.6.2～4.7.2、4.8 或 4.8.1），MSRC 把 3.5 也列在同一個 KB；
-  沒有列的（Windows Server 2016 的 4.8），有 ASP.NET 3.5 的伺服器列為未檢查。裝了這個 KB，或同一版本之後的
-  .NET Framework 安全性更新，就算已修補。讀不到 .NET Framework 版本、已安裝的更新或 IIS 元件時，列為
-  未檢查；有這個角色的 Windows Server 2012 和 2012 R2 也列為未檢查，因為 Microsoft 已不再提供這兩版的
-  修補資料。已知問題：之後非安全性的 .NET Framework 更新也包含這個修補，但不在 MSRC 的清單裡，只裝了
-  這種更新的伺服器仍會收到告警。
-- Windows：只影響特定角色的 Windows 修補，裝了那個角色的伺服器會在每日巡檢收到告警。第一個是
-  CVE-2026-122851（Windows DNS Server，12 月公布）：有 DNS Server 角色、版本 20348.5773、還沒裝
-  KB5133464 的 Windows Server 2022，會收到告警並寫明要安裝的 KB；以前這個修補只算進缺少的更新數，
-  因為只有列在 CISA KEV 的才會告警。伺服器設有 DNSSEC 的 trust anchor 時是 critical，其他情況是 warning，
-  並寫明無法確認是否啟用 DNSSEC 驗證。沒有這個角色的伺服器不會收到；讀不到服務清單的，列為未檢查。
-  Windows Server 2025 的 hotpatch（KB5134633）也算已修補。已列在 CISA KEV 的修補，只會以正在被利用的
-  漏洞告警一次。
-- Windows：每次巡邏都會檢查登入失敗，和 Linux 檢查 SSH 登入一樣。讀 Security 紀錄裡最近一小時的登入失敗，同一個來源位址達到 `[patrol] ssh_threshold`（預設 10）次就告警一次，每個位址分開計算，別的位址告警過也不影響；告警會寫出是怎麼登入的（RDP、檔案共用這類網路登入），以及這個位址有幾次登入成功。沒有遠端位址的登入失敗（在主機上登入，或位址是 loopback）不算攻擊來源，報告會寫出次數。Security 紀錄讀不到時，報告寫「沒檢查到」；一小時內被清除過時寫「沒有全部檢查到」，都不會當成沒有登入失敗。每天的 24 小時統計（`auth.bruteforce`）照舊；同一輪已經依位址告警的位址會從裡面拿掉，其他超過 24 小時次數的位址照樣推送（例如一個位址每小時都在試、另一個慢慢試）。這個統計現在用和每小時檢查相同的方式讀位址，`::ffff:203.0.113.9` 和 `203.0.113.9` 算同一個位址，不再分成兩個。
 - Windows：在 Windows PowerShell 5.1 用管線送 `'y'` 回答確認（`'y' | shentu chat ...`）時，原本會被當成拒絕，因為 PowerShell 會在管線送出的內容最前面加上一個 BOM 字元。現在 `shentu chat` 的確認、`shentu bot pair` 和 `shentu bot approve` 會先拿掉最前面的一個 BOM；其他回答的判斷都和原本相同。
 - Windows：用腳本回答 `shentu bot totp` 時，如果腳本先讀出它顯示的金鑰，再把驗證碼寫進它的輸入，而且前面加了 UTF-8 的 BOM 字元（Windows PowerShell 5.1 送內容給程式時就會加上），原本會被當成驗證碼錯誤。現在會先拿掉最前面的一個 BOM，驗證碼的檢查和原本相同。
 - 新增 `[tools] block_max_per_hour`（預設 30）和 `block_max_per_day`（預設 200）：所有平台上，遠端要求（Telegram 的按鈕和聊天）每小時、每天最多能讓 Shentu 封鎖多少個位址。超過任一個，要求就會被拒絕（`block_rate_limit`），什麼都不改，並說明下一個什麼時候可以封鎖；達到上限時按鈕仍會出現，按下才會被拒絕。在伺服器上執行的 `block_ip` 會計數，但不會被拒絕。封鎖成功才計數（失敗的不算），同一個位址一天內再封鎖只算一次。計數檔讀不到時，Telegram 的要求一律拒絕，並說明怎麼處理；在伺服器上照常封鎖，並說明計數檔有問題。計數檔寫不進去時，Telegram 的要求也會拒絕，直到可以寫入為止；bot 自己計數失敗的那幾筆會在寫入時補記，在伺服器上執行的封鎖和 bot 重啟前的不會補記。Windows 上計數檔一時被防毒或索引程式佔用時，會再試幾次。因為上限或計數檔而被拒絕時，按鈕之後還可以再按。這個上限只限制 Shentu 自己封鎖的次數，不限制任何流量；設成 0 表示不設上限。
@@ -40,6 +19,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - gzip 格式的 log 解開後最多讀 256 MB；超過時，已讀到的內容照樣計算，結果標成部分。在 256 MB 處被切斷的那一行不會讀進來：只剩半行時，可能讀成另一個位址，或把只剩半行的 sshd 紀錄也算進去。`log_search` 這時會給出前 256 MB 裡找到的結果，並註明檔案後面的部分沒有讀到。錄製 fixture 時讀到的 gzip 檔，現在存的是解開並遮罩過的文字；之前存的是 gzip 原始資料，遮罩處理不到。
 - OpenBSD：`package_vulns` 列出這個版本已發布但還沒安裝的 errata（`syspatch -c`），以及已安裝、但有新版可更新的套件（`pkg_add -u -n`），只列版本。OpenBSD 的 errata 沒有 CVE 編號，套件也沒有公開的漏洞清單，所以兩者都不比對 CISA KEV 清單。兩項都要連到 `/etc/installurl` 指定的下載站，也都要 root。回答失敗或看不懂時標成「無法判斷」，不會當成已是最新；`pkg_add` 在某個套件目錄讀取失敗後仍以 exit 0 結束、少列了那個目錄的更新，也算在內。上次開機之後 kernel erratum 有變動（用 syspatch 裝上，或用 `syspatch -r` 移除），會標成要重新開機才生效（`kernel_reboot_needed`：比對 kernel relink 目錄裡 `vers.o` 的狀態變更時間、`/var/syspatch` 的修改時間和 init 的啟動時間）。安裝或升級後第一次開機會把這些檔案重新解開，不算在內。已知限制：只問 `/etc/installurl` 指定的下載站，不看 `PKG_PATH` 指定的其他來源。
 - OpenBSD：新增 `shentu service install|uninstall|start|stop|status [--bot]`，用 root 執行。巡邏每 30 分鐘、日報每天 09:00 由 root 的 crontab 執行。OpenBSD 沒有 cron.d，所以這幾行放在 shentu 自己的標記行之間，uninstall 只拿掉這一段，crontab 其他內容一字不改。bot 由 rc.d 執行（`/etc/rc.d/shentu_bot`，用 rcctl 啟用和啟動）。rc.d 不會重新啟動已經結束的程序，所以 crontab 裡另有一行每 5 分鐘檢查一次，bot 沒在執行就重新啟動。要停 bot 請用 `service stop --bot`，它會先拿掉這一行；直接用 `rcctl stop` 停，5 分鐘內會被重新啟動。輸出都送到 syslog（`/var/log/daemon`），由系統的 newsyslog 輪替。還沒設定 Telegram token 時，`install --bot` 不啟動 bot，也不加這一行，並說明設定 token 之後執行 `service start --bot`。標記必須自成一行，不能有其他字：標記行不成對或重複，或標記的字出現在其他地方（註解裡、前面有空白），install 和 uninstall 都會拒絕，不改 crontab。程式本身和它上面每一層資料夾都必須只有 root 能改（`/usr/local/shentu/bin/shentu`），否則 install 會拒絕。
+- OpenBSD：攻擊偵測會讀 `/var/www/logs` 裡的 web log（`access.log`、`error.log`）：有 `/etc/httpd.conf` 時當成 httpd 的，只裝了 nginx 套件時當成 nginx 的。httpd 的 `common` 和 `combined` 兩種 log 格式都能讀（每行最前面是 server 名稱），格式依 httpd.conf 裡每個 server 區塊的 `log style` 判斷（沒有設定的 server 寫的是 `common`）。httpd.conf 讀不懂的地方一律不推測：設成其他格式（`connection`、`forwarded`）、不同 server 的格式不一樣、同一個 server 設了兩次、在 `location` 區塊裡設定、用了 `include`（最上層 `types` 區塊裡讀 mime.types 的除外）、log 設定裡用了 macro、用到沒定義的 macro、macro 的值裡有 `log`、`style`、`access`、`include` 或大括號（httpd 會把值照原樣放進去）、引號沒有關閉、大括號不成對、httpd.conf 讀不到，或 httpd 和 nginx 都裝了（兩者寫同一個檔案）時，access log 都標成格式看不懂。log 和它上面每一層資料夾都必須只有 root 能改才讀，而且一律不算驗證過：看到的會回報，但不會只憑它就封鎖。已知限制：寫到其他位置的 log（httpd.conf 的 `log access`、nginx 的 `access_log`）不讀；httpd 會先把路徑裡的 `..` 解開再寫進 log，所以 `/../../etc/passwd` 會讀成 `/etc/passwd`，在 OpenBSD httpd 的 log 裡看不出路徑穿越（`../`）的攻擊。
 - macOS 主機資料：`ps` 一個程序都沒列出，或看不懂 `sysctl` 的記憶體大小和負載時，改標成 unknown（原本當成沒有程序或 0 bytes）。macOS 和 FreeBSD 的 `resources` 標成 partial：沒有讀取可用記憶體，那裡的 0 表示不知道。
 - 透過 PAM 的 SSH 密碼登入：`PasswordAuthentication` 是 yes，或 `KbdInteractiveAuthentication`（舊名 `ChallengeResponseAuthentication`）是 yes 且 `UsePAM` 是 yes 時，都算 sshd 接受密碼，因為 PAM 會詢問密碼。原本只看 `PasswordAuthentication`，所以關掉它、但 keyboard-interactive 用 OpenSSH 預設的 yes、而且開著 PAM 的主機（FreeBSD 原本的 sshd，或只設第一項的設定檔）不會被報出。每個 Match 區塊也用同一條規則判斷，讓部分使用者能用密碼登入的區塊會被報出；無法判斷的區塊（區塊裡有 Include，或 Include 路徑帶 `%` 符號）會標成無法判斷，並寫明是哪一個。設定檔沒寫的項目套用 OpenSSH 的預設值（keyboard-interactive 是 yes，`UsePAM` 是 no），FreeBSD 兩項都是 yes；Windows 的 sshd 沒有 PAM。Debian 和 Ubuntu 的設定檔會關掉 keyboard-interactive。所有錄製過的主機，檢查結果和盤點風險都沒有改變；發行版不明、設定檔兩項都沒寫時，cloud-init 的 sudo 判斷從 no 改成 unknown（仍是 info）。
 - macOS：新增發行檔（`shentu_darwin_arm64.tar.gz`、`shentu_darwin_amd64.tar.gz`，沒有簽章，也沒有經過 Apple 公證），`install.sh` 也能在 macOS 上安裝：`shentu` 放在只有 root 能改的 `/usr/local/shentu/bin`，並在 `/usr/local/bin` 建一個連結；設定放在 `/etc/shentu`，狀態放在 `/var/db/shentu`。每 30 分鐘的巡邏、每天 09:00 的日報和 bot 都是用 root 執行的 LaunchDaemon（`com.github.nt-neil.shentu.patrol`、`.daily`、`.bot`），由 `shentu setup` 或 `sudo /usr/local/shentu/bin/shentu service install|uninstall|start|stop|status [--bot]` 安裝（macOS 上用 sudo 執行的指令都寫完整路徑，因為 `/usr/local/bin` 可能屬於一般使用者；install.sh 也不會改動它的權限）；bot 失敗後 30 秒會重新啟動。launchd 用 root 執行這個程式，所以程式本身或它上面任何一層資料夾，只要不是只有 root 能改（群組或其他人能寫，或是連結），`service install` 就會拒絕。輸出寫在 `/var/log/shentu`（只有 root 能讀），由 newsyslog 輪替。在 macOS 上用 root 執行時，設定資料夾如果是連結、不屬於 root，或群組、其他人能寫，shentu 會拒絕讀取。macOS 上的 setup 用 sysctl 讀記憶體大小，不會自動安裝 Ollama，而是請使用者開啟 Ollama App；最後一行改成說明 macOS 上還不能封鎖 IP；`block_ip` 的拒絕訊息、工具說明和盤點的 `firewall:none` 風險在 macOS 上也改了說法（原本寫 nftables）。說明見 `packaging/macos/INSTALL.md`。
@@ -96,6 +76,33 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - `python-path-traversal-upload-filename`：用上傳檔名建立的 `anyio.Path(...)` 路徑物件也算 sink，和原本的 `pathlib.Path(...)` 一樣。用 `from anyio import Path` 之後寫 `Path(...)`，原本就會報（和其他只寫 `Path(` 的呼叫一樣）；換了名稱（`import anyio as aio` 再寫 `aio.Path(...)`，或 `from anyio import Path as P`）則不報。CVE-2026-115875（everos：上傳文件的原始檔名接在資料夾後面，再用 `anyio.Path(target).write_bytes` 寫入）現在會在那一行報出來。另外新增兩個 bench 案例，都是已知抓不到的：express-restify-mongoose（CVE-2026-85281，JSON 查詢直接交給 Mongoose 的 `where`）和 kimai（CVE-2026-63008）。
 - Python 規則的請求來源統一：16 條原本讀其他請求值但不讀 cookie 的規則，現在把 `request.cookies`（和 Django 的 `request.COOKIES`）當來源；四條 SQL 注入規則、兩條 SSRF 規則和 `python-open-redirect-redirect` 加上 `request.headers`；`python-open-redirect-redirect`、`python-path-traversal-send-file` 和 `python-xss-response` 加上 JSON 內容（`request.json`、`request.get_json(`、`request.json(`）。這幾種請求值一路傳到規則的 sink，現在也會報，和其他請求值原本就會報一樣。
 - 攻擊偵測新增 CVE-2026-142748 的特徵（MSRC：.NET Framework 遠端執行程式碼，CVSS 9.8，不需要帳號；MSRC 標示尚未遭利用、未公開）。攻擊是一個 GET，內容全在網址裡；IIS 的 W3C log 會留下三個點的路徑段（`/.../`）、U+2028，以及帶 cookieless 標記時留在路徑裡的 `?\`。路徑有一段三個點以上的路徑段加上 U+2028 或 U+2029，或有兩段這種路徑段加上查詢字串裡的 `\..\` 或路徑裡的 `?\`，就會比中。只有 surface 裡有 CVE-2026-142748 的主機才會告警，等級 L2。測試用的 log 行，是 GitHub 的 Windows Server 2022 和 2025 runner 上，對 127.0.0.1 送出同形網址後 IIS 實際寫下的。HTTP.sys 沒有交給 IIS 的請求（最長的那種就是）只記在 HTTP.sys 的錯誤 log，detect 不讀那個 log。
+- PHP：參數的型別是 interface 時（`FilesServiceInterface $service`，由框架的容器填入），對它呼叫的方法會追進專案裡唯一實作這個 interface 的類別，和型別直接寫成那個類別時一樣：`$service->copy($_POST['p'])` 會在 `class FileService implements FilesServiceInterface` 裡的 `copy(...)` sink 回報。那個類別自己沒有這個方法時，追進它 `extends` 的類別的方法。
+- 攻擊偵測：四條特徵不再對寫法和攻擊相近的一般文字告警。以前標題「JavaScript: The Good Parts」、
+  提到 169.254.169.254 的留言、查詢 `time.sleep(1)`，以及「(see note) and size = large」這類文字，
+  都會各命中一條。每一條仍然抓得到攻擊的寫法；UNION SELECT 的特徵也改成抓得到 `union` 前面直接接數字
+  （`1union select`），以前抓不到。
+  各自放掉的寫法，以及特地不改、仍會命中的寫法，寫在[限制文件](docs/attack-detection-limits.zh-TW.md)。
+- 「沒有全部檢查到」登入那一行的原因，改用報告的語言寫：Windows 的 Security 紀錄被清除過（時間改用主機時間並寫出時區，例如 `2026-12-09 16:00:00 UTC+08:00`）、
+  符合的事件超過讀取上限，或是 journald 只給不是 root、也不在 systemd-journal 或 adm 群組的使用者看一部分紀錄。
+  以前中文報告會照樣顯示英文。其他原因仍保留系統給的原文，中文報告會在前面加上中文說明。
+- Windows：CVE-2026-142748（IIS 上以 .NET Framework 執行的 ASP.NET，12 月公布，攻擊程式已經公開）
+  會在每日巡檢告警，一律是 critical，條件是伺服器有 IIS 和它的 ASP.NET 角色服務（.NET Framework 4.x 或 3.5 的都算）：裝了 .NET Framework
+  4.8.1、還沒裝 KB5137284 的 Windows Server 2022，會收到告警，寫明攻擊程式已經公開，以及要安裝的 KB5137284。
+  以前不會有任何告警：MSRC 把它列為 .NET Framework 的修補，和 MSRC 比對時沒有讀這些資料。要安裝的
+  KB 依裝的 .NET Framework 版本而定（4.6.2～4.7.2、4.8 或 4.8.1），MSRC 把 3.5 也列在同一個 KB；
+  沒有列的（Windows Server 2016 的 4.8），有 ASP.NET 3.5 的伺服器列為未檢查。裝了這個 KB，或同一版本之後的
+  .NET Framework 安全性更新，就算已修補。讀不到 .NET Framework 版本、已安裝的更新或 IIS 元件時，列為
+  未檢查；有這個角色的 Windows Server 2012 和 2012 R2 也列為未檢查，因為 Microsoft 已不再提供這兩版的
+  修補資料。已知問題：之後非安全性的 .NET Framework 更新也包含這個修補，但不在 MSRC 的清單裡，只裝了
+  這種更新的伺服器仍會收到告警。
+- Windows：只影響特定角色的 Windows 修補，裝了那個角色的伺服器會在每日巡檢收到告警。第一個是
+  CVE-2026-122851（Windows DNS Server，12 月公布）：有 DNS Server 角色、版本 20348.5773、還沒裝
+  KB5133464 的 Windows Server 2022，會收到告警並寫明要安裝的 KB；以前這個修補只算進缺少的更新數，
+  因為只有列在 CISA KEV 的才會告警。伺服器設有 DNSSEC 的 trust anchor 時是 critical，其他情況是 warning，
+  並寫明無法確認是否啟用 DNSSEC 驗證。沒有這個角色的伺服器不會收到；讀不到服務清單的，列為未檢查。
+  Windows Server 2025 的 hotpatch（KB5134633）也算已修補。已列在 CISA KEV 的修補，只會以正在被利用的
+  漏洞告警一次。
+- Windows：每次巡邏都會檢查登入失敗，和 Linux 檢查 SSH 登入一樣。讀 Security 紀錄裡最近一小時的登入失敗，同一個來源位址達到 `[patrol] ssh_threshold`（預設 10）次就告警一次，每個位址分開計算，別的位址告警過也不影響；告警會寫出是怎麼登入的（RDP、檔案共用這類網路登入），以及這個位址有幾次登入成功。沒有遠端位址的登入失敗（在主機上登入，或位址是 loopback）不算攻擊來源，報告會寫出次數。Security 紀錄讀不到時，報告寫「沒檢查到」；一小時內被清除過時寫「沒有全部檢查到」，都不會當成沒有登入失敗。每天的 24 小時統計（`auth.bruteforce`）照舊；同一輪已經依位址告警的位址會從裡面拿掉，其他超過 24 小時次數的位址照樣推送（例如一個位址每小時都在試、另一個慢慢試）。這個統計現在用和每小時檢查相同的方式讀位址，`::ffff:203.0.113.9` 和 `203.0.113.9` 算同一個位址，不再分成兩個。
 
 ### 升級說明
 
@@ -103,7 +110,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ### 已知問題
 
-- Windows：經由同一台主機上的 RDP 閘道或轉送程式連進來的 RDP，登入失敗可能記成 loopback 位址。這些會算進報告的次數，但不會依來源告警，因為事件裡沒有真正的位址。
+- PHP：參數的型別是 interface 時，如果專案裡有兩個以上的類別實作它（`new class` 這種沒有名稱的類別也算）、沒有類別實作它、類別只實作 `extends` 它的另一個 interface，或 interface 寫在有多個 namespace 的檔案裡，對它呼叫的方法都不會追進去，方法裡的 sink 也不會因為這個呼叫而回報。`abstract` 類別、放在 `tests/` 的類別、多個 namespace 檔案裡的類別，會算進「兩個以上」，但不會是被追進去的那一個；唯一那個類別的方法大到追不完時，也不追。`vendor/` 不在掃描範圍，裡面實作這個 interface 的類別看不到：專案裡只有一個類別實作它時，就會追進那一個。
 - Python 的請求值換了名稱就讀不到：`from bottle import request as req` 之後的 `req.forms`，或 `rq = bottle.request` 之後的 `rq.query`，都不算 source。source 是照寫法比對，Flask（`from flask import request as r`）和其他框架也一樣。
 - Python 的 receiver 條件：檔案裡同一個名稱的每一次指定都算，不分函式、不分先後。一個函式裡的 `env = jinja2.Environment()` 會讓另一個函式的 `env` 也算成 Jinja 的 `Environment`，之後再寫 `env = Engine()` 也不算數。函式回傳的名稱，包括檔案自己定義的函式（`db = get_db()`、`with get_db() as db`、`db, n = get_db(), 0`）不算是 MongoDB 的 collection，所以 `python-nosqli-mongo-query` 不會報那裡的 `db.users.find_one(q)`。`mod.Class()` 一律算是其他類別的物件，包著規則認得的類別時也一樣：`session = aiohttp_retry.RetryClient()` 之後的 `session.get(u, ssl=False)` 不會依名稱回報。
 - `python-verify-off-tls` 讀不到經過 from-import 或 import 別名的呼叫（`from requests import get`、`import ssl as s`），也讀不到放在變數裡的選項（`requests.get(u, **opts)`）。aiohttp session 的 `ssl=False` 仍然在所有引數裡找（`session.post(u, json=dict(ssl=False))` 會報）。另外也讀不到：從參數、函式回傳拿到、名稱不同（`s`、`get_session()`）的 session 帶 `ssl=False`；urllib3 的 `HTTPSConnectionPool(..., cert_reqs='CERT_NONE')`。接收者是誰建立的（aiohttp 的 `ssl=False`、requests session 的 `.verify = False`）是從檔案裡的指派判斷，所以有些寫法會漏報或誤報：用索引取得的接收者（`sessions[k].verify = False`）、指派過不只一次的名稱（任何一次指派都算，不是看最後一次）、有型別註記的指派（`s: Session = requests.Session()`），以及指派運算式（`(s := requests.Session())`）。
@@ -153,6 +160,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - JavaScript：用 regex 的 replace 只留下安全字元（`s.replace(/[^a-z0-9-]/gi, '')`）不算清理，之後到達的路徑等 sink 仍然會報。
 - 工具本來就是要讀寫模型指定的檔案和網址的 MCP server（例如檔案管理、抓取網址的工具），這些讀寫也會被報出來；這些報告屬於設計如此，不是 server 的漏洞。
 - 放在表或類別裡宣告的 JavaScript MCP 工具，handler 參數叫 `request` 或 `req` 時，仍然也被當成 HTTP 請求：工具參數對所有規則都算輸入，包括路徑和抓取網址的規則。HTTP 路由也能用同樣的寫法宣告（Fastify 的 `route({ name, url, schema, handler })`），它的請求必須照樣算輸入。
+- Windows：經由同一台主機上的 RDP 閘道或轉送程式連進來的 RDP，登入失敗可能記成 loopback 位址。這些會算進報告的次數，但不會依來源告警，因為事件裡沒有真正的位址。
 
 ## v0.5.9 — 2026-11-30
 
