@@ -8,6 +8,8 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Release binaries are built with Go 1.27.5, which fixes four standard library vulnerabilities:
+  GO-2026-7052, GO-2026-7051 and GO-2026-7049 (net/http) and GO-2026-7038 (encoding/json).
 - FreeBSD and OpenBSD: release archives (`shentu_freebsd_amd64.tar.gz`, `shentu_freebsd_arm64.tar.gz`,
   `shentu_openbsd_amd64.tar.gz`, `shentu_openbsd_arm64.tar.gz`, in `checksums.txt` with the others)
   and `install.sh` for them: `shentu` goes in `/usr/local/shentu/bin`, root's alone, where
