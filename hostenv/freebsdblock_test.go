@@ -23,8 +23,9 @@ func (h lstatHost) Lstat(p string) (FileStat, error) {
 func (h lstatHost) Stat(p string) (FileStat, error) { return h.Lstat(p) }
 
 // F4: the default gateways (both families) and resolv.conf's nameservers;
-// no IPv6 default route is none; a route that fails otherwise, a
-// nameserver not understood, or an unreadable resolv.conf is an error.
+// no IPv6 default route is none; a route that fails otherwise or names no
+// gateway address, a nameserver not understood, or an unreadable
+// resolv.conf is an error.
 func TestFreeBSDGatewaysDNS(t *testing.T) {
 	h := freebsdHost()
 	h.cmds[argvKey(bsdRouteDefault4Argv)] = CmdResult{Stdout: []byte("   route to: default\ndestination: default\n       mask: default\n    gateway: 10.0.2.2\n        fib: 0\n  interface: em0\n")}
@@ -39,6 +40,13 @@ func TestFreeBSDGatewaysDNS(t *testing.T) {
 			h.cmds[argvKey(bsdRouteDefault4Argv)] = CmdResult{ExitCode: 1, Stderr: "route: writing to routing socket: Operation not permitted\n"}
 		},
 		"nameserver garbled": func(h *fakeHost) { h.files["/etc/resolv.conf"] = "nameserver ten.0.2.3\n" },
+		// S-445-1: a default route with no gateway address read is not skipped
+		"no gateway line": func(h *fakeHost) {
+			h.cmds[argvKey(bsdRouteDefault4Argv)] = CmdResult{Stdout: []byte("   route to: default\n  interface: em0\n")}
+		},
+		"gateway not an address": func(h *fakeHost) {
+			h.cmds[argvKey(bsdRouteDefault4Argv)] = CmdResult{Stdout: []byte("    gateway: tun0\n")}
+		},
 		"resolv.conf denied": func(h *fakeHost) { h.denied["/etc/resolv.conf"] = true },
 	} {
 		h := freebsdHost()
