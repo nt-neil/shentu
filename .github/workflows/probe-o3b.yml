@@ -1,0 +1,63 @@
+name: probe-o3b
+
+# Throwaway probe (never merged): OpenBSD httpd(8) and the nginx package's
+# default logs (paths, owners, modes, line formats) before O3b (plan 743e09).
+on:
+  push:
+    branches: [plat-obsd-o3b-probe]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["7.9", "7.8"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: probe in OpenBSD ${{ matrix.release }}
+        timeout-minutes: 25
+        uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
+        with:
+          release: ${{ matrix.release }}
+          usesh: true
+          sync: rsync
+          run: |
+            set +e
+            echo "== /var/www tree"; ls -ld / /var /var/www /var/www/logs; ls -la /var/www/logs
+            echo "== httpd example"; cat /etc/examples/httpd.conf
+            printf 'server "default" {\n\tlisten on * port 80\n}\n' > /etc/httpd.conf
+            rcctl -f start httpd; sleep 2
+            ftp -o /dev/null 'http://127.0.0.1/'
+            ftp -o /dev/null 'http://127.0.0.1/index.php?id=1%27%20OR%201=1--'
+            ftp -o /dev/null 'http://127.0.0.1/../../etc/passwd'
+            ftp -o /dev/null 'http://127.0.0.1/a%20b?q="x"'
+            sleep 1
+            echo "== httpd access.log (common)"; cat -v /var/www/logs/access.log; echo "== httpd error.log"; cat -v /var/www/logs/error.log
+            ls -la /var/www/logs
+            for st in combined connection forwarded; do
+              printf 'server "default" {\n\tlisten on * port 80\n\tlog style %s\n}\n' $st > /etc/httpd.conf
+              rcctl -f restart httpd; sleep 2
+              ftp -o /dev/null "http://127.0.0.1/style-$st?x=1"
+              sleep 1; echo "== style $st"; tail -1 /var/www/logs/access.log | cat -v
+            done
+            echo "== no log / syslog"; printf 'server "default" {\n\tlisten on * port 80\n\tlog syslog\n}\n' > /etc/httpd.conf; rcctl -f restart httpd; sleep 2; ftp -o /dev/null http://127.0.0.1/syslogged; sleep 1; grep -h httpd /var/log/daemon /var/log/messages | tail -3
+            rcctl -f stop httpd
+            echo "== nginx package"
+            pkg_add -I nginx; echo "pkg_add rc=$?"
+            ls -la /etc/nginx 2>&1 | head; grep -n -E 'log|root|user|chroot' /etc/nginx/nginx.conf | head -30
+            cat /etc/rc.d/nginx
+            rcctl -f start nginx; sleep 2
+            ftp -o /dev/null 'http://127.0.0.1/ngx?id=1'
+            ftp -o /dev/null 'http://127.0.0.1/../../etc/passwd'
+            sleep 1
+            ls -la /var/www/logs /var/log/nginx 2>&1
+            echo "== nginx access"; cat -v /var/www/logs/access.log 2>&1 | tail -4; cat -v /var/log/nginx/access.log 2>&1 | tail -4
+            echo "== nginx error"; tail -3 /var/www/logs/error.log 2>&1; tail -3 /var/log/nginx/error.log 2>&1
+            fstat | grep -E 'nginx|httpd' | grep -i log
+            echo "== newsyslog web lines"; grep -n www /etc/newsyslog.conf
+            echo "== apache2 package?"; pkg_info -Q apache-httpd 2>&1 | head -3
