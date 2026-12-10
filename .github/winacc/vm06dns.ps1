@@ -54,12 +54,24 @@ $ta = "$env:windir\System32\dns\TrustAnchors.dns"
 $anch = (Test-Path $ta) -and @(Get-Content $ta | ForEach-Object { ($_ -split ';')[0] } | Where-Object { $_ -match '(^|\s)(DS|DNSKEY)(\s|$)' }).Count -gt 0
 sum "build $build.$ubr; MSRC fix $($fix[0]) KB$($fix[1]); installed KBs: $($kbs -join ' '); has the fix: $has; DNS service: $($svc.Status); trust anchors: $anch"
 
+$t0 = Get-Date
 $po = (& $B patrol -daily -dry-run 2>&1 | Out-String)
+$pc = $LASTEXITCODE; $ps = [int]((Get-Date) - $t0).TotalSeconds
 wr "$O\ev\patrol.out" $po
 $alert = $po -match 'lacks the fix for CVE-2026-122851'
 $words = if ($anch) { 'it has DNSSEC trust anchors' } else { 'whether DNSSEC validation is on could not be confirmed' }
 $ok = $svc -and $fix -and $(if ($has) { -not $alert } else { $alert -and $po -match [regex]::Escape("$words. Install KB$($fix[1]).") })
 res 'D1' $ok "alert for CVE-2026-122851: $alert (want $(-not $has)); words: $words"
-res 'D2' ($po -notmatch 'Not checked for vulnerabilities' -and $po -notmatch 'Not checked for role-specific') "vulnerability check ran: $($po -notmatch 'Not checked for vulnerabilities'); role-specific checked: $($po -notmatch 'Not checked for role-specific')"
+# D2 failed: why goes into the summary (the patrol's exit code, its seconds, and its own not-checked lines, which
+# name the feed and its error: an HTTP status, a timeout, DNS), so a runner's network is told from Shentu's bug. No retry.
+function why($id, $po, $pc, $ps, $pat) {
+  sum "$id why: patrol exit $pc after ${ps}s"
+  $m = @([regex]::Matches($po, "(?m)^[^\r\n]*($pat)[^\r\n]*") | ForEach-Object { $_.Value.Trim() })
+  if (-not $m.Count) { $m = @($po -split "\r?\n" | Where-Object { $_.Trim() } | Select-Object -Last 3) }
+  foreach ($l in $m) { sum "$id why: $l" }
+}
+$okD2 = ($po -notmatch 'Not checked for vulnerabilities' -and $po -notmatch 'Not checked for role-specific')
+res 'D2' $okD2 "vulnerability check ran: $($po -notmatch 'Not checked for vulnerabilities'); role-specific checked: $($po -notmatch 'Not checked for role-specific')"
+if (-not $okD2) { why 'D2' $po $pc $ps 'Not checked for vulnerabilities|Not checked for role-specific' }
 if ($fl) { Stop-Process -Id $fl.Id -Force -ErrorAction SilentlyContinue }
 sum "end $(Get-Date -Format s); PASS $(@(Get-Content $SUM | Where-Object { $_ -match '^\S+\s+PASS ' }).Count) FAIL $(@(Get-Content $SUM | Where-Object { $_ -match '^\S+\s+FAIL ' }).Count)"
