@@ -97,7 +97,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		return nil, nil, err
 	}
 	items := set.Items
-	pkgs := pkgsOf(items)
+	pkgs := pkgsOf(items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems))
 	if len(pkgs) == 0 { // a package list that parsed to nothing is not "no vulnerabilities"
 		return nil, nil, fmt.Errorf("cannot tell: no installed packages were read from the %s package list", eco)
 	}
@@ -785,17 +785,32 @@ func installedPackages(ctx context.Context) (string, hostenv.PatchFeed, []pkg, e
 	if err != nil {
 		return "", feed, nil, err
 	}
-	return eco, feed, pkgsOf(set.Items), nil
+	return eco, feed, pkgsOf(set.Items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems)), nil
 }
 
 // pkgsOf names each item as the security feed does (dpkg's source
-// package), one per name and version.
-func pkgsOf(items []hostenv.Package) []pkg {
+// package), one per name and version. With bySrc, an rpm package is also
+// looked up by its source rpm's name (SrcRPM): Rocky Linux's and SUSE's
+// advisories in OSV name only that (AlmaLinux's name every binary package).
+func pkgsOf(items []hostenv.Package, bySrc bool) []pkg {
 	var pkgs []pkg
 	for _, p := range items {
 		pkgs = append(pkgs, pkg{sourceOf(p), p.Version})
+		if bySrc && p.SrcRPM != "" {
+			pkgs = append(pkgs, pkg{p.SrcRPM, p.Version})
+		}
 	}
 	return uniq(pkgs)
+}
+
+// bySourceRPM: the ecosystems whose advisories name source rpms only.
+func bySourceRPM(ecos []string) bool {
+	for _, e := range ecos {
+		if strings.HasPrefix(e, "Rocky Linux:") || strings.HasPrefix(e, "SUSE:") || strings.HasPrefix(e, "openSUSE:") {
+			return true
+		}
+	}
+	return false
 }
 
 // installedSet is the package fact as collected: every item (several
@@ -840,6 +855,9 @@ func installedSet(ctx context.Context) (string, hostenv.PatchFeed, hostenv.Packa
 	partial := "" // what the package list itself could not read (e.g. amzn2-extras.repo)
 	if set.Status == hostenv.StatusPartial {
 		partial = set.Detail
+	}
+	if set.Value.SrcRPMUnread != "" && feed.Kind == "osv" && bySourceRPM(feed.Ecosystems) {
+		partial = strings.TrimPrefix(partial+"; source package names not read ("+set.Value.SrcRPMUnread+"): a package whose advisories name its source package only is missed", "; ")
 	}
 	return eco, feed, set.Value, partial, nil
 }

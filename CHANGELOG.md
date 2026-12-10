@@ -8,6 +8,11 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Rocky Linux, openSUSE and SUSE: `package_vulns` also looks each package up by its source package's
+  name (rpm's `SOURCERPM`), as these distributions' advisories in OSV name only that. Before, a
+  package installed without the one of its source's name (`glibc-common` or `openssl-libs` without
+  `glibc` or `openssl`) was not found vulnerable. When rpm does not give the source names, the
+  result says so (partial). AlmaLinux's advisories name every package: it is looked up as before.
 - FreeBSD and OpenBSD: release archives (`shentu_freebsd_amd64.tar.gz`, `shentu_freebsd_arm64.tar.gz`,
   `shentu_openbsd_amd64.tar.gz`, `shentu_openbsd_arm64.tar.gz`, in `checksums.txt` with the others)
   and `install.sh` for them: `shentu` goes in `/usr/local/shentu/bin`, root's alone, where

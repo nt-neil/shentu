@@ -222,6 +222,46 @@ func ParseDpkgQueryStates(b []byte) (pkgs []Package, other, half []string) {
 	return pkgs, other, half
 }
 
+// RpmSourceFormat: each package's source rpm, for the advisories that name
+// only it (Rocky Linux, SUSE, openSUSE in OSV). A second query, so the
+// package list's (RpmQueryFormat) recordings stay as they are.
+const RpmSourceFormat = "%{NAME}\t%{ARCH}\t%{SOURCERPM}\n"
+
+// ParseRpmSources is name<TAB>arch to the source package's name, from
+// RpmSourceFormat's output; a SOURCERPM not of the form
+// <name>-<version>-<release>.src.rpm (gpg-pubkey's "(none)") is left out.
+func ParseRpmSources(b []byte) map[string]string {
+	out := map[string]string{}
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Split(l, "\t")
+		if len(f) != 3 || f[0] == "" {
+			continue
+		}
+		if n := srpmName(f[2]); n != "" {
+			out[f[0]+"\t"+f[1]] = n
+		}
+	}
+	return out
+}
+
+// srpmName is <name> of <name>-<version>-<release>.src.rpm (or .nosrc.rpm).
+func srpmName(s string) string {
+	s, ok := strings.CutSuffix(s, ".src.rpm")
+	if !ok {
+		if s, ok = strings.CutSuffix(s, ".nosrc.rpm"); !ok {
+			return ""
+		}
+	}
+	for range 2 {
+		i := strings.LastIndexByte(s, '-')
+		if i <= 0 {
+			return ""
+		}
+		s = s[:i]
+	}
+	return s
+}
+
 // RpmQueryFormat is the --qf argument the Linux collector passes to rpm -qa.
 const RpmQueryFormat = "%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{ARCH}\n"
 
