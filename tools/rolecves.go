@@ -60,6 +60,16 @@ var roleCVEs = []roleCVE{
 		Text: "f_role_cve_poc", Grade: func(hostenv.WinSource) (string, bool, string) {
 			return "critical", false, "whether the applications allow runtime compilation is not checked"
 		}},
+	// HTTP.sys, which IIS serves through: MSRC's FAQ says an attacker "could
+	// view heap memory from a privileged process running on the server";
+	// not exploited, not publicly disclosed (MSRC, 12-08). The fix is the
+	// OS's cumulative update (OS rows). A warning on a server running IIS;
+	// nothing else is read, MSRC naming no condition.
+	// https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-145705
+	{CVE: "CVE-2026-145705", Role: "IIS", RoleZh: "IIS", Service: "W3SVC", Text: "f_role_cve_plain",
+		Grade: func(hostenv.WinSource) (string, bool, string) {
+			return "warning", false, "nothing besides the service is read"
+		}},
 }
 
 // RoleCVE is a roleCVE whose fix this host lacks while it runs the role.

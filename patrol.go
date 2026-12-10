@@ -948,7 +948,7 @@ func roleCVEFindings(r map[string]any) []finding {
 		if c.Rated != "" {
 			en, zh = ", rated "+c.Rated+" by Microsoft", "，微軟評為"+msrcRatingZh(c.Rated)
 		}
-		if c.Text == "f_role_cve_poc" { // exploit code public: no condition, install now
+		if c.Text == "f_role_cve_poc" || c.Text == "f_role_cve_plain" { // no condition: exploit code public, install now; or none named
 			out = append(out, newFindingIn("msrc:"+c.CVE, c.Severity, c, c.Text,
 				[]any{c.Role, c.CVE, c.Title, en, c.KB}, []any{c.RoleZh, c.CVE, c.Title, zh, c.KB}))
 			continue

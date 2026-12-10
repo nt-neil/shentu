@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- Windows：CVE-2026-145705（MSRC：HTTP.sys Information Disclosure Vulnerability，12 月公布，MSRC 評為 Important；MSRC 標示尚未遭利用、未公開）。執行 IIS（W3SVC 服務）但沒有裝當月累積更新的主機，每日巡檢會發出警告：Windows Server 2019 是 KB5134640、2022 是 KB5133464、2025 是 KB5134635（或 hotpatch KB5134633）。內容寫出 MSRC 的標題、評等和 KB。原本缺這個更新只會和其他修補一起計數。除了服務之外不讀其他設定，因為 MSRC 沒有列出任何條件。Windows Server 2016 不在 MSRC 的清單裡。
 - Windows：在 Windows PowerShell 5.1 用管線送 `'y'` 回答確認（`'y' | shentu chat ...`）時，原本會被當成拒絕，因為 PowerShell 會在管線送出的內容最前面加上一個 BOM 字元。現在 `shentu chat` 的確認、`shentu bot pair` 和 `shentu bot approve` 會先拿掉最前面的一個 BOM；其他回答的判斷都和原本相同。
 - Windows：用腳本回答 `shentu bot totp` 時，如果腳本先讀出它顯示的金鑰，再把驗證碼寫進它的輸入，而且前面加了 UTF-8 的 BOM 字元（Windows PowerShell 5.1 送內容給程式時就會加上），原本會被當成驗證碼錯誤。現在會先拿掉最前面的一個 BOM，驗證碼的檢查和原本相同。
 - 新增 `[tools] block_max_per_hour`（預設 30）和 `block_max_per_day`（預設 200）：所有平台上，遠端要求（Telegram 的按鈕和聊天）每小時、每天最多能讓 Shentu 封鎖多少個位址。超過任一個，要求就會被拒絕（`block_rate_limit`），什麼都不改，並說明下一個什麼時候可以封鎖；達到上限時按鈕仍會出現，按下才會被拒絕。在伺服器上執行的 `block_ip` 會計數，但不會被拒絕。封鎖成功才計數（失敗的不算），同一個位址一天內再封鎖只算一次。計數檔讀不到時，Telegram 的要求一律拒絕，並說明怎麼處理；在伺服器上照常封鎖，並說明計數檔有問題。計數檔寫不進去時，Telegram 的要求也會拒絕，直到可以寫入為止；bot 自己計數失敗的那幾筆會在寫入時補記，在伺服器上執行的封鎖和 bot 重啟前的不會補記。Windows 上計數檔一時被防毒或索引程式佔用時，會再試幾次。因為上限或計數檔而被拒絕時，按鈕之後還可以再按。這個上限只限制 Shentu 自己封鎖的次數，不限制任何流量；設成 0 表示不設上限。
