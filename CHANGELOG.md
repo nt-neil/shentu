@@ -8,49 +8,6 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
-- Attack detection: four signatures no longer alert on ordinary text that looked like an attack.
-  A title such as "JavaScript: The Good Parts", a comment naming 169.254.169.254, a search for
-  `time.sleep(1)`, and text such as "(see note) and size = large" each hit one before. Each still
-  catches the attack forms; the UNION SELECT signature also catches a digit right before `union`
-  (`1union select`), which it missed. What each gives up, and the forms left matching on purpose, are in
-  [the limits document](docs/attack-detection-limits.md#narrowed-to-spare-ordinary-text).
-- The line saying the login check was done only in part gives its reason in the report's language:
-  the Windows Security log cleared (with the time, now in the host's time with its offset, as in
-  `2026-12-09 16:00:00 UTC+08:00`), more matching events
-  than are read, or journald showing a user outside root, systemd-journal and adm only part of the log. Before, a
-  Chinese report gave these in English. Any other reason keeps the words the system gave, after a
-  Chinese lead in a Chinese report.
-- Windows: CVE-2026-142748 (ASP.NET on the .NET Framework under IIS, December 2026; exploit code is
-  public) is alerted in the daily patrol, critical, on a server with IIS and its ASP.NET role
-  service, for the .NET Framework 4.x or 3.5: a Windows Server 2022 with the .NET Framework 4.8.1 and without KB5137284 gets an alert
-  saying exploit code is public and to install KB5137284 as soon as possible. Before, nothing was said:
-  MSRC lists this fix for the .NET Framework, whose rows the comparison with MSRC did not read. The
-  KB is the one for the .NET Framework version installed (4.6.2 to 4.7.2, 4.8 or 4.8.1), which MSRC
-  lists with 3.5 too; where it does not (Windows Server 2016 with 4.8), a server with ASP.NET 3.5 is
-  reported as not checked. The fix counts as installed when its KB, or a later .NET Framework security update for the same version,
-  is. A server whose .NET Framework version, installed updates or IIS components cannot be read is
-  reported as not checked, and so is Windows Server 2012 or 2012 R2 with the role, for which Microsoft
-  no longer provides fix data. Known issue: a later non-security .NET Framework update, which carries
-  the fix too, is not in MSRC's lists, so a server with only that is still alerted.
-- Windows: a Windows fix that matters only on a server running one role is alerted in the daily
-  patrol where that role is installed. The first is CVE-2026-122851 (Windows DNS Server, December
-  2026): a Windows Server 2022 with the DNS Server role at build 20348.5773, short of KB5133464, gets
-  an alert naming the KB to install; before, the fix was only counted among the missing updates, as
-  only those on the CISA KEV list alerted. The alert is critical where the server has DNSSEC trust
-  anchors, and otherwise a warning saying whether DNSSEC validation is on could not be confirmed. A
-  server without the role gets none; one whose services cannot be read is reported as not checked.
-  Windows Server 2025's hotpatch (KB5134633) counts as the fix. A fix on the CISA KEV list alerts
-  once, as exploited.
-- Windows: failed logons are checked every patrol, as SSH logins are on Linux. The Security log's
-  failed logons of the last hour give one alert per source address at `[patrol] ssh_threshold` (default
-  10), each with its own cooldown, saying how they came (RDP, network logons such as file sharing) and
-  how many logons from that address worked. Failed logons with no remote address (made on the host, or
-  a loopback address) are not an attack source: the report gives their count. A Security log that
-  cannot be read is reported as not checked, and one cleared within the hour as checked in part, never
-  as no failed logons. The daily 24-hour count (`auth.bruteforce`) stays; in a round that alerts for an
-  address it leaves that address out, and is still pushed for the other addresses over the 24-hour
-  count (one trying slowly while another is alerted by the hour). Its addresses are now read as the
-  hourly check reads them, so `::ffff:203.0.113.9` and `203.0.113.9` are one address there too, not two.
 - Windows: a confirmation answered through a pipe from Windows PowerShell 5.1 (`'y' | shentu chat ...`)
   was read as a refusal, since PowerShell starts what it pipes with a byte order mark. One leading
   mark is now ignored in `shentu chat`'s confirmations, `shentu bot pair` and `shentu bot approve`;
@@ -618,6 +575,55 @@ Chinese for the zh-TW pages; keep the two in step.
   CVE-2026-142748, at L2. The log lines the tests use are what IIS wrote on GitHub's Windows Server
   2022 and 2025 runners for URL shapes sent to 127.0.0.1. A request HTTP.sys drops before IIS (the
   longest one did) is logged only in HTTP.sys's error log, which detect does not read.
+- PHP: a method called on a parameter typed with an interface (`FilesServiceInterface $service`,
+  which the framework's container fills) is followed into the one class of the project that
+  implements the interface, as where the parameter is typed with that class:
+  `$service->copy($_POST['p'])` is reported at the `copy(...)` sink inside
+  `class FileService implements FilesServiceInterface`. Where that class has no such method of its
+  own, its parent's runs.
+- Attack detection: four signatures no longer alert on ordinary text that looked like an attack.
+  A title such as "JavaScript: The Good Parts", a comment naming 169.254.169.254, a search for
+  `time.sleep(1)`, and text such as "(see note) and size = large" each hit one before. Each still
+  catches the attack forms; the UNION SELECT signature also catches a digit right before `union`
+  (`1union select`), which it missed. What each gives up, and the forms left matching on purpose, are in
+  [the limits document](docs/attack-detection-limits.md#narrowed-to-spare-ordinary-text).
+- The line saying the login check was done only in part gives its reason in the report's language:
+  the Windows Security log cleared (with the time, now in the host's time with its offset, as in
+  `2026-12-09 16:00:00 UTC+08:00`), more matching events
+  than are read, or journald showing a user outside root, systemd-journal and adm only part of the log. Before, a
+  Chinese report gave these in English. Any other reason keeps the words the system gave, after a
+  Chinese lead in a Chinese report.
+- Windows: CVE-2026-142748 (ASP.NET on the .NET Framework under IIS, December 2026; exploit code is
+  public) is alerted in the daily patrol, critical, on a server with IIS and its ASP.NET role
+  service, for the .NET Framework 4.x or 3.5: a Windows Server 2022 with the .NET Framework 4.8.1 and without KB5137284 gets an alert
+  saying exploit code is public and to install KB5137284 as soon as possible. Before, nothing was said:
+  MSRC lists this fix for the .NET Framework, whose rows the comparison with MSRC did not read. The
+  KB is the one for the .NET Framework version installed (4.6.2 to 4.7.2, 4.8 or 4.8.1), which MSRC
+  lists with 3.5 too; where it does not (Windows Server 2016 with 4.8), a server with ASP.NET 3.5 is
+  reported as not checked. The fix counts as installed when its KB, or a later .NET Framework security update for the same version,
+  is. A server whose .NET Framework version, installed updates or IIS components cannot be read is
+  reported as not checked, and so is Windows Server 2012 or 2012 R2 with the role, for which Microsoft
+  no longer provides fix data. Known issue: a later non-security .NET Framework update, which carries
+  the fix too, is not in MSRC's lists, so a server with only that is still alerted.
+- Windows: a Windows fix that matters only on a server running one role is alerted in the daily
+  patrol where that role is installed. The first is CVE-2026-122851 (Windows DNS Server, December
+  2026): a Windows Server 2022 with the DNS Server role at build 20348.5773, short of KB5133464, gets
+  an alert naming the KB to install; before, the fix was only counted among the missing updates, as
+  only those on the CISA KEV list alerted. The alert is critical where the server has DNSSEC trust
+  anchors, and otherwise a warning saying whether DNSSEC validation is on could not be confirmed. A
+  server without the role gets none; one whose services cannot be read is reported as not checked.
+  Windows Server 2025's hotpatch (KB5134633) counts as the fix. A fix on the CISA KEV list alerts
+  once, as exploited.
+- Windows: failed logons are checked every patrol, as SSH logins are on Linux. The Security log's
+  failed logons of the last hour give one alert per source address at `[patrol] ssh_threshold` (default
+  10), each with its own cooldown, saying how they came (RDP, network logons such as file sharing) and
+  how many logons from that address worked. Failed logons with no remote address (made on the host, or
+  a loopback address) are not an attack source: the report gives their count. A Security log that
+  cannot be read is reported as not checked, and one cleared within the hour as checked in part, never
+  as no failed logons. The daily 24-hour count (`auth.bruteforce`) stays; in a round that alerts for an
+  address it leaves that address out, and is still pushed for the other addresses over the 24-hour
+  count (one trying slowly while another is alerted by the hour). Its addresses are now read as the
+  hourly check reads them, so `::ffff:203.0.113.9` and `203.0.113.9` are one address there too, not two.
 
 ### Upgrade notes
 
@@ -630,9 +636,14 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Known issues
 
-- Windows: RDP that reaches the host through an RDP gateway or a reverse proxy on the same host can
-  log its failed logons with a loopback address. Those are counted in the report, not alerted per
-  source: the real address is not in the event.
+- PHP: a method called on a parameter typed with an interface is not followed where two or more
+  classes of the project implement the interface (an anonymous class counts), where none does, where
+  a class implements only an interface extending it, or where the interface is declared in a file of
+  several namespaces. A class that is `abstract`, under `tests/`, or in a file of several namespaces
+  counts toward the two but is never the one followed; where the method of the one class is too large
+  to follow to the end, it is not followed either. A sink inside the method is then not reported for
+  that call. `vendor/` is not scanned, so a class implementing the interface there is not seen: with
+  one class of the project implementing it, that one is followed.
 - Python, request values under another name are not read: `req.forms` after
   `from bottle import request as req`, or `rq.query` after `rq = bottle.request`, is no source. A
   source is matched as written, as for Flask (`from flask import request as r`) and the other
@@ -847,6 +858,9 @@ Chinese for the zh-TW pages; keep the two in step.
   `req`, is still read as an HTTP request too: its arguments are input for every rule, path and
   fetch rules included. An HTTP route can be declared the same way (Fastify's
   `route({ name, url, schema, handler })`), and its request must stay input.
+- Windows: RDP that reaches the host through an RDP gateway or a reverse proxy on the same host can
+  log its failed logons with a loopback address. Those are counted in the report, not alerted per
+  source: the real address is not in the event.
 
 ## v0.5.9 — 2026-11-30
 
