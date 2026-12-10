@@ -228,48 +228,56 @@ func ParseDpkgQueryStates(b []byte) (pkgs []Package, other, half []string) {
 // the package list's (RpmQueryFormat) recordings stay as they are.
 const RpmSourceFormat = "%{NAME}\t%{ARCH}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n"
 
-// RpmSource is a package's source rpm name and module stream (name:stream,
-// "" when not from a module).
-type RpmSource struct{ Src, Module string }
+// RpmSource is a package's source rpm: its name and version-release (from
+// the file name; the epoch is not in it, and is the package's own); and its
+// module stream (name:stream, "" when not from a module).
+type RpmSource struct{ Src, SrcVR, Module string }
 
-// ParseRpmSources is name<TAB>arch to the source package's name and module
-// stream, from RpmSourceFormat's output; a SOURCERPM not of the form
-// <name>-<version>-<release>.src.rpm (gpg-pubkey's "(none)") leaves Src
-// empty, a MODULARITYLABEL not name:stream:version:context leaves Module.
-func ParseRpmSources(b []byte) map[string]RpmSource {
-	out := map[string]RpmSource{}
+// ParseRpmSources is name<TAB>arch to the source rpm, from RpmSourceFormat's
+// output. bad names the packages whose SOURCERPM is not of the form
+// <name>-<version>-<release>.src.rpm (gpg-pubkey's "(none)" is not one). A
+// MODULARITYLABEL not name:stream:version:context leaves Module "".
+func ParseRpmSources(b []byte) (out map[string]RpmSource, bad []string) {
+	out = map[string]RpmSource{}
 	for _, l := range strings.Split(string(b), "\n") {
 		f := strings.Split(l, "\t")
 		if len(f) != 4 || f[0] == "" {
 			continue
 		}
-		s := RpmSource{Src: srpmName(f[2])}
+		var s RpmSource
 		if m := strings.Split(f[3], ":"); len(m) == 4 && m[0] != "" && m[1] != "" {
 			s.Module = m[0] + ":" + m[1]
+		}
+		if f[2] != "(none)" && f[2] != "" {
+			if s.Src, s.SrcVR = srpmSplit(f[2]); s.Src == "" {
+				bad = append(bad, f[0])
+			}
 		}
 		if s != (RpmSource{}) {
 			out[f[0]+"\t"+f[1]] = s
 		}
 	}
-	return out
+	return out, bad
 }
 
-// srpmName is <name> of <name>-<version>-<release>.src.rpm (or .nosrc.rpm).
-func srpmName(s string) string {
+// srpmSplit is <name> and <version>-<release> of
+// <name>-<version>-<release>.src.rpm (or .nosrc.rpm); "" when not of it.
+func srpmSplit(s string) (name, vr string) {
 	s, ok := strings.CutSuffix(s, ".src.rpm")
 	if !ok {
 		if s, ok = strings.CutSuffix(s, ".nosrc.rpm"); !ok {
-			return ""
+			return "", ""
 		}
 	}
-	for range 2 {
-		i := strings.LastIndexByte(s, '-')
-		if i <= 0 {
-			return ""
-		}
-		s = s[:i]
+	r := strings.LastIndexByte(s, '-')
+	if r <= 0 || r == len(s)-1 {
+		return "", ""
 	}
-	return s
+	v := strings.LastIndexByte(s[:r], '-')
+	if v <= 0 || v == r-1 {
+		return "", ""
+	}
+	return s[:v], s[v+1:]
 }
 
 // RpmQueryFormat is the --qf argument the Linux collector passes to rpm -qa.

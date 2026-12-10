@@ -271,7 +271,9 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 		set.Manager = "rpm"
 		if res, err = RunUnmasked(ctx, src, rpmArgv); err == nil && res.ExitCode == 0 {
 			items = ParseRpmQA(res.Stdout)
-			set.SrcRPMUnread = rpmSources(ctx, src, items)
+			if set.SrcRPMUnread = rpmSources(ctx, src, items); set.SrcRPMUnread != "" && !strings.HasPrefix(set.SrcRPMUnread, srcRPMBad) {
+				set.ModulesUnread = set.SrcRPMUnread
+			}
 		}
 	case "alpine":
 		set.Manager = "apk"
@@ -301,7 +303,7 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 	for i := range items {
 		p := &items[i]
 		p.Name, p.Source, p.SrcRPM, p.Version, p.Arch = MaskSecrets(p.Name), MaskSecrets(p.Source), MaskSecrets(p.SrcRPM), MaskSecrets(p.Version), MaskSecrets(p.Arch)
-		p.Module = MaskSecrets(p.Module)
+		p.SrcRPMVR, p.Module = MaskSecrets(p.SrcRPMVR), MaskSecrets(p.Module)
 		p.Origin = MaskSecrets(p.Origin)
 	}
 	for i := range set.NotChecked {
@@ -330,8 +332,12 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 	return OK(set), apkOwned
 }
 
-// rpmSources sets each item's SrcRPM where it differs from its name and its
-// Module, and says why none was read ("" when they were).
+// rpmSources sets each item's SrcRPM and SrcRPMVR where its source differs
+// from its name, and says why some or none were read ("" when all were).
+// srcRPMBad starts rpmSources' answer when the query ran and some source
+// rpm names were not read (the module streams were).
+const srcRPMBad = "the source rpm of "
+
 func rpmSources(ctx context.Context, src Source, items []Package) string {
 	res, err := RunUnmasked(ctx, src, rpmSourceArgv)
 	switch {
@@ -340,13 +346,20 @@ func rpmSources(ctx context.Context, src Source, items []Package) string {
 	case res.ExitCode != 0:
 		return fmt.Sprintf("rpm exit %d: %s", res.ExitCode, MaskSecrets(firstLine(res.Stderr)))
 	}
-	srcs := ParseRpmSources(res.Stdout)
+	srcs, bad := ParseRpmSources(res.Stdout)
 	for i := range items {
 		s := srcs[items[i].Name+"\t"+items[i].Arch]
-		if s.Src != items[i].Name {
-			items[i].SrcRPM = s.Src
+		if s.Src != "" && s.Src != items[i].Name {
+			items[i].SrcRPM, items[i].SrcRPMVR = s.Src, s.SrcVR
 		}
 		items[i].Module = s.Module
+	}
+	if len(bad) > 0 {
+		listed, more := bad, ""
+		if len(listed) > maxHalfListed {
+			listed, more = listed[:maxHalfListed], fmt.Sprintf(", and %d more", len(bad)-maxHalfListed)
+		}
+		return MaskSecrets(fmt.Sprintf(srcRPMBad+"%d package(s) is not name-version-release.src.rpm: %s%s", len(bad), strings.Join(listed, ", "), more))
 	}
 	return ""
 }

@@ -97,7 +97,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		return nil, nil, err
 	}
 	items := set.Items
-	pkgs := pkgsOf(items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems))
+	pkgs, installedN, srcOnly := pkgsOf(items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems))
 	if len(pkgs) == 0 { // a package list that parsed to nothing is not "no vulnerabilities"
 		return nil, nil, fmt.Errorf("cannot tell: no installed packages were read from the %s package list", eco)
 	}
@@ -202,6 +202,31 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				}
 			}
 		}
+		// An advisory a source name found that an installed package found
+		// too is counted once, under the installed one.
+		if len(srcOnly) > 0 {
+			byInstalled := map[string]bool{}
+			for _, a := range found {
+				if !srcOnly[a.Package] {
+					for _, id := range a.IDs {
+						byInstalled[id] = true
+					}
+				}
+			}
+			var kept []affected
+			for _, a := range found {
+				if srcOnly[a.Package] {
+					n := len(a.IDs)
+					a.IDs = slices.DeleteFunc(a.IDs, func(id string) bool { return byInstalled[id] })
+					total -= n - len(a.IDs)
+					if len(a.IDs) == 0 {
+						continue
+					}
+				}
+				kept = append(kept, a)
+			}
+			found = kept
+		}
 		if len(cut) > 0 {
 			slices.Sort(cut)
 			partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("OSV listed more than %d pages of advisories for %s: the rest not checked", osvMaxPages, strings.Join(slices.Compact(cut), ", ")), "; ")
@@ -230,7 +255,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			}
 		}
 	}
-	out := map[string]any{"ecosystem": eco, "packages_checked": len(pkgs), "affected_packages": len(found), "total_vulns": total}
+	out := map[string]any{"ecosystem": eco, "packages_checked": installedN, "affected_packages": len(found), "total_vulns": total}
 	if setPartial != "" { // the package list was read in part: those packages are not checked either
 		partial = strings.TrimPrefix(partial+"; package list: "+setPartial, "; ")
 	}
@@ -815,22 +840,38 @@ func installedPackages(ctx context.Context) (string, hostenv.PatchFeed, []pkg, e
 	if err != nil {
 		return "", feed, nil, err
 	}
-	return eco, feed, pkgsOf(set.Items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems)), nil
+	pkgs, _, _ := pkgsOf(set.Items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems))
+	return eco, feed, pkgs, nil
 }
 
 // pkgsOf names each item as the security feed does (dpkg's source
-// package), one per name and version. With bySrc, an rpm package is also
-// looked up by its source rpm's name (SrcRPM): Rocky Linux's and SUSE's
-// advisories in OSV name only that (AlmaLinux's name every binary package).
-func pkgsOf(items []hostenv.Package, bySrc bool) []pkg {
-	var pkgs []pkg
+// package), one per name and version; installed counts them. With bySrc,
+// an rpm package is also looked up by its source rpm (SrcRPM, at the source
+// rpm's version-release and the package's epoch) when no package of that
+// name is installed: Rocky Linux's and SUSE's advisories in OSV may name
+// only the source (AlmaLinux's name every binary package). srcOnly are
+// those names, none of them installed.
+func pkgsOf(items []hostenv.Package, bySrc bool) (pkgs []pkg, installed int, srcOnly map[string]bool) {
+	names := map[string]bool{}
 	for _, p := range items {
+		names[sourceOf(p)] = true
 		pkgs = append(pkgs, pkg{sourceOf(p), p.Version})
-		if bySrc && p.SrcRPM != "" {
-			pkgs = append(pkgs, pkg{p.SrcRPM, p.Version})
-		}
 	}
-	return uniq(pkgs)
+	pkgs = uniq(pkgs)
+	installed = len(pkgs)
+	srcOnly = map[string]bool{}
+	for _, p := range items {
+		if !bySrc || p.SrcRPM == "" || p.SrcRPMVR == "" || names[p.SrcRPM] {
+			continue
+		}
+		v := p.SrcRPMVR
+		if e, _, ok := strings.Cut(p.Version, ":"); ok {
+			v = e + ":" + v
+		}
+		pkgs = append(pkgs, pkg{p.SrcRPM, v})
+		srcOnly[p.SrcRPM] = true
+	}
+	return uniq(pkgs), installed, srcOnly
 }
 
 // bySourceRPM: the ecosystems whose advisories name source rpms only.
@@ -888,8 +929,8 @@ func installedSet(ctx context.Context) (string, hostenv.PatchFeed, hostenv.Packa
 	if set.Value.SrcRPMUnread != "" && feed.Kind == "osv" && bySourceRPM(feed.Ecosystems) {
 		partial = strings.TrimPrefix(partial+"; source package names not read ("+set.Value.SrcRPMUnread+"): a package whose advisories name its source package only is missed", "; ")
 	}
-	if set.Value.SrcRPMUnread != "" && feed.Kind == "osv" && isRedHat(feed.Ecosystems) {
-		partial = strings.TrimPrefix(partial+"; module streams not read ("+set.Value.SrcRPMUnread+"): a package from a module is checked as if it were not, so its own stream's advisories are missed and the others' may be reported", "; ")
+	if set.Value.ModulesUnread != "" && feed.Kind == "osv" && isRedHat(feed.Ecosystems) {
+		partial = strings.TrimPrefix(partial+"; module streams not read ("+set.Value.ModulesUnread+"): a package from a module is checked as if it were not, so its own stream's advisories are missed and the others' may be reported", "; ")
 	}
 	return eco, feed, set.Value, partial, nil
 }
