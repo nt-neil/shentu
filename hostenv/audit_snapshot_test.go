@@ -41,7 +41,9 @@ var snapshotNoise = map[string]bool{
 	// Defender's own engine bookkeeping, which Shentu never writes (it
 	// reads Defender's settings only): ci.yml run 48360289211, windows-2025,
 	// failed #439 with it "changed" across the collection while neither
-	// control saw it. Only this value: the rest of Diagnostics is compared.
+	// control saw it; Defender may write it when the collection's
+	// MSFT_MpComputerStatus query asks for its status (S-440-1), which is
+	// still a read. Only this value: the rest of Diagnostics is compared.
 	`SOFTWARE\Microsoft\Windows Defender\Diagnostics\LastKnownGoodEngineCandidate`: true,
 }
 
