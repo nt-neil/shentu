@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -125,6 +126,7 @@ func withoutDailyBruteforce(all []finding, alerted map[string]bool) []finding {
 			}
 			if ok {
 				f.Summary, f.zh = dailyBruteforceTitle+" "+rest, ""
+				f.cooling = dailyBruteforceCooling(f.Summary)
 			}
 		}
 		out = append(out, f)
@@ -150,6 +152,75 @@ func otherSources(summary string, alerted map[string]bool) (string, bool) {
 		}
 	}
 	return strings.Join(kept, "; "), true
+}
+
+// dailyBruteforceCooling is what the cooldown of the 24-hour alert compares
+// besides its key: its sources, so a source new to it within the cooldown
+// is pushed (S-438-2), and the same sources are not; "" (the key alone, as
+// before) when the summary is not read as sources.
+func dailyBruteforceCooling(summary string) string {
+	body, ok := strings.CutPrefix(summary, dailyBruteforceTitle+" ")
+	if !ok {
+		return ""
+	}
+	var src []string
+	for _, p := range strings.Split(body, "; ") {
+		m := dailyBruteforcePart.FindStringSubmatch(p)
+		if m == nil {
+			return ""
+		}
+		src = append(src, sameAddr(m[1]))
+	}
+	slices.Sort(src)
+	return strings.Join(slices.Compact(src), ",")
+}
+
+// maxSourceMarks caps the 24-hour alert's per-source keys in alerted.
+const maxSourceMarks = 4096
+
+// pruneSourceMarks drops the 24-hour alert's per-source keys (Key#source)
+// past cooldown, which freshFindings no longer reads, then the oldest past
+// maxSourceMarks, never one of current, this round's (N-456-3: those are
+// bounded by the 24-hour window; dropped, they would be pushed again). The alert's key alone (a summary not read
+// as sources, or a release before per-source keys) goes past cooldown too
+// (S-456-1). No other key is touched: one not known to be the 24-hour
+// alert's is kept.
+func pruneSourceMarks(alerted map[string]time.Time, current map[string]bool, cooldown time.Duration, now time.Time) {
+	if t, ok := alerted[dailyBruteforceKey]; ok && now.Sub(t) >= cooldown {
+		delete(alerted, dailyBruteforceKey)
+	}
+	var keys []string
+	for k, t := range alerted {
+		if !strings.HasPrefix(k, dailyBruteforceKey+"#") {
+			continue
+		}
+		if now.Sub(t) >= cooldown {
+			delete(alerted, k)
+			continue
+		}
+		if !current[k] {
+			keys = append(keys, k)
+		}
+	}
+	n := 0
+	for k := range alerted {
+		if strings.HasPrefix(k, dailyBruteforceKey+"#") {
+			n++
+		}
+	}
+	if n <= maxSourceMarks {
+		return
+	}
+	drop := min(len(keys), n-maxSourceMarks)
+	slices.SortFunc(keys, func(a, b string) int {
+		if c := alerted[a].Compare(alerted[b]); c != 0 {
+			return c
+		}
+		return strings.Compare(a, b)
+	})
+	for _, k := range keys[:drop] {
+		delete(alerted, k)
+	}
 }
 
 // sameAddr is an address as the two counts compare it: the survey has the

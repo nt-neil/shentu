@@ -50,7 +50,7 @@ func TestTwoPatrolsSameRules(t *testing.T) {
 	if len(first) != 1 {
 		t.Fatalf("first patrol: %+v", first)
 	}
-	markAlerted(alerted, first, now)
+	markAlerted(alerted, []finding{f}, first, 24*time.Hour, now)
 	if second := freshFindings([]finding{f}, alerted, 24*time.Hour, now.Add(30*time.Minute)); len(second) != 0 {
 		t.Errorf("second patrol, the same rules, pushed %+v (alerted %v)", second, alerted)
 	}
