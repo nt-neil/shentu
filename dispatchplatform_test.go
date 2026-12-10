@@ -100,7 +100,7 @@ func TestToolsSupportedOn(t *testing.T) {
 		name, goos string
 		want       bool
 	}{
-		{"attack_attempts", "linux", true}, {"attack_attempts", "windows", true}, {"attack_attempts", "darwin", true},
+		{"attack_attempts", "linux", true}, {"attack_attempts", "windows", true}, {"attack_attempts", "darwin", true}, {"attack_attempts", "freebsd", true}, {"attack_attempts", "openbsd", true}, // F4, O3b
 		{"processes", "windows", true}, {"processes", "darwin", true}, {"listening_ports", "darwin", true}, // M0
 		{"accounts_audit", "darwin", true}, {"log_search", "darwin", true}, {"package_vulns", "darwin", true}, // M0
 		{"cert_expiry", "darwin", true}, {"file_changes", "darwin", true}, {"ssh_logins", "darwin", true}, // M0
