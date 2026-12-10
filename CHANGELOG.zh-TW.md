@@ -6,6 +6,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 ## v0.6.0 (unreleased)
 
 - Rocky Linux、openSUSE 和 SUSE：`package_vulns` 也會用每個套件的原始碼套件名稱（rpm 的 `SOURCERPM`）查詢，因為這些發行版在 OSV 的公告只寫原始碼套件名稱。原本如果主機只裝了子套件、沒有裝和原始碼同名的套件（例如裝了 `glibc-common` 或 `openssl-libs`，但沒有 `glibc` 或 `openssl`），那些子套件的漏洞會查不到。rpm 讀不出原始碼名稱時，結果會標成 partial 並說明。AlmaLinux 的公告會寫出每個套件，所以查法和原本相同。
+- 發行檔改用 Go 1.27.5 建置，修掉標準函式庫的 4 個漏洞：GO-2026-7052、GO-2026-7051、GO-2026-7049（net/http）和 GO-2026-7038（encoding/json）。
 - FreeBSD 和 OpenBSD：新增發行檔（`shentu_freebsd_amd64.tar.gz`、`shentu_freebsd_arm64.tar.gz`、`shentu_openbsd_amd64.tar.gz`、`shentu_openbsd_arm64.tar.gz`，和其他發行檔一起列在 `checksums.txt`），`install.sh` 也能在這兩個系統上安裝：`shentu` 放在只有 root 能改的 `/usr/local/shentu/bin`（`shentu service` 只從這裡執行），並在 `/usr/local/bin` 建一個連結；設定放在 `/etc/shentu`（升級時保留），狀態放在 `/var/lib/shentu`。從發行頁面用管線執行時，`install.sh` 用系統內建的 `fetch`（FreeBSD）或 `ftp`（OpenBSD）下載，並用 `sha256` 檢查檔案。巡邏和 bot 由 `shentu service install`（以及 `--bot`、`--pf`）安裝，FreeBSD 用 sudo、OpenBSD 用 doas 執行。Linux 和 macOS 上的 `install.sh` 和原本相同。
 - 登入紀錄裡帶 `%zone` 的 IPv6 位址，不論大寫還是小寫（`FE80::1%12` 和 `fe80::1%12`）都算同一個來源；原本在登入次數的統計裡會被算成兩個。
 - 每日巡邏「24 小時內同一來源多次登入失敗」的告警送出後，在不重複送出的期間內，如果出現這段期間內還沒送過的來源，會再送一次；已經送過的來源，不論失敗次數增加，或部分來源已經不在名單上，都不會重複送出。原本送出一次之後，新的來源就算超過設定的次數，也要等這段期間過了才會送出。
