@@ -153,6 +153,10 @@ Chinese for the zh-TW pages; keep the two in step.
   install --pf`), as on OpenBSD; while pf is not, it says why and how to make it ready.
 - OpenBSD: the sub-agents can read the attacks the patrol's detection found (`attack_attempts`),
   which the attack and incident roles need to know which addresses to propose blocking.
+- FreeBSD and OpenBSD: block_ip also refuses when a default route names no gateway address, and on
+  OpenBSD when fstat writes more fields after a socket's than expected (they were skipped). When
+  `service install --pf` cannot put the rules file back after a failed check, it says so rather
+  than that the file was left as it was.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.

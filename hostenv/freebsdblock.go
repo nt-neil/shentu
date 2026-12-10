@@ -43,6 +43,7 @@ func bsdGatewaysDNS(ctx context.Context, src Source, noRoute ...string) (map[str
 			}
 			return nil, fmt.Errorf("%s exited %d", strings.Join(argv, " "), r.ExitCode)
 		}
+		found := false
 		for _, l := range strings.Split(string(r.Stdout), "\n") {
 			k, v, ok := strings.Cut(strings.TrimSpace(l), ":")
 			if !ok || k != "gateway" {
@@ -53,8 +54,11 @@ func bsdGatewaysDNS(ctx context.Context, src Source, noRoute ...string) (map[str
 				v = v[:z]
 			}
 			if ip := net.ParseIP(v); ip != nil {
-				out[canonIP(ip)] = true
+				out[canonIP(ip)], found = true, true
 			}
+		}
+		if !found { // S-445-1: a default route whose gateway is not an address read is not guessed
+			return nil, fmt.Errorf("%s printed no gateway address", strings.Join(argv, " "))
 		}
 	}
 	b, err := src.ReadFile("/etc/resolv.conf")
