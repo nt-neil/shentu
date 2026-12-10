@@ -64,6 +64,19 @@ func TestClassNarrowing(t *testing.T) {
 			},
 			givenUp: []string{"id=id+union+select+password", "id=id+union+select+password+pw"},
 		},
+		{
+			id: "ssrf-metadata",
+			attacks: []string{
+				"url=http://169.254.169.254/latest/meta-data/", "url=169.254.169.254/latest/meta-data/",
+				"u=//169.254.169.254/", "u=http://x@169.254.169.254/", "u=http://metadata.google.internal/computeMetadata/v1/",
+				"u=http://[fd00:ec2::254]/latest/", "u=http://169.254.170.2/v2/credentials",
+				"u=https://example.com/go?to=http://100.100.100.200/latest/meta-data/", "u=http:%5c%5c169.254.169.254/",
+				"u=http:/169.254.169.254/", "u=http:169.254.169.254/", "u=http://[::ffff:169.254.169.254]/", "cfg=host=169.254.169.254",
+			},
+			ordinary: []string{
+				"q=what+is+169.254.169.254", "comment=never+let+users+reach+metadata.google.internal+from+the+app",
+			},
+		},
 	}
 	for _, c := range cases {
 		for _, q := range c.attacks {
