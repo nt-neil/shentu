@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"maps"
 	"slices"
 	"strings"
 )
@@ -34,7 +35,7 @@ func wpdbGlobalFacts(toks []Token) (alias, other []string, obj bool) {
 		case g.fn[i] < 0 && g.scope[i] == "":
 			ot["*"] = true
 		case g.fn[i] >= 0:
-			for n := range g.decl[g.fn[i]] {
+			for _, n := range slices.Sorted(maps.Keys(g.decl[g.fn[i]])) {
 				ot[n] = true
 			}
 		}
@@ -77,17 +78,12 @@ func wpdbGlobalFacts(toks []Token) (alias, other []string, obj bool) {
 		}
 		globalWrite(toks, g.cl, i, i+1, name, as, ot)
 	}
-	for n := range as {
+	for _, n := range slices.Sorted(maps.Keys(as)) {
 		if !ot[n] && !ot["*"] {
 			alias = append(alias, n)
 		}
 	}
-	for n := range ot {
-		other = append(other, n)
-	}
-	slices.Sort(alias)
-	slices.Sort(other)
-	return alias, other, obj
+	return alias, slices.Sorted(maps.Keys(ot)), obj
 }
 
 // callHasComma reports whether the call at toks[i] (name, then "(") has more
