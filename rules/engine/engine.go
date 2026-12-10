@@ -586,7 +586,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 	}
 	if base == "php" { // a global holding $wpdb: the project's, or the file's own when alone
 		if proj != nil {
-			toks = globalWpdb(toks, proj.wpdbG)
+			toks = globalWpdb(toks, proj.wpdbNames())
 		} else {
 			toks = globalWpdb(toks, wpdbGlobalNames(toks))
 		}

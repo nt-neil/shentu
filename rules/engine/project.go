@@ -413,6 +413,15 @@ func (p *Project) stop(reason string, c Cut) {
 	}
 }
 
+// wpdbNames is the globals every file of the project gives $wpdb when it
+// gives them anything, none when some write is not known (wpdbGlobalFacts).
+func (p *Project) wpdbNames() map[string]bool {
+	if p.otherG["*"] {
+		return nil
+	}
+	return p.wpdbG
+}
+
 func (p *Project) add(f string, fi *fileIndex) {
 	p.files[f] = fi
 	for _, m := range fi.Imports {
@@ -437,6 +446,9 @@ func (p *Project) add(f string, fi *fileIndex) {
 		s = s[i+1:]
 	}
 	if fi.Limited {
+		if fi.Lang == "php" {
+			p.otherG["*"] = true // its writes are not known: no global is taken for $wpdb
+		}
 		return
 	}
 	for _, id := range fi.Sinks {
@@ -1114,7 +1126,7 @@ func (p *Project) context(f string) *fileCtx {
 		return nil
 	}
 	if fi.Lang == "php" {
-		toks = globalWpdb(toks, p.wpdbG)
+		toks = globalWpdb(toks, p.wpdbNames())
 	}
 	c := &fileCtx{lang: fi.Lang, tree: parse(fi.Lang, toks, b), tokens: len(toks), rdefs: fileRecvDefs(fi.Lang, toks), hprops: p.e.fileHandleProps(fi.Lang, toks), rcls: fileRecvClasses(fi.Lang, toks), ifacts: p.e.importFacts(fi.Lang, toks), defs: phpDefines(fi.Lang, toks)}
 	if b.hit {

@@ -16,26 +16,52 @@ import (
 // wpdbGlobalFacts lists, for a file, the globals it gives $wpdb and those it
 // gives anything else (another value, a reference, a foreach target, a
 // destructuring, $GLOBALS['name'] = ...). In a project the files' lists are
-// put together (Project.wpdbG); a file scanned alone has its own.
+// put together (Project.wpdbNames); a file scanned alone has its own.
 // A local variable of the same name, not declared global, is another one.
 
 // wpdbGlobalFacts returns the global variables the file gives $wpdb, those it
 // gives anything else, and whether it uses some global other than $wpdb as an
 // object (so may query through one: fileIndex.Sinks counts the $wpdb rules).
+// A write it cannot name fails closed: $GLOBALS[$k] = ..., or a variable
+// variable, extract() or parse_str() without a result where globals are in
+// reach, gives "*" (every global) or every global the function declares; a
+// global passed as an argument may be written by the callee (a reference).
 func wpdbGlobalFacts(toks []Token) (alias, other []string, obj bool) {
 	g := newPHPGlobals(toks)
 	as, ot := map[string]bool{}, map[string]bool{}
+	unnamed := func(i int) { // a write to some global the file does not name
+		switch {
+		case g.fn[i] < 0 && g.scope[i] == "":
+			ot["*"] = true
+		case g.fn[i] >= 0:
+			for n := range g.decl[g.fn[i]] {
+				ot[n] = true
+			}
+		}
+	}
 	for i, t := range toks {
-		if t.Kind != Var || t.Text == "$this" || i > 0 && (memberOp(true, toks[i-1]) || toks[i-1].op("::") || toks[i-1].op("$")) {
+		if t.Text == "$" && t.Kind != Str || (t.word("extract") || t.word("parse_str") && !callHasComma(toks, g.cl, i)) && i+1 < len(toks) && toks[i+1].op("(") &&
+			!(i > 0 && (memberOp(true, toks[i-1]) || toks[i-1].word("function"))) {
+			unnamed(i)
+			continue
+		}
+		if t.Kind != Var || t.Text == "$this" || i > 0 && (memberOp(true, toks[i-1]) || toks[i-1].op("$")) {
 			continue
 		}
 		name := t.Text
 		if name == "$GLOBALS" {
+			if i+1 >= len(toks) || !toks[i+1].op("[") {
+				continue
+			}
 			// $GLOBALS['db'] = ...: the global db, from anywhere
-			if i+3 < len(toks) && toks[i+1].op("[") && toks[i+2].Kind == Str && toks[i+3].op("]") && len(toks[i+2].Parts) == 0 {
+			if i+3 < len(toks) && toks[i+2].Kind == Str && toks[i+3].op("]") && len(toks[i+2].Parts) == 0 {
 				if n := strings.Trim(toks[i+2].Text, "'\""); n != "" && n != "wpdb" {
 					globalWrite(toks, g.cl, i, i+4, "$"+n, as, ot)
 				}
+				continue
+			}
+			if c := g.cl[i+1]; c+1 < len(toks) && (toks[c+1].Kind == Op && phpAssignOps[toks[c+1].Text] || toks[c+1].op("[")) {
+				ot["*"] = true // $GLOBALS[$k] = ...
 			}
 			continue
 		}
@@ -45,10 +71,14 @@ func wpdbGlobalFacts(toks []Token) (alias, other []string, obj bool) {
 		if i+1 < len(toks) && toks[i+1].op("->") {
 			obj = true
 		}
+		if i > 0 && i+1 < len(toks) && (toks[i-1].op("(") || toks[i-1].op(",")) && (toks[i+1].op(")") || toks[i+1].op(",")) && !byValue(toks, g.cl, i) {
+			ot[name] = true // f($db): maybe by reference
+			continue
+		}
 		globalWrite(toks, g.cl, i, i+1, name, as, ot)
 	}
 	for n := range as {
-		if !ot[n] {
+		if !ot[n] && !ot["*"] {
 			alias = append(alias, n)
 		}
 	}
@@ -58,6 +88,38 @@ func wpdbGlobalFacts(toks []Token) (alias, other []string, obj bool) {
 	slices.Sort(alias)
 	slices.Sort(other)
 	return alias, other, obj
+}
+
+// callHasComma reports whether the call at toks[i] (name, then "(") has more
+// than one argument.
+func callHasComma(toks []Token, cl []int, i int) bool {
+	if i+1 >= len(toks) || !toks[i+1].op("(") {
+		return false
+	}
+	for j := i + 2; j < cl[i+1] && j < len(toks); j++ {
+		switch {
+		case isOpen(toks[j]):
+			j = cl[j]
+		case toks[j].op(","):
+			return true
+		}
+	}
+	return false
+}
+
+// byValue reports whether the argument at toks[i] goes to a construct that
+// does not write it: isset, empty, or a test is_*().
+func byValue(toks []Token, cl []int, i int) bool {
+	for j := i - 1; j > 0 && i-j < 256; j-- {
+		if isClose(toks[j]) {
+			continue
+		}
+		if toks[j].op("(") && cl[j] > i {
+			n := toks[j-1]
+			return n.word("isset") || n.word("empty") || n.Kind == Ident && strings.HasPrefix(strings.ToLower(n.Text), "is_")
+		}
+	}
+	return false
 }
 
 // globalWrite records the write, if any, of the global name at toks[i:end]
@@ -122,7 +184,7 @@ func newPHPGlobals(toks []Token) *phpGlobals {
 	g.scope, _, _ = phpClassScopes(toks, g.cl)
 	g.fn = phpFuncBodies(toks, g.cl)
 	for i, t := range toks {
-		if !t.word("global") || i > 0 && !(toks[i-1].op(";") || toks[i-1].op("{") || toks[i-1].op("}")) {
+		if !t.word("global") || i+1 >= len(toks) || toks[i+1].Kind != Var || i > 0 && (memberOp(true, toks[i-1]) || toks[i-1].word("function") || toks[i-1].word("const")) {
 			continue
 		}
 		for j := i + 1; j < len(toks) && !toks[j].op(";"); j++ {
@@ -146,7 +208,8 @@ func (g *phpGlobals) global(i int, name string) bool {
 }
 
 // phpFuncBodies gives each token the index of the { opening the innermost
-// function body (named, method or closure) it is in, -1 outside any. An arrow
+// function (named, method or closure: its header and body) it is in, -1
+// outside any. An arrow
 // function (fn() =>) has no body of its own here.
 func phpFuncBodies(toks []Token, cl []int) []int {
 	fn := make([]int, len(toks))
@@ -175,8 +238,8 @@ func phpFuncBodies(toks []Token, cl []int) []int {
 			continue
 		}
 		end := min(cl[j], len(toks)-1)
-		for k := j; k <= end; k++ {
-			fn[k] = j // an inner function, met later, marks its own body
+		for k := i; k <= end; k++ {
+			fn[k] = j // its parameters too; an inner function, met later, marks its own
 		}
 	}
 	return fn
