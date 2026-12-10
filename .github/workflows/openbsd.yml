@@ -186,7 +186,7 @@ jobs:
           run: |
             set -e
             test "$(sysctl -n kern.osrelease)" = "${{ matrix.release }}"
-            ./shentu.test -test.run 'OpenBSDService|WithBlock' -test.count=1
+            ./shentu.test -test.run 'OpenBSDService|WithBlock|RcdSetup' -test.count=1
             # the binary where it is installed: root's alone, every folder too
             install -d -o root -g wheel -m 755 /usr/local/shentu /usr/local/shentu/bin
             install -o root -g wheel -m 755 shentu /usr/local/shentu/bin/shentu

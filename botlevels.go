@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -237,29 +236,11 @@ func botApprove(cfg *Config, in *bufio.Reader, out io.Writer) error {
 	})
 }
 
-// netAdmin is hasNetAdmin (setup_other.go, setup_windows.go): whether this
+// netAdmin is hasNetAdmin (setup_systemd.go, setup_darwin.go, setup_windows.go): whether this
 // process may change the firewall. On Linux the bot unit is granted it only
 // through the drop-in that setup writes for interaction 3 and 4; on Windows
 // ShentuBot runs as LocalSystem. Tests swap it.
 var netAdmin = hasNetAdmin
-
-// netAdminDropIn is the systemd drop-in (Linux only; tests replace it).
-var netAdminDropIn = "/etc/systemd/system/shentu-bot.service.d/actions.conf"
-
-// writeActionDropIn gives the bot service CAP_NET_ADMIN, or takes it away again.
-func writeActionDropIn(enable bool) error {
-	if !enable {
-		if err := os.Remove(netAdminDropIn); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		return nil
-	}
-	if err := os.MkdirAll(filepath.Dir(netAdminDropIn), 0o755); err != nil {
-		return err
-	}
-	text := "# Written by `shentu setup` for [bot] interaction = 3 or 4: lets block_ip change the firewall.\n[Service]\nCapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE CAP_NET_ADMIN\n"
-	return os.WriteFile(netAdminDropIn, []byte(text), 0o644)
-}
 
 // openNow says whether strict protection allows answering at this hour (08–20 local).
 func openNow(level int, now time.Time) bool {

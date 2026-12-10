@@ -139,7 +139,7 @@ jobs:
           sync: rsync
           run: |
             set -e
-            ./shentu.test -test.run 'FreeBSDService' -test.count=1
+            ./shentu.test -test.run 'FreeBSDService|RcdSetup' -test.count=1
             # the binary where it is installed: root's alone, every folder too
             install -d -o root -g wheel -m 755 /usr/local/shentu /usr/local/shentu/bin
             install -o root -g wheel -m 755 shentu /usr/local/shentu/bin/shentu

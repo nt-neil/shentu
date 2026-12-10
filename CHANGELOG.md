@@ -163,10 +163,14 @@ Chinese for the zh-TW pages; keep the two in step.
   OpenBSD when fstat writes more fields after a socket's than expected (they were skipped). When
   `service install --pf` cannot put the rules file back after a failed check, it says so rather
   than that the file was left as it was.
-- FreeBSD and OpenBSD: `shentu setup` writes no systemd file. Choosing interaction 3 or 4 wrote a
-  systemd drop-in under `/etc/systemd`, which these systems do not use; setup now says the bot can
-  block once pf is ready (`service install --pf`) when it is not, and says how to install, restart
-  or remove the bot's rc.d service rather than running systemctl. block_ip's refusal when the
+- FreeBSD and OpenBSD: `shentu setup` runs no systemctl and writes no systemd file. Choosing
+  interaction 3 or 4 wrote a systemd drop-in under `/etc/systemd`, which these systems do not use;
+  turning patrols on, starting the bot and `setup --local` ran systemctl, which is not there, and
+  failed with an empty message. Now setup says, in the wizard's language, that the patrol runs from
+  cron set up by `service install`, that the bot can block once pf is ready (`service install
+  --pf`), and how to install, restart or remove the bot's rc.d service; `setup --local` does not
+  run Linux's Ollama installer (an Ollama already installed is used), and `shentu bot resume` and
+  pairing name `service start --bot`. block_ip's refusal when the
   default route names no gateway address says why (a route straight out of an interface, as over a
   VPN tunnel or PPP) and what to do.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said

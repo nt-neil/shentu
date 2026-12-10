@@ -5,20 +5,18 @@ package main
 import (
 	"bufio"
 	"context"
-	"errors"
-	"fmt"
 	"os"
-	"os/exec"
 	"runtime"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/nt-neil/shentu/hostenv"
 	"github.com/nt-neil/shentu/tools"
 )
 
-// The services of shentu setup on Linux: systemd's units in packaging/.
+// What shentu setup shares on Linux and the BSDs. Everything that runs
+// systemctl or writes systemd's files is in systemd_linux.go; FreeBSD's and
+// OpenBSD's ways (rc.d, cron, shentu service) are in setup_rcd.go.
 
 func memTotalGB() float64 {
 	src, err := hostenv.NewLive(nil)
@@ -47,91 +45,6 @@ func hasNetAdmin() bool {
 		}
 	}
 	return false
-}
-
-// reloadPatrols: the patrol timers start a new process each time, which
-// reads the configuration just saved; nothing to do.
-func reloadPatrols(context.Context) error { return nil }
-
-// startOllama installs Ollama with its official script if needed, and
-// starts it.
-func startOllama(ctx context.Context, in *bufio.Reader, yes bool) error {
-	if _, err := exec.LookPath("ollama"); err != nil {
-		fmt.Println("Ollama (the local model runtime) is not installed.")
-		fmt.Println("It will be installed with its official script: curl -fsSL https://ollama.com/install.sh | sh")
-		if !yes && !answeredYes(askLine(in, "Install Ollama now? [y/N] ")) {
-			return errors.New("cancelled")
-		}
-		cmd := exec.CommandContext(ctx, "sh", "-c", "curl -fsSL https://ollama.com/install.sh | sh")
-		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("installing Ollama: %w", err)
-		}
-	}
-	exec.CommandContext(ctx, "systemctl", "enable", "--now", "ollama").Run()
-	for i := 0; i < 30 && !ollamaUp(ctx); i++ {
-		time.Sleep(time.Second)
-	}
-	return nil
-}
-
-func patrolsOn(ctx context.Context) bool {
-	return exec.CommandContext(ctx, "systemctl", "is-enabled", "--quiet", "shentu-patrol.timer").Run() == nil
-}
-
-// enablePatrols turns on the patrol every 30 minutes and the daily report.
-func enablePatrols(ctx context.Context, _ *Config) error {
-	out, err := exec.CommandContext(ctx, "systemctl", "enable", "--now", "shentu-patrol.timer", "shentu-daily.timer").CombinedOutput()
-	if err != nil {
-		return errors.New(strings.TrimSpace(string(out)))
-	}
-	return nil
-}
-
-// botActions lets the bot service change the firewall, or not. On FreeBSD
-// and OpenBSD no systemd file is written: the bot (root, from rc.d) may
-// block once pf is ready, which service install --pf does; if it is not,
-// setup says so.
-func botActions(enable bool) error {
-	if !netAdminBSD() {
-		return writeActionDropIn(enable)
-	}
-	if err := tools.PFCheck(); enable && err != nil {
-		return fmt.Errorf("the bot can block only once pf is ready (%v): %s", err, netAdminFix)
-	}
-	return nil
-}
-
-// bsdShentu is how shentu's service command is run as root on FreeBSD and OpenBSD.
-func bsdShentu() string {
-	if netAdminOS == "openbsd" {
-		return "doas /usr/local/shentu/bin/shentu"
-	}
-	return "sudo /usr/local/shentu/bin/shentu"
-}
-
-// disableBot stops the bot service and keeps it off. On FreeBSD and
-// OpenBSD the bot is an rc.d service shentu service installs: setup says
-// how to remove it rather than run systemctl.
-func disableBot(ctx context.Context) {
-	if netAdminBSD() {
-		fmt.Println("The bot service is not changed here; to remove it: " + bsdShentu() + " service uninstall --bot")
-		return
-	}
-	exec.CommandContext(ctx, "systemctl", "disable", "--now", "shentu-bot").Run()
-}
-
-// restartBot (re)starts the bot service so it reads the levels just saved.
-func restartBot(ctx context.Context, _ *Config) error {
-	if netAdminBSD() { // an rc.d service: setup does not start it
-		return errors.New("on this system the bot runs from rc.d: install it with " + bsdShentu() + " service install --bot, or, installed, restart it (service stop --bot, then service start --bot)")
-	}
-	exec.CommandContext(ctx, "systemctl", "daemon-reload").Run()
-	exec.CommandContext(ctx, "systemctl", "enable", "shentu-bot").Run()
-	if out, err := exec.CommandContext(ctx, "systemctl", "restart", "shentu-bot").CombinedOutput(); err != nil {
-		return errors.New(strings.TrimSpace(string(out)))
-	}
-	return nil
 }
 
 // asAdmin is how a command that changes the configuration is run.

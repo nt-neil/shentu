@@ -18,9 +18,3 @@ func trustSkills(string) bool { return true }
 func privilegeError(what string) error {
 	return errors.New(what + " changes /var/lib/shentu; run it with sudo")
 }
-
-// How the bot is (re)started: the shentu-bot systemd service.
-const (
-	botRestartHint = "Start the service: sudo systemctl restart shentu-bot"
-	botRunningHint = "The bot service must be running (systemctl start shentu-bot)"
-)
