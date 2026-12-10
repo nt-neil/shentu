@@ -2,7 +2,8 @@
 # on a server with the DNS Server role (the workflow installs it; runner only, a throwaway machine).
 #   D1 the patrol alerts for CVE-2026-122851 exactly when this host lacks the fix (its build short of MSRC's, the KB
 #      not installed), saying the KB to install, and its DNSSEC words agree with TrustAnchors.dns
-#   D2 the vulnerability check ran: neither "Not checked for vulnerabilities" nor "Not checked for role-specific"
+#   D2 the vulnerability check ran: the daily report is there (its heading, so an empty output is not a pass), and
+#      neither "Not checked for vulnerabilities" nor "Not checked for role-specific"
 # The fixed builds are MSRC's (api.msrc.microsoft.com affectedProduct, read 12-09), written here by hand so that the
 # kit does not judge Shentu by Shentu's own reading of the same data.
 # The model is fakellm06fw.py on 127.0.0.1:18767 (scripted; no model, no network). The model key is a random string.
@@ -70,8 +71,8 @@ function why($id, $po, $pc, $ps, $pat) {
   if (-not $m.Count) { $m = @($po -split "\r?\n" | Where-Object { $_.Trim() } | Select-Object -Last 3) }
   foreach ($l in $m) { sum "$id why: $l" }
 }
-$okD2 = ($po -notmatch 'Not checked for vulnerabilities' -and $po -notmatch 'Not checked for role-specific')
-res 'D2' $okD2 "vulnerability check ran: $($po -notmatch 'Not checked for vulnerabilities'); role-specific checked: $($po -notmatch 'Not checked for role-specific')"
+$okD2 = ($po -match '(?m)^Daily security report' -and $po -notmatch 'Not checked for vulnerabilities' -and $po -notmatch 'Not checked for role-specific')
+res 'D2' $okD2 "daily report: $($po -match '(?m)^Daily security report'); vulnerability check ran: $($po -notmatch 'Not checked for vulnerabilities'); role-specific checked: $($po -notmatch 'Not checked for role-specific')"
 if (-not $okD2) { why 'D2' $po $pc $ps 'Not checked for vulnerabilities|Not checked for role-specific' }
 if ($fl) { Stop-Process -Id $fl.Id -Force -ErrorAction SilentlyContinue }
 sum "end $(Get-Date -Format s); PASS $(@(Get-Content $SUM | Where-Object { $_ -match '^\S+\s+PASS ' }).Count) FAIL $(@(Get-Content $SUM | Where-Object { $_ -match '^\S+\s+FAIL ' }).Count)"
