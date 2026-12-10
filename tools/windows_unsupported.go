@@ -45,6 +45,7 @@ var openbsdSupported = map[string]bool{
 	"ssh_logins":    true,                     // O1: sshd's lines in /var/log/authlog (unverified)
 	"package_vulns": true,                     // O2: errata not installed (syspatch), packages with a newer build (openbsdvulns.go)
 	"block_ip":      true, "unblock_ip": true, // O3c: pf, anchor "shentu" (pffirewall.go)
+	"attack_attempts": true, // O3b: what detection kept from httpd's or nginx's logs in /var/www/logs (unverified)
 }
 
 // SupportedOn says whether tool name gives a real result on goos.

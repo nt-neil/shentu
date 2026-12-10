@@ -81,6 +81,15 @@ func pfRuleCount(conf []byte) int {
 	return n
 }
 
+// undoPfConf puts the rules file back after install failed with err; a
+// failure to put it back is said, not dropped (S-445-3).
+func undoPfConf(st *pfState, err error) error {
+	if rerr := restorePfConf(st); rerr != nil {
+		return fmt.Errorf("%w; putting %s back as it was failed: %v", err, st.Rules, rerr)
+	}
+	return fmt.Errorf("%w; %s was left as it was", err, st.Rules)
+}
+
 // restorePfConf undoes what install did to the rules file: the file it
 // made, if it is still that one line; else only its lines. Run again, or
 // after the user removed them, it finds nothing to undo (N-396-2): only

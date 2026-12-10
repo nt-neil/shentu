@@ -94,13 +94,11 @@ func installOBSDPf(ctx context.Context) error {
 		st.Conf = "appended"
 	}
 	if err := obsdPfctl(ctx, "-n", "-f", obsdPfConf); err != nil {
-		restorePfConf(&st)
-		return fmt.Errorf("%s does not load with shentu's anchor, so it was left as it was: %v", obsdPfConf, err)
+		return undoPfConf(&st, fmt.Errorf("%s does not load with shentu's anchor: %v", obsdPfConf, err))
 	}
 	b, _ := json.Marshal(st)
 	if err := writeRootFile(obsdPfState, b); err != nil {
-		restorePfConf(&st)
-		return err
+		return undoPfConf(&st, err)
 	}
 	if err := obsdPfctl(ctx, "-f", obsdPfConf); err != nil {
 		return fmt.Errorf("%v\nrun doas %s service uninstall --pf to put pf back as it was", err, openbsdShentu)

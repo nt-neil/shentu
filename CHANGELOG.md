@@ -147,6 +147,16 @@ Chinese for the zh-TW pages; keep the two in step.
   full, and other users cannot make a line look like a session; OpenBSD has no sockstat). The bot
   service, run as root from rc.d, blocks once pf is ready. Known limit: the anchor is at the end of `/etc/pf.conf`,
   so a `pass quick` rule before it lets a blocked address through.
+- FreeBSD: the bot service could never block: it looked for Linux's CAP_NET_ADMIN in
+  `/proc/self/status`, which FreeBSD does not have, and said at start that it could not change the
+  firewall, with Linux's advice (`sudo shentu setup`). It now blocks once pf is ready (`service
+  install --pf`), as on OpenBSD; while pf is not, it says why and how to make it ready.
+- OpenBSD: the sub-agents can read the attacks the patrol's detection found (`attack_attempts`),
+  which the attack and incident roles need to know which addresses to propose blocking.
+- FreeBSD and OpenBSD: block_ip also refuses when a default route names no gateway address, and on
+  OpenBSD when fstat writes more fields after a socket's than expected (they were skipped). When
+  `service install --pf` cannot put the rules file back after a failed check, it says so rather
+  than that the file was left as it was.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.

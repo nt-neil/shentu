@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -66,10 +66,17 @@ func OpenBSDSessionPeers(ctx context.Context, src Source, ports map[int]bool) (m
 			rest, v6 = f[n-4:], f[n-7] == "internet6"
 		case tcpAt(n-5) && strings.HasPrefix(f[n-2], "0x"):
 			continue // listening or bound: no peer
-		case slices.ContainsFunc([]int{n - 7, n - 6, n - 5, n - 4, n - 3}, tcpAt):
-			// a TCP socket's words where its fields are, not in either form
-			return nil, fmt.Errorf("fstat wrote a TCP socket line not understood: %.100q", l)
 		default:
+			// a TCP socket's words after a PID and a descriptor number, as
+			// fstat writes them, followed by fields in neither form (more
+			// of them at the end, S-445-2): not guessed
+			for i := 2; i+2 < n; i++ {
+				_, perr := strconv.Atoi(f[i-2])
+				_, ferr := strconv.Atoi(strings.TrimSuffix(f[i-1], "*"))
+				if tcpAt(i) && perr == nil && ferr == nil {
+					return nil, fmt.Errorf("fstat wrote a TCP socket line not understood: %.100q", l)
+				}
+			}
 			continue // files, pipes, other sockets; UDP: no session
 		}
 		_, lport, ok1 := splitHostPort(rest[1], v6)

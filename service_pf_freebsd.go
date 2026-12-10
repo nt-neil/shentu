@@ -129,22 +129,18 @@ func installBSDPf(ctx context.Context) error {
 		}
 		st.Conf = "appended"
 	}
-	undoConf := func() { restorePfConf(&st) }
 	if err := pfLoad(ctx, &st, true); err != nil {
-		undoConf()
-		return fmt.Errorf("%s does not load with shentu's anchor, so it was left as it was: %v", st.Rules, err)
+		return undoPfConf(&st, fmt.Errorf("%s does not load with shentu's anchor: %v", st.Rules, err))
 	}
 	if !st.WasOn && st.Conf != "created" { // S-396-2: its rules start applying too
 		fmt.Printf("pf was off: the %d lines of settings already in %s apply from now on too, as well as block_ip's anchor\n", pfRuleCount(conf), st.Rules)
 	}
 	if err := bsdLogFolder(); err != nil { // S-396-9: made once every check passed
-		undoConf()
-		return err
+		return undoPfConf(&st, err)
 	}
 	b, _ := json.Marshal(st)
 	if err := writeRootFile(bsdPfState(), b); err != nil {
-		undoConf()
-		return err
+		return undoPfConf(&st, err)
 	}
 	if err := bsdRunErr(ctx, "/usr/sbin/sysrc", "pf_enable=YES"); err != nil {
 		return err

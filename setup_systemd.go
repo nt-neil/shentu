@@ -29,10 +29,11 @@ func memTotalGB() float64 {
 }
 
 // hasNetAdmin: this process may change the firewall (CAP_NET_ADMIN,
-// bit 12 of CapEff). On OpenBSD (O3c) the bot runs as root from rc.d:
-// it may when pf can block (root, pf on, anchor "shentu" loaded).
+// bit 12 of CapEff). On FreeBSD and OpenBSD (O3c) the bot runs as root
+// from rc.d and there is no CapEff: it may when pf can block (root, pf
+// on, anchor "shentu" loaded).
 func hasNetAdmin() bool {
-	if netAdminOS == "openbsd" {
+	if netAdminBSD() {
 		return tools.PFCheck() == nil
 	}
 	b, err := os.ReadFile("/proc/self/status")
@@ -114,7 +115,7 @@ func onServer(s string) string { return s }
 
 // netAdminWhy is why this process may not change the firewall, "" if it may.
 func netAdminWhy() string {
-	if netAdminOS == "openbsd" {
+	if netAdminBSD() {
 		if err := tools.PFCheck(); err != nil {
 			return err.Error()
 		}
@@ -129,11 +130,19 @@ func netAdminWhy() string {
 // netAdminOS is runtime.GOOS (tests replace it).
 var netAdminOS = runtime.GOOS
 
+// netAdminBSD: block_ip uses pf here, which the bot (root) may use when pf can block.
+func netAdminBSD() bool { return netAdminOS == "freebsd" || netAdminOS == "openbsd" }
+
 // netAdminFix is how the bot service is let change the firewall.
-var netAdminFix = map[bool]string{
-	false: "run `sudo shentu setup` (it adds the systemd drop-in)",
-	true:  "run `doas /usr/local/shentu/bin/shentu service install --pf`, then restart the bot (service stop --bot, service start --bot)",
-}[runtime.GOOS == "openbsd"]
+var netAdminFix = func() string {
+	switch runtime.GOOS {
+	case "freebsd":
+		return "run `sudo /usr/local/shentu/bin/shentu service install --pf`, then restart the bot (service stop --bot, service start --bot)"
+	case "openbsd":
+		return "run `doas /usr/local/shentu/bin/shentu service install --pf`, then restart the bot (service stop --bot, service start --bot)"
+	}
+	return "run `sudo shentu setup` (it adds the systemd drop-in)"
+}()
 
 // firewallNote is said after the survey when block_ip cannot work here.
 func firewallNote(_ context.Context, w *wiz, _ *bufio.Reader, _ *Config) string {
