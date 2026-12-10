@@ -1140,7 +1140,10 @@ func (p *Project) summaryAt(a *analysis, f, name string) *summary {
 }
 
 // ruleFile keys the summaries of one rule in one file.
-type ruleFile struct{ rule, file string }
+type ruleFile struct {
+	rule, file string
+	lib        bool // library mode: which functions get a summary differs (relevance.go), so its summaries are its own
+}
 
 // keptSums is what the project keeps of a rule's summaries of a file it lets
 // go of: what working them out again would charge again, so that the work a
@@ -1186,10 +1189,13 @@ func (p *Project) analysisFor(a *analysis, f string) *analysis {
 		return nil
 	}
 	p.dep(a.file, f)
-	key := ruleFile{a.r.rule.ID, f}
+	key := ruleFile{a.r.rule.ID, f, p.e.Library}
 	sc, ok := p.sums[key]
 	if !ok {
 		sc = newSummaries(ctx.ff)
+		if sc != nil {
+			sc.lib = p.e.Library
+		}
 		if k := p.kept[key]; sc != nil && k != nil {
 			k.restore(sc) // worked out before the file was let go
 			delete(p.kept, key)

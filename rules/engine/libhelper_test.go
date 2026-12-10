@@ -1,6 +1,11 @@
 package engine
 
-import "testing"
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"testing"
+)
 
 // Library mode reports input embedded in a larger string. A helper with no
 // source, sink or sanitizer of the rule used to be left without a summary, and
@@ -59,5 +64,54 @@ func TestLibraryHelperEmbeds(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s: reported line %d, want %d (%+v)", c.name, got, c.want, fs)
 		}
+	}
+}
+
+// A project scanned in library mode and in the usual mode (either order) gives
+// the usual mode the findings it gives on its own: library mode works out
+// summaries the usual mode leaves to the default, and they are kept apart.
+func TestLibraryModeKeepsProjectModes(t *testing.T) {
+	files := map[string]string{
+		// pick returns its second argument: its summary makes $_GET['x'] drop out, the
+		// default (no summary, as the usual mode leaves it) keeps it.
+		"app/c.php": "<?php\nfunction show($db) {\n    $db->query('SELECT * FROM t WHERE c = ' . pick($_GET['x'], 'id'));\n}\n",
+		"app/h.php": "<?php\nfunction pick($a, $b) {\n    return $b;\n}\n",
+	}
+	read := func(p string) ([]byte, error) { return []byte(files[p]), nil }
+	paths := []string{"app/c.php", "app/h.php"}
+	scan := func(e *Engine, pr *Project) string {
+		var out []string
+		for _, p := range paths {
+			for _, f := range auditPath(t, e, pr, p, []byte(files[p])) {
+				out = append(out, fmt.Sprintf("%s %s:%d", f.RuleID, f.Path, f.Line))
+			}
+		}
+		sort.Strings(out)
+		return strings.Join(out, "\n")
+	}
+	e := engineForTest(t)
+	alone := scan(e, e.NewProject(paths, read, ProjectOptions{}))
+	if alone == "" {
+		t.Fatal("the usual mode reports nothing: the fixture no longer tells the modes apart")
+	}
+	pr := e.NewProject(paths, read, ProjectOptions{})
+	e.Library = true
+	scan(e, pr)
+	e.Library = false
+	if got := scan(e, pr); got != alone {
+		t.Errorf("usual mode after library mode on the same project:\n%s\nwant:\n%s", got, alone)
+	}
+	pr = e.NewProject(paths, read, ProjectOptions{})
+	scan(e, pr)
+	e.Library = true
+	lib := scan(e, pr)
+	e.Library = false
+	if got := scan(e, pr); got != alone {
+		t.Errorf("usual mode after usual then library mode:\n%s\nwant:\n%s", got, alone)
+	}
+	e2 := engineForTest(t)
+	e2.Library = true
+	if want := scan(e2, e2.NewProject(paths, read, ProjectOptions{})); lib != want {
+		t.Errorf("library mode after the usual mode on the same project:\n%s\nwant:\n%s", lib, want)
 	}
 }
