@@ -151,7 +151,8 @@ notify:
 			fmt.Println(w.t("Could not restart them: ", "無法重新啟動巡邏：") + err.Error())
 		}
 	} else if w.yesNo(in, w.t("Check every 30 minutes and send a report every morning?", "每 30 分鐘巡邏一次，每天早上發一份日報？"), true) {
-		if err := enablePatrols(ctx, cfg); err != nil {
+		if err := enablePatrols(ctx, cfg); w.note(err) {
+		} else if err != nil {
 			fmt.Println(w.t("Could not turn patrols on: ", "無法開啟巡邏：") + err.Error())
 		} else {
 			fmt.Println(w.t("Patrols are on.", "巡邏已開啟。"))
@@ -452,6 +453,7 @@ func (w *wiz) chooseInteraction(ctx context.Context, in *bufio.Reader) string {
 	if l[0] < 2 {
 		botActions(false)
 		disableBot(ctx)
+		w.note(botOffNote)
 		return block
 	}
 	cfg, err := loadConfig(configPath())
@@ -475,11 +477,32 @@ func (w *wiz) chooseInteraction(ctx context.Context, in *bufio.Reader) string {
 			}
 		}
 	}
-	if err := botActions(l[0] >= 3); err != nil {
+	if err := botActions(l[0] >= 3); !w.note(err) && err != nil {
 		fmt.Println(err)
 	}
 	w.startBot = true
 	return block
+}
+
+// platformNote is what this platform does in place of a step setup takes
+// elsewhere (S-449-1): told the user in both languages, not an error.
+type platformNote struct{ en, zh string }
+
+func (n platformNote) Error() string { return n.en }
+
+// botOffNote is said after disableBot where setup does not stop the bot
+// service itself (FreeBSD and OpenBSD: setup_rcd.go); nil elsewhere.
+var botOffNote error
+
+// note says err in the wizard's language when it is a platformNote, and
+// whether it was one.
+func (w *wiz) note(err error) bool {
+	var n platformNote
+	if !errors.As(err, &n) {
+		return false
+	}
+	fmt.Println(w.t(n.en, n.zh))
+	return true
 }
 
 // startBotService (re)starts shentu-bot so it reads the levels just saved.
@@ -487,6 +510,9 @@ func (w *wiz) startBotService(ctx context.Context) {
 	cfg, err := loadConfig(configPath())
 	if err == nil {
 		err = restartBot(ctx, cfg)
+	}
+	if w.note(err) {
+		return
 	}
 	if err != nil {
 		fmt.Println(w.t("Could not start the bot: ", "無法啟動 bot：") + err.Error())
