@@ -60,9 +60,9 @@ func TestParseReportDropReasons(t *testing.T) {
 	if r := parseReport("incident", "no JSON here"); r.written != -1 {
 		t.Errorf("an unreadable report wrote %d proposals, want -1 (unknown)", r.written)
 	}
-	onPlatform(t, "openbsd") // no block_ip there: the attack role cannot propose
+	onPlatform(t, "netbsd") // no block_ip there: the attack role cannot propose
 	if r := parseReport("attack", `{"status":"complete","findings":[],"proposals":[`+many[0]+`]}`); len(r.dropped) != 1 || r.dropped[0].Reason != dropRole {
-		t.Errorf("openbsd attack proposal: %+v", r.dropped)
+		t.Errorf("netbsd attack proposal: %+v", r.dropped)
 	}
 	onPlatform(t, "darwin") // M3: macOS blocks with pf, so it can propose
 	if r := parseReport("attack", `{"status":"complete","findings":[],"proposals":[`+many[0]+`]}`); len(r.dropped) != 0 || len(r.Proposals) != 1 {
