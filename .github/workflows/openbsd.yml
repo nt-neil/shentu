@@ -204,24 +204,39 @@ jobs:
             n=0; until grep -q 'shentu_ci.*shentu ' /var/log/daemon; do n=$((n+1)); [ $n -le 26 ] || { echo "FAIL: cron did not run the line"; exit 1; }; sleep 5; done
             grep shentu_ci /var/log/daemon | tail -1
             crontab -l -u root | grep -v shentu_ci | crontab -u root -
-            # the bot: no Telegram token here, so it ends at once and
-            # install says it did not start; the real binary was run by
-            # rc.d with its output in syslog, and cron will try again
-            if "$S" service install --bot; then echo "FAIL: started with no token"; exit 1; fi
-            grep 'shentu_bot.*no Telegram bot token' /var/log/daemon | tail -1 | grep . || { echo "FAIL: bot output not in /var/log/daemon"; exit 1; }
+            # the bot with no Telegram token: installed and enabled, not
+            # started, and no cron lines to start it (N-442-2)
+            if "$S" service install --bot; then echo "FAIL: install --bot went through with no token"; exit 1; fi
             [ "$(stat -f '%Lp %Su' /etc/rc.d/shentu_bot)" = "555 root" ] || { echo "FAIL: rc.d script"; exit 1; }
             rcctl ls on | grep -x shentu_bot || { echo "FAIL: not enabled"; exit 1; }
             [ "$(rcctl get shentu_bot flags)" = bot ] || { echo "FAIL: flags"; exit 1; }
+            if crontab -l -u root | grep -q 'shentu bot'; then echo "FAIL: cron's bot lines with no token"; exit 1; fi
+            if "$S" service start --bot; then echo "FAIL: start --bot went through with no token"; exit 1; fi
+            if crontab -l -u root | grep -q 'shentu bot'; then echo "FAIL: cron's bot lines with no token"; exit 1; fi
+            # with a token (random, made here; api.telegram.org points at
+            # this VM, so nothing leaves it and the bot ends at once): rc.d
+            # runs the real binary, its output in syslog, and cron's lines
+            # go in; stop takes them out, start puts them back
+            cp -p /etc/hosts hosts.before
+            echo '127.0.0.1 api.telegram.org' >> /etc/hosts
+            install -d -o root -g wheel -m 700 /etc/shentu
+            printf '[bot]\ntelegram_token = "%s:%s"\ninteraction = 2\n' "$(jot -r 1 100000 999999)" "$(openssl rand -hex 16)" > /etc/shentu/shentu.toml
+            chmod 600 /etc/shentu/shentu.toml
+            "$S" service start --bot || true # the bot ends at once: rcctl may or may not see it running
             crontab -l -u root | grep -q '^# BEGIN shentu bot ' || { echo "FAIL: bot crontab lines"; exit 1; }
+            n=0; until grep -q 'shentu_bot\[' /var/log/daemon; do n=$((n+1)); [ $n -le 12 ] || { echo "FAIL: bot output not in /var/log/daemon"; exit 1; }; sleep 5; done
+            grep 'shentu_bot\[' /var/log/daemon | tail -2
             "$S" service status
             "$S" service status --bot
             "$S" service stop --bot
             if crontab -l -u root | grep -q 'shentu bot'; then echo "FAIL: stop left cron's bot lines"; exit 1; fi
-            if "$S" service start --bot; then echo "FAIL: started with no token"; exit 1; fi
+            "$S" service start --bot || true
             crontab -l -u root | grep -q '^# BEGIN shentu bot ' || { echo "FAIL: start did not put cron's bot lines back"; exit 1; }
             "$S" service uninstall --bot
             "$S" service uninstall
             "$S" service uninstall # again: nothing left to do
+            rm -r /etc/shentu
+            cp -p hosts.before /etc/hosts
             snap after
             diff before.crontab after.crontab
             diff before.on after.on

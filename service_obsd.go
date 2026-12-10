@@ -6,6 +6,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -27,7 +29,9 @@ import (
 // turned over by the system's newsyslog), as rc.subr's daemon_logger does
 // for the bot: no log file or newsyslog line of Shentu's own. rc.d does not
 // start again a bot that ends, so the bot's own crontab lines do, within 5
-// minutes. Formats taken from OpenBSD 7.8 and 7.9 VMs (.agent-team probes
+// minutes; so the bot is stopped with shentu service stop --bot, which takes
+// those lines out first (rcctl stop alone is undone within 5 minutes), and
+// with no Telegram token set those lines are not put in at all. Formats taken from OpenBSD 7.8 and 7.9 VMs (.agent-team probes
 // bsd-openbsd-o3a, run 48430702633).
 
 const openbsdShentu = "/usr/local/shentu/bin/shentu"
@@ -37,20 +41,32 @@ var (
 	obsdRcScript    = "/etc/rc.d/shentu_bot"
 	obsdServiceExe  = os.Executable
 	obsdServiceRoot = privileged
-	obsdRun         = func(ctx context.Context, stdin, name string, args ...string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, name, args...)
-		if stdin != "" {
-			cmd.Stdin = strings.NewReader(stdin)
-		}
-		cmd.WaitDelay = 10 * time.Second
-		return cmd.CombinedOutput()
-	}
+	obsdHasToken    = func(cfg *Config) bool { return cfg != nil && botToken(cfg) != "" }
+	obsdRun         = obsdExec
 )
+
+// obsdExec runs name and returns its standard output alone: what crontab
+// -l prints on its standard error is never read as part of root's crontab
+// (S-442-2); it goes in the error when name fails.
+func obsdExec(ctx context.Context, stdin, name string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	cmd.WaitDelay = 10 * time.Second
+	out, err := cmd.Output()
+	if err != nil {
+		err = fmt.Errorf("%v %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return out, err
+}
 
 const obsdServiceUsage = "usage: doas " + openbsdShentu + " service install|uninstall|start|stop|status [--bot]"
 
 // obsdService is shentu service on OpenBSD.
-func obsdService(ctx context.Context, args []string) error {
+func obsdService(ctx context.Context, cfg *Config, args []string) error {
 	bot := false
 	if len(args) == 2 && args[1] == "--bot" {
 		bot, args = true, args[:1]
@@ -67,7 +83,7 @@ func obsdService(ctx context.Context, args []string) error {
 	}
 	switch {
 	case args[0] == "install" && bot:
-		return installOBSDBot(ctx)
+		return installOBSDBot(ctx, cfg)
 	case args[0] == "install":
 		return installOBSDPatrol(ctx)
 	case args[0] == "uninstall" && bot:
@@ -79,9 +95,12 @@ func obsdService(ctx context.Context, args []string) error {
 			return errors.New("the bot is not installed: " + openbsdShentu + " service install --bot")
 		}
 		if args[0] == "stop" { // cron's lines go first, or they would start it again
-			return errors.Join(obsdSetBlock(ctx, "bot", ""), obsdRcctl(ctx, "stop", "shentu_bot"))
+			if err := obsdSetBlock(ctx, "bot", ""); err != nil {
+				return err
+			}
+			return obsdRcctl(ctx, "stop", "shentu_bot")
 		}
-		return obsdStartBot(ctx)
+		return obsdStartBot(ctx, cfg)
 	case args[0] == "start" || args[0] == "stop":
 		return errors.New("cron runs the patrol while it is installed: " + openbsdShentu + " service install|uninstall")
 	}
@@ -150,20 +169,30 @@ func blockBegin(name string) string { return "# BEGIN shentu " + name + " (shent
 func blockEnd(name string) string   { return "# END shentu " + name }
 
 // withBlock is text with Shentu's block name holding lines ("" takes the
-// block out): the rest of text is left as it is, byte for byte. A block
-// begun and not ended, or found twice, is refused, not guessed at.
+// block out): the rest of text is left as it is, byte for byte. A marker
+// is a whole line, newline included, and nothing else (N-442-1): the
+// marker's words anywhere else (in a comment, after spaces, with no
+// newline), a block begun and not ended, or found twice, are refused, not
+// guessed at.
 func withBlock(text, name, lines string) (string, error) {
 	begin, end := blockBegin(name)+"\n", blockEnd(name)+"\n"
-	i := strings.Index(text, begin)
-	if strings.Count(text, begin) > 1 || strings.Count(text, end) > 1 || (i < 0) != !strings.Contains(text, end) {
-		return "", fmt.Errorf("root's crontab has Shentu's %s marker lines out of order or twice; fix them with crontab -e", name)
-	}
-	if i >= 0 {
-		j := strings.Index(text, end)
-		if j < i {
-			return "", fmt.Errorf("root's crontab has Shentu's %s marker lines out of order; fix them with crontab -e", name)
+	ls := strings.SplitAfter(text, "\n")
+	bi, ei := -1, -1
+	for k, l := range ls {
+		switch {
+		case l == begin && bi < 0:
+			bi = k
+		case l == end && ei < 0:
+			ei = k
+		case strings.Contains(l, blockBegin(name)) || strings.Contains(l, blockEnd(name)):
+			return "", fmt.Errorf("root's crontab has Shentu's %s marker words where they do not belong (%q): fix it by hand with crontab -e", name, strings.TrimRight(l, "\n"))
 		}
-		text = text[:i] + text[j+len(end):]
+	}
+	if (bi < 0) != (ei < 0) || ei < bi {
+		return "", fmt.Errorf("root's crontab has Shentu's %s marker lines out of order or only one of them: fix it by hand with crontab -e", name)
+	}
+	if bi >= 0 {
+		text = strings.Join(ls[:bi], "") + strings.Join(ls[ei+1:], "")
 	}
 	if lines == "" {
 		return text, nil
@@ -178,10 +207,10 @@ func withBlock(text, name, lines string) (string, error) {
 func obsdCrontab(ctx context.Context) (string, error) {
 	out, err := obsdRun(ctx, "", "/usr/bin/crontab", "-l", "-u", "root")
 	if err != nil {
-		if strings.Contains(string(out), "no crontab for root") {
+		if strings.Contains(err.Error(), "no crontab for root") {
 			return "", nil
 		}
-		return "", fmt.Errorf("crontab -l -u root: %v %s", err, strings.TrimSpace(string(out)))
+		return "", fmt.Errorf("crontab -l -u root: %v", err)
 	}
 	return string(out), nil
 }
@@ -211,7 +240,14 @@ func installOBSDPatrol(ctx context.Context) error {
 	return obsdSetBlock(ctx, "patrol", obsdPatrolLines(exe))
 }
 
-func installOBSDBot(ctx context.Context) error {
+// noTokenError: the bot is not started, nor are cron's lines put in, until a
+// Telegram token is set (N-442-2).
+func noTokenError() error {
+	return errors.New("the bot is not started: no Telegram bot token in " + defaultConfigPath() +
+		"; set one ([bot] telegram_token), then run doas " + openbsdShentu + " service start --bot")
+}
+
+func installOBSDBot(ctx context.Context, cfg *Config) error {
 	exe, err := obsdExe()
 	if err != nil {
 		return err
@@ -226,13 +262,16 @@ func installOBSDBot(ctx context.Context) error {
 		return err
 	}
 	obsdRun(ctx, "", "/usr/sbin/rcctl", "stop", "shentu_bot") // a reinstall runs the binary now in place
-	return obsdStartBot(ctx)
+	return obsdStartBot(ctx, cfg)
 }
 
-// obsdStartBot puts the bot's crontab lines in, then starts it. A bot that
-// does not start (no Telegram token yet) is said, and cron tries again
-// every 5 minutes.
-func obsdStartBot(ctx context.Context) error {
+// obsdStartBot puts the bot's crontab lines in, then starts it; with no
+// Telegram token, neither. A bot that does not start is said, and cron
+// tries again every 5 minutes.
+func obsdStartBot(ctx context.Context, cfg *Config) error {
+	if !obsdHasToken(cfg) {
+		return noTokenError()
+	}
 	if err := obsdSetBlock(ctx, "bot", obsdBotLines); err != nil {
 		return err
 	}
@@ -243,10 +282,14 @@ func obsdStartBot(ctx context.Context) error {
 }
 
 // uninstallOBSDBot takes the crontab lines out first, so they do not start
-// the bot again, then stops and disables it and removes its script. Each
-// step is tried; what failed is told at the end.
+// the bot again, then stops and disables it and removes its script. Lines
+// that cannot be taken out stop it there: without the script they would
+// fail every 5 minutes (S-442-3).
 func uninstallOBSDBot(ctx context.Context) error {
-	errs := []error{obsdSetBlock(ctx, "bot", "")}
+	if err := obsdSetBlock(ctx, "bot", ""); err != nil {
+		return err
+	}
+	var errs []error
 	if _, err := os.Lstat(obsdRcScript); err == nil {
 		obsdRun(ctx, "", "/usr/sbin/rcctl", "stop", "shentu_bot")
 		errs = append(errs, obsdRcctl(ctx, "disable", "shentu_bot"))
@@ -263,7 +306,7 @@ func obsdStatus(ctx context.Context, bot bool) string {
 		switch {
 		case err != nil:
 			return "patrol: cannot tell (" + err.Error() + ")"
-		case !strings.Contains(cur, blockBegin("patrol")+"\n"):
+		case !slices.Contains(strings.SplitAfter(cur, "\n"), blockBegin("patrol")+"\n"):
 			return "patrol: not installed"
 		}
 		return "patrol: installed (root's crontab: every 30 minutes, daily report at 09:00; output in /var/log/daemon)"
@@ -272,5 +315,5 @@ func obsdStatus(ctx context.Context, bot bool) string {
 		return "bot: not installed"
 	}
 	out, _ := obsdRun(ctx, "", "/usr/sbin/rcctl", "check", "shentu_bot")
-	return "bot: installed, " + strings.TrimSpace(string(out)) + " (output in /var/log/daemon)"
+	return "bot: installed, " + strings.TrimSpace(string(out)) + " (output in /var/log/daemon; stop it with " + openbsdShentu + " service stop --bot: rcctl stop alone is undone within 5 minutes)"
 }

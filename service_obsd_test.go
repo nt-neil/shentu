@@ -26,7 +26,8 @@ type obsdHost struct {
 
 func obsdFake(t *testing.T, h *obsdHost) {
 	t.Helper()
-	old, oldExe, oldRoot, oldRun := obsdRcScript, obsdServiceExe, obsdServiceRoot, obsdRun
+	old, oldExe, oldRoot, oldRun, oldTok := obsdRcScript, obsdServiceExe, obsdServiceRoot, obsdRun, obsdHasToken
+	obsdHasToken = func(*Config) bool { return true }
 	obsdRcScript = filepath.Join(t.TempDir(), "shentu_bot")
 	obsdServiceExe = func() (string, error) { return "/bin/ls", nil } // root's alone
 	obsdServiceRoot = func() bool { return true }
@@ -44,7 +45,9 @@ func obsdFake(t *testing.T, h *obsdHost) {
 		}
 		return nil, nil
 	}
-	t.Cleanup(func() { obsdRcScript, obsdServiceExe, obsdServiceRoot, obsdRun = old, oldExe, oldRoot, oldRun })
+	t.Cleanup(func() {
+		obsdRcScript, obsdServiceExe, obsdServiceRoot, obsdRun, obsdHasToken = old, oldExe, oldRoot, oldRun, oldTok
+	})
 }
 
 // O3a: install puts the patrol's and the bot's lines in root's crontab
@@ -55,7 +58,7 @@ func TestOpenBSDServiceInstallUninstall(t *testing.T) {
 	obsdFake(t, h)
 	ctx := context.Background()
 	for _, args := range [][]string{{"install"}, {"install", "--bot"}, {"install"}} { // a second install replaces, never adds
-		if err := obsdService(ctx, args); err != nil {
+		if err := obsdService(ctx, nil, args); err != nil {
 			t.Fatal(args, err)
 		}
 	}
@@ -85,16 +88,20 @@ func TestOpenBSDServiceInstallUninstall(t *testing.T) {
 
 	// stop takes cron's bot lines out (they would start it again); start
 	// puts them back
-	if err := obsdService(ctx, []string{"stop", "--bot"}); err != nil || strings.Contains(h.crontab, blockBegin("bot")) {
+	h.ran = nil
+	if err := obsdService(ctx, nil, []string{"stop", "--bot"}); err != nil || strings.Contains(h.crontab, blockBegin("bot")) {
 		t.Errorf("stop: %v\n%s", err, h.crontab)
 	}
-	if err := obsdService(ctx, []string{"start", "--bot"}); err != nil || !strings.Contains(h.crontab, blockBegin("bot")) {
+	if got := strings.Join(h.ran, "\n"); !strings.HasSuffix(got, "/usr/bin/crontab -u root -\n/usr/sbin/rcctl stop shentu_bot") { // S-442-1
+		t.Errorf("stop ran:\n%s", got)
+	}
+	if err := obsdService(ctx, nil, []string{"start", "--bot"}); err != nil || !strings.Contains(h.crontab, blockBegin("bot")) {
 		t.Errorf("start: %v\n%s", err, h.crontab)
 	}
 
 	h.ran = nil
 	for _, args := range [][]string{{"uninstall", "--bot"}, {"uninstall"}, {"uninstall"}} {
-		if err := obsdService(ctx, args); err != nil {
+		if err := obsdService(ctx, nil, args); err != nil {
 			t.Fatal(args, err)
 		}
 	}
@@ -116,20 +123,24 @@ func TestOpenBSDServiceInstallUninstall(t *testing.T) {
 func TestOpenBSDServiceCrontabRefused(t *testing.T) {
 	ctx := context.Background()
 	for _, c := range []struct{ name, crontab, want string }{
-		{"begin only", obsdRootCrontab + blockBegin("patrol") + "\n* * * * * x\n", "out of order or twice"},
-		{"end only", obsdRootCrontab + blockEnd("patrol") + "\n", "out of order or twice"},
+		{"begin only", obsdRootCrontab + blockBegin("patrol") + "\n* * * * * x\n", "out of order or only one"},
+		{"end only", obsdRootCrontab + blockEnd("patrol") + "\n", "out of order or only one"},
 		{"end before begin", obsdRootCrontab + blockEnd("patrol") + "\n" + blockBegin("patrol") + "\n", "out of order"},
-		{"twice", obsdRootCrontab + strings.Repeat(blockBegin("patrol")+"\n"+blockEnd("patrol")+"\n", 2), "out of order or twice"},
+		{"twice", obsdRootCrontab + strings.Repeat(blockBegin("patrol")+"\n"+blockEnd("patrol")+"\n", 2), "where they do not belong"},
+		// N-442-1: the marker's words not as a whole line
+		{"in a comment", obsdRootCrontab + "0\t1\t*\t*\t*\ta # " + blockBegin("patrol") + "\n0\t2\t*\t*\t*\tkeep\n" + blockEnd("patrol") + "\n0\t3\t*\t*\t*\tz\n", "where they do not belong"},
+		{"after spaces", obsdRootCrontab + "  " + blockBegin("patrol") + "\nx\n  " + blockEnd("patrol") + "\n", "where they do not belong"},
+		{"no final newline", obsdRootCrontab + blockBegin("patrol") + "\nx\n" + blockEnd("patrol"), "where they do not belong"},
 	} {
 		h := &obsdHost{crontab: c.crontab}
 		obsdFake(t, h)
-		if err := obsdService(ctx, []string{"uninstall"}); err == nil || !strings.Contains(err.Error(), c.want) || h.crontab != c.crontab {
+		if err := obsdService(ctx, nil, []string{"uninstall"}); err == nil || !strings.Contains(err.Error(), c.want) || h.crontab != c.crontab {
 			t.Errorf("%s: %v, crontab changed: %v", c.name, err, h.crontab != c.crontab)
 		}
 	}
 	h := &obsdHost{crontab: obsdRootCrontab, fail: map[string]bool{"/usr/bin/crontab -l -u root": true}}
 	obsdFake(t, h)
-	if err := obsdService(ctx, []string{"install"}); err == nil || !strings.Contains(err.Error(), "crontab -l -u root") {
+	if err := obsdService(ctx, nil, []string{"install"}); err == nil || !strings.Contains(err.Error(), "crontab -l -u root") {
 		t.Errorf("crontab -l failing: %v", err)
 	}
 	for _, r := range h.ran {
@@ -142,15 +153,15 @@ func TestOpenBSDServiceCrontabRefused(t *testing.T) {
 	obsdFake(t, h)
 	obsdRun = func(_ context.Context, stdin, name string, args ...string) ([]byte, error) {
 		c := strings.Join(append([]string{name}, args...), " ")
-		if c == "/usr/bin/crontab -l -u root" {
-			return []byte("crontab: no crontab for root\n"), errors.New("exit status 1")
+		if c == "/usr/bin/crontab -l -u root" { // obsdExec puts standard error in the error
+			return nil, errors.New("exit status 1 crontab: no crontab for root")
 		}
 		if c == "/usr/bin/crontab -u root -" {
 			h.crontab = stdin
 		}
 		return nil, nil
 	}
-	if err := obsdService(ctx, []string{"install"}); err != nil || !strings.HasPrefix(h.crontab, blockBegin("patrol")+"\n") {
+	if err := obsdService(ctx, nil, []string{"install"}); err != nil || !strings.HasPrefix(h.crontab, blockBegin("patrol")+"\n") {
 		t.Errorf("no crontab: %v\n%s", err, h.crontab)
 	}
 }
@@ -172,12 +183,68 @@ func TestWithBlock(t *testing.T) {
 	}
 }
 
+// N-442-2: with no Telegram token, install --bot and start --bot neither
+// put cron's lines in nor start the bot, and say how to start it.
+func TestOpenBSDServiceNoToken(t *testing.T) {
+	h := &obsdHost{crontab: obsdRootCrontab}
+	obsdFake(t, h)
+	obsdHasToken = func(*Config) bool { return false }
+	ctx := context.Background()
+	for _, args := range [][]string{{"install", "--bot"}, {"start", "--bot"}} {
+		err := obsdService(ctx, nil, args)
+		if err == nil || !strings.Contains(err.Error(), "service start --bot") || h.crontab != obsdRootCrontab {
+			t.Errorf("%v: %v\n%s", args, err, h.crontab)
+		}
+	}
+	for _, r := range h.ran {
+		if r == "/usr/sbin/rcctl start shentu_bot" {
+			t.Error("started with no token")
+		}
+	}
+}
+
+// S-442-3: the bot's cron lines that cannot be taken out stop uninstall
+// there: the script and rc.conf stay, so the lines do not fail every 5
+// minutes.
+func TestOpenBSDServiceUninstallBotStops(t *testing.T) {
+	h := &obsdHost{crontab: obsdRootCrontab}
+	obsdFake(t, h)
+	ctx := context.Background()
+	if err := obsdService(ctx, nil, []string{"install", "--bot"}); err != nil {
+		t.Fatal(err)
+	}
+	h.crontab += "  " + blockEnd("bot") + "\n" // spoiled by hand
+	h.ran = nil
+	if err := obsdService(ctx, nil, []string{"uninstall", "--bot"}); err == nil {
+		t.Error("uninstall went on")
+	}
+	if _, err := os.Lstat(obsdRcScript); err != nil {
+		t.Error("script removed:", err)
+	}
+	if len(h.ran) != 1 {
+		t.Errorf("ran %v", h.ran)
+	}
+}
+
+// S-442-2: what a command prints on its standard error is not read as its
+// output (crontab -l's warnings never go back into root's crontab).
+func TestOBSDExecStdoutOnly(t *testing.T) {
+	out, err := obsdExec(context.Background(), "", "/bin/sh", "-c", "echo line; echo warning >&2")
+	if err != nil || string(out) != "line\n" {
+		t.Errorf("%v %q", err, out)
+	}
+	_, err = obsdExec(context.Background(), "", "/bin/sh", "-c", "echo no crontab for root >&2; exit 1")
+	if err == nil || !strings.Contains(err.Error(), "no crontab for root") {
+		t.Errorf("%v", err)
+	}
+}
+
 // A bot that does not start keeps its crontab lines (cron tries again) and
 // says where its output is.
 func TestOpenBSDServiceBotNotStarted(t *testing.T) {
 	h := &obsdHost{crontab: obsdRootCrontab, fail: map[string]bool{"/usr/sbin/rcctl start shentu_bot": true}}
 	obsdFake(t, h)
-	err := obsdService(context.Background(), []string{"install", "--bot"})
+	err := obsdService(context.Background(), nil, []string{"install", "--bot"})
 	if err == nil || !strings.Contains(err.Error(), "/var/log/daemon") || !strings.Contains(h.crontab, blockBegin("bot")) {
 		t.Errorf("%v\n%s", err, h.crontab)
 	}
@@ -188,7 +255,7 @@ func TestOpenBSDServiceNeedsRoot(t *testing.T) {
 	h := &obsdHost{crontab: obsdRootCrontab}
 	obsdFake(t, h)
 	obsdServiceRoot = func() bool { return false }
-	if err := obsdService(context.Background(), []string{"install"}); err == nil || len(h.ran) != 0 {
+	if err := obsdService(context.Background(), nil, []string{"install"}); err == nil || len(h.ran) != 0 {
 		t.Errorf("%v ran %v", err, h.ran)
 	}
 }

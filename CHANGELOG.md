@@ -143,11 +143,13 @@ Chinese for the zh-TW pages; keep the two in step.
   these lines sit between marker lines of Shentu's own, and uninstall takes out only those, leaving
   the rest of the crontab byte for byte as it was. rc.d runs the bot (`/etc/rc.d/shentu_bot`,
   enabled and started with rcctl). rc.d does not start again a process that ended, so one more
-  crontab line checks every 5 minutes and starts the bot when it is not running; `service stop
-  --bot` takes that line out first. All output goes to syslog (`/var/log/daemon`), turned over by
-  the system's newsyslog. With no Telegram token set yet, `install --bot` says the bot did not
-  start, and it is tried again every 5 minutes. Marker lines not in pairs or found twice are
-  refused by install and uninstall, and the crontab is left alone. The binary and every folder
+  crontab line checks every 5 minutes and starts the bot when it is not running. Stop the bot with
+  `service stop --bot`, which takes that line out first: `rcctl stop` alone is undone within 5
+  minutes. All output goes to syslog (`/var/log/daemon`), turned over by the system's newsyslog.
+  With no Telegram token set yet, `install --bot` neither starts the bot nor adds that line, and
+  says to run `service start --bot` once the token is set. A marker is a whole line and nothing
+  else: marker lines not in pairs or found twice, or a marker's words anywhere else (in a comment,
+  after spaces), are refused by install and uninstall, and the crontab is left alone. The binary and every folder
   above it must be root's alone (`/usr/local/shentu/bin/shentu`), or install refuses.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
