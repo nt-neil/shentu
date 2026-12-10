@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- Red Hat Enterprise Linux 8 和 9：`package_vulns` 會用 OSV 上 Red Hat 的公告檢查已安裝的套件（BaseOS、AppStream 和 CodeReady Builder，每個套件三個都查）。從 module stream 安裝的套件（例如 nodejs:18）只會列出同一個 stream 的公告，不是從 module 安裝的套件只會列出不屬於 module 的公告，因為 OSV 會把一個 stream 的公告列給這個套件所有較舊的版本，不分 stream。看不出屬於哪個 stream 的公告會保留，並標成 partial 說明。原本 RHEL 的套件不會檢查（結果是無法判斷）。RHEL 7 和 10、CentOS、Oracle Linux 仍然不會檢查。
 - Rocky Linux、openSUSE 和 SUSE：`package_vulns` 也會用每個套件的原始碼套件名稱（rpm 的 `SOURCERPM`）查詢，因為這些發行版在 OSV 的公告只寫原始碼套件名稱。原本如果主機只裝了子套件、沒有裝和原始碼同名的套件（例如裝了 `glibc-common` 或 `openssl-libs`，但沒有 `glibc` 或 `openssl`），那些子套件的漏洞會查不到。rpm 讀不出原始碼名稱時，結果會標成 partial 並說明。AlmaLinux 的公告會寫出每個套件，所以查法和原本相同。
 - FreeBSD 和 OpenBSD：新增發行檔（`shentu_freebsd_amd64.tar.gz`、`shentu_freebsd_arm64.tar.gz`、`shentu_openbsd_amd64.tar.gz`、`shentu_openbsd_arm64.tar.gz`，和其他發行檔一起列在 `checksums.txt`），`install.sh` 也能在這兩個系統上安裝：`shentu` 放在只有 root 能改的 `/usr/local/shentu/bin`（`shentu service` 只從這裡執行），並在 `/usr/local/bin` 建一個連結；設定放在 `/etc/shentu`（升級時保留），狀態放在 `/var/lib/shentu`。從發行頁面用管線執行時，`install.sh` 用系統內建的 `fetch`（FreeBSD）或 `ftp`（OpenBSD）下載，並用 `sha256` 檢查檔案。巡邏和 bot 由 `shentu service install`（以及 `--bot`、`--pf`）安裝，FreeBSD 用 sudo、OpenBSD 用 doas 執行。Linux 和 macOS 上的 `install.sh` 和原本相同。
 - 登入紀錄裡帶 `%zone` 的 IPv6 位址，不論大寫還是小寫（`FE80::1%12` 和 `fe80::1%12`）都算同一個來源；原本在登入次數的統計裡會被算成兩個。
