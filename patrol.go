@@ -513,6 +513,13 @@ func codeAuditFindings(audit tools.CodeAudit) []finding {
 			}
 			detail += "; via " + strings.Join(via, ", ")
 		}
+		if len(f.Stored) > 0 {
+			st := make([]string, len(f.Stored))
+			for i, s := range f.Stored {
+				st[i] = fmt.Sprintf("%q at %s:%d", s.Key, s.Path, s.Line)
+			}
+			detail += "; stored from the request under " + strings.Join(st, ", ")
+		}
 		out = append(out, finding{key, f.Severity, fmt.Sprintf("%s: %s; fix: %s", where, detail, f.Fix), f, "", ""})
 	}
 	// An audit that did not check everything, or listed only part of what it
