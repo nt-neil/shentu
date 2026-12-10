@@ -180,8 +180,9 @@ Chinese for the zh-TW pages; keep the two in step.
   on in a fresh OpenBSD: one turned off is refused, saying how to turn it on, and shentu does not
   turn it on. A `/etc/pf.conf` that is a symbolic link, or missing while pf is on, is refused.
   block_ip never blocks the default gateways, the DNS servers or the address of an SSH session (read
-  with fstat, which writes IPv6 addresses in full: OpenBSD has no sockstat). The bot service, run as
-  root from rc.d, blocks once pf is ready. Known limit: the anchor is at the end of `/etc/pf.conf`,
+  with fstat from root's processes, sshd's privileged one among them: fstat writes IPv6 addresses in
+  full, and other users cannot make a line look like a session; OpenBSD has no sockstat). The bot
+  service, run as root from rc.d, blocks once pf is ready. Known limit: the anchor is at the end of `/etc/pf.conf`,
   so a `pass quick` rule before it lets a blocked address through.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the

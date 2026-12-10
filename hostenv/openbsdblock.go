@@ -14,6 +14,9 @@ import (
 // sessions come from. OpenBSD has no sockstat: the sessions come from
 // fstat.
 
+// fstatRootArgv is fstat -n of root's processes.
+var fstatRootArgv = []string{"/usr/bin/fstat", "-n", "-u", "root"}
+
 // OpenBSDGatewaysDNS is FreeBSDGatewaysDNS on OpenBSD: route -n get prints
 // the same gateway line; with no default route of a family it says the
 // route is not in its table (No such process).
@@ -28,11 +31,15 @@ func OpenBSDGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error
 //	root     sshd-session 54669    7* internet stream tcp 0xffff800000c0e000 10.0.2.15:22 <-- 10.0.2.2:42768
 //
 // netstat is not read: it cuts a long IPv6 address to its column, which
-// may read as another address. fstat run as root lists every process's
-// sockets (the caller runs as root). A TCP socket line not understood is
-// an error, as is an answer with no header: a session must not be missed.
+// may read as another address. Only root's processes are read (-u root):
+// a command name and a unix socket's path are free text another user
+// could write to look like a TCP socket (and keep an address of theirs
+// from being blocked, or fail the read); sshd's privileged process,
+// root's, holds every SSH session's socket. A TCP socket line not
+// understood is an error, as is an answer with no header: a session must
+// not be missed.
 func OpenBSDSessionPeers(ctx context.Context, src Source, ports map[int]bool) (map[string]bool, error) {
-	r, err := RunUnmasked(ctx, src, fstatArgv)
+	r, err := RunUnmasked(ctx, src, fstatRootArgv)
 	if err != nil || r.ExitCode != 0 {
 		return nil, fmt.Errorf("fstat: %w", cmdErr(err, r))
 	}
@@ -45,8 +52,8 @@ func OpenBSDSessionPeers(ctx context.Context, src Source, ports map[int]bool) (m
 			continue
 		}
 		// Read from the right: a command name may hold spaces, and any word
-		// (internet, tcp, an arrow, an address); the socket's fields are the
-		// line's last ones. Connected: internet[6] stream tcp 0x… local arrow
+		// (internet, tcp, an arrow, an address), root's alone here; the
+		// socket's fields are the line's last ones. Connected: internet[6] stream tcp 0x… local arrow
 		// peer; listening or bound: internet[6] stream tcp 0x… local.
 		n := len(f)
 		tcpAt := func(i int) bool {

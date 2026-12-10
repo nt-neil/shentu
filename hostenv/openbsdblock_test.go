@@ -23,7 +23,8 @@ func TestOpenBSDGatewaysDNS(t *testing.T) {
 }
 
 // O3c: the remote end of every connected TCP socket on port 22, from
-// fstat -n, IPv6 in full (netstat would cut it); listening sockets, UDP
+// fstat -n -u root (root's processes: sshd's privileged one holds every
+// session's socket; another user's free text is not read), IPv6 in full (netstat would cut it); listening sockets, UDP
 // and other ports are not peers; a TCP line or an address not
 // understood, no header, or fstat failing is an error.
 func TestOpenBSDSessionPeers(t *testing.T) {
@@ -41,7 +42,7 @@ _ntp     ntpd       15859    6* internet dgram udp 10.0.2.15:21509 <-> 198.51.10
 root     fstat      76988 text  4,5   1840387       100555    r    22424
 `
 	h := openbsdHost()
-	h.cmds[argvKey(fstatArgv)] = CmdResult{Stdout: []byte(out)}
+	h.cmds[argvKey(fstatRootArgv)] = CmdResult{Stdout: []byte(out)}
 	got, err := OpenBSDSessionPeers(context.Background(), h, map[int]bool{22: true})
 	// a command named after a socket's words neither fails the read nor
 	// makes a peer up: only the line's last fields are read
@@ -57,12 +58,12 @@ root     fstat      76988 text  4,5   1840387       100555    r    22424
 		"v6 unbracketed": hdr + "root sshd-session 54669 7* internet6 stream tcp 0xffff800000c0e000 [2001:db8::5]:22 <-- 2001:db8::9:40000\n",
 	} {
 		h := openbsdHost()
-		h.cmds[argvKey(fstatArgv)] = CmdResult{Stdout: []byte(o)}
+		h.cmds[argvKey(fstatRootArgv)] = CmdResult{Stdout: []byte(o)}
 		if got, err := OpenBSDSessionPeers(context.Background(), h, map[int]bool{22: true}); err == nil {
 			t.Errorf("%s: %v, no error", name, got)
 		}
 	}
-	h.cmds[argvKey(fstatArgv)] = CmdResult{ExitCode: 1, Stderr: "fstat: x"}
+	h.cmds[argvKey(fstatRootArgv)] = CmdResult{ExitCode: 1, Stderr: "fstat: x"}
 	if _, err := OpenBSDSessionPeers(context.Background(), h, map[int]bool{22: true}); err == nil {
 		t.Error("fstat failing: no error")
 	}
