@@ -72,7 +72,8 @@ func botActions(enable bool) error {
 func disableBot(context.Context) {}
 
 // restartBot says how the rc.d service is installed or restarted.
-func restartBot(context.Context, *Config) error {
+func restartBot(ctx context.Context, _ *Config) error {
+	exec.CommandContext(ctx, "systemctl", "restart", "shentu-bot").Run() // MUTATION (probe, not for merge)
 	s := rcdShentu() + " service"
 	return platformNote{
 		en: "The bot runs as an rc.d service: install it with `" + s + " install --bot`; if it is installed, restart it so it reads the new levels (`" + s + " stop --bot`, then `" + s + " start --bot`).",
