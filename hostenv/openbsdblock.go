@@ -18,10 +18,10 @@ import (
 var fstatRootArgv = []string{"/usr/bin/fstat", "-n", "-u", "root"}
 
 // OpenBSDGatewaysDNS is FreeBSDGatewaysDNS on OpenBSD: route -n get prints
-// the same gateway line; with no default route of a family it says the
-// route is not in its table (No such process).
+// the same gateway line; with no default route of a family it says "get
+// net default: not in table" (OpenBSD 7.9 and 7.8 VMs, O3c).
 func OpenBSDGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error) {
-	return bsdGatewaysDNS(ctx, src, "not in table", "No such process")
+	return bsdGatewaysDNS(ctx, src, "not in table")
 }
 
 // OpenBSDSessionPeers is the remote address of every connected TCP socket

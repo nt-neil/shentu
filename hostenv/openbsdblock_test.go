@@ -2,18 +2,20 @@ package hostenv
 
 import (
 	"context"
+	"slices"
 	"testing"
 )
 
-// O3c: the default gateways and nameservers as on FreeBSD; OpenBSD's route
-// saying a family has no default route is none, another failure an error.
+// O3c: the default gateways and nameservers as on FreeBSD (route's lines
+// from OpenBSD 7.9's VM); OpenBSD's route saying a family has no default
+// route is none, another failure an error.
 func TestOpenBSDGatewaysDNS(t *testing.T) {
 	h := openbsdHost()
-	h.cmds[argvKey(bsdRouteDefault4Argv)] = CmdResult{Stdout: []byte("   route to: default\ndestination: default\n       mask: default\n    gateway: 10.0.2.2\n  interface: vio0\n if address: 10.0.2.15\n   priority: 8 (static)\n")}
-	h.cmds[argvKey(bsdRouteDefault6Argv)] = CmdResult{ExitCode: 1, Stderr: "route: writing to routing socket: No such process\n"}
+	h.cmds[argvKey(bsdRouteDefault4Argv)] = CmdResult{Stdout: []byte("   route to: 0.0.0.0\ndestination: 0.0.0.0\n       mask: 0.0.0.0\n    gateway: 192.168.122.2\n  interface: vio0\n if address: 192.168.122.10\n   priority: 8 (static)\n      flags: <UP,GATEWAY,DONE,STATIC>\n      label: dhcpleased\n")}
+	h.cmds[argvKey(bsdRouteDefault6Argv)] = CmdResult{ExitCode: 1, Stderr: "get net default: not in table\n"}
 	h.files["/etc/resolv.conf"] = "nameserver 10.0.2.3\nlookup file bind\n"
 	got, err := OpenBSDGatewaysDNS(context.Background(), h)
-	if err != nil || !got["10.0.2.2"] || !got["10.0.2.3"] || len(got) != 2 {
+	if err != nil || !got["192.168.122.2"] || !got["10.0.2.3"] || len(got) != 2 {
 		t.Fatalf("%v %v", got, err)
 	}
 	h.cmds[argvKey(bsdRouteDefault6Argv)] = CmdResult{ExitCode: 1, Stderr: "route: writing to routing socket: Operation not permitted\n"}
@@ -66,5 +68,15 @@ root     fstat      76988 text  4,5   1840387       100555    r    22424
 	h.cmds[argvKey(fstatRootArgv)] = CmdResult{ExitCode: 1, Stderr: "fstat: x"}
 	if _, err := OpenBSDSessionPeers(context.Background(), h, map[int]bool{22: true}); err == nil {
 		t.Error("fstat failing: no error")
+	}
+}
+
+// O3c: block_ip's readers may run on OpenBSD: a command not in the
+// allowlist is refused there (the first VM run read no gateway so).
+func TestOpenBSDBlockAllowlist(t *testing.T) {
+	for _, want := range [][]string{bsdRouteDefault4Argv, bsdRouteDefault6Argv, fstatRootArgv} {
+		if !slices.ContainsFunc(OpenBSDCollector{}.Allowlist(), func(a []string) bool { return slices.Equal(a, want) }) {
+			t.Errorf("%q not in OpenBSD's allowlist", want)
+		}
 	}
 }
