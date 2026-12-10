@@ -311,6 +311,11 @@ jobs:
             grep -v '^set skip on lo$' pf.conf.before > /etc/pf.conf
             pfctl -f /etc/pf.conf
             echo yes | "$S" service install --pf
+            # PROBE (not for merge): does the bot, root, pf ready, say it cannot block?
+            grep -q api.telegram.org /etc/hosts || echo '127.0.0.1 api.telegram.org' >> /etc/hosts
+            pd=$(mktemp -d); printf '[bot]\ninteraction = 3\ntelegram_token = "1:%s"\n' "$(openssl rand -hex 16)" > "$pd/s.toml"
+            env SHENTU_CONFIG="$pd/s.toml" timeout 60 "$S" bot > "$pd/out" 2>&1 || echo "probe: bot exited $?"
+            echo "== PROBE bot output"; cat "$pd/out"; echo "== PROBE end"
             (cd tools && env SHENTU_LIVE_FIREWALL=1 SHENTU_OPENBSD_VM=1 ../tools.test -test.run 'TestPfLiveOpenBSD' -test.count=1 -test.v)
             "$S" service uninstall --pf
             cp pf.conf.before /etc/pf.conf

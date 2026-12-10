@@ -229,6 +229,11 @@ jobs:
             pfctl -s info | grep 'Status: Enabled'
             pfctl -s rules | grep -x 'anchor "shentu" all'
             [ "$(sysrc -n pf_enable)" = "YES" ] || { echo "FAIL: pf_enable"; exit 1; }
+            # PROBE (not for merge): does the bot, root, pf ready, say it cannot block?
+            grep -q api.telegram.org /etc/hosts || echo '127.0.0.1 api.telegram.org' >> /etc/hosts
+            pd=$(mktemp -d); printf '[bot]\ninteraction = 3\ntelegram_token = "1:%s"\n' "$(openssl rand -hex 16)" > "$pd/s.toml"
+            env SHENTU_CONFIG="$pd/s.toml" timeout 60 "$S" bot > "$pd/out" 2>&1 || echo "probe: bot exited $?"
+            echo "== PROBE bot output"; cat "$pd/out"; echo "== PROBE end"
             cat /etc/pf.conf
             # blocks on lo0 (shentu's pf.conf skips nothing), unblock, the
             # sweep at a block's end, the anchor emptied
