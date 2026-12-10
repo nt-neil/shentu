@@ -9,7 +9,7 @@ frameworks = ["wordpress"]
 sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "get_query_var", "->get_param(", "->get_json_params(", "$request['", "shortcode_atts(", "$atts[", "filter_input(", "->filterInput(", "->filter_input("]
 sinks = ["wp_delete_file(", "wp_delete_file_from_directory(", "$wp_filesystem->delete(", "$wp_filesystem->get_contents(", "$wp_filesystem->put_contents(",
          "$wp_filesystem->move(", "$wp_filesystem->copy(", "$wp_filesystem->rmdir(", "$wp_filesystem->get_contents_array("]
-sanitizers = ["download_url(", "basename(", "str_starts_with(", "strpos(", "stripos(", "sanitize_file_name(", "wp_basename(", "validate_file(", "absint", "intval", "in_array", "->get_file_params(", "wp_handle_upload(", "wp_handle_sideload(", "filesize("]
+sanitizers = ["download_url(", "basename(", "sanitize_key(", "str_starts_with(", "strpos(", "stripos(", "sanitize_file_name(", "wp_basename(", "validate_file(", "absint", "intval", "in_array", "->get_file_params(", "wp_handle_upload(", "wp_handle_sideload(", "filesize("]
 fix = "Take only a file name from the request (sanitize_file_name(), basename()), join it to a fixed directory, and check that realpath() of the result stays inside that directory, or look the file up by an id the server stored."
 refs = ["CVE-2026-120559"]
 
@@ -139,3 +139,16 @@ function my_plugin_remove_lang() {
 sources = ["filter_input(", "->filterInput(", "->filter_input("]
 arg = 1
 values = ["INPUT_GET", "INPUT_POST", "INPUT_COOKIE"]
+
+[[samples]]
+kind = "safe"
+note = "sanitize_key keeps only a-z, 0-9, _ and -: no / . or : is left"
+code = '''
+<?php
+function load_part()
+{
+    $name = sanitize_key($_GET['part']);
+    global $wp_filesystem;
+    return $wp_filesystem->get_contents(WP_CONTENT_DIR . '/parts/' . $name . '.json');
+}
+'''
