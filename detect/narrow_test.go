@@ -77,6 +77,17 @@ func TestClassNarrowing(t *testing.T) {
 				"q=what+is+169.254.169.254", "comment=never+let+users+reach+metadata.google.internal+from+the+app",
 			},
 		},
+		{
+			id: "sqli-time-delay",
+			attacks: []string{
+				"id=1%27+and+sleep(5)--+", "id=(select+sleep(5))", "id=if(1=1,sleep(5),0)", "id=1;select+pg_sleep(5)",
+				"id=sleep(5)", "id=1-sleep(5)", "id=1%27xor(sleep(5))xor%27", "id=1+or+1%3Esleep(5)",
+				"id=1+and+benchmark(5000000,md5(1))", "id=1;begin+dbms_lock.sleep(5);end", "id=1;waitfor+delay+%270:0:5%27", "id=1;select+pg_catalog.pg_sleep(5)",
+			},
+			ordinary: []string{
+				"q=time.sleep(1)+in+a+loop", "q=Thread.sleep(500)+vs+wait()", "code=%24this-%3Esleep(2)", "q=Carbon::sleep(1)",
+			},
+		},
 	}
 	for _, c := range cases {
 		for _, q := range c.attacks {

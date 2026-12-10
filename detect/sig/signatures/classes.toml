@@ -24,7 +24,9 @@ source = "shentu"
 license = "Apache-2.0"
 [[signature.match]]
 part = "any_param"
-regex = '''\b(?:sleep|pg_sleep|benchmark|dbms_lock\.sleep)\s*\(\s*\d|\bwaitfor\s+delay\s+['"]'''
+# sleep, pg_sleep and benchmark are not a method or a member (time.sleep(1),
+# Thread.sleep(500), $this->sleep(1), Foo::sleep(1)): SQL calls them bare.
+regex = '''(?:^|[^\w.$:>]|[^-]>)(?:sleep|pg_sleep|benchmark)\s*\(\s*\d|\bpg_catalog\s*\.\s*pg_sleep\s*\(\s*\d|\bdbms_lock\.sleep\s*\(\s*\d|\bwaitfor\s+delay\s+['"]'''
 
 [[signature]]
 id = "sqli-catalog"
