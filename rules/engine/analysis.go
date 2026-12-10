@@ -3093,10 +3093,10 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 				tainted = reaches(arg)
 			} else if spread := a.spreadArg(args); spread != nil {
 				tainted = reaches(spread) // ...$args may hold it
-			} else if a.php && a.namedArgs(args) {
+			} else if cond.namedAll && a.namedArgs(args) {
 				for _, arg := range args {
 					if reaches(arg) {
-						tainted = true // PHP's redirect(status: 302, to: $u): the argument may be any of those passed by name (Python's keywords are named in the rules' when and name)
+						tainted = true // named_all: redirect(status: 302, to: $u), the argument may be any of those passed by name
 						break
 					}
 				}

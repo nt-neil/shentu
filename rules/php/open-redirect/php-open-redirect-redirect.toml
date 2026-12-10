@@ -19,10 +19,12 @@ leading = true
 
 # redirect($url, ...): the URL is the first argument in every framework
 # (Laravel, CakePHP, Joomla, CodeIgniter); a later one is a status or a
-# message ($this->redirect($url, 'success', $message)).
+# message ($this->redirect($url, 'success', $message)). A call passing
+# arguments by name (redirect(status: 302, to: $url)) has every one read.
 [[args]]
 sinks = ["redirect(", "->redirect("]
 arg = 1
+named_all = true
 leading = true
 
 [[samples]]
