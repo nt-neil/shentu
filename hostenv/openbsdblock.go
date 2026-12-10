@@ -44,17 +44,26 @@ func OpenBSDSessionPeers(ctx context.Context, src Source, ports map[int]bool) (m
 			header = true
 			continue
 		}
-		at := slices.IndexFunc(f, func(w string) bool { return w == "internet" || w == "internet6" })
-		if at < 0 || len(f) < at+3 || f[at+1] != "stream" || f[at+2] != "tcp" {
-			continue // files, pipes, other sockets; UDP: no session
+		// Read from the right: a command name may hold spaces, and any word
+		// (internet, tcp, an arrow, an address); the socket's fields are the
+		// line's last ones. Connected: internet[6] stream tcp 0x… local arrow
+		// peer; listening or bound: internet[6] stream tcp 0x… local.
+		n := len(f)
+		tcpAt := func(i int) bool {
+			return i >= 2 && i+2 < n && (f[i] == "internet" || f[i] == "internet6") && f[i+1] == "stream" && f[i+2] == "tcp"
 		}
-		rest := f[at+3:]
-		v6 := f[at] == "internet6"
+		var rest []string
+		v6 := false
 		switch {
-		case len(rest) == 2 && strings.HasPrefix(rest[0], "0x"):
+		case tcpAt(n-7) && strings.HasPrefix(f[n-4], "0x") && (f[n-2] == "<--" || f[n-2] == "-->" || f[n-2] == "<->"):
+			rest, v6 = f[n-4:], f[n-7] == "internet6"
+		case tcpAt(n-5) && strings.HasPrefix(f[n-2], "0x"):
 			continue // listening or bound: no peer
-		case len(rest) != 4 || !strings.HasPrefix(rest[0], "0x") || (rest[2] != "<--" && rest[2] != "-->" && rest[2] != "<->"):
+		case slices.ContainsFunc([]int{n - 7, n - 6, n - 5, n - 4, n - 3}, tcpAt):
+			// a TCP socket's words where its fields are, not in either form
 			return nil, fmt.Errorf("fstat wrote a TCP socket line not understood: %.100q", l)
+		default:
+			continue // files, pipes, other sockets; UDP: no session
 		}
 		_, lport, ok1 := splitHostPort(rest[1], v6)
 		raddr, _, ok2 := splitHostPort(rest[3], v6)

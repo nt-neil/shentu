@@ -32,6 +32,9 @@ root     sshd-session 54669    7* internet stream tcp 0xffff800000c0e000 10.0.2.
 ops      sshd-session 54700    7* internet6 stream tcp 0xffff800000c0e100 [2001:db8:1234:5678:9abc:def0:1234:5678]:22 <-- [2001:db8:aaaa:bbbb:cccc:dddd:eeee:ffff]:40000
 root     sshd-session 54701    7* internet6 stream tcp 0xffff800000c0e200 [fe80::5%vio0]:22 <-- [fe80::9%vio0]:40001
 www      my daemon  910    5* internet stream tcp 0xffff800000c0e300 10.0.2.15:8080 <-- 198.51.100.7:5555
+mal      x internet stream tcp 0x1 10.0.2.15:22 <-- 192.0.2.66:1 internet 4300    3  4,5   1840388       100555    r    22424
+mal      internet6 stream tcp 0x1 [::1]:22 <-- [::9]:1 4301    4* pipe 0xffff800000c0f000 state
+mal      a internet stream tcp 4302    5* internet stream tcp 0xffff800000c0e400 10.0.2.15:22 <-- 10.0.2.9:40002
 root     sshd        4264    6* internet stream tcp 0xffff800000c0eb80 *:22
 root     sshd        4264    7* internet6 stream tcp 0xffff800000c0e8a0 *:22
 _ntp     ntpd       15859    6* internet dgram udp 10.0.2.15:21509 <-> 198.51.100.7:123
@@ -40,7 +43,9 @@ root     fstat      76988 text  4,5   1840387       100555    r    22424
 	h := openbsdHost()
 	h.cmds[argvKey(fstatArgv)] = CmdResult{Stdout: []byte(out)}
 	got, err := OpenBSDSessionPeers(context.Background(), h, map[int]bool{22: true})
-	if err != nil || len(got) != 3 || !got["10.0.2.2"] || !got["2001:db8:aaaa:bbbb:cccc:dddd:eeee:ffff"] || !got["fe80::9"] {
+	// a command named after a socket's words neither fails the read nor
+	// makes a peer up: only the line's last fields are read
+	if err != nil || len(got) != 4 || !got["10.0.2.2"] || !got["2001:db8:aaaa:bbbb:cccc:dddd:eeee:ffff"] || !got["fe80::9"] || !got["10.0.2.9"] {
 		t.Fatalf("%v %v", got, err)
 	}
 	hdr := "USER     CMD          PID   FD  DEV      INUM        MODE    R/W    SZ|DV\n"
