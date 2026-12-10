@@ -48,7 +48,7 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"vuln_os":           {"installed packages", "已安裝的套件"},
 	"vuln_app":          {"application dependencies", "應用程式相依套件"},
 	"vuln_failed":       {"\n\nNot checked for vulnerabilities: %s (%q)%s.\n", "\n\n沒有檢查漏洞：%s（%q）%s。\n"},
-	"vuln_dns":          {"; the name lookup failed: check this host's DNS (the resolver in /etc/resolv.conf) against `getent hosts %s`", "；網域名稱查詢失敗：請用 `getent hosts %s` 檢查這台主機的 DNS（/etc/resolv.conf 裡的解析器）"},
+	"vuln_dns":          {"; the name lookup failed: check this host's DNS (the resolver in /etc/resolv.conf)", "；網域名稱查詢失敗：請檢查這台主機的 DNS（/etc/resolv.conf 裡的解析器）"},
 	"vuln_eol":          {"- no known vulnerability found, but %s is past its support (ended %s, %s): vulnerabilities found since may have no fix data", "- 沒查到已知漏洞，但 %s 已經停止支援（%s 結束，%s），之後的漏洞可能沒有修補資料"},
 	"vuln_eol_some":     {"- %s is past its support (ended %s, %s): vulnerabilities found since may be missing or have no fix data", "- %s 已經停止支援（%s 結束，%s）：之後的漏洞可能查不到，也可能沒有修補資料"},
 	"vuln_partly":       {"- partly checked: %q", "- 只查了一部分：%q"},

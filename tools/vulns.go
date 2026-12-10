@@ -15,6 +15,7 @@ import (
 
 	"github.com/nt-neil/shentu/detect"
 	"github.com/nt-neil/shentu/hostenv"
+	"github.com/nt-neil/shentu/internal/netfail"
 )
 
 var packageVulns = Tool{
@@ -924,7 +925,7 @@ func getJSON(ctx context.Context, hc *http.Client, url string, out any) error {
 func doJSON(hc *http.Client, req *http.Request, out any) error {
 	resp, err := hc.Do(req)
 	if err != nil {
-		return err
+		return netfail.Wrap(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
@@ -933,5 +934,5 @@ func doJSON(hc *http.Client, req *http.Request, out any) error {
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	return json.NewDecoder(netfail.Body(resp.Body)).Decode(out)
 }
