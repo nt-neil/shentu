@@ -157,7 +157,8 @@ func storeRefs(tree []*stmt) []storeRef {
 // an assignment to it; the value stored (update_option('k', $c)). Any other
 // use (an argument, use (...), global, a parameter, an element written, ...)
 // leaves it the raw request, and so does any extract(, $$, ${, $GLOBALS,
-// include, require or eval in the function, or code outside any function.
+// include, require, eval, one-argument parse_str or mb_parse_str, or assert
+// given a string in the function, or code outside any function.
 type locals struct {
 	vals   map[string][][]Token // each = or compound (.= +=) assignment's value
 	odd    map[string]bool      // written some other way (by reference, foreach, list, an element, inside an expression): its values are not known safe
@@ -167,6 +168,22 @@ type locals struct {
 
 // noKeepWords may give any local a value: no whitelist counts where they are.
 var noKeepWords = words("extract include include_once require require_once eval")
+
+// fillsLocals reports a call at t[k] that may give any local a value: parse_str
+// or mb_parse_str with one argument, or assert given code as a string.
+func fillsLocals(t []Token, k int) bool {
+	if k+2 >= len(t) || !t[k+1].op("(") {
+		return false
+	}
+	switch strings.ToLower(t[k].Text) {
+	case "parse_str", "mb_parse_str":
+		c := closeOf(t, k+1)
+		return c > k+2 && argIndex(t, k+1, c) == 0
+	case "assert":
+		return t[k+2].Kind == Str
+	}
+	return false
+}
 
 // uses records tokens where every local named is used some other way.
 func (lv *locals) uses(t []Token) {
@@ -209,7 +226,7 @@ func (lv *locals) keepUses(s *stmt) {
 		switch {
 		case x.Kind == Var && x.Text == "$GLOBALS",
 			x.Text == "$" && x.Kind != Str, // $$n, ${'n'}
-			x.Kind == Ident && noKeepWords[strings.ToLower(x.Text)]:
+			x.Kind == Ident && (noKeepWords[strings.ToLower(x.Text)] || fillsLocals(t, k)):
 			lv.noKeep = true
 		case x.Kind != Var || ok[k] || own != "" && x.Text == own:
 		default:
