@@ -107,3 +107,19 @@ func TestPackageVulnsNameVersionVia(t *testing.T) {
 		t.Errorf("rows %+v; want the via row 16.1-2 first with 1 exploited, 15.8-1 with none", rows)
 	}
 }
+
+// N-482-1: both kernels' versions found to have the same exploited
+// advisory: each row marks it, and the actively_exploited list (the
+// patrol's KEV alert reads it) has it once, as when they were one entry.
+func TestPackageVulnsNameVersionSameKEV(t *testing.T) {
+	h := debianHost("linux-image-6.1.0-30-amd64\tlinux-signed-amd64\t6.1.190-1\tamd64\tii \n"+
+		"linux-image-6.1.0-31-amd64\tlinux-signed-amd64\t6.1.194-1\tamd64\tii \n", nil, "")
+	hits := map[string][]string{"linux": {"DEBIAN-CVE-2099-0002"}}
+	out, rows := nvRun(t, h, hits, "")
+	if len(rows) != 2 || rows[0].Exploit != 1 || rows[1].Exploit != 1 || out["total_vulns"] != 2 || out["affected_packages"] != 1 {
+		t.Errorf("rows %+v, total_vulns %v, affected_packages %v; want each version marked, 2, 1", rows, out["total_vulns"], out["affected_packages"])
+	}
+	if l, _ := out["actively_exploited"].([]Exploit); len(l) != 1 || l[0].Package != "linux" || l[0].CVE != "CVE-2099-0002" {
+		t.Errorf("actively_exploited %+v, want linux CVE-2099-0002 once", out["actively_exploited"])
+	}
+}

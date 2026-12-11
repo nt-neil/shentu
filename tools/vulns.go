@@ -23,7 +23,7 @@ import (
 var packageVulns = Tool{
 	Name: "package_vulns",
 	Description: "Checks installed OS packages against the OSV vulnerability database (online, api.osv.dev) and marks vulnerabilities that CISA lists as actively exploited (KEV); fix those first. Without arguments returns affected packages, vulnerability IDs and the exploited ones; with package set, returns the summary, severity and fixed version of that package's vulnerabilities. " +
-		"affected_packages is the number of package names affected: a package at several versions counts once; each version is its own entry. An entry with via is a source package looked up at the version the installed packages via names were built from (Rocky Linux, SUSE), or that Debian signed packages via names were signed from (their Built-Using): upgrade those packages. " +
+		"affected_packages is the number of package names affected: a package at several versions counts once; each version is its own entry, and total_vulns counts each version separately. An entry with via is a source package looked up at the version the installed packages via names were built from (Rocky Linux, SUSE), or that Debian signed packages via names were signed from (their Built-Using): upgrade those packages. " +
 		"Without package set, fix_available counts the vulnerabilities a fix is known to be out for; fix_unconfirmed the rest, not known either way (unconfirmed is not \"no fix\"; fix_note says how each is told). " +
 		"partial says what could not be checked (an advisory feed or topic that failed): those packages may have fixes pending. ecosystems_not_queried lists ecosystems the host may have that OSV does not carry; ecosystems lists every one queried when there are several (SUSE). kev_unchecked counts vulnerabilities not checked against KEV (lookups failed, or over 300 for one package): exploited ones among them are not marked. " +
 		"packages_not_checked lists packages the package manager knows but that were not checked, with their state: half-installed or a state not read (no version known to be on the disk), then config-files (only their configuration left); the first 20, packages_not_checked_more counts the rest. Packages not fully installed (unpacked, half-configured...) are checked at the version recorded, and named in partial.",
@@ -459,6 +459,17 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			for _, e := range list {
 				e.Package, e.Version = a.Package, a.Version
 				exploited[pkg{a.Package, a.Version}] = append(exploited[pkg{a.Package, a.Version}], e)
+				// The list (the patrol's KEV alert reads it): one per package and
+				// CVE, as before entries were split by version (N-482-1); its
+				// version the first found, each entry marking its own.
+				if i := slices.IndexFunc(all, func(x Exploit) bool { return x.Package == e.Package && x.CVE == e.CVE }); i >= 0 {
+					for _, b := range e.Binaries {
+						if !slices.Contains(all[i].Binaries, b) {
+							all[i].Binaries = append(all[i].Binaries, b)
+						}
+					}
+					continue
+				}
 				all = append(all, e)
 			}
 		}

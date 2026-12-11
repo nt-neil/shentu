@@ -195,3 +195,22 @@ func TestPatrolKEVOfUpstreamPHP(t *testing.T) {
 		t.Errorf("affected_packages %v, want 2", r["affected_packages"])
 	}
 }
+
+// N-482-1: two kernels whose versions both have the same exploited
+// advisory make one KEV finding, not two of one key.
+func TestPatrolKEVTwoKernelVersions(t *testing.T) {
+	const cve = "CVE-2099-0002"
+	t.Cleanup(tools.SetHostSourceForTest(suryHost{files: map[string]string{
+		"/etc/os-release": "PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nNAME=\"Debian GNU/Linux\"\nVERSION_ID=\"12\"\nID=debian\n",
+	}, cmds: map[string]string{
+		strings.Join([]string{"/usr/bin/dpkg-query", "-W", "-f", hostenv.DpkgQueryFormat}, " "): "linux-image-6.1.0-30-amd64\tlinux-signed-amd64\t6.1.190-1\tamd64\tii \n" +
+			"linux-image-6.1.0-31-amd64\tlinux-signed-amd64\t6.1.194-1\tamd64\tii \n",
+	}}))
+	r, _, err := tools.PackageVulnsSurface(context.Background(), &http.Client{Transport: kevOnly{cve: cve, osv: map[string]string{"linux": "DEBIAN-CVE-2099-0002"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(osKEVFindings(r)); n != 1 {
+		t.Errorf("%d KEV findings, want 1: %v", n, r["actively_exploited"])
+	}
+}
