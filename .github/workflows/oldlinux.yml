@@ -80,7 +80,7 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends linux-image-amd64 > /dev/null
+          apt-get install -y -qq --no-install-recommends linux-image-amd64 ca-certificates > /dev/null # the slim image has no CA bundle; a server has
           dpkg-query -W -f '${Package}\t${Version}\t${source:Package}\t${source:Version}\t${Status}\n' 'linux-*'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
