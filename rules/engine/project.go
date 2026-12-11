@@ -1198,8 +1198,11 @@ func (k *keptSums) restore(sc *summaries) {
 // firstCost is what summary id of rule cost the first time it was worked out:
 // worked out again, after the memory cap let it go, it is the same summary,
 // and is paid for at that cost though what it reads (returnsUnknown) may be
-// ready this time.
-func (p *Project) firstCost(rule, id string, cost int) int {
+// ready this time. Library mode's summaries are other summaries (ruleFile.lib).
+func (p *Project) firstCost(rule, id string, lib bool, cost int) int {
+	if lib {
+		id = "lib\x00" + id
+	}
 	k := [2]string{rule, id}
 	if c, ok := p.costs[k]; ok {
 		return c

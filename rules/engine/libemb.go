@@ -13,8 +13,8 @@ import "strings"
 // still carry the input, but not as text embedded in a string.
 
 // libComposed returns the parameters of fi that a return builds into a string,
-// and those a return gives back as they are ($p, $p['a'], or a local set to $p).
-func (a *analysis) libComposed(fi *fnInfo) (composed, same map[string]bool) {
+// and those the function uses only to look something up (libFlat).
+func (a *analysis) libComposed(fi *fnInfo) (composed, flat map[string]bool) {
 	of := map[string]string{} // a parameter, or a local set to one as it is: the parameter
 	for _, p := range fi.params {
 		if p != "" {
@@ -48,16 +48,120 @@ func (a *analysis) libComposed(fi *fnInfo) (composed, same map[string]bool) {
 		}
 	}
 	c := &composer{a: a, of: of, assigned: assigned, out: map[string]bool{}}
-	same = map[string]bool{}
 	for _, e := range rets {
 		c.in(e, 0)
-		if len(e) > 0 && a.isParam(e, 0, of) {
-			if end, ok := a.operandEnd(e, 0); ok && end == len(e) {
-				same[of[e[0].Text]] = true
-			}
+	}
+	return c.out, a.libFlat(fi, of)
+}
+
+// libFlat returns the parameters that the body uses only to look something up:
+// as an index (m[p]), a keyword argument (get(id=p), f(id: $p)), an argument
+// of new, a dict key, or an argument a summarized callee does not give back as
+// it is (or looks up with itself). Any other use, anywhere in the body (a call
+// on it or around it, a cast, ??, ?:, a branch, a copy into an array or another
+// local), and the parameter is not flat: what the function returns may be the
+// argument's text, so the caller's string stays embedded (callVal). The heads
+// of if and while (without an assignment) and throw or raise give nothing back.
+func (a *analysis) libFlat(fi *fnInfo, of map[string]string) map[string]bool {
+	flat := map[string]bool{}
+	for _, p := range fi.params {
+		if p != "" {
+			flat[p] = true
 		}
 	}
-	return c.out, same
+	ownStmts(fi.f.body, 0, func(t []Token) {
+		if len(t) == 0 || t[0].word("throw") || t[0].word("raise") {
+			return
+		}
+		if (t[0].word("if") || t[0].word("elif") || t[0].word("elseif") || t[0].word("while")) && !hasOp(t, "=") {
+			return
+		}
+		if r := trimSemi(t); len(r) == 3 && r[1].op("=") && of[r[0].Text] != "" && of[r[0].Text] == of[r[2].Text] {
+			return // $x = $p: x is p (of)
+		}
+		a.flatScan(t, of, flat)
+	})
+	return flat
+}
+
+func hasOp(t []Token, op string) bool {
+	for _, x := range t {
+		if x.op(op) {
+			return true
+		}
+	}
+	return false
+}
+
+// flatScan marks not flat each parameter that e uses other than to look up.
+func (a *analysis) flatScan(e []Token, of map[string]string, flat map[string]bool) {
+	for k, x := range e {
+		for _, p := range x.Parts {
+			a.flatScan(p.Toks, of, flat)
+		}
+		if p := of[x.Text]; p != "" && a.isParam(e, k, of) && !a.lookupAt(e, k) {
+			flat[p] = false
+		}
+	}
+}
+
+// lookupAt reports whether the parameter at e[k] is used there only to look up.
+func (a *analysis) lookupAt(e []Token, k int) bool {
+	end, ok := a.operandEnd(e, k)
+	if !ok || end != k+1 {
+		return false // a call made on it, or an element or property of it
+	}
+	if end < len(e) && e[end].op("=") {
+		return true // assigned to (what it held is gone), or the name of a keyword argument
+	}
+	var left, right Token
+	if k > 0 {
+		left = e[k-1]
+	}
+	if end < len(e) {
+		right = e[end]
+	}
+	if left.op("[") && right.op("]") && k >= 2 && (e[k-2].Kind == Var || e[k-2].Kind == Ident && !listWord(e[k-2]) || e[k-2].op("]")) {
+		return true // m[p]
+	}
+	whole := (left.op("(") || left.op(",")) && (right.op(")") || right.op(","))
+	if k >= 3 && (!a.php && left.op("=") || a.php && left.op(":")) && e[k-2].Kind == Ident && (e[k-3].op("(") || e[k-3].op(",")) && (right.op(")") || right.op(",")) {
+		return true // get(id=p), find(id: $p)
+	}
+	o := openAround(e, k)
+	if o < 0 {
+		return false
+	}
+	if !a.php && e[o].op("{") && right.op(":") && (left.op("{") || left.op(",")) {
+		return true // {p: ...}
+	}
+	if !whole || o < 1 || !e[o].op("(") || e[o-1].Kind != Ident {
+		return false
+	}
+	if o >= 2 && e[o-2].word("new") {
+		return true // new X($p)
+	}
+	s := a.callSummary(e, o-1, a.calleeKey(e, o-1))
+	if s == nil {
+		return false
+	}
+	idx := a.argIndex(s, callArgs(e, o))
+	pos := argPos(e, o, k)
+	if pos >= len(idx) || idx[pos] < 0 {
+		return pos < len(idx) && idx[pos] == noParam // an argument it takes no parameter for
+	}
+	bit := uint64(1) << idx[pos]
+	return s.ret&bit == 0 || s.retFlat&bit != 0
+}
+
+// listWord reports whether x is a word after which [ opens a list, not an index.
+func listWord(x Token) bool {
+	for _, w := range []string{"return", "yield", "in", "of", "else", "and", "or", "not", "await", "case", "echo", "print", "is"} {
+		if x.word(w) {
+			return true
+		}
+	}
+	return false
 }
 
 type composer struct {
