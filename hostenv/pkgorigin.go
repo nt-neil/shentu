@@ -275,6 +275,8 @@ func rpmOrigins(ctx context.Context, src Source, items []Package, osID string) (
 		return []string{"rpm vendors (" + string(Classify(err)) + ")"}
 	case res.ExitCode != 0 && !cut:
 		return []string{"rpm vendors (exit " + strconv.Itoa(res.ExitCode) + ")"}
+	case !cut && RpmQFFailed(res) != "":
+		return []string{"rpm vendors (no answer)"}
 	}
 	vendor := map[string]string{}
 	for _, l := range strings.Split(string(res.Stdout), "\n") {

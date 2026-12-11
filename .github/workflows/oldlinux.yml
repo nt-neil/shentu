@@ -1,6 +1,7 @@
 name: oldlinux
 
-# Debian 11, Ubuntu 20.04, Rocky Linux 8 and AlmaLinux 8 in containers on
+# Debian 11, Ubuntu 20.04, Rocky Linux 8 and AlmaLinux 8 (and RHEL 8, 9: the
+# rhel job) in containers on
 # GitHub's runners (official images, pinned by digest): the release
 # packages install, the units pass systemd-analyze, block_ip's nft commands
 # work with that nft, and hostfacts records a fixture of each (uploaded for
@@ -53,6 +54,87 @@ jobs:
           name: oldlinux-bin
           path: out/
           retention-days: 1
+
+  # Red Hat Enterprise Linux 8 and 9 (UBI, Red Hat's freely redistributable
+  # images): package_vulns against OSV itself, with nodejs from a module
+  # stream, and a hostfacts fixture of each (uploaded for review, not
+  # committed automatically).
+  rhel:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ubi9
+            image: registry.access.redhat.com/ubi9/ubi@sha256:b53a088876cc7b894a4facb45f9e9833bd13f33c017208932ad24d263314c7b9 # ubi9/ubi
+            eco: "Red Hat:enterprise_linux:9::baseos"
+          - name: ubi8
+            image: registry.access.redhat.com/ubi8/ubi@sha256:97884199d05727fd9d36ce51885a80a2f96a4184b45045be9f44d244b90af1d9 # ubi8/ubi
+            eco: "Red Hat:enterprise_linux:8::baseos"
+    container:
+      image: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: nodejs from a module stream (UBI's repositories)
+        run: |
+          dnf module enable -y -q nodejs:20 > /dev/null
+          dnf install -y -q nodejs > /dev/null
+          rpm -q --qf '%{NAME} %{VERSION}-%{RELEASE} %{MODULARITYLABEL}\n' nodejs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: package_vulns against OSV
+        run: |
+          chmod +x bin/tools.test bin/hostfacts
+          SHENTU_LIVE_OSV=1 ./bin/tools.test -test.v -test.count=1 -test.run '^TestPackageVulnsLiveRHEL$'
+      - name: hostfacts fixture and the feed
+        run: |
+          ./bin/hostfacts -record fixture > /dev/null
+          ./bin/hostfacts -replay fixture > replayed.json
+          grep -qF '"${{ matrix.eco }}"' replayed.json || { echo "FAIL: feed is not ${{ matrix.eco }}"; grep -n '"feed"' -A6 replayed.json; exit 1; }
+          grep -q '"module": "nodejs:20"' replayed.json || { echo "FAIL: nodejs's module stream not recorded"; exit 1; }
+          if grep -n '"modules_unread"' replayed.json; then echo "FAIL: module streams not read"; exit 1; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: hostfacts-fixture-${{ matrix.name }}
+          path: |
+            fixture/
+            replayed.json
+          retention-days: 1
+
+  # openSUSE Leap 15.6's rpm is 4.14.3, without tags newer rpms have (an
+  # unknown one prints nothing and exits 0): the source query read for real.
+  leap:
+    needs: build
+    runs-on: ubuntu-latest
+    container:
+      image: opensuse/leap@sha256:79be7751205ea84559990fb76b1bec71e38d6fad41c70a4f6c921b803b58f421 # opensuse/leap:15.6
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The image's own packages (no zypper: its mirrors time out from runners);
+      # libz1 and others are built from a source of another name.
+      - name: rpm and the image's packages
+        run: |
+          rpm -qf --qf '%{NAME} %{VERSION}\n' /usr/bin/rpm
+          rpm -q --qf '%{NAME} %{SOURCERPM}\n' libz1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: hostfacts reads the source packages
+        run: |
+          chmod +x bin/hostfacts
+          ./bin/hostfacts -record fixture > /dev/null
+          ./bin/hostfacts -replay fixture > replayed.json
+          grep -q '"src_rpm": "zlib"' replayed.json || { echo "FAIL: no source package read"; grep -n '"src_rpm' replayed.json | head; exit 1; }
+          if grep -n '"src_rpm_unread"' replayed.json; then echo "FAIL: source packages not read"; exit 1; fi
 
   distro:
     needs: build
