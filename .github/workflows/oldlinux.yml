@@ -121,7 +121,9 @@ jobs:
       # The image's own packages (no zypper: its mirrors time out from runners);
       # libz1 and others are built from a source of another name.
       - name: rpm and the image's packages
-        run: rpm -q --qf '%{NAME} %{SOURCERPM}\n' rpm libz1
+        run: |
+          rpm -qf --qf '%{NAME} %{VERSION}\n' /usr/bin/rpm
+          rpm -q --qf '%{NAME} %{SOURCERPM}\n' libz1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: oldlinux-bin
