@@ -100,6 +100,9 @@ jobs:
       - name: the node found, live (the recording hides paths under /home)
         run: |
           chmod +x bin/tools.test bin/hostfacts
+          if [ ! -e /etc/ssl/certs/ca-certificates.crt ]; then # the slim image has no CA bundle; a server has
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates > /dev/null
+          fi
           V='${{ matrix.versions }}'
           [ -n "$V" ] || V=$(/usr/local/bin/node --version | tr -d v) # the image's own (node:20 moves)
           SHENTU_LIVE_NODE=$V ./bin/tools.test -test.v -test.count=1 -test.run '^TestNodeLive$'
