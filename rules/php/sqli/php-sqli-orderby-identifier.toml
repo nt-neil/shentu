@@ -16,7 +16,9 @@ sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "get_query_var(", "->get_
            "->getRequest()->get(", "->getRequest()->post(", "->getRequest()->getParam(", "$request->post(", "$request->getQueryParam(", "$request->getBodyParam(",
            "$this->input->get(", "$this->input->post(", "$this->input->get_post(", "$this->input->cookie(", "$this->request->getGet(", "$this->request->getPost(",
            "$this->request->getVar(", "$this->request->getJSON(", "$request->query(", "$request->all(", "$request->string(", "request()->input(", "Request::input(", "Request::query(", "Request::get(", "filter_input(", "->filterInput(", "->filter_input(",
-           "$request->getContent(", "$request->toArray("]
+           "$request->getContent(", "$request->toArray(",
+           # CakePHP 4/5 ServerRequest readers, through $this->request or $this->getRequest()
+           "->getRequest()->getQuery(", "->request->getQueryParams(", "->getRequest()->getQueryParams(", "->request->getData(", "->getRequest()->getData(", "->request->getParsedBody(", "->getRequest()->getParsedBody(", "->request->getCookie(", "->getRequest()->getCookie(", "->request->getCookieParams(", "->getRequest()->getCookieParams(", "->request->getHeader(", "->getRequest()->getHeader(", "->request->getHeaderLine(", "->getRequest()->getHeaderLine(", "->request->getHeaders(", "->getRequest()->getHeaders(", "->request->getUploadedFile(", "->getRequest()->getUploadedFile(", "->request->getUploadedFiles(", "->getRequest()->getUploadedFiles(", "->request->getBody(", "->getRequest()->getBody(", "->request->input(", "->getRequest()->input("]
 sinks = ["->orderByRaw(", "::orderByRaw(", "DB::raw", "->orderBy(", "::orderBy(", "ORDER BY"]
 # DB::raw(...) inside one of laravel-raw's calls (DB::select(DB::raw("... WHERE
 # id = $id"))) is laravel-raw's: both read the same call (yields.go).
@@ -31,6 +33,14 @@ text = ["ORDER BY"]
 [[args]]
 sinks = ["->orderBy(", "::orderBy("]
 keys = true
+
+# CakePHP getParam(): 'controller', 'action', 'plugin', 'prefix', '_ext' and '_matchedRoute'
+# must name what exists; every other name ('pass', a route element such as 'slug') is input. $this->request->getParam(
+# is also Yii's and Zend's, any request parameter, so it stays whole here.
+[[source_args]]
+sources = ["->getRequest()->getParam("]
+arg = 1
+values = ["*", "?", "!controller", "!action", "!plugin", "!prefix", "!_ext", "!_matchedRoute"]
 
 [[samples]]
 kind = "vulnerable"
@@ -220,5 +230,53 @@ public function list(Request $request): JsonResponse {
     $p = $request->toArray();
     $rows = $this->db->query("SELECT id, word FROM faq_stopwords ORDER BY " . $p['sort']);
     return $this->json($rows);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "CakePHP: the query string, merged over defaults, gives the sort column and direction"
+code = '''
+<?php
+class ArticlesController extends AppController
+{
+    public function index()
+    {
+        $options = array_merge(['sort' => 'created', 'direction' => 'DESC'], $this->getRequest()->getQueryParams());
+        $query = $this->fetchTable('Articles')->find()->orderBy($options['sort'] . ' ' . $options['direction']);
+        $this->set('articles', $this->paginate($query));
+    }
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "CakePHP: a posted field written into ORDER BY"
+code = '''
+<?php
+class ReportsController extends AppController
+{
+    public function export()
+    {
+        $column = $this->request->getData('order');
+        $rows = $this->fetchTable('Reports')->getConnection()->execute('SELECT id, total FROM reports ORDER BY ' . $column)->fetchAll();
+        $this->set(compact('rows'));
+    }
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "CakePHP: the query value only picks between fixed columns"
+code = '''
+<?php
+class ArticlesController extends AppController
+{
+    public function index()
+    {
+        $sort = $this->getRequest()->getQuery('sort') === 'title' ? 'title' : 'created';
+        $query = $this->fetchTable('Articles')->find()->orderBy($sort . ' DESC');
+        $this->set('articles', $this->paginate($query));
+    }
 }
 '''

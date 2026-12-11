@@ -3057,6 +3057,16 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 				return false // { status: 302 } without the key: not this sink
 			}
 		}
+		if cond != nil && len(cond.hostKeys) > 0 {
+			if vals, ok := hostKeyValues(arg, cond.hostKeys); ok {
+				for _, v := range vals {
+					if hit(a.argVal(st, v, whole)) {
+						return true
+					}
+				}
+				return false // ['action' => 'edit', $id]: a URL on this site
+			}
+		}
 		if cond != nil && cond.keys {
 			if keys, ok := literalKeys(arg, a.php); ok {
 				for _, k := range keys {
