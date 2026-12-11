@@ -637,6 +637,11 @@ Chinese for the zh-TW pages; keep the two in step.
   CVE-2025-62595 (koa: `ctx.back()` redirected to a Referer starting with `/`, as `//other.example`
   does) is now reported at that line. Known issue: the fixed release is still reported, since a
   comparison of the parsed URL's host with the request's host is not read as a check.
+- Fewer false positives from six PHP rules: `sanitize_key()` is now a sanitizer of
+  `php-path-traversal-file-include`, `-file-read`, `-file-write`, `-wp-filesystem`,
+  `php-deserialization-phar-wrapper` and `php-deserialization-wp-maybe-unserialize`. It keeps only
+  lowercase letters, digits, `_` and `-`, so no `/`, `.`, `:` or serialized data is left. The SSRF
+  rules do not take it: a name like `localhost` passes it unchanged.
 - Attack detection has signatures for CVE-2026-142748 (MSRC: .NET Framework remote code execution,
   CVSS 9.8, no account needed; listed as not exploited and not publicly disclosed). The request is one
   GET whose URL carries it all; IIS's W3C log keeps three-dot segments (`/.../`), U+2028 and, with a

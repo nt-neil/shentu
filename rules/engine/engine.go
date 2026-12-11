@@ -372,6 +372,8 @@ func compileRule(r rules.Rule) (*crule, error) {
 			return nil, fmt.Errorf("args: not_array needs arg or name")
 		case a.NamedAll && a.Arg == nil && a.Name == "":
 			return nil, fmt.Errorf("args: named_all needs arg or name")
+		case a.NamedAll && r.Lang != "php":
+			return nil, fmt.Errorf("args: named_all: PHP rules only")
 		}
 		for _, ct := range a.UnlessContentType {
 			ac.unlessCT = append(ac.unlessCT, strings.ToLower(ct))

@@ -8,7 +8,7 @@ title = "maybe_unserialize() on data the client sends"
 frameworks = ["wordpress"]
 sources = ["$_GET", "$_FILES", "$request['", "shortcode_atts(", "$atts[", "$_POST", "$_REQUEST", "$_COOKIE", "$_SERVER['HTTP_", "php://input", "->get_param(", "->get_body(", "->get_json_params(", "->get_body_params(", "filter_input(", "->filterInput(", "->filter_input("]
 sinks = ["maybe_unserialize("]
-sanitizers = ["is_serialized_string("]   # a check: a serialized string unserializes to a string, never an object
+sanitizers = ["is_serialized_string(", "sanitize_key("]   # a check: a serialized string unserializes to a string, never an object; sanitize_key keeps only a-z 0-9 _ -, so no : { ; of serialized data (before apply_filters('sanitize_key'), which a site filter can change)
 text = ["php://input"]
 fix = "maybe_unserialize() calls unserialize() on any string that looks serialized, so a client can send objects: exchange data with json_encode()/json_decode() instead."
 refs = ["CVE-2024-3070", "CVE-2026-104764"]
@@ -65,3 +65,15 @@ add_action('wp_ajax_save_form', function () {
 sources = ["filter_input(", "->filterInput(", "->filter_input("]
 arg = 1
 values = ["INPUT_GET", "INPUT_POST", "INPUT_COOKIE"]
+
+[[samples]]
+kind = "safe"
+note = "sanitize_key keeps only a-z, 0-9, _ and -: no / . or : is left (its result then passes apply_filters('sanitize_key'); a site filter that puts such characters back is not read)"
+code = '''
+<?php
+function load_part()
+{
+    $name = sanitize_key($_GET['part']);
+    return maybe_unserialize($name);
+}
+'''
