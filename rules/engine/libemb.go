@@ -1,6 +1,10 @@
 package engine
 
-import "strings"
+import (
+	"maps"
+	"slices"
+	"strings"
+)
 
 // Library mode reports input only where it is embedded in a larger string
 // (analysis.hits). A helper's summary says its result embeds a parameter only
@@ -37,11 +41,11 @@ func (a *analysis) libComposed(fi *fnInfo) (composed, flat map[string]bool) {
 			assigned[t[0].Text] = append(assigned[t[0].Text], rhs)
 		}
 	})
-	for l, vs := range assigned {
+	for _, l := range slices.Sorted(maps.Keys(assigned)) { // in name order: $y = $x after $x = $p comes out the same every time
 		if _, isP := of[l]; isP {
 			continue
 		}
-		for _, rhs := range vs {
+		for _, rhs := range assigned[l] {
 			if len(rhs) == 1 && of[rhs[0].Text] != "" && a.isParam(rhs, 0, of) {
 				of[l] = of[rhs[0].Text] // $x = $p
 			}
