@@ -1540,6 +1540,11 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 		return
 	}
 	read := paramsRead(fi)
+	lib := a.sc != nil && a.sc.lib
+	var composed map[string]bool
+	if lib {
+		composed = a.libComposed(fi)
+	}
 	var none *summRun // the run with no parameter given input
 	for i := 0; i < n && !a.b.hit; i++ {
 		if fi.params[i] == "" {
@@ -1608,8 +1613,8 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 			if r.ret.weak {
 				s.retWeak |= 1 << i
 			}
-			if r.ret.emb {
-				s.retEmb |= 1 << i
+			if r.ret.emb && (!lib || composed[fi.params[i]]) {
+				s.retEmb |= 1 << i // library mode: only a return that builds it into a string (libemb.go)
 			}
 		}
 	}

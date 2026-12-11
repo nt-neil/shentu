@@ -1,0 +1,342 @@
+package engine
+
+import "strings"
+
+// Library mode reports input only where it is embedded in a larger string
+// (analysis.hits). A helper's summary says its result embeds a parameter only
+// when one of its returns builds that parameter into a string itself:
+// concatenation, interpolation, sprintf or format, join or implode, with the
+// parameter as an operand as it is (an element or property of it counts; a
+// call made on it or around it does not), or a local the function sets that
+// way and returns. A helper that looks something up from its parameter,
+// escapes or quotes it, or returns an object or a tuple built from it may
+// still carry the input, but not as text embedded in a string.
+
+// libComposed returns the parameters of fi that a return builds into a string.
+func (a *analysis) libComposed(fi *fnInfo) map[string]bool {
+	of := map[string]string{} // a parameter, or a local set to one as it is: the parameter
+	for _, p := range fi.params {
+		if p != "" {
+			of[p] = p
+		}
+	}
+	assigned := map[string][][]Token{} // a local's assigned values
+	var rets [][]Token
+	ownStmts(fi.f.body, 0, func(t []Token) {
+		if len(t) > 1 && t[0].word("return") {
+			rets = append(rets, trimSemi(t[1:]))
+			return
+		}
+		if len(t) > 2 && (t[0].Kind == Var || t[0].Kind == Ident) && (t[1].op("=") || a.php && t[1].op(".=")) {
+			rhs := trimSemi(t[2:])
+			if t[1].op(".=") {
+				// $s .= $p: the parameter joins the string
+				rhs = append([]Token{{Kind: Str}, {Kind: Op, Text: "."}}, rhs...)
+			}
+			assigned[t[0].Text] = append(assigned[t[0].Text], rhs)
+		}
+	})
+	for l, vs := range assigned {
+		if _, isP := of[l]; isP {
+			continue
+		}
+		for _, rhs := range vs {
+			if len(rhs) == 1 && of[rhs[0].Text] != "" && a.isParam(rhs, 0, of) {
+				of[l] = of[rhs[0].Text] // $x = $p
+			}
+		}
+	}
+	c := &composer{a: a, of: of, assigned: assigned, out: map[string]bool{}}
+	for _, e := range rets {
+		c.in(e, 0)
+	}
+	return c.out
+}
+
+type composer struct {
+	a        *analysis
+	of       map[string]string
+	assigned map[string][][]Token
+	out      map[string]bool
+}
+
+func trimSemi(e []Token) []Token {
+	if n := len(e); n > 0 && e[n-1].op(";") {
+		return e[:n-1]
+	}
+	return e
+}
+
+// in adds the parameters that e builds into a string directly; depth 0 is a
+// return, 1 the value of a local it returns or joins.
+func (c *composer) in(e []Token, depth int) {
+	a := c.a
+	if depth == 0 && len(e) == 1 && (e[0].Kind == Var || e[0].Kind == Ident) && c.of[e[0].Text] == "" {
+		for _, rhs := range c.assigned[e[0].Text] {
+			c.in(rhs, 1) // $sql = "..." . $p; return $sql;
+		}
+	}
+	for k, x := range e {
+		for _, p := range x.Parts {
+			// "...$p...", f"...{p}...", `...${p}...`: the whole interpolation is the parameter
+			if len(p.Toks) > 0 && a.isParam(p.Toks, 0, c.of) {
+				if end, ok := a.operandEnd(p.Toks, 0); ok && end == len(p.Toks) {
+					c.out[c.of[p.Toks[0].Text]] = true
+				}
+			}
+		}
+		if x.Kind != Var && x.Kind != Ident || k > 0 && (memberOp(a.php, e[k-1]) || e[k-1].op(".") && !a.php) {
+			continue
+		}
+		end, ok := a.operandEnd(e, k)
+		if !ok {
+			continue
+		}
+		if p := c.of[x.Text]; p != "" && a.isParam(e, k, c.of) {
+			if a.joinedHere(e, k, end) || a.inJoinedArray(e, k, end) || c.forwarded(e, k, end) {
+				c.out[p] = true
+			}
+			continue
+		}
+		if depth == 0 && end == k+1 && a.joinedHere(e, k, end) {
+			// implode(' ', $parts): a local array that holds a parameter as an element
+			for _, rhs := range c.assigned[x.Text] {
+				for j := range rhs {
+					if p := c.of[rhs[j].Text]; p != "" && a.isParam(rhs, j, c.of) {
+						if end2, ok := a.operandEnd(rhs, j); ok && a.arrayElem(rhs, j, end2) {
+							c.out[p] = true
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// arrayElem reports whether e[k:end] is a whole element of an array literal.
+func (a *analysis) arrayElem(e []Token, k, end int) bool {
+	o := openAround(e, k)
+	if o < 0 {
+		return false
+	}
+	left, right := e[k-1], Token{}
+	if end < len(e) {
+		right = e[end]
+	}
+	if !(left.op("[") || left.op("(") || left.op(",")) || !(right.op("]") || right.op(")") || right.op(",")) {
+		return false
+	}
+	return e[o].op("[") || a.php && e[o].op("(") && o > 0 && e[o-1].Kind == Ident && strings.EqualFold(e[o-1].Text, "array")
+}
+
+// inJoinedArray reports whether e[k:end] is an element of an array literal
+// that implode or join joins: implode(' AND ', [$id, 'a = 1']).
+func (a *analysis) inJoinedArray(e []Token, k, end int) bool {
+	if !a.arrayElem(e, k, end) {
+		return false
+	}
+	o := openAround(e, k)
+	if e[o].op("(") { // array(...)
+		o--
+	}
+	c := closeOf(e, o+boolInt(e[o].Kind == Ident))
+	return a.joinedHere(e, o, c+1)
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// forwarded reports whether e[k:end] is a whole argument of a call to a function
+// whose summary says its result builds that argument into a string.
+func (c *composer) forwarded(e []Token, k, end int) bool {
+	a := c.a
+	if k == 0 || !(e[k-1].op("(") || e[k-1].op(",")) || end >= len(e) || !(e[end].op(")") || e[end].op(",")) {
+		return false
+	}
+	o := openAround(e, k)
+	if o < 1 || !e[o].op("(") || e[o-1].Kind != Ident {
+		return false
+	}
+	s := a.callSummary(e, o-1, a.calleeKey(e, o-1))
+	if s == nil {
+		return false
+	}
+	pos := argPos(e, o, k)
+	idx := a.argIndex(s, callArgs(e, o))
+	return pos < len(idx) && idx[pos] >= 0 && s.retEmb&(1<<idx[pos]) != 0
+}
+
+// ownStmts calls f on each statement of the body, its nested blocks included,
+// but not the bodies of the functions it declares.
+func ownStmts(ss []*stmt, depth int, f func([]Token)) {
+	if depth > maxNest {
+		return
+	}
+	for _, s := range ss {
+		f(s.toks)
+		ownStmts(s.body, depth+1, f)
+		ownStmts(s.els, depth+1, f)
+		ownStmts(s.orelse, depth+1, f)
+		for _, h := range s.handlers {
+			ownStmts(h, depth+1, f)
+		}
+		for _, c := range s.cases {
+			ownStmts(c, depth+1, f)
+		}
+	}
+}
+
+// isParam reports whether e[k] names a parameter (not a property of the same name).
+func (a *analysis) isParam(e []Token, k int, of map[string]string) bool {
+	x := e[k]
+	if a.php {
+		if x.Kind != Var || of[x.Text] == "" {
+			return false
+		}
+	} else if x.Kind != Ident || of[x.Text] == "" {
+		return false
+	}
+	return k == 0 || !memberOp(a.php, e[k-1]) && !(e[k-1].op(".") && !a.php)
+}
+
+// operandEnd returns the end of the operand that starts with the parameter at
+// e[k]: its elements and properties are part of it ($p['a'], $p->a, p.a, p[0]).
+// A call on it ends it as not an operand as it is (p.strip(), $p->esc()),
+// except a JavaScript or Python chain that ends in .join(...), which does
+// build a string from it.
+func (a *analysis) operandEnd(e []Token, k int) (int, bool) {
+	j := k + 1
+	for j < len(e) {
+		switch {
+		case e[j].op("["):
+			j = closeOf(e, j) + 1
+		case j+1 < len(e) && e[j+1].Kind == Ident && (memberOp(a.php, e[j]) || !a.php && e[j].op(".")):
+			if j+2 < len(e) && e[j+2].op("(") {
+				if a.php {
+					return 0, false
+				}
+				c := closeOf(e, j+2)
+				if e[j+1].Text == "join" {
+					return c + 1, true // p.map(...).join(', ')
+				}
+				j = c + 1
+				continue
+			}
+			j += 2
+		default:
+			if j > k+1 && !a.php && e[j-1].op(")") {
+				return 0, false // p.strip(): a call made on it, not followed by join
+			}
+			return j, true
+		}
+	}
+	if j > k+1 && !a.php && e[j-1].op(")") {
+		return 0, false
+	}
+	return j, true
+}
+
+// joinedHere reports whether the operand e[k:end] is built into a string where
+// it stands: next to a concatenation, as a value of sprintf, format or %, or as
+// what implode or join join. The format string itself is not such a value.
+func (a *analysis) joinedHere(e []Token, k, end int) bool {
+	if end > k+1 && !a.php && e[end-1].op(")") {
+		return true // the .join(...) chain of operandEnd
+	}
+	var left, right Token
+	if k > 0 {
+		left = e[k-1]
+	}
+	if end < len(e) {
+		right = e[end]
+	}
+	if a.php {
+		if left.op(".") || right.op(".") {
+			return true
+		}
+	} else if (left.op("+") || right.op("+")) && hasTopStr(e) {
+		return true
+	}
+	if a.py && left.op("%") && k >= 2 && e[k-2].Kind == Str {
+		return true // "..." % p
+	}
+	// A whole argument of a call: which call, and which argument.
+	if !(left.op("(") || left.op(",")) || !(right.op(")") || right.op(",")) {
+		return false
+	}
+	o := openAround(e, k)
+	if o < 1 {
+		return false
+	}
+	idx := argPos(e, o, k)
+	name := e[o-1]
+	switch {
+	case a.py && name.op("%") || a.py && o >= 2 && e[o-1].op("%"):
+		return o >= 2 && e[o-2].Kind == Str // "..." % (a, p)
+	case name.Kind != Ident:
+		return false
+	}
+	method := o >= 2 && (memberOp(a.php, e[o-2]) || !a.php && e[o-2].op("."))
+	switch n := name.Text; {
+	case a.php && !method && (n == "sprintf" || n == "vsprintf"):
+		return idx >= 1
+	case a.php && !method && (n == "implode" || n == "join"):
+		return true
+	case !a.php && method && (n == "format" || n == "join"):
+		return true // "...{}".format(p), ", ".join(p)
+	}
+	return false
+}
+
+// openAround returns the index of the bracket that encloses e[k], or -1.
+func openAround(e []Token, k int) int {
+	depth := 0
+	for j := k - 1; j >= 0; j-- {
+		switch {
+		case isClose(e[j]):
+			depth++
+		case isOpen(e[j]):
+			if depth == 0 {
+				return j
+			}
+			depth--
+		}
+	}
+	return -1
+}
+
+// hasTopStr reports whether e has a string literal outside any bracket.
+func hasTopStr(e []Token) bool {
+	depth := 0
+	for _, x := range e {
+		switch {
+		case isOpen(x):
+			depth++
+		case isClose(x):
+			depth--
+		case depth == 0 && x.Kind == Str:
+			return true
+		}
+	}
+	return false
+}
+
+// argPos returns which argument of the call opened at e[open] holds e[pos].
+func argPos(e []Token, open, pos int) int {
+	n, depth := 0, 0
+	for k := open + 1; k < pos && k < len(e); k++ {
+		switch {
+		case isOpen(e[k]):
+			depth++
+		case isClose(e[k]):
+			depth--
+		case depth == 0 && e[k].op(","):
+			n++
+		}
+	}
+	return n
+}
