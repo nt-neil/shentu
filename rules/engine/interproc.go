@@ -1537,15 +1537,25 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 			s.checks |= 1 << i
 		}
 	}
+	lib := a.sc != nil && a.sc.lib
+	var composed, flat map[string]bool
+	if lib {
+		var nested map[string]bool
+		composed, flat, nested = a.libComposed(fi)
+		for i, p := range fi.params {
+			if i < maxSumParams && nested[p] {
+				// A function declared in it names the parameter: the runs do not
+				// follow it there, so its result is what the default for a function
+				// without a summary makes it (the argument, weak).
+				s.ret |= 1 << i
+				s.retWeak |= 1 << i
+			}
+		}
+	}
 	if len(all.lines) == 0 && !all.ret.taint && len(all.checks) == 0 && len(all.pcall) == 0 {
 		return
 	}
 	read := paramsRead(fi)
-	lib := a.sc != nil && a.sc.lib
-	var composed, flat map[string]bool
-	if lib {
-		composed, flat = a.libComposed(fi)
-	}
 	var none *summRun // the run with no parameter given input
 	for i := 0; i < n && !a.b.hit; i++ {
 		if fi.params[i] == "" {

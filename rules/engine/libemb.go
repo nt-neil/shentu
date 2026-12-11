@@ -17,8 +17,9 @@ import (
 // still carry the input, but not as text embedded in a string.
 
 // libComposed returns the parameters of fi that a return builds into a string,
-// and those the function uses only to look something up (libFlat).
-func (a *analysis) libComposed(fi *fnInfo) (composed, flat map[string]bool) {
+// those the function uses only to look something up, and those a function
+// declared in it names (libFlat).
+func (a *analysis) libComposed(fi *fnInfo) (composed, flat, nested map[string]bool) {
 	of := map[string]string{} // a parameter, or a local set to one as it is: the parameter
 	for _, p := range fi.params {
 		if p != "" {
@@ -55,19 +56,21 @@ func (a *analysis) libComposed(fi *fnInfo) (composed, flat map[string]bool) {
 	for _, e := range rets {
 		c.in(e, 0)
 	}
-	return c.out, a.libFlat(fi, of)
+	flat, nested = a.libFlat(fi, of)
+	return c.out, flat, nested
 }
 
 // libFlat returns the parameters that the body uses only to look something up:
-// as an index (m[p]), a keyword argument (get(id=p), f(id: $p)), an argument
-// of new, a dict key, or an argument a summarized callee does not give back as
-// it is (or looks up with itself). Any other use, anywhere in the body (a call
-// on it or around it, a cast, ??, ?:, a branch, a copy into an array or another
-// local), and the parameter is not flat: what the function returns may be the
-// argument's text, so the caller's string stays embedded (callVal). The heads
-// of if and while (without an assignment) and throw or raise give nothing back.
-func (a *analysis) libFlat(fi *fnInfo, of map[string]string) map[string]bool {
-	flat := map[string]bool{}
+// as an index (m[p]), an argument of new, a dict key, or an argument (by
+// position or by name) a summarized callee does not give back as it is (or
+// looks up with itself). Any other use, anywhere in the body (a call on it or
+// around it, a cast, ??, ?:, a branch, a copy into an array or another local, a
+// function or closure declared in it that names it), and the parameter is not
+// flat: what the function returns may be the argument's text, so the caller's
+// string stays embedded (callVal). The heads of if and while (without an
+// assignment) and throw or raise give nothing back.
+func (a *analysis) libFlat(fi *fnInfo, of map[string]string) (flat, nested map[string]bool) {
+	flat, nested = map[string]bool{}, map[string]bool{}
 	for _, p := range fi.params {
 		if p != "" {
 			flat[p] = true
@@ -85,7 +88,77 @@ func (a *analysis) libFlat(fi *fnInfo, of map[string]string) map[string]bool {
 		}
 		a.flatScan(t, of, flat)
 	})
-	return flat
+	nestedUses(fi.f.body, 0, of, nested)
+	for p := range nested {
+		flat[p] = false
+	}
+	return flat, nested
+}
+
+// nestedUses sets in out each parameter that a function declared in ss (a
+// closure, an arrow function, its use list, a nested def) names anywhere.
+func nestedUses(ss []*stmt, depth int, of map[string]string, out map[string]bool) {
+	if depth > maxNest {
+		return
+	}
+	for _, s := range ss {
+		fs := s.funcs
+		if s.fn != nil {
+			fs = append(slices.Clip(fs), s.fn)
+		}
+		for _, f := range fs {
+			namesIn(f.uses, of, out)
+			allStmts(f.body, depth+1, func(t []Token) { namesIn(t, of, out) })
+		}
+		nestedUses(s.body, depth+1, of, out)
+		nestedUses(s.els, depth+1, of, out)
+		nestedUses(s.orelse, depth+1, of, out)
+		for _, h := range s.handlers {
+			nestedUses(h, depth+1, of, out)
+		}
+		for _, c := range s.cases {
+			nestedUses(c, depth+1, of, out)
+		}
+	}
+}
+
+// allStmts calls f on each statement of ss, the bodies of the functions they
+// declare included.
+func allStmts(ss []*stmt, depth int, f func([]Token)) {
+	if depth > maxNest {
+		return
+	}
+	for _, s := range ss {
+		f(s.toks)
+		for _, g := range s.funcs {
+			f(g.uses)
+			allStmts(g.body, depth+1, f)
+		}
+		if s.fn != nil {
+			allStmts(s.fn.body, depth+1, f)
+		}
+		allStmts(s.body, depth+1, f)
+		allStmts(s.els, depth+1, f)
+		allStmts(s.orelse, depth+1, f)
+		for _, h := range s.handlers {
+			allStmts(h, depth+1, f)
+		}
+		for _, c := range s.cases {
+			allStmts(c, depth+1, f)
+		}
+	}
+}
+
+// namesIn sets in out each parameter t names, in its strings too.
+func namesIn(t []Token, of map[string]string, out map[string]bool) {
+	for _, x := range t {
+		for _, p := range x.Parts {
+			namesIn(p.Toks, of, out)
+		}
+		if p := of[x.Text]; p != "" && (x.Kind == Var || x.Kind == Ident) {
+			out[p] = true
+		}
+	}
 }
 
 func hasOp(t []Token, op string) bool {
@@ -128,10 +201,11 @@ func (a *analysis) lookupAt(e []Token, k int) bool {
 	if left.op("[") && right.op("]") && k >= 2 && (e[k-2].Kind == Var || e[k-2].Kind == Ident && !listWord(e[k-2]) || e[k-2].op("]")) {
 		return true // m[p]
 	}
-	whole := (left.op("(") || left.op(",")) && (right.op(")") || right.op(","))
-	if k >= 3 && (!a.php && left.op("=") || a.php && left.op(":")) && e[k-2].Kind == Ident && (e[k-3].op("(") || e[k-3].op(",")) && (right.op(")") || right.op(",")) {
-		return true // get(id=p), find(id: $p)
+	start := k // the argument's start: get(id=p) and find(id: $p) are arguments too, by name
+	if k >= 3 && (!a.php && left.op("=") || a.php && left.op(":")) && e[k-2].Kind == Ident && (e[k-3].op("(") || e[k-3].op(",")) {
+		start = k - 2
 	}
+	whole := start > 0 && (e[start-1].op("(") || e[start-1].op(",")) && (right.op(")") || right.op(","))
 	o := openAround(e, k)
 	if o < 0 {
 		return false
@@ -150,7 +224,7 @@ func (a *analysis) lookupAt(e []Token, k int) bool {
 		return false
 	}
 	idx := a.argIndex(s, callArgs(e, o))
-	pos := argPos(e, o, k)
+	pos := argPos(e, o, start)
 	if pos >= len(idx) || idx[pos] < 0 {
 		return pos < len(idx) && idx[pos] == noParam // an argument it takes no parameter for
 	}

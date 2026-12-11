@@ -48,6 +48,11 @@ func TestLibraryHelperEmbeds(t *testing.T) {
 		{"caller builds, helper returns it in a branch", B + "  private function h($s) { return is_string($s) ? $s : ''; }\n}\n", 3},
 		{"caller builds, helper returns another helper's argument as is", B + "  private function h($s) { return $this->g($s); }\n  private function g($s) { return $s; }\n}\n", 3},
 		{"caller builds, helper trims into a local", B + "  private function h($s) { $s = trim($s); return $s; }\n}\n", 3},
+		// An argument by name is looked up only if the callee says so; a nested function that names it may give it back (N-480-2, N-480-3).
+		{"caller builds, helper trims by name", B + "  private function h($s) { return trim(string: $s); }\n}\n", 3},
+		{"caller builds, helper replaces a prefix by name", B + "  private function h($s) { return str_replace(search: '#__', replace: 'p_', subject: $s); }\n}\n", 3},
+		{"caller builds, helper returns it from a closure", B + "  private function h($s) { $f = function() use ($s) { return $s; }; return $f(); }\n}\n", 3},
+		{"caller builds, helper returns it from an arrow function", B + "  private function h($s) { return (fn() => $s)(); }\n}\n", 3},
 		{"caller builds, helper looks it up", B + "  private function h($s) { return $this->map[$s]; }\n}\n", 0},
 	}
 	other := []struct {
@@ -69,6 +74,9 @@ func TestLibraryHelperEmbeds(t *testing.T) {
 		{"python caller builds, helper casts to str", "python", "def find(kind):\n    cursor.execute(h('SELECT * FROM t WHERE k = ' + kind))\n\ndef h(s):\n    return str(s)\n", 2},
 		{"js caller builds, helper trims", "js", "function template(v) {\n  return Function('obj', h('return ' + v))\n}\nfunction h(s) {\n  return s.trim()\n}\n", 2},
 		{"js caller builds, helper casts to String", "js", "function template(v) {\n  return Function('obj', h('return ' + v))\n}\nfunction h(s) {\n  return String(s)\n}\n", 2},
+		{"python caller builds, helper substitutes by name", "python", "import re\n\ndef find(kind):\n    cursor.execute(h('SELECT * FROM t WHERE k = ' + kind))\n\ndef h(s):\n    return re.sub(r'\\s+', ' ', string=s)\n", 4},
+		{"python caller builds, helper returns it from a nested def", "python", "def find(kind):\n    cursor.execute(h('SELECT * FROM t WHERE k = ' + kind))\n\ndef h(s):\n    def inner():\n        return s\n    return inner()\n", 2},
+		{"js caller builds, helper returns it from a nested function", "js", "function template(v) {\n  return Function('obj', h('return ' + v))\n}\nfunction h(s) {\n  function inner() { return s }\n  return inner()\n}\n", 2},
 		{"js helper calls a method on the argument", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  return 'return ' + v.trim()\n}\n", 0},
 	}
 	for _, c := range other {
