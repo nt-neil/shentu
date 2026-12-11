@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- Debian：`package_vulns` 會檢查 kernel 了。kernel 套件（`linux-image-amd64`）的原始碼套件是 `linux-signed-amd64`，但 Debian 在 OSV 的公告寫的是 `linux`，所以原本 kernel 一筆都對不到，也沒有任何提示。現在會用 `linux` 和 kernel 套件本身的版本查詢（例如 6.1.194-1，和 `linux` 的版本相同；簽章套件自己的版本是 6.1.194+1），對應規則是用 Debian 12 和 13 實際裝了 kernel 錄到的資料確認的。其他公告寫的是未簽章原始碼名稱的簽章套件（`grub-efi-amd64-signed`、`shim-signed`）會列在 `partial`。KEV 比對的 300 筆上限，現在只計算需要另外查 CVE 的公告；kernel 那些大量的 `DEBIAN-CVE-…` 本身就寫了 CVE，會全部比對。
 - Rocky Linux、openSUSE 和 SUSE：`package_vulns` 也會用每個套件的原始碼套件名稱（rpm 的 `SOURCERPM`）查詢，因為這些發行版在 OSV 的公告只寫原始碼套件名稱。原本如果主機只裝了子套件、沒有裝和原始碼同名的套件（例如裝了 `glibc-common` 或 `openssl-libs`，但沒有 `glibc` 或 `openssl`），那些子套件的漏洞會查不到。rpm 讀不出原始碼名稱時，結果會標成 partial 並說明。AlmaLinux 的公告會寫出每個套件，所以查法和原本相同。
 - 發行檔改用 Go 1.27.5 建置，修掉標準函式庫的 4 個漏洞：GO-2026-7052、GO-2026-7051、GO-2026-7049（net/http）和 GO-2026-7038（encoding/json）。
 - FreeBSD 和 OpenBSD：新增發行檔（`shentu_freebsd_amd64.tar.gz`、`shentu_freebsd_arm64.tar.gz`、`shentu_openbsd_amd64.tar.gz`、`shentu_openbsd_arm64.tar.gz`，和其他發行檔一起列在 `checksums.txt`），`install.sh` 也能在這兩個系統上安裝：`shentu` 放在只有 root 能改的 `/usr/local/shentu/bin`（`shentu service` 只從這裡執行），並在 `/usr/local/bin` 建一個連結；設定放在 `/etc/shentu`（升級時保留），狀態放在 `/var/lib/shentu`。從發行頁面用管線執行時，`install.sh` 用系統內建的 `fetch`（FreeBSD）或 `ftp`（OpenBSD）下載，並用 `sha256` 檢查檔案。巡邏和 bot 由 `shentu service install`（以及 `--bot`、`--pf`）安裝，FreeBSD 用 sudo、OpenBSD 用 doas 執行。Linux 和 macOS 上的 `install.sh` 和原本相同。
