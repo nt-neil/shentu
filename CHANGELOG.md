@@ -29,6 +29,14 @@ Chinese for the zh-TW pages; keep the two in step.
   (it said only that exploit code is public), and `msrc_vulns`'s `role_cves` entry has
   `actively_exploited` (and `known_ransomware`). Before, the KEV check read only the operating
   system's missing fixes, which never include a .NET Framework one.
+- Debian: `package_vulns` checks the kernel. Its image (`linux-image-amd64`) is built from the source
+  package `linux-signed-amd64`, while Debian's advisories in OSV name the source `linux`: the kernel
+  matched nothing, and nothing said so. It is now looked up as `linux` at the image's own version
+  (6.1.194-1, which is `linux`'s; the signing package's is 6.1.194+1), as recorded on Debian 12
+  and 13 with the kernel installed. Other signed packages whose advisories name their unsigned source
+  (`grub-efi-amd64-signed`, `shim-signed`) are named in `partial`. The KEV check's cap of 300 now
+  counts only the advisories whose CVEs have to be looked up: the kernel's hundreds of
+  `DEBIAN-CVE-…` name theirs and are all checked.
 - Rocky Linux, openSUSE and SUSE: `package_vulns` also looks each package up by its source package's
   name (rpm's `SOURCERPM`), as these distributions' advisories in OSV name only that. Before, a
   package installed without the one of its source's name (`glibc-common` or `openssl-libs` without

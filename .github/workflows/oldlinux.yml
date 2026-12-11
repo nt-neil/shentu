@@ -55,6 +55,56 @@ jobs:
           path: out/
           retention-days: 1
 
+  # Debian's kernel: the image package's source is linux-signed-<arch>,
+  # while OSV's Debian advisories name the source "linux". The kernel
+  # installed as an admin would (linux-image-amd64), looked up against OSV,
+  # and what dpkg says of it recorded.
+  debkernel:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: debian12
+            image: debian@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 # debian:12
+          - name: debian13
+            image: debian@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 # debian:13
+    container:
+      image: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: the kernel package
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends linux-image-amd64 ca-certificates > /dev/null # the slim image has no CA bundle; a server has
+          dpkg-query -W -f '${Package}\t${Version}\t${source:Package}\t${source:Version}\t${Status}\n' 'linux-*'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: package_vulns finds the kernel's advisories (OSV, linux)
+        run: |
+          chmod +x bin/tools.test bin/hostfacts
+          SHENTU_LIVE_OSV=1 ./bin/tools.test -test.v -test.count=1 -test.run '^TestPackageVulnsLiveDebianKernel$'
+      - name: hostfacts fixture
+        run: |
+          ./bin/hostfacts -record fixture > /dev/null
+          ./bin/hostfacts -replay fixture > replayed.json
+          grep -n '"linux-' replayed.json | head -20
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: hostfacts-fixture-${{ matrix.name }}-kernel
+          path: |
+            fixture/
+            replayed.json
+          retention-days: 3
+
   # Red Hat Enterprise Linux 8 and 9 (UBI, Red Hat's freely redistributable
   # images): package_vulns against OSV itself, with nodejs from a module
   # stream, and a hostfacts fixture of each (uploaded for review, not

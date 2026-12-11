@@ -99,6 +99,10 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		return nil, nil, err
 	}
 	items := set.Items
+	var signedUnread []string
+	if feed.Kind == "osv" && slices.ContainsFunc(feed.Ecosystems, func(e string) bool { return strings.HasPrefix(e, "Debian:") }) {
+		items, signedUnread = debianSigned(items)
+	}
 	pkgs, installedN, srcQ, srcUnsure := pkgsOf(items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems))
 	if len(pkgs) == 0 { // a package list that parsed to nothing is not "no vulnerabilities"
 		return nil, nil, fmt.Errorf("cannot tell: no installed packages were read from the %s package list", eco)
@@ -284,6 +288,9 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			listed, more = listed[:maxSrcUnsure], fmt.Sprintf(", and %d more", len(srcUnsure)-maxSrcUnsure)
 		}
 		partial = strings.TrimPrefix(partial+"; not looked up by source package, its epoch not told (no installed package of it at its version-release, or several epochs): "+strings.Join(listed, ", ")+more, "; ")
+	}
+	if len(signedUnread) > 0 {
+		partial = strings.TrimPrefix(partial+"; not checked, Debian's advisories naming the unsigned source package (not looked up from the signed one): "+strings.Join(signedUnread, ", "), "; ")
 	}
 	if setPartial != "" { // the package list was read in part: those packages are not checked either
 		partial = strings.TrimPrefix(partial+"; package list: "+setPartial, "; ")
@@ -769,10 +776,22 @@ func matchKEV(kev map[string]kevEntry, ids []string, cves func(id string) ([]str
 	var out []Exploit
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 8)
-	if len(ids) > 300 { // past the cap, not looked up: said, never taken as "not exploited"
-		unchecked = len(ids) - 300
-		ids = ids[:300]
+	// The cap is on IDs whose CVEs are looked up (a DSA, a USN); one naming
+	// its CVE (DEBIAN-CVE-…, Linux's hundreds) costs no lookup. Past the cap,
+	// not looked up: said, never taken as "not exploited".
+	var direct, lookups []string
+	for _, id := range ids {
+		if cveRe.MatchString(id) {
+			direct = append(direct, id)
+		} else {
+			lookups = append(lookups, id)
+		}
 	}
+	if len(lookups) > 300 {
+		unchecked = len(lookups) - 300
+		lookups = lookups[:300]
+	}
+	ids = append(direct, lookups...)
 	for _, id := range ids {
 		wg.Add(1)
 		go func(id string) {
@@ -894,6 +913,31 @@ func installedPackages(ctx context.Context) (string, hostenv.PatchFeed, []pkg, e
 // first three); one the same as an installed package's (name and version)
 // is not added. unsure names the sources not looked up: no package
 // of theirs at their version-release, or several epochs.
+// debianKernelVersion is the form of the linux source's version (6.1.194-1,
+// 6.12.12-1~bpo12+1), which Debian gives the signed kernel images too.
+var debianKernelVersion = regexp.MustCompile(`^\d+\.\d+(\.\d+)?-\d+[0-9A-Za-z.+~]*$`)
+
+// debianSigned is items with a signed kernel image (source linux-signed-
+// <arch>) looked up as the linux source, whose name Debian's advisories in
+// OSV give: the image's own version is linux's (6.1.194-1; its source's,
+// 6.1.194+1, is the signing package's). unread names the packages of a
+// signed source not looked up: another signed source (grub, shim, fwupd),
+// whose version is not its unsigned source's, or a kernel image whose
+// version is not of linux's form.
+func debianSigned(items []hostenv.Package) (out []hostenv.Package, unread []string) {
+	out = make([]hostenv.Package, len(items))
+	copy(out, items)
+	for i, p := range out {
+		switch {
+		case strings.HasPrefix(p.Source, "linux-signed-") && debianKernelVersion.MatchString(p.Version):
+			out[i].Source = "linux"
+		case strings.HasPrefix(p.Source, "linux-signed-") || strings.HasSuffix(p.Source, "-signed"):
+			unread = append(unread, p.Name+" "+p.Version+" (source "+p.Source+")")
+		}
+	}
+	return out, unread
+}
+
 func pkgsOf(items []hostenv.Package, bySrc bool) (pkgs []pkg, installed int, srcQ map[pkg]string, unsure []string) {
 	for _, p := range items {
 		pkgs = append(pkgs, pkg{sourceOf(p), p.Version})
