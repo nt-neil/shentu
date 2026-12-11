@@ -210,7 +210,7 @@ func TestPackageVulnsRHEL(t *testing.T) {
 // stderr (rpm 4.14 without the tag), and for a label not of four parts.
 func TestPackageVulnsRHELStreamsUnread(t *testing.T) {
 	for name, mod := range map[string]*hostenv.CmdResult{
-		"query fails":     nil,
+		"query fails":      nil,
 		"incorrect format": {Stderr: "error: incorrect format: unknown tag: \"modularitylabel\"\n"},
 		"nothing printed":  {},
 		"label of 3 parts": {Stdout: []byte("nodejs\tx86_64\tnodejs:18:9040020240501\n")},
