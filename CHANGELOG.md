@@ -8,6 +8,12 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Windows: a release MSRC revises after it came out (CVE-2026-105519, an exploited IIS flaw fixed
+  out of band, was added to the December 2026 release two days later) is read again as soon as
+  MSRC's list shows the revision, checked daily. Before, a server that had read that release kept
+  its copy for up to a week and did not know of the fix until then. This holds for the two newest
+  releases; older ones are still read again monthly, as MSRC revises them in batches. When reading
+  a revised release again fails, the copy already read is used, and the report says so.
 - PHP rules: a `global` variable every write of which gives it WordPress's `$wpdb` (`global $wpdb, $db;
   $db = $wpdb;`, `$db = &$wpdb`, `$GLOBALS['db'] = $wpdb`), in any file of the project, is `$wpdb` where
   a function declares it `global` and queries through it, so request input concatenated into such a

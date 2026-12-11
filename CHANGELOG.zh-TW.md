@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- Windows：MSRC 發布之後再修改的更新（例如 CVE-2026-105519，一個已被利用的 IIS 漏洞，它的修補在兩天後才加進 12 月的更新），只要 MSRC 的清單顯示有修改，就會重新讀取，每天檢查一次。原本已經讀過那份更新的主機會沿用舊的內容，最長要 7 天後才會知道有這個修補。這只適用於最新的兩個月；較舊的月份 MSRC 常會一次修改很多個，仍然每月重新讀取一次。重新讀取失敗時，會沿用已經讀過的內容，並在報告裡註明。
 - PHP 規則：一個 `global` 變數，如果每一次寫入都是給它 WordPress 的 `$wpdb`（`global $wpdb, $db; $db = $wpdb;`、`$db = &$wpdb`、`$GLOBALS['db'] = $wpdb`），不論寫在專案的哪個檔案，函式用 `global` 宣告它並透過它查詢時，現在就當成 `$wpdb`，所以把 request 輸入接進這種查詢會回報；透過函式裡的變數給屬性的（`$this->db = $db = $wpdb`）也一樣。以前這種變數不算 sink。只要有其他寫入就照舊：給了別的值、用算出來的名稱寫 `$GLOBALS[$k]`、在宣告它的函式裡呼叫 `extract()` 或把它傳給別的函式（可能以參照改掉它）、閉包用 `use (&$db)` 以參照拿到它、當 `foreach` 的目標。同名但沒有宣告成 `global` 的變數，或 class 的同名屬性，都不算。
 - Red Hat Enterprise Linux 8 和 9：`package_vulns` 會用 OSV 上 Red Hat 的公告檢查已安裝的套件（BaseOS、AppStream 和 CodeReady Builder，每個套件三個都查）。從 module stream 安裝的套件（例如 nodejs:18）只會列出同一個 stream 的公告，不是從 module 安裝的套件只會列出不屬於 module 的公告，因為 OSV 會把一個 stream 的公告列給這個套件所有較舊的版本，不分 stream。看不出屬於哪個 stream 的公告會保留，並標成 partial 說明。原本 RHEL 的套件不會檢查（結果是無法判斷）。RHEL 7 和 10、CentOS、Oracle Linux 仍然不會檢查。
 - Windows：CISA 從 2026-12-09 起把 CVE-2026-142748（IIS 上的 .NET Framework ASP.NET）列為正在被利用的漏洞。缺少這個修補的主機，巡檢結果現在會寫明「CISA 已列為正在被利用的漏洞」（原本只寫攻擊程式已公開），`msrc_vulns` 的 `role_cves` 也會帶 `actively_exploited`（和 `known_ransomware`）。原本 KEV 只比對 Windows 本身缺少的修補，裡面不會有 .NET Framework 的修補。
