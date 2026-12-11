@@ -23,7 +23,7 @@ import (
 var packageVulns = Tool{
 	Name: "package_vulns",
 	Description: "Checks installed OS packages against the OSV vulnerability database (online, api.osv.dev) and marks vulnerabilities that CISA lists as actively exploited (KEV); fix those first. Without arguments returns affected packages, vulnerability IDs and the exploited ones; with package set, returns the summary, severity and fixed version of that package's vulnerabilities. " +
-		"An entry with via is a source package looked up at the version the installed packages via names were built from (Rocky Linux, SUSE), or that Debian signed packages via names were signed from (their Built-Using): upgrade those packages. " +
+		"affected_packages is the number of package names affected: a package at several versions counts once; each version is its own entry, and total_vulns counts each version separately. An entry with via is a source package looked up at the version the installed packages via names were built from (Rocky Linux, SUSE), or that Debian signed packages via names were signed from (their Built-Using): upgrade those packages. " +
 		"Without package set, fix_available counts the vulnerabilities a fix is known to be out for; fix_unconfirmed the rest, not known either way (unconfirmed is not \"no fix\"; fix_note says how each is told). " +
 		"partial says what could not be checked (an advisory feed or topic that failed): those packages may have fixes pending. ecosystems_not_queried lists ecosystems the host may have that OSV does not carry; ecosystems lists every one queried when there are several (SUSE). kev_unchecked counts vulnerabilities not checked against KEV (lookups failed, or over 300 for one package): exploited ones among them are not marked. " +
 		"packages_not_checked lists packages the package manager knows but that were not checked, with their state: half-installed or a state not read (no version known to be on the disk), then config-files (only their configuration left); the first 20, packages_not_checked_more counts the rest. Packages not fully installed (unpacked, half-configured...) are checked at the version recorded, and named in partial.",
@@ -115,6 +115,20 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		Version string   `json:"version"`
 		IDs     []string `json:"ids"`
 	}
+	// packageNames is how many packages are affected: names, so a package
+	// at two versions (two kernels; a source looked up at the version others
+	// were built from, its own entry) is one (S-461-6); each version is its
+	// row. more are names found by other checks only (third-party upstreams).
+	packageNames := func(found []affected, more map[string]bool) int {
+		names := maps.Clone(more)
+		if names == nil {
+			names = map[string]bool{}
+		}
+		for _, a := range found {
+			names[a.Package] = true
+		}
+		return len(names)
+	}
 	var found []affected
 	var advisories map[string]hostenv.Advisory // ALAS id -> advisory (Amazon Linux)
 	var rhelRecs sync.Map                      // Red Hat: OSV records read for the module streams, by id
@@ -147,7 +161,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			Version   string `json:"version"`
 			PageToken string `json:"page_token,omitempty"`
 		}
-		at := map[string]int{} // package -> index in found (SLES asks one ecosystem per module)
+		at := map[string]int{} // package and version -> index in found (SLES asks one ecosystem per module; two kernels are two)
 		var cut []string       // packages OSV had more pages for than are read
 		type srcHit struct {
 			p  pkg
@@ -205,10 +219,10 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 							}
 							continue
 						}
-						k, ok := at[c.Name]
+						k, ok := at[c.Name+"\x00"+c.Version]
 						if !ok {
 							k = len(found)
-							at[c.Name] = k
+							at[c.Name+"\x00"+c.Version] = k
 							found = append(found, affected{Package: c.Name, Version: c.Version})
 						}
 						for _, v := range r.Vulns {
@@ -284,7 +298,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			}
 		}
 	}
-	out := map[string]any{"ecosystem": eco, "packages_checked": installedN, "affected_packages": len(found), "total_vulns": total}
+	out := map[string]any{"ecosystem": eco, "packages_checked": installedN, "affected_packages": packageNames(found, nil), "total_vulns": total}
 	if len(srcUnsure) > 0 {
 		listed, more := srcUnsure, ""
 		if len(listed) > maxSrcUnsure {
@@ -384,7 +398,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			}
 		}
 	}
-	out["total_vulns"], out["affected_packages"] = total, len(found)+len(newSources)
+	out["total_vulns"], out["affected_packages"] = total, packageNames(found, newSources)
 	_, osr := hostPlatform()
 	if e := endOfSupportFor(osr); e != nil {
 		// Past its support: advisories since may be missing from the feed, so
@@ -419,8 +433,8 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	if total > 0 {
 		out["fix_available"], out["fix_unconfirmed"], out["fix_note"] = fixed, total-fixed, fixNote
 	}
-	exploited := map[string][]Exploit{} // package -> KEV matches
-	kev, kevErr := loadKEV(ctx, hc)     // kept for the upstream entries of the surface
+	exploited := map[pkg][]Exploit{} // package and version -> KEV matches (S-461-5: an entry of the name at another version has its own)
+	kev, kevErr := loadKEV(ctx, hc)  // kept for the upstream entries of the surface
 	if err := kevErr; err != nil {
 		out["kev"] = "CISA KEV list unavailable: " + err.Error()
 	} else {
@@ -444,7 +458,18 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			unchecked += n
 			for _, e := range list {
 				e.Package, e.Version = a.Package, a.Version
-				exploited[a.Package] = append(exploited[a.Package], e)
+				exploited[pkg{a.Package, a.Version}] = append(exploited[pkg{a.Package, a.Version}], e)
+				// The list (the patrol's KEV alert reads it): one per package and
+				// CVE, as before entries were split by version (N-482-1); its
+				// version the first found, each entry marking its own.
+				if i := slices.IndexFunc(all, func(x Exploit) bool { return x.Package == e.Package && x.CVE == e.CVE }); i >= 0 {
+					for _, b := range e.Binaries {
+						if !slices.Contains(all[i].Binaries, b) {
+							all[i].Binaries = append(all[i].Binaries, b)
+						}
+					}
+					continue
+				}
 				all = append(all, e)
 			}
 		}
@@ -501,7 +526,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 					v.CVEs = advisories[id].CVEs
 				}
 			}
-			for _, e := range exploited[a.Package] {
+			for _, e := range exploited[pkg{a.Package, a.Version}] {
 				if e.ID == id {
 					v.KEV, v.KEVSince, v.KEVCVE = true, e.Added, e.CVE
 					if v.CVE == "" {
@@ -544,7 +569,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		}
 	}
 	sort.SliceStable(found, func(i, j int) bool {
-		ei, ej := len(exploited[found[i].Package]), len(exploited[found[j].Package])
+		ei, ej := len(exploited[pkg{found[i].Package, found[i].Version}]), len(exploited[pkg{found[j].Package, found[j].Version}])
 		if ei != ej {
 			return ei > ej
 		}
@@ -576,7 +601,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				out["top"] = "only the 20 packages with the most vulnerabilities are listed; call again with package set for details"
 				break
 			}
-			rows = append(rows, row{a.Package, a.Version, len(a.IDs), a.IDs[:min(3, len(a.IDs))], len(exploited[a.Package]), fixKnownCount(a.IDs, advisories), srcQ[pkg{a.Package, a.Version}]})
+			rows = append(rows, row{a.Package, a.Version, len(a.IDs), a.IDs[:min(3, len(a.IDs))], len(exploited[pkg{a.Package, a.Version}]), fixKnownCount(a.IDs, advisories), srcQ[pkg{a.Package, a.Version}]})
 		}
 		out["affected"] = rows
 		return out, surface, nil
@@ -603,7 +628,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			}
 			if adv, ok := advisories[id]; ok { // ALAS: not in OSV; the advisory itself says it
 				d := detail{ID: id, Summary: strings.Join(adv.CVEs, ", "), Severity: adv.Severity, Fixed: adv.Fixed[a.Package]}
-				for _, e := range exploited[a.Package] {
+				for _, e := range exploited[pkg{a.Package, a.Version}] {
 					if e.ID == id {
 						d.Exploit = e.CVE + ": " + e.Name + " (CISA KEV since " + e.Added + ")"
 					}
@@ -629,7 +654,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			if via := srcQ[pkg{a.Package, a.Version}]; via != "" {
 				d.Version, d.Via = a.Version, via
 			}
-			for _, e := range exploited[a.Package] {
+			for _, e := range exploited[pkg{a.Package, a.Version}] {
 				if e.ID == id {
 					d.Exploit = e.CVE + ": " + e.Name + " (CISA KEV since " + e.Added + ")"
 				}

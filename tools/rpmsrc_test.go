@@ -53,12 +53,16 @@ func rpmSubHost(id string, src bool) dirHost {
 type srcOSV struct {
 	asked *[]string
 	hits  map[string][]string
+	kev   string // the KEV list's body, when set
 }
 
 var subHits = map[string][]string{"glibc": {"RLSA-2099:0001"}}
 
 func (o srcOSV) RoundTrip(r *http.Request) (*http.Response, error) {
 	body := `{}`
+	if o.kev != "" && strings.Contains(r.URL.Host, "kev.example.test") {
+		body = o.kev
+	}
 	if strings.HasSuffix(r.URL.Path, "/querybatch") {
 		var q struct {
 			Queries []struct {
