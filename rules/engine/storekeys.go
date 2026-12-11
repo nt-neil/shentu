@@ -15,7 +15,8 @@ import (
 // rule when the request read it holds is a source of the rule and no call
 // around it is a sanitizer of the rule; a cast, a numeric or boolean call, a
 // comparison, or the request only in a condition (empty($_POST['x']) ? 0 : 1)
-// stores none for any rule. The value may be a local the same function
+// stores none for any rule, nor does a character whitelist that keeps out what
+// the rule's sink needs (charkeep.go). The value may be a local the same function
 // assigned the request to before ($p = sanitize_text_field($_POST['p']);
 // update_user_meta($id, 'p', $p)), one assignment deep. A finding these reads
 // alone make names the writes (Finding.Stored).
@@ -33,6 +34,7 @@ type storeRef struct {
 type storeSrc struct {
 	Src  string   `json:"s"`
 	Wrap []string `json:"w,omitempty"`
+	Keep string   `json:"o,omitempty"` // the bytes a character whitelist lets through, last on the way to the store (charkeep.go); "" none
 }
 
 // StoreSite is a write of request input under a key (Finding.Stored).
@@ -169,13 +171,17 @@ func storeWritesIn(t []Token, last map[string][]Token) []storeRef {
 			continue
 		}
 		v := args[f.val-1]
-		srcs := requestReads(v, nil)
+		srcs := requestReads(v)
 		for j, tk := range v {
 			if tk.Kind != Var || storeSupers[tk.Text] || last[tk.Text] == nil {
 				continue
 			}
-			if outer, ok := wrapsAt(v, j); ok {
-				srcs = append(srcs, requestReads(last[tk.Text], outer)...)
+			for _, s := range requestReads(last[tk.Text]) {
+				if outer, keep, ok := wrapsAt(v, j, s.Keep); ok {
+					s.Wrap = slices.Compact(slices.Sorted(slices.Values(append(s.Wrap, outer...))))
+					s.Keep = keep
+					srcs = append(srcs, s)
+				}
 			}
 		}
 		if len(srcs) == 0 {
@@ -187,9 +193,8 @@ func storeWritesIn(t []Token, last map[string][]Token) []storeRef {
 }
 
 // requestReads lists the request reads of an expression that reach its value
-// as text, each with the calls around it (and outer, those around the
-// expression).
-func requestReads(e []Token, outer []string) []storeSrc {
+// as text, each with the calls around it.
+func requestReads(e []Token) []storeSrc {
 	var out []storeSrc
 	for j, tk := range e {
 		src := ""
@@ -206,19 +211,21 @@ func requestReads(e []Token, outer []string) []storeSrc {
 		default:
 			continue
 		}
-		w, ok := wrapsAt(e, j)
+		w, keep, ok := wrapsAt(e, j, "")
 		if !ok {
 			continue
 		}
-		out = append(out, storeSrc{Src: src, Wrap: slices.Compact(slices.Sorted(slices.Values(append(w, outer...))))})
+		out = append(out, storeSrc{Src: src, Wrap: slices.Compact(slices.Sorted(slices.Values(w))), Keep: keep})
 	}
 	return out
 }
 
-// wrapsAt returns the calls around e[j], lower case; ok is false when what e
-// makes of it is a number or a boolean (a cast, a numeric or boolean call, a
-// comparison) or e reads it only in a ternary's condition.
-func wrapsAt(e []Token, j int) ([]string, bool) {
+// wrapsAt returns the calls around e[j], lower case, and what a character
+// whitelist among them lets through (keep: what one before e lets through);
+// ok is false when what e makes of it is a number or a boolean (a cast, a
+// numeric or boolean call, a comparison) or e reads it only in a ternary's
+// condition.
+func wrapsAt(e []Token, j int, keep string) ([]string, string, bool) {
 	var out []string
 	pos := j // the start of the part of e holding e[j], at the level looked at
 	for {
@@ -244,20 +251,21 @@ func wrapsAt(e []Token, j int) ([]string, bool) {
 			end = closeOf(e, open)
 		}
 		if castBefore(e, pos) || !plainIn(e, open+1, end, pos) {
-			return nil, false
+			return nil, "", false
 		}
 		if open < 0 {
-			return out, true
+			return out, keep, true
 		}
 		if e[open].op("[") && open > 0 && (e[open-1].Kind == Var || e[open-1].Kind == Ident || e[open-1].op(")") || e[open-1].op("]")) {
-			return nil, false // an index: the request picks an element, the value is not it
+			return nil, "", false // an index: the request picks an element, the value is not it
 		}
 		if e[open].op("(") {
 			if open > 0 && e[open-1].Kind == Ident {
 				n := strings.ToLower(e[open-1].Text)
 				if storeBool[n] || strings.HasPrefix(n, "is_") {
-					return nil, false
+					return nil, "", false
 				}
+				keep = keepThrough(e, open, pos, n, keep)
 				out = append(out, n)
 				pos = open - 1
 				continue
@@ -356,7 +364,7 @@ func (p *Project) storedFor(r *crule) map[string][]StoreSite {
 	for _, k := range slices.Sorted(maps.Keys(p.stores)) {
 		for _, w := range p.stores[k] {
 			if !slices.ContainsFunc(w.ref.Srcs, func(s storeSrc) bool {
-				return srcs[s.Src] && !slices.ContainsFunc(s.Wrap, func(c string) bool { return san[c] })
+				return srcs[s.Src] && !slices.ContainsFunc(s.Wrap, func(c string) bool { return san[c] }) && !keepSafe(r.rule.ID, s.Keep)
 			}) {
 				continue
 			}

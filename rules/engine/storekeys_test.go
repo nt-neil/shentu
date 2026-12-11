@@ -14,14 +14,20 @@ import (
 func TestStoredInput(t *testing.T) {
 	e := engineForTest(t)
 	const (
-		write   = "php-path-traversal-file-write"
-		include = "php-path-traversal-file-include"
-		xss     = "php-xss-echo-html"
+		write    = "php-path-traversal-file-write"
+		include  = "php-path-traversal-file-include"
+		xss      = "php-xss-echo-html"
+		attr     = "php-xss-echo-attribute"
+		sqli     = "php-sqli-wpdb-unprepared"
+		redirect = "php-open-redirect-redirect"
 	)
 	php := func(lines ...string) string { return "<?php\n" + strings.Join(lines, "\n") + "\n" }
 	avatar := php("function save($id) {", "  $p = sanitize_text_field( wp_unslash( $_POST['avatar'] ) );", "  update_user_meta( $id, 'avatar_path', $p );", "}")
 	tpl := func(v string) string { return php("function save() {", "  update_option( 'tpl', "+v+" );", "}") }
 	inc := php("function show() {", "  include get_option( 'tpl' );", "}")
+	echoed := php("function show() {", "  echo get_option( 'tpl' );", "}")
+	inAttr := php("function show() {", "  echo '<div data-c=\"' . get_option( 'tpl' ) . '\">';", "}")
+	query := php("function q() {", "  global $wpdb;", "  $wpdb->get_results( \"SELECT * FROM t WHERE c = '\" . get_option( 'tpl' ) . \"'\" );", "}")
 	for _, c := range []struct {
 		name   string
 		rule   string
@@ -62,6 +68,43 @@ func TestStoredInput(t *testing.T) {
 			map[string]string{"w.php": php("function save($k) {", "  update_option( 'tpl_' . $k, $_POST['tpl'] );", "}"), "r.php": inc}, nil, nil},
 		{"neutral: the request picks an element of a fixed list", include,
 			map[string]string{"w.php": tpl("$pages[ $_POST['page'] ]"), "r.php": inc}, nil, nil},
+		// a character whitelist on the way in (charkeep.go)
+		{"neutral: only #, digits and capitals kept, into an attribute", attr,
+			map[string]string{"w.php": tpl("preg_replace( '/[^\\#0-9A-Z]/', '', strtoupper( sanitize_text_field( $_POST['c'] ) ) )"), "r.php": inAttr}, nil, nil},
+		{"sanitize_text_field alone into an attribute", attr,
+			map[string]string{"w.php": tpl("strtoupper( sanitize_text_field( $_POST['c'] ) )"), "r.php": inAttr}, []string{"r.php:3"}, nil},
+		{"neutral: a key's characters kept, included", include,
+			map[string]string{"w.php": tpl("preg_replace( '/[^a-z0-9_-]+/', '', $_POST['tpl'] )"), "r.php": inc}, nil, nil},
+		{"neutral: \\w and - kept, case folded, included", include,
+			map[string]string{"w.php": tpl("preg_replace( '/[^\\w-]/i', '', $_POST['tpl'] )"), "r.php": inc}, nil, nil},
+		{"neutral: the whitelist through a local", include,
+			map[string]string{"w.php": php("function save() {", "  $t = preg_replace( '/[^a-z0-9_-]/', '', $_POST['tpl'] );", "  update_option( 'tpl', trim( $t ) );", "}"), "r.php": inc}, nil, nil},
+		{"neutral: letters, space and = kept, echoed as text", xss,
+			map[string]string{"w.php": tpl("preg_replace( '/[^a-z =]/', '', $_POST['tpl'] )"), "r.php": echoed}, nil, nil},
+		{"the same whitelist into an attribute: space and = are enough", attr,
+			map[string]string{"w.php": tpl("preg_replace( '/[^a-z =]/', '', $_POST['tpl'] )"), "r.php": inAttr}, []string{"r.php:3"}, nil},
+		{"a whitelist keeping . and / into include", include,
+			map[string]string{"w.php": tpl("preg_replace( '/[^a-z.\\/]/', '', $_POST['tpl'] )"), "r.php": inc}, []string{"r.php:3"}, nil},
+		{"neutral: a key's characters kept, into SQL", sqli,
+			map[string]string{"w.php": tpl("preg_replace( '/[^a-z0-9_]/', '', $_POST['tpl'] )"), "r.php": query}, nil, nil},
+		{"letters and space kept, into SQL", sqli,
+			map[string]string{"w.php": tpl("preg_replace( '/[^a-z ]/', '', $_POST['tpl'] )"), "r.php": query}, []string{"r.php:4"}, nil},
+		{"a call after the whitelist undoes it (html_entity_decode)", xss,
+			map[string]string{"w.php": tpl("html_entity_decode( preg_replace( '/[^a-z&;#0-9]/', '', $_POST['tpl'] ) )"), "r.php": echoed}, []string{"r.php:3"}, nil},
+		{"a limit: only the first match removed", xss,
+			map[string]string{"w.php": tpl("preg_replace( '/[^a-z]/', '', $_POST['tpl'], 1 )"), "r.php": echoed}, []string{"r.php:3"}, nil},
+		{"replaced by something else", xss,
+			map[string]string{"w.php": tpl("preg_replace( '/[^a-z]/', '-', $_POST['tpl'] )"), "r.php": echoed}, []string{"r.php:3"}, nil},
+		{"the e modifier: not read", xss,
+			map[string]string{"w.php": tpl("preg_replace( '/[^a-z]/e', '', $_POST['tpl'] )"), "r.php": echoed}, []string{"r.php:3"}, nil},
+		{"a pattern with a variable: not read", xss,
+			map[string]string{"w.php": tpl("preg_replace( \"/[^a-z$x]/\", '', $_POST['tpl'] )"), "r.php": echoed}, []string{"r.php:3"}, nil},
+		{"a pattern that is not one negated class", xss,
+			map[string]string{"w.php": tpl("preg_replace( '/[<>]/', '', $_POST['tpl'] )"), "r.php": echoed}, []string{"r.php:3"}, nil},
+		{"the request as the pattern, not the subject", xss,
+			map[string]string{"w.php": tpl("preg_replace( $_POST['tpl'], '', 'abc' )"), "r.php": echoed}, []string{"r.php:3"}, nil},
+		{"a rule outside the families read: no whitelist counts", redirect,
+			map[string]string{"w.php": tpl("preg_replace( '/[^a-z]/', '', $_POST['tpl'] )"), "r.php": php("function go() {", "  wp_redirect( get_option( 'tpl' ) );", "}")}, []string{"r.php:3"}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var paths []string
@@ -95,5 +138,37 @@ func TestStoredInput(t *testing.T) {
 				t.Errorf("%s: stored %v, want %v", c.rule, stored, c.stored)
 			}
 		})
+	}
+}
+
+// classKeep reads one negated character class: the bytes it keeps.
+func TestClassKeep(t *testing.T) {
+	for _, c := range []struct {
+		re, want string
+		ok       bool
+	}{
+		{`/[^#0-9A-F]/`, "#0123456789ABCDEF", true},
+		{`/[^\#a-c]+/`, "#abc", true},
+		{`/[^a-c]/i`, "ABCabc", true},
+		{`#[^a\-]#`, "-a", true},
+		{`/[^-a]/`, "-a", true},
+		{`/[^\d_]/u`, "0123456789_", true},
+		{`/[^\s]/`, "\t\n\v\f\r ", true},
+		{`~[^a/]~`, "/a", true},
+		{`/[^a/]/`, "", false}, // the class ends at the unescaped delimiter
+		{`/[^a]/e`, "", false},
+		{`/[^a]/x`, "", false},
+		{`/[^[:alpha:]]/`, "", false},
+		{`/[^\pL]/u`, "", false},
+		{`/[^a]b/`, "", false},
+		{`/[a-z]/`, "", false},
+		{`/[^]/`, "", false},
+		{`(^[a])`, "", false},
+		{`/[^z-a]/`, "", false},
+	} {
+		got, ok := classKeep(c.re)
+		if got != c.want || ok != c.ok {
+			t.Errorf("classKeep(%q) = %q, %v; want %q, %v", c.re, got, ok, c.want, c.ok)
+		}
 	}
 }

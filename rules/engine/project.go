@@ -153,7 +153,8 @@ const DefaultProjectWork = 1_500_000_000
 // 17: Uses keeps the alias of use Foo\Bar as Baz (it kept Bar), every item
 // of a group use and of use A, B; and no use function / use const; MultiNS.
 // 22: Stores (writes of the request under a literal key, storekeys.go).
-const indexVersion = "22"
+// 23: Stores keep what a character whitelist lets through (charkeep.go).
+const indexVersion = "23"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
