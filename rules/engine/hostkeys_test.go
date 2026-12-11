@@ -36,6 +36,11 @@ func TestHostKeys(t *testing.T) {
 		{"a key built from strings", "$this->redirect(['_ho' . 'st' => $_GET['h']])", true},
 		{"a variable holding the array", "$r = ['action' => 'edit', $_GET['id']];\n$this->redirect($r)", true},
 		{"in parentheses", "$this->redirect((['action' => 'edit', $_GET['id']]))", false},
+		{"Yii's route first", "$this->redirect([$_GET['r'], 'id' => 1])", true},
+		{"a double-quoted key", "$this->redirect([\"_host\" => $_GET['h']])", true},
+		{"a key with an escape", "$this->redirect([\"\\x5fhost\" => $_GET['h']])", true},
+		{"a key with an interpolation", "$this->redirect([\"_h{$s}\" => $_GET['h']])", true},
+		{"a double-quoted key elsewhere", "$this->redirect([\"action\" => 'edit', $_GET['id']])", false},
 	} {
 		fs, err := e.Scan("php", "a.php", []byte("<?php\n"+c.call+";\n"))
 		if err != nil {

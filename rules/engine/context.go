@@ -1516,10 +1516,12 @@ func keyValue(arg []Token, key string) []Token {
 }
 
 // hostKeyValues reads an array literal ([...] or array(...)) for host_keys:
-// the values under the keys named, and true, when every item is a value
-// (no key) or a key written out as one string; false, to read the argument
-// whole, when it is not such a literal or an item is a spread (...$x) or a
-// key that is not one string (a constant, a variable, a concatenation).
+// the values under the keys named, and the first item when it has no key
+// (Yii's route), and true, when every item is a value (no key) or a key
+// written out as one plain string; false, to read the argument whole, when
+// it is not such a literal or an item is a spread (...$x) or a key that is
+// not one plain string (a constant, a variable, a concatenation, a string
+// with an interpolation or an escape).
 func hostKeyValues(arg []Token, keys []string) ([][]Token, bool) {
 	arg = stripParens(arg)
 	var body []Token
@@ -1532,7 +1534,7 @@ func hostKeyValues(arg []Token, keys []string) ([][]Token, bool) {
 		return nil, false
 	}
 	var out [][]Token
-	for _, item := range splitTop(body, isComma) {
+	for i, item := range splitTop(body, isComma) {
 		if len(item) == 0 {
 			continue // a trailing comma
 		}
@@ -1541,9 +1543,14 @@ func hostKeyValues(arg []Token, keys []string) ([][]Token, bool) {
 		}
 		kv := splitTop(item, func(t Token) bool { return t.op("=>") })
 		if len(kv) == 1 {
-			continue // a value without a key: a part of the path, on this site
+			if i == 0 {
+				out = append(out, item) // the first, Yii's route: a route \evil.example can become /\evil.example
+			}
+			continue // a later value without a key: a part of the path (CakePHP encodes it)
 		}
-		if len(kv) != 2 || len(kv[0]) != 1 || kv[0][0].Kind != Str {
+		// a key counts as written out only as one string with nothing in it
+		// to work out: no interpolation ("_h{$x}") and no escape ("\x5fhost")
+		if len(kv) != 2 || len(kv[0]) != 1 || kv[0][0].Kind != Str || len(kv[0][0].Parts) > 0 || strings.Contains(kv[0][0].Text, "\\") {
 			return nil, false
 		}
 		for _, k := range keys {
