@@ -8,6 +8,11 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Windows: when CISA lists CVE-2026-142748 (ASP.NET on the .NET Framework under IIS) as actively
+  exploited, as it has since 2026-12-09, the patrol's finding for a server lacking its fix says so
+  (it said only that exploit code is public), and `msrc_vulns`'s `role_cves` entry has
+  `actively_exploited` (and `known_ransomware`). Before, the KEV check read only the operating
+  system's missing fixes, which never include a .NET Framework one.
 - Rocky Linux, openSUSE and SUSE: `package_vulns` also looks each package up by its source package's
   name (rpm's `SOURCERPM`), as these distributions' advisories in OSV name only that. Before, a
   package installed without the one of its source's name (`glibc-common` or `openssl-libs` without
