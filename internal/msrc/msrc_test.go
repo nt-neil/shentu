@@ -160,6 +160,90 @@ func TestClientCache(t *testing.T) {
 	}
 }
 
+// W50: MSRC added CVE-2026-105519 (out of band, exploited) to its 2026-Dec
+// release on 12-10, two days after it came out: a host that kept 12-08's
+// copy reads it the day the release list shows the revision, not when the
+// weekly refresh comes round. Unrevised, the copy kept is used.
+func TestClientRefetchRevised(t *testing.T) {
+	var cvrfHits atomic.Int32
+	revised := "2026-12-08T08:00:00Z"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/updates":
+			fmt.Fprintf(w, `{"value":[{"ID":"2026-Dec","InitialReleaseDate":"2026-12-08T08:00:00Z","CurrentReleaseDate":%q}]}`, revised)
+		case "/cvrf/2026-Dec":
+			n := cvrfHits.Add(1)
+			fixes := "CVE-1|1|5001|10.0.20348.100|Critical"
+			if n > 1 {
+				fixes += ";CVE-2|1|5002|10.0.20348.200|Critical"
+			}
+			fmt.Fprint(w, cvrf(prods, strings.Split(fixes, ";")...))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	now := time.Now().UTC()
+	dir := t.TempDir()
+	client := func() *Client {
+		return &Client{HTTP: srv.Client(), API: srv.URL, CacheDir: dir, Now: func() time.Time { return now }}
+	}
+	ctx := context.Background()
+	month := func() Month {
+		c := client()
+		if _, err := c.Releases(ctx); err != nil {
+			t.Fatal(err)
+		}
+		m, err := c.Month(ctx, "2026-Dec", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	if m := month(); len(m.Products["Windows Server 2022"]) != 1 || cvrfHits.Load() != 1 {
+		t.Fatalf("first fetch: %+v, %d fetches", m, cvrfHits.Load())
+	}
+	// a day on, the list (refreshed daily) names no new revision: the copy kept
+	now = now.Add(25 * time.Hour)
+	if month(); cvrfHits.Load() != 1 {
+		t.Errorf("unrevised release refetched: %d fetches", cvrfHits.Load())
+	}
+	// two days on, MSRC revised it: refetched though the copy is a week fresh
+	revised = "2026-12-10T08:00:00Z"
+	now = now.Add(25 * time.Hour)
+	if m := month(); len(m.Products["Windows Server 2022"]) != 2 || cvrfHits.Load() != 2 {
+		t.Errorf("revised release: %+v, %d fetches, want refetched with CVE-2", m, cvrfHits.Load())
+	}
+	// and once refetched, kept again
+	now = now.Add(25 * time.Hour)
+	if month(); cvrfHits.Load() != 2 {
+		t.Errorf("refetched release fetched again: %d fetches", cvrfHits.Load())
+	}
+}
+
+func TestRevisedSince(t *testing.T) {
+	d := func(s string) time.Time { v, _ := time.Parse(time.RFC3339, s); return v }
+	for _, c := range []struct {
+		m       Month
+		revised string
+		want    bool
+	}{
+		{Month{Revised: d("2026-12-08T08:00:00Z")}, "2026-12-10T08:00:00Z", true},
+		{Month{Revised: d("2026-12-10T08:00:00Z")}, "2026-12-10T08:00:00Z", false},
+		{Month{Fetched: d("2026-12-09T00:00:00Z")}, "2026-12-10T08:00:00Z", true}, // kept before Revised was: by when fetched
+		{Month{Fetched: d("2026-12-11T00:00:00Z")}, "2026-12-10T08:00:00Z", false},
+		{Month{Revised: d("2026-12-08T08:00:00Z")}, "", false}, // the list gave none
+	} {
+		var r time.Time
+		if c.revised != "" {
+			r = d(c.revised)
+		}
+		if got := revisedSince(c.m, r); got != c.want {
+			t.Errorf("revisedSince(%+v, %s) = %v, want %v", c.m, c.revised, got, c.want)
+		}
+	}
+}
+
 // N9: a CVE with a cumulative update and a hotpatch (as Server 2022 and
 // 2025 have in MSRC's 2025-Mar release) is covered by either.
 func TestCheckAnyFixCovers(t *testing.T) {

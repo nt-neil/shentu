@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nt-neil/shentu/internal/netfail"
@@ -45,8 +46,11 @@ type Fix struct {
 // Month is the cached index of one release: product name → fixes, for
 // Windows Server products only.
 type Month struct {
-	ID       string           `json:"id"` // "2026-Oct"
-	Fetched  time.Time        `json:"fetched"`
+	ID      string    `json:"id"` // "2026-Oct"
+	Fetched time.Time `json:"fetched"`
+	// Revised is the release's last revision MSRC's list gave when it was
+	// fetched (zero when the list gave none, or before it was kept).
+	Revised  time.Time        `json:"revised,omitzero"`
 	Products map[string][]Fix `json:"products"`
 }
 
@@ -395,6 +399,9 @@ type Client struct {
 	API      string // DefaultAPI when empty
 	CacheDir string
 	Now      func() time.Time
+
+	mu      sync.Mutex
+	revised map[string]time.Time // by release, from Releases: when MSRC last revised it
 }
 
 func (c *Client) api() string {
@@ -433,6 +440,7 @@ func (c *Client) Releases(ctx context.Context) ([]string, error) {
 	type update struct {
 		ID                 string
 		InitialReleaseDate time.Time
+		CurrentReleaseDate time.Time // its last revision (an out-of-band fix added, say)
 	}
 	var list []update
 	if !c.readCache("updates.json", 24*time.Hour, &list) {
@@ -450,16 +458,23 @@ func (c *Client) Releases(ctx context.Context) ([]string, error) {
 	}
 	sort.SliceStable(list, func(i, j int) bool { return list[i].InitialReleaseDate.After(list[j].InitialReleaseDate) })
 	ids := make([]string, 0, len(list))
+	c.mu.Lock()
+	c.revised = map[string]time.Time{}
 	for _, u := range list {
 		if u.ID != "" {
 			ids = append(ids, u.ID)
+			c.revised[u.ID] = u.CurrentReleaseDate
 		}
 	}
+	c.mu.Unlock()
 	return ids, nil
 }
 
 // Month returns the Windows Server index of one release. The two newest
-// releases are refreshed weekly (MSRC revises them), older ones monthly.
+// releases are refreshed weekly (MSRC revises them), older ones monthly; and
+// any release sooner, when MSRC's list (Releases) says it was revised after
+// the copy kept was fetched: an out-of-band fix added to a month's release
+// is read the day the list shows it, not a week later.
 func (c *Client) Month(ctx context.Context, id string, recent bool) (Month, error) {
 	if strings.ContainsAny(id, `/\.`) {
 		return Month{}, fmt.Errorf("msrc: bad release id %q", id)
@@ -471,7 +486,10 @@ func (c *Client) Month(ctx context.Context, id string, recent bool) (Month, erro
 	var m Month
 	// ".v2": the index gained Fix.Hotpatch; an older one would count a
 	// hotpatch build as cumulative. ".v3": it keeps the .NET Framework too.
-	if c.readCache(id+".v3.json", ttl, &m) && m.ID == id {
+	c.mu.Lock()
+	revised := c.revised[id]
+	c.mu.Unlock()
+	if c.readCache(id+".v3.json", ttl, &m) && m.ID == id && !revisedSince(m, revised) {
 		return m, nil
 	}
 	body, err := c.get(ctx, c.api()+"/cvrf/"+id)
@@ -483,9 +501,22 @@ func (c *Client) Month(ctx context.Context, id string, recent bool) (Month, erro
 	if err != nil {
 		return Month{}, err
 	}
-	m = Month{ID: id, Fetched: c.now().UTC(), Products: prods}
+	m = Month{ID: id, Fetched: c.now().UTC(), Revised: revised, Products: prods}
 	c.writeCache(id+".v3.json", m)
 	return m, nil
+}
+
+// revisedSince reports whether MSRC revised a release (revised, from its
+// list) after m, kept, was fetched: by the revision it was fetched at; a copy
+// kept before that was recorded, by when it was fetched (the host's clock).
+func revisedSince(m Month, revised time.Time) bool {
+	if revised.IsZero() {
+		return false
+	}
+	if !m.Revised.IsZero() {
+		return revised.After(m.Revised)
+	}
+	return revised.After(m.Fetched)
 }
 
 func (c *Client) cachePath(name string) string { return filepath.Join(c.CacheDir, "msrc", name) }
