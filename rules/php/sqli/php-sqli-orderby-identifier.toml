@@ -34,6 +34,14 @@ text = ["ORDER BY"]
 sinks = ["->orderBy(", "::orderBy("]
 keys = true
 
+# CakePHP getParam(): only 'pass' (the passed path parts) or a name not written out is input;
+# 'controller', 'action', 'plugin' and the like must name what exists. $this->request->getParam(
+# is also Yii's and Zend's, any request parameter, so it stays whole here.
+[[source_args]]
+sources = ["->getRequest()->getParam("]
+arg = 1
+values = ["pass", "?"]
+
 [[samples]]
 kind = "vulnerable"
 note = "orderByRaw puts the string into SQL unchanged"

@@ -668,7 +668,7 @@ Chinese for the zh-TW pages; keep the two in step.
   `php-weak-crypto-password-hash` takes only the password fields (`getData('password')`), as it does
   for `$_POST`. `h()` is now a sanitizer of `php-xss-echo-html` and `php-xss-echo-attribute`. The two
   open-redirect rules do not take these sources yet. CVE-2026-62955 (baserCMS theme file write, a
-  known gap) is now reported by `php-path-traversal-file-write`; the fixed release is still reported.
+  known gap) is now reported by `php-path-traversal-file-write`.
 - Attack detection has signatures for CVE-2026-142748 (MSRC: .NET Framework remote code execution,
   CVSS 9.8, no account needed; listed as not exploited and not publicly disclosed). The request is one
   GET whose URL carries it all; IIS's W3C log keeps three-dot segments (`/.../`), U+2028 and, with a

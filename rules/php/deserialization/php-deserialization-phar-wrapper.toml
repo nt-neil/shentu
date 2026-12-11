@@ -16,6 +16,13 @@ refs = ["CVE-2021-3129", "CVE-2026-34084"]
 [[args]]
 leading = true
 
+# CakePHP getParam(): only 'pass' (the passed path parts) or a name not written out is input;
+# 'controller', 'action', 'plugin' and the like must name what exists
+[[source_args]]
+sources = ["->request->getParam(", "->getRequest()->getParam("]
+arg = 1
+values = ["pass", "?"]
+
 [[samples]]
 kind = "vulnerable"
 code = '''

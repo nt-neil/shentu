@@ -17,6 +17,13 @@ refs = ["CVE-2026-52847"]
 [[args]]
 context = ["html"]
 
+# CakePHP getParam(): only 'pass' (the passed path parts) or a name not written out is input;
+# 'controller', 'action', 'plugin' and the like must name what exists
+[[source_args]]
+sources = ["->request->getParam(", "->getRequest()->getParam("]
+arg = 1
+values = ["pass", "?"]
+
 [[samples]]
 kind = "vulnerable"
 code = '''
@@ -142,4 +149,18 @@ kind = "safe"
 note = "h() escapes for HTML whatever the input"
 code = '''
 <p>Results for <?= h($_GET['q']) ?></p>
+'''
+
+[[samples]]
+kind = "safe"
+note = "CakePHP: the action routed to names one that exists"
+code = '''
+<?php echo $this->request->getParam('action'); ?>
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "CakePHP: the passed path parts are the client's"
+code = '''
+<?php echo $this->request->getParam('pass')[0]; ?>
 '''

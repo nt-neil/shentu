@@ -21,6 +21,13 @@ refs = ["CVE-2026-41228", "CVE-2026-62858", "CVE-2024-3136", "CVE-2025-13035"]
 sinks = ["load_template(", "STM_LMS_Templates::load_lms_template("]
 arg = 1
 
+# CakePHP getParam(): only 'pass' (the passed path parts) or a name not written out is input;
+# 'controller', 'action', 'plugin' and the like must name what exists
+[[source_args]]
+sources = ["->request->getParam(", "->getRequest()->getParam("]
+arg = 1
+values = ["pass", "?"]
+
 [[samples]]
 kind = "vulnerable"
 code = '''

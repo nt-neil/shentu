@@ -24,6 +24,13 @@ arg = 2
 sinks = ["file_put_contents("]
 arg = 1
 
+# CakePHP getParam(): only 'pass' (the passed path parts) or a name not written out is input;
+# 'controller', 'action', 'plugin' and the like must name what exists
+[[source_args]]
+sources = ["->request->getParam(", "->getRequest()->getParam("]
+arg = 1
+values = ["pass", "?"]
+
 [[samples]]
 kind = "vulnerable"
 note = "the client chooses the uploaded file's name, ../ included"

@@ -33,6 +33,13 @@ sinks = ["Process::run(", "Process::start("]
 arg = 1
 whole = true   # Laravel Process: a string runs through the shell, an array does not
 
+# CakePHP getParam(): only 'pass' (the passed path parts) or a name not written out is input;
+# 'controller', 'action', 'plugin' and the like must name what exists
+[[source_args]]
+sources = ["->request->getParam(", "->getRequest()->getParam("]
+arg = 1
+values = ["pass", "?"]
+
 [[samples]]
 kind = "vulnerable"
 note = "the Host header is attacker-controlled"

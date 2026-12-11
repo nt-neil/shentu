@@ -17,6 +17,13 @@ refs = ["CVE-2026-31859"]
 [[args]]
 context = ["url"]
 
+# CakePHP getParam(): only 'pass' (the passed path parts) or a name not written out is input;
+# 'controller', 'action', 'plugin' and the like must name what exists
+[[source_args]]
+sources = ["->request->getParam(", "->getRequest()->getParam("]
+arg = 1
+values = ["pass", "?"]
+
 [[samples]]
 kind = "vulnerable"
 note = "esc_attr keeps a javascript: URL"

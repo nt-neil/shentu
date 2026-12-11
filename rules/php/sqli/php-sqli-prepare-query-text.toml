@@ -33,6 +33,13 @@ sinks = ["mysqli_prepare("]
 arg = 2
 unless_after = ["ORDER BY"]
 
+# CakePHP getParam(): only 'pass' (the passed path parts) or a name not written out is input;
+# 'controller', 'action', 'plugin' and the like must name what exists
+[[source_args]]
+sources = ["->request->getParam(", "->getRequest()->getParam("]
+arg = 1
+values = ["pass", "?"]
+
 [[samples]]
 kind = "vulnerable"
 note = "prepare() only escapes the arguments after the query; the search term is already part of the query"
