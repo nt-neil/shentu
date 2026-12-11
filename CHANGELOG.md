@@ -11,7 +11,9 @@ Chinese for the zh-TW pages; keep the two in step.
 - Windows: a release MSRC revises after it came out (CVE-2026-105519, an exploited IIS flaw fixed
   out of band, was added to the December 2026 release two days later) is read again as soon as
   MSRC's list shows the revision, checked daily. Before, a server that had read that release kept
-  its copy for up to a week and did not know of the fix until then.
+  its copy for up to a week and did not know of the fix until then. This holds for the two newest
+  releases; older ones are still read again monthly, as MSRC revises them in batches. When reading
+  a revised release again fails, the copy already read is used, and the report says so.
 - Rocky Linux, openSUSE and SUSE: `package_vulns` also looks each package up by its source package's
   name (rpm's `SOURCERPM`), as these distributions' advisories in OSV name only that. Before, a
   package installed without the one of its source's name (`glibc-common` or `openssl-libs` without

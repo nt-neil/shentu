@@ -363,3 +363,157 @@ func TestCheckHotpatchOnlyCVE(t *testing.T) {
 		t.Errorf("no CU in the month: cannot tell, not missing, not current: %+v", r)
 	}
 }
+
+// N-471-1, N-471-2, S-471-1 (#471 review 1): a fake MSRC whose list and
+// documents the test sets per step.
+type msrcFake struct {
+	updates string         // the /updates body
+	status  map[string]int // by release: answer this status, not the document
+	hits    map[string]*atomic.Int32
+}
+
+func (f *msrcFake) serve(t *testing.T) *httptest.Server {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/updates" {
+			fmt.Fprint(w, f.updates)
+			return
+		}
+		id := strings.TrimPrefix(r.URL.Path, "/cvrf/")
+		if f.hits[id] == nil {
+			http.NotFound(w, r)
+			return
+		}
+		f.hits[id].Add(1)
+		if s := f.status[id]; s != 0 {
+			w.WriteHeader(s)
+			return
+		}
+		fmt.Fprint(w, cvrf(prods, "CVE-1|1|5001|10.0.20348.100|Critical"))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func updatesOf(dates map[string]string) string {
+	var v []string
+	for _, id := range []string{"2026-Dec", "2026-Nov", "2026-Oct"} {
+		d, ok := dates[id]
+		cur := "null"
+		if ok {
+			cur = fmt.Sprintf("%q", d)
+		}
+		init := map[string]string{"2026-Dec": "2026-12-08", "2026-Nov": "2026-11-10", "2026-Oct": "2026-10-13"}[id]
+		v = append(v, fmt.Sprintf(`{"ID":%q,"InitialReleaseDate":"%sT08:00:00Z","CurrentReleaseDate":%s}`, id, init, cur))
+	}
+	return `{"value":[` + strings.Join(v, ",") + `]}`
+}
+
+func TestClientRevisedRefetchFails(t *testing.T) {
+	// the copies' age is their file's (written now): the clock runs from now
+	now, dir, ctx := time.Now().UTC(), t.TempDir(), context.Background()
+	day := func(d time.Time) string { return d.Format("2006-01-02") }
+	f := &msrcFake{updates: updatesOf(map[string]string{"2026-Dec": now.Add(-time.Hour).Format(time.RFC3339)}),
+		status: map[string]int{}, hits: map[string]*atomic.Int32{"2026-Dec": {}}}
+	srv := f.serve(t)
+	fetched := now
+	run := func() (*Client, Month, error) {
+		c := &Client{HTTP: srv.Client(), API: srv.URL, CacheDir: dir, Now: func() time.Time { return now }}
+		if _, err := c.Releases(ctx); err != nil {
+			t.Fatal(err)
+		}
+		m, err := c.Month(ctx, "2026-Dec", true)
+		return c, m, err
+	}
+	if _, _, err := run(); err != nil {
+		t.Fatal(err)
+	}
+	// MSRC revises it a day on, and refuses the refetch: the copy kept (a
+	// week fresh) is used, and said; never "MSRC data unavailable".
+	now = now.Add(25 * time.Hour)
+	f.updates = updatesOf(map[string]string{"2026-Dec": now.Add(-time.Hour).Format(time.RFC3339)})
+	f.status["2026-Dec"] = http.StatusTooManyRequests
+	c, m, err := run()
+	if err != nil || len(m.Products["Windows Server 2022"]) != 1 || f.hits["2026-Dec"].Load() != 2 {
+		t.Fatalf("refetch refused: %+v, err %v, %d fetches; want the copy kept", m, err, f.hits["2026-Dec"].Load())
+	}
+	if n := c.Notes(); len(n) != 1 || !strings.Contains(n[0], "MSRC revised release 2026-Dec on "+day(now.Add(-time.Hour))+"; fetching it again failed") ||
+		!strings.Contains(n[0], "HTTP 429") || !strings.Contains(n[0], "the copy fetched "+day(fetched)+" used") {
+		t.Errorf("notes %q", n)
+	}
+	// past its week, with no copy in date, the refusal is the answer, as before
+	now = now.Add(7 * 24 * time.Hour)
+	if _, _, err := run(); err == nil || !strings.Contains(err.Error(), "HTTP 429") {
+		t.Errorf("no copy in date: err %v", err)
+	}
+}
+
+// An older release MSRC revised (as it did the last 24 in 2026-12) is kept by
+// age: not fetched again until its month is out.
+func TestClientOlderRevisedKept(t *testing.T) {
+	f := &msrcFake{updates: updatesOf(nil), status: map[string]int{}, hits: map[string]*atomic.Int32{"2026-Oct": {}}}
+	srv := f.serve(t)
+	now, dir, ctx := time.Now().UTC(), t.TempDir(), context.Background()
+	for day := range 5 {
+		f.updates = updatesOf(map[string]string{"2026-Oct": now.Format(time.RFC3339)}) // revised every day
+		c := &Client{HTTP: srv.Client(), API: srv.URL, CacheDir: dir, Now: func() time.Time { return now }}
+		if _, err := c.Releases(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Month(ctx, "2026-Oct", false); err != nil {
+			t.Fatal(day, err)
+		}
+		now = now.Add(25 * time.Hour)
+	}
+	if n := f.hits["2026-Oct"].Load(); n != 1 {
+		t.Errorf("older release fetched %d times in 5 days, want once (by age)", n)
+	}
+}
+
+// A revision date in another form is that release's revision not told: the
+// list is still read, the copy kept by age, and the date said.
+func TestClientRevisionDateForms(t *testing.T) {
+	start := time.Now().UTC()
+	later := start.Add(24 * time.Hour) // revised after the copy was fetched
+	read := later.In(time.FixedZone("", 9*3600)).Format(time.RFC3339)
+	for _, d := range []string{"", later.Format("2006-01-02"), later.Format("2006-01-02T15:04:05"), read} {
+		f := &msrcFake{updates: updatesOf(map[string]string{"2026-Dec": start.Add(-time.Hour).Format(time.RFC3339)}), status: map[string]int{}, hits: map[string]*atomic.Int32{"2026-Dec": {}}}
+		srv := f.serve(t)
+		now, dir, ctx := start, t.TempDir(), context.Background()
+		client := func() *Client {
+			return &Client{HTTP: srv.Client(), API: srv.URL, CacheDir: dir, Now: func() time.Time { return now }}
+		}
+		c := client()
+		if _, err := c.Releases(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Month(ctx, "2026-Dec", true); err != nil {
+			t.Fatal(err)
+		}
+		now = now.Add(25 * time.Hour)
+		f.updates = updatesOf(map[string]string{"2026-Dec": d})
+		c = client()
+		ids, err := c.Releases(ctx)
+		if err != nil || len(ids) != 3 {
+			t.Errorf("%q: the list unread: %v %v", d, ids, err)
+			continue
+		}
+		if _, err := c.Month(ctx, "2026-Dec", true); err != nil {
+			t.Fatal(err)
+		}
+		hits, notes := f.hits["2026-Dec"].Load(), c.Notes()
+		switch d {
+		case "": // none given: kept by age, nothing to say
+			if hits != 1 || len(notes) != 0 {
+				t.Errorf("%q: %d fetches, notes %q", d, hits, notes)
+			}
+		case read: // read (another zone): a revision after the copy, refetched
+			if hits != 2 || len(notes) != 0 {
+				t.Errorf("%q: %d fetches, notes %q", d, hits, notes)
+			}
+		default:
+			if hits != 1 || len(notes) != 1 || !strings.Contains(notes[0], fmt.Sprintf("a revision date not read (%q)", d)) {
+				t.Errorf("%q: %d fetches, notes %q", d, hits, notes)
+			}
+		}
+	}
+}
