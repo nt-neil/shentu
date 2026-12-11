@@ -9,7 +9,7 @@ sources = ["$_GET", "$_POST", "$_REQUEST", "$request->input(", "->get(", "filter
            # CakePHP 4/5 ServerRequest readers, through $this->request or $this->getRequest()
            "->request->getQuery(", "->getRequest()->getQuery(", "->request->getQueryParams(", "->getRequest()->getQueryParams(", "->request->getData(", "->getRequest()->getData(", "->request->getParsedBody(", "->getRequest()->getParsedBody(", "->request->getCookie(", "->getRequest()->getCookie(", "->request->getCookieParams(", "->getRequest()->getCookieParams(", "->request->getHeader(", "->getRequest()->getHeader(", "->request->getHeaderLine(", "->getRequest()->getHeaderLine(", "->request->getHeaders(", "->getRequest()->getHeaders(", "->request->getUploadedFile(", "->getRequest()->getUploadedFile(", "->request->getUploadedFiles(", "->getRequest()->getUploadedFiles(", "->request->getParam(", "->getRequest()->getParam(", "->request->getBody(", "->getRequest()->getBody(", "->request->input(", "->getRequest()->input("]
 sinks = ["file_get_contents(", "readfile(", "fopen(", "file(", "fpassthru(", "highlight_file("]
-sanitizers = ["basename(", "sanitize_file_name(", "str_starts_with(", "strpos(", "stripos(", "strncmp(", "validate_file(", "validate_file_to_edit(", "Path::isBasePath("]
+sanitizers = ["basename(", "sanitize_key(", "sanitize_file_name(", "str_starts_with(", "strpos(", "stripos(", "strncmp(", "validate_file(", "validate_file_to_edit(", "Path::isBasePath("]
 fix = "Resolve the path with realpath() and refuse it unless it starts with the intended base directory plus a separator, or look files up by an id instead of a path."
 refs = ["CVE-2026-74907"]
 
@@ -152,6 +152,18 @@ readfile(__DIR__ . '/exports/' . $file);
 sources = ["filter_input(", "->filterInput(", "->filter_input("]
 arg = 1
 values = ["INPUT_GET", "INPUT_POST"]
+
+[[samples]]
+kind = "safe"
+note = "sanitize_key keeps only a-z, 0-9, _ and -: no / . or : is left (its result then passes apply_filters('sanitize_key'); a site filter that puts such characters back is not read)"
+code = '''
+<?php
+function load_part()
+{
+    $name = sanitize_key($_GET['part']);
+    return file_get_contents(__DIR__ . '/parts/' . $name . '.json');
+}
+'''
 
 [[samples]]
 kind = "vulnerable"
