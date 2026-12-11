@@ -89,8 +89,10 @@ func (a *analysis) libFlat(fi *fnInfo, of map[string]string) (flat, nested map[s
 		a.flatScan(t, of, flat)
 	})
 	nestedUses(fi.f.body, 0, of, nested)
-	for p := range nested {
-		flat[p] = false
+	for _, p := range fi.params {
+		if nested[p] {
+			flat[p] = false
+		}
 	}
 	return flat, nested
 }
