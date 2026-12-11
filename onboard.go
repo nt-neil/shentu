@@ -145,19 +145,7 @@ notify:
 	}
 
 	w.step(5, "Turn on patrols", "開啟自動巡邏")
-	if patrolsOn(ctx) {
-		fmt.Println(w.t("Patrols are already on.", "巡邏已經是開啟狀態。"))
-		if err := reloadPatrols(ctx); err != nil {
-			fmt.Println(w.t("Could not restart them: ", "無法重新啟動巡邏：") + err.Error())
-		}
-	} else if w.yesNo(in, w.t("Check every 30 minutes and send a report every morning?", "每 30 分鐘巡邏一次，每天早上發一份日報？"), true) {
-		if err := enablePatrols(ctx, cfg); w.note(err) {
-		} else if err != nil {
-			fmt.Println(w.t("Could not turn patrols on: ", "無法開啟巡邏：") + err.Error())
-		} else {
-			fmt.Println(w.t("Patrols are on.", "巡邏已開啟。"))
-		}
-	}
+	w.patrolStep(ctx, in, cfg)
 	if cfg.Notify.URL != "" && w.yesNo(in, w.t("Send the first report now? (takes up to a minute)", "現在就發第一份報告？（最多約一分鐘）"), true) {
 		if err := patrol(ctx, cfg, env, true, false, false); err != nil {
 			fmt.Println(w.t("The report could not be sent: ", "報告發送失敗：") + err.Error())
@@ -484,6 +472,28 @@ func (w *wiz) chooseInteraction(ctx context.Context, in *bufio.Reader) string {
 	return block
 }
 
+// patrolStep turns the patrols on, or says they are on; where this
+// platform installs none (patrolsUnsupported), it says so and asks nothing
+// (S-457-1).
+func (w *wiz) patrolStep(ctx context.Context, in *bufio.Reader, cfg *Config) {
+	if w.note(patrolsUnsupported) {
+		return
+	}
+	if patrolsOn(ctx) {
+		fmt.Println(w.t("Patrols are already on.", "巡邏已經是開啟狀態。"))
+		if err := reloadPatrols(ctx); err != nil {
+			fmt.Println(w.t("Could not restart them: ", "無法重新啟動巡邏：") + err.Error())
+		}
+	} else if w.yesNo(in, w.t("Check every 30 minutes and send a report every morning?", "每 30 分鐘巡邏一次，每天早上發一份日報？"), true) {
+		if err := enablePatrols(ctx, cfg); w.note(err) {
+		} else if err != nil {
+			fmt.Println(w.t("Could not turn patrols on: ", "無法開啟巡邏：") + err.Error())
+		} else {
+			fmt.Println(w.t("Patrols are on.", "巡邏已開啟。"))
+		}
+	}
+}
+
 // platformNote is what this platform does in place of a step setup takes
 // elsewhere (S-449-1): told the user in both languages, not an error.
 type platformNote struct{ en, zh string }
@@ -493,6 +503,10 @@ func (n platformNote) Error() string { return n.en }
 // botOffNote is said after disableBot where setup does not stop the bot
 // service itself (FreeBSD and OpenBSD: setup_rcd.go); nil elsewhere.
 var botOffNote error
+
+// patrolsUnsupported is said in place of the patrol question where setup
+// installs no patrol (setup_unsupported.go); nil elsewhere.
+var patrolsUnsupported error
 
 // note says err in the wizard's language when it is a platformNote, and
 // whether it was one.

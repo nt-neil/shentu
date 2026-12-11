@@ -7,7 +7,7 @@ title = "File name from the request used to write, move or delete a file"
 frameworks = ["wordpress"]
 sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "$_FILES[*]['name']", "$_FILES[*]['type']", "$request->input(", "filter_input(", "->filterInput(", "->filter_input("]
 sinks = ["unlink(", "move_uploaded_file(", "file_put_contents(", "copy(", "rename(", "rmdir("]
-sanitizers = ["basename(", "sanitize_file_name(", "wp_unique_filename(", "validate_file("]
+sanitizers = ["basename(", "sanitize_key(", "sanitize_file_name(", "wp_unique_filename(", "validate_file("]
 fix = "Build the target from a fixed directory and a name you generate or reduce with basename() or sanitize_file_name(); for a path you must accept, resolve it with realpath() and refuse it unless it starts with the base directory plus a separator."
 refs = ["CVE-2023-6120", "CVE-2026-104746", "CVE-2026-114630"]
 
@@ -100,3 +100,26 @@ file_put_contents(__DIR__ . '/cache/settings.json', $_POST['settings']);
 sources = ["filter_input(", "->filterInput(", "->filter_input("]
 arg = 1
 values = ["INPUT_GET", "INPUT_POST", "INPUT_COOKIE"]
+
+[[samples]]
+kind = "safe"
+note = "arguments by name: the path is a literal, the request value is the data"
+code = '''
+<?php
+function save()
+{
+    file_put_contents(filename: '/tmp/x.txt', data: $_GET['d']);
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "sanitize_key keeps only a-z, 0-9, _ and -: no / . or : is left (its result then passes apply_filters('sanitize_key'); a site filter that puts such characters back is not read)"
+code = '''
+<?php
+function load_part()
+{
+    $name = sanitize_key($_GET['part']);
+    file_put_contents(__DIR__ . '/cache/' . $name . '.txt', 'x');
+}
+'''

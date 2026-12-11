@@ -152,6 +152,7 @@ type argCond struct {
 	name           string // the argument's parameter name, when passed by name
 	when, unless   []*pat
 	whole, leading bool
+	namedAll       bool    // NamedAll: a call without the argument but with some passed by name has every argument read
 	context        []uint8 // output contexts that count (ctxHTML ...); empty: any
 	markup         bool    // context: only input after markup written in the same value (contextTaint)
 	literal        bool
@@ -341,7 +342,7 @@ func compileRule(r rules.Rule) (*crule, error) {
 		}
 	}
 	for _, a := range r.Args {
-		ac := &argCond{arg: a.Arg, name: a.Name, whole: a.Whole, leading: a.Leading, literal: a.Literal, notLiteral: a.NotLiteral, fixedExt: a.FixedExt, notArray: a.NotArray, recvNames: a.ReceiverNames, identPh: a.IdentPlaceholder, key: a.Key, keys: a.Keys, minLen: a.MinLen, unlessAt: a.UnlessAt, whenAt: a.WhenAt,
+		ac := &argCond{arg: a.Arg, name: a.Name, whole: a.Whole, leading: a.Leading, literal: a.Literal, notLiteral: a.NotLiteral, fixedExt: a.FixedExt, notArray: a.NotArray, namedAll: a.NamedAll, recvNames: a.ReceiverNames, identPh: a.IdentPlaceholder, key: a.Key, keys: a.Keys, minLen: a.MinLen, unlessAt: a.UnlessAt, whenAt: a.WhenAt,
 			unlessImports: a.UnlessImports, importsNot: a.UnlessImportsNot, markup: a.Markup, handle: a.Handle}
 		if a.Handle > 0 {
 			ac.handleRecv = a.Receiver
@@ -365,6 +366,10 @@ func compileRule(r rules.Rule) (*crule, error) {
 			return nil, fmt.Errorf("args: handle needs receiver")
 		case a.NotArray && a.Arg == nil && a.Name == "":
 			return nil, fmt.Errorf("args: not_array needs arg or name")
+		case a.NamedAll && a.Arg == nil && a.Name == "":
+			return nil, fmt.Errorf("args: named_all needs arg or name")
+		case a.NamedAll && r.Lang != "php":
+			return nil, fmt.Errorf("args: named_all: PHP rules only")
 		}
 		for _, ct := range a.UnlessContentType {
 			ac.unlessCT = append(ac.unlessCT, strings.ToLower(ct))
@@ -583,6 +588,13 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 	fl := &fileFlags{} // what toks says of the file, for every rule's analysis of it
 	if b.hit {
 		return nil, b.timeHit, cutErr(ErrLimit, b.cut())
+	}
+	if base == "php" { // a global holding $wpdb: the project's, or the file's own when alone
+		if proj != nil {
+			toks = globalWpdb(toks, proj.wpdbNames())
+		} else {
+			toks = globalWpdb(toks, wpdbGlobalNames(toks))
+		}
 	}
 	tree := parse(base, toks, b)
 	ff := newFileFuncs(collectFuncs(tree, base), base)

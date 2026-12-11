@@ -7,7 +7,7 @@ title = "Filesystem function on a user path that may use the phar:// wrapper"
 frameworks = ["laravel"]
 sources = ["$_GET", "$_POST", "$_REQUEST", "$request->input(", "filter_input(", "->filterInput(", "->filter_input("]
 sinks = ["file_exists(", "file_get_contents(", "is_file(", "filesize(", "getimagesize(", "fopen(", "IOFactory::load("]
-sanitizers = ["realpath(", "basename(", "validate_file_to_edit("]
+sanitizers = ["realpath(", "basename(", "sanitize_key(", "validate_file_to_edit("]
 fix = "Reject any path containing '://' (or check the scheme against an allowlist) before passing it to a filesystem function; on PHP < 8 metadata of a phar:// file is unserialized on first touch."
 refs = ["CVE-2021-3129", "CVE-2026-34084"]
 
@@ -51,3 +51,15 @@ if ($path !== false && str_starts_with($path, $base)) {
 sources = ["filter_input(", "->filterInput(", "->filter_input("]
 arg = 1
 values = ["INPUT_GET", "INPUT_POST"]
+
+[[samples]]
+kind = "safe"
+note = "sanitize_key keeps only a-z, 0-9, _ and -: no / . or : is left (its result then passes apply_filters('sanitize_key'); a site filter that puts such characters back is not read)"
+code = '''
+<?php
+function load_part()
+{
+    $name = sanitize_key($_GET['part']);
+    return file_exists($name);
+}
+'''
