@@ -1515,6 +1515,46 @@ func keyValue(arg []Token, key string) []Token {
 	return nil
 }
 
+// hostKeyValues reads an array literal ([...] or array(...)) for host_keys:
+// the values under the keys named, and true, when every item is a value
+// (no key) or a key written out as one string; false, to read the argument
+// whole, when it is not such a literal or an item is a spread (...$x) or a
+// key that is not one string (a constant, a variable, a concatenation).
+func hostKeyValues(arg []Token, keys []string) ([][]Token, bool) {
+	arg = stripParens(arg)
+	var body []Token
+	switch {
+	case len(arg) > 1 && arg[0].op("[") && closeOf(arg, 0) == len(arg)-1:
+		body = inside(arg, 0, len(arg)-1)
+	case len(arg) > 2 && arg[0].word("array") && arg[1].op("(") && closeOf(arg, 1) == len(arg)-1:
+		body = inside(arg, 1, len(arg)-1)
+	default:
+		return nil, false
+	}
+	var out [][]Token
+	for _, item := range splitTop(body, isComma) {
+		if len(item) == 0 {
+			continue // a trailing comma
+		}
+		if item[0].op("...") {
+			return nil, false
+		}
+		kv := splitTop(item, func(t Token) bool { return t.op("=>") })
+		if len(kv) == 1 {
+			continue // a value without a key: a part of the path, on this site
+		}
+		if len(kv) != 2 || len(kv[0]) != 1 || kv[0][0].Kind != Str {
+			return nil, false
+		}
+		for _, k := range keys {
+			if kv[0][0].Text == k {
+				out = append(out, kv[1])
+			}
+		}
+	}
+	return out, true
+}
+
 // canonKey marks, in a state, that a variable holds a canonical path: the
 // result of realpath() and the like, with no "..", "." or link left in it.
 const canonKey = "\x00canon:"

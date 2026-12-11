@@ -21,11 +21,15 @@ leading = true
 # (Laravel, CakePHP, Joomla, CodeIgniter); a later one is a status or a
 # message ($this->redirect($url, 'success', $message)). A call passing
 # arguments by name (redirect(status: 302, to: $url)) has every one read.
+# A route array (CakePHP, Yii) builds a URL on this site: only _host (another
+# host), _full and _scheme (an absolute URL) count; a spread or a key not
+# written out as a string has the array read whole.
 [[args]]
 sinks = ["redirect(", "->redirect("]
 arg = 1
 named_all = true
 leading = true
+host_keys = ["_host", "_full", "_scheme"]
 
 [[samples]]
 kind = "vulnerable"
@@ -167,5 +171,27 @@ code = '''
 public function go()
 {
     return $this->redirect(url: $_GET['u']);
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "a route array: the input is a part of the path on this site"
+code = '''
+<?php
+public function save()
+{
+    return $this->redirect(['action' => 'edit', $_GET['id']]);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a route array with a spread is read whole"
+code = '''
+<?php
+public function back()
+{
+    return $this->redirect(['_full' => true, ...$_GET['route']]);
 }
 '''
