@@ -369,6 +369,8 @@ func compileRule(r rules.Rule) (*crule, error) {
 			return nil, fmt.Errorf("args: not_array needs arg or name")
 		case a.NamedAll && a.Arg == nil && a.Name == "":
 			return nil, fmt.Errorf("args: named_all needs arg or name")
+		case a.NamedAll && r.Lang != "php":
+			return nil, fmt.Errorf("args: named_all: PHP rules only")
 		case len(a.HostKeys) > 0 && r.Lang != "php":
 			return nil, fmt.Errorf("args: host_keys: PHP rules only")
 		case len(a.HostKeys) > 0 && a.Arg == nil && a.Name == "":
