@@ -618,6 +618,11 @@ Chinese for the zh-TW pages; keep the two in step.
   `request.json(`) in `python-open-redirect-redirect`, `python-path-traversal-send-file` and
   `python-xss-response`. A request value of these kinds that reaches the rule's sink is now
   reported where another request value already was.
+- Fewer false positives from `php-open-redirect-redirect`: it reads only the first argument of
+  `redirect(` and `->redirect(` as the URL, as a later one is a status or a message
+  (`$this->redirect($url, 'success', $message)`). A call that passes arguments by name
+  (`redirect(status: 302, to: $url)`) has every argument read, as before. A CakePHP route array
+  whose `_host` comes from the request is still reported.
 - Fewer false positives from six PHP rules: `sanitize_key()` is now a sanitizer of
   `php-path-traversal-file-include`, `-file-read`, `-file-write`, `-wp-filesystem`,
   `php-deserialization-phar-wrapper` and `php-deserialization-wp-maybe-unserialize`. It keeps only
