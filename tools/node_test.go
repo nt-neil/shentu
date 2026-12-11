@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/nt-neil/shentu/hostenv"
 )
@@ -211,5 +214,33 @@ func TestNodeWindowsUnchecked(t *testing.T) {
 	}
 	if nodeWindowsUnchecked(&hostenv.Facts{}) != nil {
 		t.Error("no node.exe, a risk")
+	}
+}
+
+// TestNodeLive runs in the oldlinux workflow's nodejs job, as root, on a
+// host with node installed (SHENTU_LIVE_NODE: the versions installed, comma
+// separated). The recording hides paths under /home, so nvm's installs are
+// checked here, live: each found with its version, and each version a risk
+// read against nodejs.org's data of today.
+func TestNodeLive(t *testing.T) {
+	want := os.Getenv("SHENTU_LIVE_NODE")
+	if want == "" {
+		t.Skip("set SHENTU_LIVE_NODE (the nodejs CI job)")
+	}
+	ins, unread := nodeInstalls(context.Background())
+	var got []string
+	for _, in := range ins {
+		got = append(got, in.version)
+		t.Logf("%s %s (%s)", in.bin, in.version, in.from)
+	}
+	slices.Sort(got)
+	if w := strings.Split(want, ","); !slices.Equal(slices.Compact(got), w) || len(unread) > 0 {
+		t.Errorf("found %q, unread %q; want %q", got, unread, w)
+	}
+	for _, r := range nodeRisks(context.Background(), &http.Client{Timeout: time.Minute}) {
+		t.Logf("%s %s: %s", r.Key, r.Severity, r.Summary)
+		if strings.HasPrefix(r.Key, uncheckedPrefix) {
+			t.Errorf("unchecked: %s", r.Summary)
+		}
 	}
 }

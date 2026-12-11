@@ -69,8 +69,10 @@ jobs:
             image: node@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0 # node:20-bookworm-slim
           - name: node22
             image: node@sha256:b21fe589dfbe5cc39365d0544b9be3f1f33f55f3c86c87a76ff65a02f8f5848e # node:22.20.0-bookworm-slim
+            versions: 22.20.0
           - name: nvm
             image: debian@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 # debian:12
+            versions: 20.19.0,24.24.0
     container:
       image: ${{ matrix.image }}
     defaults:
@@ -95,11 +97,15 @@ jobs:
         with:
           name: oldlinux-bin
           path: bin
+      - name: the node found, live (the recording hides paths under /home)
+        run: |
+          chmod +x bin/tools.test bin/hostfacts
+          V='${{ matrix.versions }}'
+          [ -n "$V" ] || V=$(/usr/local/bin/node --version | tr -d v) # the image's own (node:20 moves)
+          SHENTU_LIVE_NODE=$V ./bin/tools.test -test.v -test.count=1 -test.run '^TestNodeLive$'
       - name: hostfacts fixture
         run: |
-          chmod +x bin/hostfacts
           ./bin/hostfacts -record fixture > /dev/null
-          grep -c 'node_version.h' fixture/manifest.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
