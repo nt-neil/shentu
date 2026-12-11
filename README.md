@@ -149,6 +149,9 @@ or `./install.sh` as root in the unpacked `shentu_freebsd_amd64.tar.gz` (or `she
 or `_arm64`). It puts `shentu` in `/usr/local/shentu/bin`. Then run, by that full path,
 `shentu setup` and `shentu service install` (the patrol every 30 minutes and the daily report, from
 cron), with `--bot` for the bot and `--pf` to block IPs with pf.
+The bot runs as root: it reads the login logs, sees every SSH connection (so it never blocks your
+own) and changes pf, which need root here. It changes pf only at `[bot] interaction` 3 or 4, once pf
+is ready. Its token (`/etc/shentu/env`) and its state (`/var/lib/shentu`) are readable by root only.
 
 **Which model should I use?** [Choosing a model](docs/models.md) compares 14 models on the same
 planted intrusion, on speed, correctness, completion, prompt-injection resistance and cost
