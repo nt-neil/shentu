@@ -1,6 +1,10 @@
 package engine
 
-import "strings"
+import (
+	"maps"
+	"slices"
+	"strings"
+)
 
 // A stored value may pass a character whitelist on the way in:
 // update_option('color', preg_replace('/[^#0-9A-Z]/', '', $_POST['color']))
@@ -267,7 +271,7 @@ var decoderNeeds = map[string]string{
 // decodable reports whether a decoder of decs can make other characters of a
 // value holding only keep.
 func decodable(keep string, decs map[string]bool) bool {
-	for d := range decs {
+	for _, d := range slices.Sorted(maps.Keys(decs)) {
 		need := decoderNeeds[d]
 		if need == "" || strings.ContainsAny(keep, need) {
 			return true
