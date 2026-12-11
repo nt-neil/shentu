@@ -618,6 +618,11 @@ Chinese for the zh-TW pages; keep the two in step.
   `request.json(`) in `python-open-redirect-redirect`, `python-path-traversal-send-file` and
   `python-xss-response`. A request value of these kinds that reaches the rule's sink is now
   reported where another request value already was.
+- Fewer false positives from `php-open-redirect-redirect`: it reads only the first argument of
+  `redirect(` and `->redirect(` as the URL, as a later one is a status or a message
+  (`$this->redirect($url, 'success', $message)`). A call that passes arguments by name
+  (`redirect(status: 302, to: $url)`) has every argument read, as before. A CakePHP route array
+  whose `_host` comes from the request is still reported.
 - `js-open-redirect-framework` reads the Referer header as input when read through Koa's getters
   (`ctx.get('Referer')`, `ctx.request.get('Referrer')`, either spelling) or `ctx.request.header.referer`.
   CVE-2025-62595 (koa: `ctx.back()` redirected to a Referer starting with `/`, as `//other.example`
