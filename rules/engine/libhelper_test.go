@@ -31,6 +31,11 @@ func TestLibraryHelperEmbeds(t *testing.T) {
 		{"helper returns a constant", P + "  private function buildWhere($id) { return 'SELECT * FROM t'; }\n}\n", 0},
 		{"helper casts", P + "  private function buildWhere($id) { return (int) $id; }\n}\n", 0},
 		{"helper returns the argument as is", P + "  private function buildWhere($id) { return $id; }\n}\n", 0},
+		// Only a parameter built into the string as it is counts: a call around it is the helper's business.
+		{"helper quotes an escaped argument", P + "  private function buildWhere($id) { return \"'\" . addslashes($id) . \"'\"; }\n}\n", 0},
+		{"helper uses the argument as the format", P + "  private function buildWhere($id) { return sprintf($id, 1); }\n}\n", 0},
+		{"helper returns an element of the argument", P + "  private function buildWhere($id) { return 'SELECT * FROM t WHERE id = ' . $id['v']; }\n}\n", 3},
+		{"helper copies the argument, then builds", P + "  private function buildWhere($id) { $v = $id; return \"SELECT * FROM t WHERE id = $v\"; }\n}\n", 3},
 	}
 	other := []struct {
 		name, lang, src string
@@ -39,6 +44,14 @@ func TestLibraryHelperEmbeds(t *testing.T) {
 		{"python helper formats", "python", "def find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    return \"SELECT * FROM t WHERE k = '%s'\" % kind\n", 2},
 		{"python helper returns a length", "python", "def find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    return len(kind)\n", 0},
 		{"js helper builds code", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  return 'with (' + v + ') { return 1 }'\n}\n", 2},
+		{"python helper uses the argument as the format", "python", "def find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    return kind % ('a',)\n", 0},
+		{"python helper looks up from a string it builds", "python", "def find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    return registry.lookup('k_' + kind)\n", 0},
+		{"python helper returns a tuple", "python", "def find(kind):\n    sql, p = build(kind)\n    cursor.execute(sql, p)\n\ndef build(kind):\n    return ('SELECT * FROM t WHERE k = %s', kind)\n", 0},
+		{"python helper quotes a replaced argument", "python", "def find(kind):\n    _run(kind)\n\ndef _run(kind):\n    cursor.execute('SELECT * FROM ' + quote(kind))\n\ndef quote(s):\n    return '\"' + s.replace('\"', '\"\"') + '\"'\n", 0},
+		{"python helper joins the argument", "python", "def find(cols):\n    cursor.execute(build(cols))\n\ndef build(cols):\n    return 'SELECT ' + ', '.join(cols) + ' FROM t'\n", 2},
+		{"js helper joins a mapped argument", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  return 'return [' + v.map((c) => '\"' + c + '\"').join(', ') + ']'\n}\n", 2},
+		{"js helper joins a mapped argument in a template", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  return `return [${v === undefined ? '' : v.map((c) => `\"${c}\"`).join(', ')}]`\n}\n", 2},
+		{"js helper calls a method on the argument", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  return 'return ' + v.trim()\n}\n", 0},
 	}
 	for _, c := range other {
 		fs, _ := lib.Scan(c.lang, "f", []byte(c.src))
