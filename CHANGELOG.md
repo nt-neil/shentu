@@ -694,7 +694,8 @@ Chinese for the zh-TW pages; keep the two in step.
 - `php-open-redirect-redirect` reads Laminas MVC (Zend Framework) redirects: `$this->redirect()->toUrl($url)`
   is a sink, and the controller Params plugin is input (`$this->params()->fromQuery()`, `fromPost()`,
   `fromRoute()` and its shortcut `$this->params('name')`; of the route parameters, `controller` and
-  `action` come from the route, not the client). `toRoute()` builds a URL on this site and is not a sink.
+  `action` come from the route, not the client). `toRoute()` is not taken as a sink; known issue: a
+  Hostname route whose host parameter comes from the request is not reported.
 - Fewer false positives from six PHP rules: `sanitize_key()` is now a sanitizer of
   `php-path-traversal-file-include`, `-file-read`, `-file-write`, `-wp-filesystem`,
   `php-deserialization-phar-wrapper` and `php-deserialization-wp-maybe-unserialize`. It keeps only
