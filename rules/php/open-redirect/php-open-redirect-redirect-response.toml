@@ -6,7 +6,9 @@ severity = "medium"
 tier = "info"
 title = "Symfony or Laravel redirect response built from a URL taken from the request"
 frameworks = ["symfony", "laravel"]
-sources = ["$request->headers->get('referer'", "$request->headers->get('Referer'", "$request->query->get(", "$request->attributes->get(", "$request->request->get(", "$request->get(", "$request->query->all(", "$request->input(", "$request->query(", "->getQueryParams(", "->getParsedBody(", "$_GET", "$_POST", "$_REQUEST", "filter_input(", "->filterInput(", "->filter_input("]
+sources = ["$request->headers->get('referer'", "$request->headers->get('Referer'", "$request->query->get(", "$request->attributes->get(", "$request->request->get(", "$request->get(", "$request->query->all(", "$request->input(", "$request->query(", "->getQueryParams(", "->getParsedBody(", "$_GET", "$_POST", "$_REQUEST", "filter_input(", "->filterInput(", "->filter_input(",
+           # CakePHP 4/5 ServerRequest readers, through $this->request or $this->getRequest()
+           "->request->getQuery(", "->getRequest()->getQuery(", "->request->getQueryParams(", "->getRequest()->getQueryParams(", "->request->getData(", "->getRequest()->getData(", "->request->getParsedBody(", "->getRequest()->getParsedBody(", "->request->getCookie(", "->getRequest()->getCookie(", "->request->getCookieParams(", "->getRequest()->getCookieParams(", "->request->getHeader(", "->getRequest()->getHeader(", "->request->getHeaderLine(", "->getRequest()->getHeaderLine(", "->request->getHeaders(", "->getRequest()->getHeaders(", "->request->getUploadedFile(", "->getRequest()->getUploadedFile(", "->request->getUploadedFiles(", "->getRequest()->getUploadedFiles(", "->request->getParam(", "->getRequest()->getParam(", "->request->getBody(", "->getRequest()->getBody(", "->request->input(", "->getRequest()->input("]
 sinks = ["RedirectResponse(", "$this->redirect(", "RedirectResponse::create(", "TrustedRedirectResponse("]
 sanitizers = ["absint", "intval", "in_array", "$this->generateUrl(", "route("]
 fix = "Redirect to a route the server names ($this->redirectToRoute(), redirect()->route()), or accept the requested target only when it is one of a fixed list (in_array($target, $allowed, true)) and fall back to a default otherwise."
@@ -19,6 +21,13 @@ refs = ["CVE-2026-31819", "CVE-2024-21641"]
 arg = 1
 leading = true
 host_keys = ["_host", "_port", "_base", "_full", "_scheme"]
+
+# CakePHP getParam(): 'controller', 'action', 'plugin', 'prefix', '_ext' and '_matchedRoute'
+# must name what exists; every other name ('pass', a route element such as 'slug') is input
+[[source_args]]
+sources = ["->request->getParam(", "->getRequest()->getParam("]
+arg = 1
+values = ["*", "?", "!controller", "!action", "!plugin", "!prefix", "!_ext", "!_matchedRoute"]
 
 [[samples]]
 kind = "vulnerable"
@@ -138,5 +147,16 @@ code = '''
 public function save()
 {
     return $this->redirect(['action' => 'edit', 5, $_GET['id']]);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "CakePHP: the redirect target from the query"
+code = '''
+<?php
+public function go()
+{
+    return new RedirectResponse($this->request->getQuery('next'));
 }
 '''

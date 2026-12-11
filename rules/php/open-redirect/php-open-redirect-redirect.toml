@@ -6,7 +6,9 @@ severity = "medium"
 tier = "info"
 title = "Redirect to a URL taken from the request"
 frameworks = ["wordpress", "laravel"]
-sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "get_query_var(", "->get_param(", "$request->input(", "$request->query(", "$request->get(", "->input->get(", "->input->getString(", "filter_input(", "->filterInput(", "->filter_input("]
+sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "get_query_var(", "->get_param(", "$request->input(", "$request->query(", "$request->get(", "->input->get(", "->input->getString(", "filter_input(", "->filterInput(", "->filter_input(",
+           # CakePHP 4/5 ServerRequest readers, through $this->request or $this->getRequest()
+           "->request->getQuery(", "->getRequest()->getQuery(", "->request->getQueryParams(", "->getRequest()->getQueryParams(", "->request->getData(", "->getRequest()->getData(", "->request->getParsedBody(", "->getRequest()->getParsedBody(", "->request->getCookie(", "->getRequest()->getCookie(", "->request->getCookieParams(", "->getRequest()->getCookieParams(", "->request->getHeader(", "->getRequest()->getHeader(", "->request->getHeaderLine(", "->getRequest()->getHeaderLine(", "->request->getHeaders(", "->getRequest()->getHeaders(", "->request->getUploadedFile(", "->getRequest()->getUploadedFile(", "->request->getUploadedFiles(", "->getRequest()->getUploadedFiles(", "->request->getParam(", "->getRequest()->getParam(", "->request->getBody(", "->getRequest()->getBody(", "->request->input(", "->getRequest()->input("]
 sinks = ["wp_redirect(", "Location:", "redirect(", "redirect()->to(", "redirect()->away(", "Redirect::to(", "Redirect::away(", "->redirect("]
 sanitizers = ["Uri::isInternal(", "JUri::isInternal(", "wp_validate_redirect", "absint", "intval", "str_starts_with(", "check_admin_referer", "check_ajax_referer", "wp_verify_nonce", "current_user_can"]
 text = ["Location:"]
@@ -32,6 +34,13 @@ arg = 1
 named_all = true
 leading = true
 host_keys = ["_host", "_port", "_base", "_full", "_scheme"]
+
+# CakePHP getParam(): 'controller', 'action', 'plugin', 'prefix', '_ext' and '_matchedRoute'
+# must name what exists; every other name ('pass', a route element such as 'slug') is input
+[[source_args]]
+sources = ["->request->getParam(", "->getRequest()->getParam("]
+arg = 1
+values = ["*", "?", "!controller", "!action", "!plugin", "!prefix", "!_ext", "!_matchedRoute"]
 
 [[samples]]
 kind = "vulnerable"
@@ -250,5 +259,49 @@ code = '''
 public function go()
 {
     return $this->redirect(['action' => 'edit', '1' => $_GET['r']]);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "CakePHP: the redirect target from the query"
+code = '''
+<?php
+public function go()
+{
+    return $this->redirect($this->request->getQuery('redirect'));
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "CakePHP: from the posted data, through getRequest()"
+code = '''
+<?php
+public function go()
+{
+    return $this->redirect($this->getRequest()->getData('next'));
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "CakePHP: a route array with the input in the path"
+code = '''
+<?php
+public function go()
+{
+    return $this->redirect(['action' => 'view', 5, $this->request->getQuery('id')]);
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "CakePHP: the action routed to is not the client's"
+code = '''
+<?php
+public function go()
+{
+    return $this->redirect('/' . $this->request->getParam('action'));
 }
 '''
