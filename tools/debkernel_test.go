@@ -78,7 +78,7 @@ func TestDebianSigned(t *testing.T) {
 		{Name: "noline-signed", Source: "noline-signed", Version: "1"},                                                      // dpkg gave no line for it
 		{Name: "bash", Version: "5.2.15-2+b7"},
 	}
-	out, via, unread := debianSigned(items, "")
+	out, via, unread := debianSigned(items)
 	var got []string
 	for _, p := range out {
 		got = append(got, sourceOf(p)+"@"+p.Version)
@@ -101,8 +101,8 @@ func TestDebianSigned(t *testing.T) {
 		t.Error("the package list itself changed")
 	}
 	// the query failed (or a recording without it): said, with why
-	grub := []hostenv.Package{{Name: "grub-efi-amd64-signed", Source: "grub-efi-amd64-signed", Version: "1+2.06+13+deb12u2"}}
-	if _, _, unread := debianSigned(grub, "dpkg-query exit 2: x"); !slices.Equal(unread, []string{
+	grub := []hostenv.Package{{Name: "grub-efi-amd64-signed", Source: "grub-efi-amd64-signed", Version: "1+2.06+13+deb12u2", BuiltUsingWhy: "dpkg-query exit 2: x"}}
+	if _, _, unread := debianSigned(grub); !slices.Equal(unread, []string{
 		"grub-efi-amd64-signed 1+2.06+13+deb12u2 (source grub-efi-amd64-signed; Built-Using not read: dpkg-query exit 2: x)"}) {
 		t.Errorf("unread %q", unread)
 	}
@@ -256,7 +256,7 @@ func TestPackageVulnsDebianSignedCollected(t *testing.T) {
 	}
 	noLine := strings.Replace(debSignedBU, "shim-signed-common\t\n", "", 1)
 	out, _ = srcRunHits(t, debSignedHost(&hostenv.CmdResult{Stdout: []byte(noLine)}), nil)
-	if p, _ := out["partial"].(string); !strings.Contains(p, "shim-signed-common 1.51~1+deb12u1+16.1-2~deb12u1 (source shim-signed; Built-Using not read)") ||
+	if p, _ := out["partial"].(string); !strings.Contains(p, "shim-signed-common 1.51~1+deb12u1+16.1-2~deb12u1 (source shim-signed; Built-Using not read: dpkg gave no line for it)") ||
 		strings.Contains(p, "grub-efi-amd64-signed") {
 		t.Errorf("no line: partial %q", p)
 	}
@@ -352,7 +352,7 @@ func TestPackageVulnsDebianSignedMultiarch(t *testing.T) {
 	out, asked = srcRunHits(t, debianHost(list, []string{"shim-signed"}, differ), nil)
 	p, _ := out["partial"].(string)
 	if slices.ContainsFunc(asked, func(a string) bool { return strings.HasPrefix(a, "shim@") }) ||
-		!strings.Contains(p, "shim-signed 1.51~1+deb12u1+16.1-2~deb12u1 (source shim-signed; Built-Using not read: shim-signed: dpkg gave 2 different Built-Using lines)") {
+		!strings.Contains(p, "shim-signed 1.51~1+deb12u1+16.1-2~deb12u1 (source shim-signed; Built-Using not read: dpkg gave 2 different Built-Using lines)") {
 		t.Errorf("different lines: asked %q, partial %q", asked, p)
 	}
 }
@@ -372,5 +372,22 @@ func TestBuiltUsingAsked(t *testing.T) {
 	set := hostenv.LinuxCollector{}.Packages(context.Background(), h, hostenv.ParseOSRelease(b))
 	if len(set.Value.Items) != 1 || slices.ContainsFunc(ran, func(c string) bool { return strings.Contains(c, "Built-Using") }) || set.Value.BuiltUsingUnread != "" {
 		t.Errorf("Ubuntu: items %v, ran %q, built_using_unread %q", set.Value.Items, ran, set.Value.BuiltUsingUnread)
+	}
+}
+
+// N-483-1 and S-483-1: each package's why is its own: shim-signed's two
+// architectures' lines differ, grub-efi-amd64-signed has no line; each
+// named once with its why, neither with the other's.
+func TestPackageVulnsDebianSignedOwnWhy(t *testing.T) {
+	list := "shim-signed\t\t1.51~1+deb12u1+16.1-2~deb12u1\tamd64\tii \n" +
+		"shim-signed\t\t1.51~1+deb12u1+16.1-2~deb12u1\ti386\tii \n" +
+		"grub-efi-amd64-signed\t\t1+2.06+13+deb12u2\tamd64\tii \n"
+	bu := "shim-signed\tshim (= 16.1-2~deb12u1)\nshim-signed\tshim (= 15.8-1~deb12u1)\n"
+	out, _ := srcRunHits(t, debianHost(list, []string{"shim-signed", "grub-efi-amd64-signed"}, bu), nil)
+	p, _ := out["partial"].(string)
+	shim := "shim-signed 1.51~1+deb12u1+16.1-2~deb12u1 (source shim-signed; Built-Using not read: dpkg gave 2 different Built-Using lines)"
+	grub := "grub-efi-amd64-signed 1+2.06+13+deb12u2 (source grub-efi-amd64-signed; Built-Using not read: dpkg gave no line for it)"
+	if strings.Count(p, "shim-signed 1.51") != 1 || !strings.Contains(p, shim) || !strings.Contains(p, grub) {
+		t.Errorf("partial %q\nwant once each:\n%s\n%s", p, shim, grub)
 	}
 }

@@ -103,7 +103,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	var signedUnread []string
 	var signedVia map[pkg]string
 	if feed.Kind == "osv" && slices.ContainsFunc(feed.Ecosystems, func(e string) bool { return strings.HasPrefix(e, "Debian:") }) {
-		items, signedVia, signedUnread = debianSigned(items, set.BuiltUsingUnread)
+		items, signedVia, signedUnread = debianSigned(items)
 	}
 	pkgs, installedN, srcQ, srcUnsure := pkgsOf(items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems))
 	maps.Copy(srcQ, signedVia) // looked up for signed packages only: their own entries
@@ -961,18 +961,26 @@ var builtUsingRe = regexp.MustCompile(`^([a-z0-9][a-z0-9.+-]+) \(= ([0-9][A-Za-z
 // Built-Using was read and is empty has no other source built in
 // (shim-signed-common): looked up by its own source, as any package.
 // unread names the signed packages not looked up, and why: a kernel image
-// whose version is not of linux's form, a Built-Using not read (buUnread,
-// why; or no line for it), or not one source and version.
-func debianSigned(items []hostenv.Package, buUnread string) (out []hostenv.Package, via map[pkg]string, unread []string) {
+// whose version is not of linux's form, a Built-Using not read (with the
+// package's own why), or not one source and version; each name and
+// version once (a package of several architectures).
+func debianSigned(items []hostenv.Package) (out []hostenv.Package, via map[pkg]string, unread []string) {
 	out = make([]hostenv.Package, len(items))
 	copy(out, items)
 	fromBU := map[int]bool{}
+	said := map[pkg]bool{} // S-483-1: a package of several architectures said once
+	say := func(p hostenv.Package, s string) {
+		if k := (pkg{p.Name, p.Version}); !said[k] {
+			said[k] = true
+			unread = append(unread, s)
+		}
+	}
 	for i, p := range out {
 		switch {
 		case strings.HasPrefix(p.Source, "linux-signed-") && debianKernelVersion.MatchString(p.Version):
 			out[i].Source = "linux"
 		case strings.HasPrefix(p.Source, "linux-signed-"):
-			unread = append(unread, p.Name+" "+p.Version+" (source "+p.Source+")")
+			say(p, p.Name+" "+p.Version+" (source "+p.Source+")")
 		case hostenv.SignedSource(sourceOf(p)): // its own name when the source is (grub-efi-amd64-signed)
 			src := sourceOf(p)
 			m := builtUsingRe.FindStringSubmatch(p.BuiltUsing)
@@ -981,14 +989,14 @@ func debianSigned(items []hostenv.Package, buUnread string) (out []hostenv.Packa
 				out[i].Source, out[i].Version = m[1], m[2]
 				fromBU[i] = true
 			case p.BuiltUsing != "":
-				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using %q is not one source and version)", p.Name, p.Version, src, p.BuiltUsing))
+				say(p, fmt.Sprintf("%s %s (source %s; Built-Using %q is not one source and version)", p.Name, p.Version, src, p.BuiltUsing))
 			case p.BuiltUsingRead:
 				// none: no other source built in (shim-signed-common, its
 				// scripts): looked up by its own source, as any package
-			case buUnread != "":
-				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using not read: %s)", p.Name, p.Version, src, buUnread))
-			default:
-				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using not read)", p.Name, p.Version, src))
+			case p.BuiltUsingWhy != "": // its own (N-483-1): its query's failure, no line, lines that differ
+				say(p, fmt.Sprintf("%s %s (source %s; Built-Using not read: %s)", p.Name, p.Version, src, p.BuiltUsingWhy))
+			default: // nothing said why (facts collected before it was)
+				say(p, fmt.Sprintf("%s %s (source %s; Built-Using not read)", p.Name, p.Version, src))
 			}
 		}
 	}
