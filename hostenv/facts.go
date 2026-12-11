@@ -186,9 +186,12 @@ type Package struct {
 	// BuiltUsingRead says dpkg gave the package's line in the Built-Using
 	// query: an empty BuiltUsing then is none (no other source built in),
 	// not one not read.
-	BuiltUsingRead bool   `json:"built_using_read,omitempty"`
-	Version        string `json:"version"`
-	Arch           string `json:"arch,omitempty"`
+	BuiltUsingRead bool `json:"built_using_read,omitempty"`
+	// BuiltUsingWhy says why this package's Built-Using was not read (its
+	// query failed, dpkg gave no line for it, or lines that differ).
+	BuiltUsingWhy string `json:"built_using_why,omitempty"`
+	Version       string `json:"version"`
+	Arch          string `json:"arch,omitempty"`
 	// Origin is the third-party repository the package came from ("" for
 	// the distribution's own or unknown), OriginBy how that was found.
 	Origin   string `json:"origin,omitempty"`

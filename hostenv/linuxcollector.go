@@ -296,7 +296,7 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 		set.Manager = "dpkg"
 		if res, err = RunUnmasked(ctx, src, dpkgArgv); err == nil && res.ExitCode == 0 {
 			items, set.NotChecked, half = ParseDpkgQueryStates(res.Stdout)
-			if osr["ID"] == "debian" {
+			if BuiltUsingAsked(set.Ecosystem) {
 				set.BuiltUsingUnread = dpkgBuiltUsing(ctx, src, items)
 			}
 			// Not checked and not fully installed first: a list cut short
@@ -346,6 +346,7 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 		p := &items[i]
 		p.Name, p.Source, p.SrcRPM, p.Version, p.Arch = MaskSecrets(p.Name), MaskSecrets(p.Source), MaskSecrets(p.SrcRPM), MaskSecrets(p.Version), MaskSecrets(p.Arch)
 		p.SrcRPMVR, p.Module, p.BuiltUsing = MaskSecrets(p.SrcRPMVR), MaskSecrets(p.Module), MaskSecrets(p.BuiltUsing)
+		p.BuiltUsingWhy = MaskSecrets(p.BuiltUsingWhy)
 		p.Origin = MaskSecrets(p.Origin)
 	}
 	for i := range set.NotChecked {
@@ -421,6 +422,14 @@ func SignedSource(src string) bool {
 	return strings.HasSuffix(src, "-signed") && !strings.HasPrefix(src, "linux-signed-")
 }
 
+// BuiltUsingAsked reports whether the Built-Using of signed packages is
+// read for a host of the OSV ecosystem: Debian's, the one tools looks the
+// signed packages up by it for (S-478-2: one condition, not the ID's).
+// Ubuntu's signed packages are not (yet).
+func BuiltUsingAsked(eco string) bool {
+	return strings.HasPrefix(eco, "Debian:")
+}
+
 // dpkgBuiltUsing sets the Built-Using of the items of a signing source
 // (Debian), read in as few queries as allowed, with only the names the
 // package list gave; and says why some or none were read ("" when all
@@ -433,26 +442,56 @@ func dpkgBuiltUsing(ctx context.Context, src Source, items []Package) string {
 		}
 	}
 	got := map[string]string{}
+	lines := map[string]map[string]bool{} // name -> its Built-Using lines (multiarch: one per architecture)
+	whyOf := map[string]string{}          // name -> why not read (N-483-1: each its own)
 	var why []string
 	for chunk := range slices.Chunk(names, maxBuiltUsingNames) {
 		res, err := RunUnmasked(ctx, src, DpkgBuiltUsingArgv(chunk))
+		failed := ""
 		switch {
 		case err != nil:
-			why = append(why, "dpkg-query: "+MaskSecrets(err.Error()))
-			continue
+			failed = "dpkg-query: " + MaskSecrets(err.Error())
 		case res.ExitCode != 0:
-			why = append(why, fmt.Sprintf("dpkg-query exit %d: %s", res.ExitCode, MaskSecrets(firstLine(res.Stderr))))
+			failed = fmt.Sprintf("dpkg-query exit %d: %s", res.ExitCode, MaskSecrets(firstLine(res.Stderr)))
+		}
+		if failed != "" { // the query's names, and only them
+			why = append(why, failed)
+			for _, n := range chunk {
+				whyOf[n] = failed
+			}
 			continue
 		}
 		for _, l := range strings.Split(string(res.Stdout), "\n") {
 			if name, bu, ok := strings.Cut(l, "\t"); ok && slices.Contains(chunk, name) {
-				got[name] = strings.TrimSpace(bu)
+				bu = strings.TrimSpace(bu)
+				if lines[name] == nil {
+					lines[name] = map[string]bool{}
+				}
+				lines[name][bu] = true
+				got[name] = bu
+			}
+		}
+		for _, n := range chunk {
+			switch k := len(lines[n]); {
+			case k == 0:
+				whyOf[n] = "dpkg gave no line for it"
+			case k > 1: // S-478-1: lines that differ tell no one source
+				delete(got, n)
+				whyOf[n] = fmt.Sprintf("dpkg gave %d different Built-Using lines", k)
+			}
+			if w, ok := whyOf[n]; ok {
+				why = append(why, n+": "+w)
 			}
 		}
 	}
 	for i := range items {
-		if bu, ok := got[items[i].Name]; ok && SignedSource(srcName(items[i])) {
+		if !SignedSource(srcName(items[i])) {
+			continue
+		}
+		if bu, ok := got[items[i].Name]; ok {
 			items[i].BuiltUsing, items[i].BuiltUsingRead = bu, true
+		} else {
+			items[i].BuiltUsingWhy = whyOf[items[i].Name]
 		}
 	}
 	return strings.Join(why, "; ")
