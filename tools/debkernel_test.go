@@ -50,32 +50,53 @@ func TestPackageVulnsDebianKernel(t *testing.T) {
 	}
 }
 
-// A signed source not looked up (grub's, shim's: their versions are not
-// their unsigned sources'), or a kernel image whose version is not linux's
-// form, is named in partial, never left out quietly.
+// S-470-1: a signed package other than the kernel is looked up as the one
+// source and version its Built-Using names (as recorded on Debian 12);
+// via names the signed packages for a source and version no unsigned
+// package installed is at (shim 16.1-2 here, shim-unsigned being at
+// another), never for one an unsigned package is looked up as (grub2).
+// A kernel image of another form, or a Built-Using not read, empty or not
+// one source, is named in partial with why, never left out quietly.
 func TestDebianSigned(t *testing.T) {
 	items := []hostenv.Package{
 		{Name: "linux-image-amd64", Source: "linux-signed-amd64", Version: "6.1.194-1"},
-		{Name: "linux-image-6.12.12+bpo-arm64", Source: "linux-signed-arm64", Version: "6.12.12-1~bpo12+1"},
 		{Name: "linux-image-odd", Source: "linux-signed-amd64", Version: "6.1.194+1"},
-		{Name: "grub-efi-amd64-signed", Source: "grub-efi-amd64-signed", Version: "1+2.06+13+deb12u1"},
-		{Name: "shim-signed", Source: "shim-signed", Version: "1.44+15.8-1~deb12u1"},
+		{Name: "grub-efi-amd64-signed", Source: "grub-efi-amd64-signed", Version: "1+2.06+13+deb12u2", BuiltUsing: "grub2 (= 2.06-13+deb12u2)"},
+		{Name: "grub-efi-amd64-bin", Source: "grub2", Version: "2.06-13+deb12u2"},
+		{Name: "shim-signed", Source: "shim-signed", Version: "1.51~1+deb12u1+16.1-2~deb12u1", BuiltUsing: "shim (= 16.1-2~deb12u1)"},
+		{Name: "shim-helpers-amd64-signed", Source: "shim-helpers-amd64-signed", Version: "1+16.1+2~deb12u1", BuiltUsing: "shim (= 16.1-2~deb12u1)"},
+		{Name: "shim-unsigned", Source: "shim", Version: "15.8-1~deb12u1"},
+		{Name: "fwupd-amd64-signed", Source: "fwupd-amd64-signed", Version: "1:1.4+1", BuiltUsing: "fwupd-efi (= 1:1.4-1)"},
+		{Name: "two-signed", Source: "two-signed", Version: "1", BuiltUsing: "a (= 1), b (= 2)"},
+		{Name: "empty-signed", Source: "empty-signed", Version: "1"},
 		{Name: "bash", Version: "5.2.15-2+b7"},
 	}
-	out, unread := debianSigned(items)
-	var src []string
+	out, via, unread := debianSigned(items, "")
+	var got []string
 	for _, p := range out {
-		src = append(src, sourceOf(p))
+		got = append(got, sourceOf(p)+"@"+p.Version)
 	}
-	if !slices.Equal(src, []string{"linux", "linux", "linux-signed-amd64", "grub-efi-amd64-signed", "shim-signed", "bash"}) {
-		t.Errorf("sources %q", src)
+	if !slices.Equal(got, []string{"linux@6.1.194-1", "linux-signed-amd64@6.1.194+1", "grub2@2.06-13+deb12u2", "grub2@2.06-13+deb12u2",
+		"shim@16.1-2~deb12u1", "shim@16.1-2~deb12u1", "shim@15.8-1~deb12u1", "fwupd-efi@1:1.4-1", "two-signed@1", "empty-signed@1", "bash@5.2.15-2+b7"}) {
+		t.Errorf("looked up as %q", got)
 	}
-	if !slices.Equal(unread, []string{"linux-image-odd 6.1.194+1 (source linux-signed-amd64)", "grub-efi-amd64-signed 1+2.06+13+deb12u1 (source grub-efi-amd64-signed)",
-		"shim-signed 1.44+15.8-1~deb12u1 (source shim-signed)"}) {
+	if len(via) != 2 || via[pkg{"shim", "16.1-2~deb12u1"}] != "shim-signed (its Built-Using), shim-helpers-amd64-signed (its Built-Using)" ||
+		via[pkg{"fwupd-efi", "1:1.4-1"}] != "fwupd-amd64-signed (its Built-Using)" {
+		t.Errorf("via %q", via)
+	}
+	if !slices.Equal(unread, []string{"linux-image-odd 6.1.194+1 (source linux-signed-amd64)",
+		`two-signed 1 (source two-signed; Built-Using "a (= 1), b (= 2)" is not one source and version)`,
+		"empty-signed 1 (source empty-signed; no Built-Using)"}) {
 		t.Errorf("unread %q", unread)
 	}
-	if items[0].Source != "linux-signed-amd64" {
+	if items[2].Source != "grub-efi-amd64-signed" || items[2].Version != "1+2.06+13+deb12u2" {
 		t.Error("the package list itself changed")
+	}
+	// the query failed (or a recording without it): said, with why
+	grub := []hostenv.Package{{Name: "grub-efi-amd64-signed", Source: "grub-efi-amd64-signed", Version: "1+2.06+13+deb12u2"}}
+	if _, _, unread := debianSigned(grub, "dpkg-query exit 2: x"); !slices.Equal(unread, []string{
+		"grub-efi-amd64-signed 1+2.06+13+deb12u2 (source grub-efi-amd64-signed; Built-Using not read: dpkg-query exit 2: x)"}) {
+		t.Errorf("unread %q", unread)
 	}
 }
 
@@ -120,4 +141,28 @@ func TestPackageVulnsLiveDebianKernel(t *testing.T) {
 		t.Errorf("partial %q", p)
 	}
 	t.Logf("total_vulns %v, kev_unchecked %v", out["total_vulns"], out["kev_unchecked"])
+}
+
+// TestPackageVulnsLiveDebianSigned runs in the oldlinux workflow's debsigned
+// job (SHENTU_LIVE_OSV=1), on Debian with grub's, shim's and fwupd's signed
+// packages installed: each looked up by its Built-Using against OSV, grub2's
+// and shim's advisories found, none of them left in partial.
+func TestPackageVulnsLiveDebianSigned(t *testing.T) {
+	if os.Getenv("SHENTU_LIVE_OSV") != "1" {
+		t.Skip("set SHENTU_LIVE_OSV=1 (the debsigned CI job)")
+	}
+	out, err := PackageVulns(context.Background(), &http.Client{Timeout: 2 * time.Minute}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(out["affected"])
+	for _, w := range []string{`"package":"grub2"`, `"package":"shim"`} {
+		if !strings.Contains(string(b), w) {
+			t.Errorf("no %s: %s", w, b)
+		}
+	}
+	if p, _ := out["partial"].(string); strings.Contains(p, "signed") {
+		t.Errorf("partial %q", p)
+	}
+	t.Logf("total_vulns %v, packages_checked %v, affected %s", out["total_vulns"], out["packages_checked"], b)
 }

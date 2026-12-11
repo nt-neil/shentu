@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -100,11 +101,13 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	}
 	items := set.Items
 	var signedUnread []string
+	var signedVia map[pkg]string
 	if feed.Kind == "osv" && slices.ContainsFunc(feed.Ecosystems, func(e string) bool { return strings.HasPrefix(e, "Debian:") }) {
-		items, signedUnread = debianSigned(items)
+		items, signedVia, signedUnread = debianSigned(items, set.BuiltUsingUnread)
 	}
 	pkgs, installedN, srcQ, srcUnsure := pkgsOf(items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems))
-	if len(pkgs) == 0 { // a package list that parsed to nothing is not "no vulnerabilities"
+	maps.Copy(srcQ, signedVia) // looked up for signed packages only: their own entries
+	if len(pkgs) == 0 {        // a package list that parsed to nothing is not "no vulnerabilities"
 		return nil, nil, fmt.Errorf("cannot tell: no installed packages were read from the %s package list", eco)
 	}
 	type affected struct {
@@ -290,7 +293,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		partial = strings.TrimPrefix(partial+"; not looked up by source package, its epoch not told (no installed package of it at its version-release, or several epochs): "+strings.Join(listed, ", ")+more, "; ")
 	}
 	if len(signedUnread) > 0 {
-		partial = strings.TrimPrefix(partial+"; not checked, Debian's advisories naming the unsigned source package (not looked up from the signed one): "+strings.Join(signedUnread, ", "), "; ")
+		partial = strings.TrimPrefix(partial+"; not checked, Debian's signed packages whose source is not told (its advisories name the unsigned one): "+strings.Join(signedUnread, ", "), "; ")
 	}
 	if setPartial != "" { // the package list was read in part: those packages are not checked either
 		partial = strings.TrimPrefix(partial+"; package list: "+setPartial, "; ")
@@ -917,25 +920,59 @@ func installedPackages(ctx context.Context) (string, hostenv.PatchFeed, []pkg, e
 // 6.12.12-1~bpo12+1), which Debian gives the signed kernel images too.
 var debianKernelVersion = regexp.MustCompile(`^\d+\.\d+(\.\d+)?-\d+[0-9A-Za-z.+~]*$`)
 
-// debianSigned is items with a signed kernel image (source linux-signed-
-// <arch>) looked up as the linux source, whose name Debian's advisories in
-// OSV give: the image's own version is linux's (6.1.194-1; its source's,
-// 6.1.194+1, is the signing package's). unread names the packages of a
-// signed source not looked up: another signed source (grub, shim, fwupd),
-// whose version is not its unsigned source's, or a kernel image whose
-// version is not of linux's form.
-func debianSigned(items []hostenv.Package) (out []hostenv.Package, unread []string) {
+// builtUsingRe is one Built-Using entry: a source package and the version
+// built from ("grub2 (= 2.06-13+deb12u2)").
+var builtUsingRe = regexp.MustCompile(`^([a-z0-9][a-z0-9.+-]+) \(= ([0-9][A-Za-z0-9.+~:-]*)\)$`)
+
+// debianSigned is items with Debian's signed packages looked up by the
+// source OSV's advisories name. A signed kernel image (source linux-signed-
+// <arch>) as linux at its own version (6.1.194-1, linux's; its source's,
+// 6.1.194+1, is the signing package's). Another signed package (grub's,
+// shim's, fwupd's) as the one source and version its Built-Using names
+// (grub-efi-amd64-signed 1+2.06+13+deb12u2: grub2 2.06-13+deb12u2), which
+// is what was signed, whatever the unsigned packages installed are at; via
+// names, for a source and version no unsigned package installed is at, the
+// signed packages it was looked up for. unread names the signed packages
+// not looked up, and why: a kernel image whose version is not of linux's
+// form, a Built-Using not read (buUnread, why), empty, or not one source.
+func debianSigned(items []hostenv.Package, buUnread string) (out []hostenv.Package, via map[pkg]string, unread []string) {
 	out = make([]hostenv.Package, len(items))
 	copy(out, items)
+	fromBU := map[int]bool{}
 	for i, p := range out {
 		switch {
 		case strings.HasPrefix(p.Source, "linux-signed-") && debianKernelVersion.MatchString(p.Version):
 			out[i].Source = "linux"
-		case strings.HasPrefix(p.Source, "linux-signed-") || strings.HasSuffix(p.Source, "-signed"):
+		case strings.HasPrefix(p.Source, "linux-signed-"):
 			unread = append(unread, p.Name+" "+p.Version+" (source "+p.Source+")")
+		case hostenv.SignedSource(p.Source):
+			m := builtUsingRe.FindStringSubmatch(p.BuiltUsing)
+			switch {
+			case m != nil && !strings.HasSuffix(m[1], "-signed"):
+				out[i].Source, out[i].Version = m[1], m[2]
+				fromBU[i] = true
+			case p.BuiltUsing != "":
+				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using %q is not one source and version)", p.Name, p.Version, p.Source, p.BuiltUsing))
+			case buUnread != "":
+				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using not read: %s)", p.Name, p.Version, p.Source, buUnread))
+			default:
+				unread = append(unread, fmt.Sprintf("%s %s (source %s; no Built-Using)", p.Name, p.Version, p.Source))
+			}
 		}
 	}
-	return out, unread
+	unsigned := map[pkg]bool{} // what the packages not signed are looked up as
+	for i, p := range out {
+		if !fromBU[i] {
+			unsigned[pkg{sourceOf(p), p.Version}] = true
+		}
+	}
+	via = map[pkg]string{}
+	for i, p := range out {
+		if k := (pkg{p.Source, p.Version}); fromBU[i] && !unsigned[k] {
+			via[k] = strings.TrimPrefix(via[k]+", "+items[i].Name+" (its Built-Using)", ", ")
+		}
+	}
+	return out, via, unread
 }
 
 func pkgsOf(items []hostenv.Package, bySrc bool) (pkgs []pkg, installed int, srcQ map[pkg]string, unsure []string) {

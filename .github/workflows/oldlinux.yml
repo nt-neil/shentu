@@ -91,12 +91,15 @@ jobs:
         with:
           name: oldlinux-bin
           path: bin
+      - name: package_vulns looks the signed packages up by their Built-Using (OSV)
+        run: |
+          chmod +x bin/tools.test bin/hostfacts
+          SHENTU_LIVE_OSV=1 ./bin/tools.test -test.v -test.count=1 -test.run '^TestPackageVulnsLiveDebianSigned$'
       - name: hostfacts fixture
         run: |
-          chmod +x bin/hostfacts
           ./bin/hostfacts -record fixture > /dev/null
           ./bin/hostfacts -replay fixture > replayed.json
-          grep -n -E '"(grub|shim|fwupd)' replayed.json | head -30
+          grep -n -E '"(grub|shim|fwupd)|built_using' replayed.json | head -40
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:

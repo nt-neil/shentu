@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -35,11 +36,40 @@ var (
 func init() {
 	registerBig(rpmSourceArgv, 16<<20, MaxTimeout)
 	registerBig(rpmModuleArgv, 16<<20, MaxTimeout)
+	for _, a := range dpkgBuiltUsingArgvs() {
+		registerBig(a, 0, MaxTimeout)
+	}
 }
 
 func (LinuxCollector) Allowlist() [][]string {
 	l := append([][]string{dpkgArgv, rpmArgv, rpmSourceArgv, rpmModuleArgv, rpmVendorArgv, rpmQalArgv, nftListArgv, iptablesArgv, iptablesSbin, journalArgv, journalBinArgv, journalSockArgv, journalSockBinArgv, journalSSHDArgv, journalSSHDBinArgv, journalSSHDSockArgv, journalSSHDSockBinArgv}, append(journalUnitArgvs(), sshJournalArgvs()...)...)
+	l = append(l, dpkgBuiltUsingArgvs()...)
 	return append(l, webPackageArgvs()...)
+}
+
+// DpkgBuiltUsingFormat is the -f of the Built-Using query: a signed
+// package's Built-Using names the source package and version it signs
+// (grub-efi-amd64-signed: "grub2 (= 2.06-13+deb12u2)").
+const DpkgBuiltUsingFormat = "${Package}\t${Built-Using}\n"
+
+// maxBuiltUsingNames is how many packages one Built-Using query names; more
+// are asked in further queries of up to as many.
+const maxBuiltUsingNames = 16
+
+// DpkgBuiltUsingArgv asks dpkg for the Built-Using of the packages named,
+// each its own argument (no shell).
+func DpkgBuiltUsingArgv(names []string) []string {
+	return append([]string{dpkgQueryPath, "-W", "-f", DpkgBuiltUsingFormat}, names...)
+}
+
+// dpkgBuiltUsingArgvs allow the Built-Using query of 1 to maxBuiltUsingNames
+// package names (SlotPkg: a package name, never an option).
+func dpkgBuiltUsingArgvs() [][]string {
+	var l [][]string
+	for n := 1; n <= maxBuiltUsingNames; n++ {
+		l = append(l, DpkgBuiltUsingArgv(slices.Repeat([]string{SlotPkg}, n)))
+	}
+	return l
 }
 
 // The package queries of the web server checks (tools: nginx's and
@@ -266,6 +296,9 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 		set.Manager = "dpkg"
 		if res, err = RunUnmasked(ctx, src, dpkgArgv); err == nil && res.ExitCode == 0 {
 			items, set.NotChecked, half = ParseDpkgQueryStates(res.Stdout)
+			if osr["ID"] == "debian" {
+				set.BuiltUsingUnread = dpkgBuiltUsing(ctx, src, items)
+			}
 			// Not checked and not fully installed first: a list cut short
 			// for its length keeps them, the configuration-only ones after.
 			sort.SliceStable(set.NotChecked, func(i, j int) bool {
@@ -312,7 +345,7 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 	for i := range items {
 		p := &items[i]
 		p.Name, p.Source, p.SrcRPM, p.Version, p.Arch = MaskSecrets(p.Name), MaskSecrets(p.Source), MaskSecrets(p.SrcRPM), MaskSecrets(p.Version), MaskSecrets(p.Arch)
-		p.SrcRPMVR, p.Module = MaskSecrets(p.SrcRPMVR), MaskSecrets(p.Module)
+		p.SrcRPMVR, p.Module, p.BuiltUsing = MaskSecrets(p.SrcRPMVR), MaskSecrets(p.Module), MaskSecrets(p.BuiltUsing)
 		p.Origin = MaskSecrets(p.Origin)
 	}
 	for i := range set.NotChecked {
@@ -369,6 +402,51 @@ func rpmSources(ctx context.Context, src Source, items []Package) string {
 		return MaskSecrets(fmt.Sprintf("the source rpm of %d package(s) is not name-version-release.src.rpm: %s%s", len(bad), strings.Join(listed, ", "), more))
 	}
 	return ""
+}
+
+// SignedSource reports whether a Debian source package is a signing one
+// (grub-efi-amd64-signed, shim-signed, fwupd-amd64-signed), whose images'
+// Built-Using names the source they sign. The kernel's (linux-signed-*) is
+// told apart by its version (tools).
+func SignedSource(src string) bool {
+	return strings.HasSuffix(src, "-signed") && !strings.HasPrefix(src, "linux-signed-")
+}
+
+// dpkgBuiltUsing sets the Built-Using of the items of a signing source
+// (Debian), read in as few queries as allowed, with only the names the
+// package list gave; and says why some or none were read ("" when all
+// were, or there were none to read).
+func dpkgBuiltUsing(ctx context.Context, src Source, items []Package) string {
+	var names []string
+	for _, p := range items {
+		if SignedSource(p.Source) && !slices.Contains(names, p.Name) {
+			names = append(names, p.Name)
+		}
+	}
+	got := map[string]string{}
+	var why []string
+	for chunk := range slices.Chunk(names, maxBuiltUsingNames) {
+		res, err := RunUnmasked(ctx, src, DpkgBuiltUsingArgv(chunk))
+		switch {
+		case err != nil:
+			why = append(why, "dpkg-query: "+MaskSecrets(err.Error()))
+			continue
+		case res.ExitCode != 0:
+			why = append(why, fmt.Sprintf("dpkg-query exit %d: %s", res.ExitCode, MaskSecrets(firstLine(res.Stderr))))
+			continue
+		}
+		for _, l := range strings.Split(string(res.Stdout), "\n") {
+			if name, bu, ok := strings.Cut(l, "\t"); ok && slices.Contains(chunk, name) {
+				got[name] = strings.TrimSpace(bu)
+			}
+		}
+	}
+	for i := range items {
+		if bu, ok := got[items[i].Name]; ok && SignedSource(items[i].Source) {
+			items[i].BuiltUsing = bu
+		}
+	}
+	return strings.Join(why, "; ")
 }
 
 // rpmModules sets each item's Module (RHEL), and says why some or none
