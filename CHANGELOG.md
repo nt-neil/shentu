@@ -8,6 +8,15 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Debian: `package_vulns` checks the signed boot packages. `grub-efi-amd64-signed`, `shim-signed`,
+  `shim-helpers-amd64-signed` and `fwupd-amd64-signed` are looked up as the source package and
+  version their `Built-Using` names (`grub2` 2.06-13+deb12u2, `shim` 16.1-2~deb12u1, `fwupd-efi`
+  1:1.4-1), which is what was signed; their own versions (1+2.06+13+deb12u2) are not their sources'.
+  Before, each was named in `partial` on every Debian host with EFI. When the signed source's
+  version differs from the unsigned package installed, both are looked up, and the entry found for
+  the signed one says so in `via`. A package of a signing source whose `Built-Using` is empty
+  (`shim-signed-common`, scripts only) is looked up by its own source. One whose `Built-Using`
+  could not be read, or names several sources, is still named in `partial`.
 - Node.js: the survey (every patrol) finds the node installed on Linux, macOS and FreeBSD (the
   official tarball under /usr/local or /opt, Homebrew, a distribution's or NodeSource's package, nvm
   in each home, and a running node) and warns when its major line is past its end of life, or when a
@@ -51,8 +60,7 @@ Chinese for the zh-TW pages; keep the two in step.
   package `linux-signed-amd64`, while Debian's advisories in OSV name the source `linux`: the kernel
   matched nothing, and nothing said so. It is now looked up as `linux` at the image's own version
   (6.1.194-1, which is `linux`'s; the signing package's is 6.1.194+1), as recorded on Debian 12
-  and 13 with the kernel installed. Other signed packages whose advisories name their unsigned source
-  (`grub-efi-amd64-signed`, `shim-signed`) are named in `partial`. The KEV check's cap of 300 now
+  and 13 with the kernel installed. The KEV check's cap of 300 now
   counts only the advisories whose CVEs have to be looked up: the kernel's hundreds of
   `DEBIAN-CVE-…` name theirs and are all checked.
 - Rocky Linux, openSUSE and SUSE: `package_vulns` also looks each package up by its source package's

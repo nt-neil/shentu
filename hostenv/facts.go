@@ -162,6 +162,9 @@ type PackageSet struct {
 	// ModulesUnread says why rpm's module streams were not read, or some of
 	// them (RHEL only): a package's stream not read is taken as no module.
 	ModulesUnread string `json:"modules_unread,omitempty"`
+	// BuiltUsingUnread says why the Built-Using of Debian's signed packages
+	// was not read, or some of it: their sources are then not told.
+	BuiltUsingUnread string `json:"built_using_unread,omitempty"`
 }
 
 type Package struct {
@@ -176,9 +179,16 @@ type Package struct {
 	SrcRPMVR string `json:"src_rpm_vr,omitempty"`
 	// Module is the rpm's module stream (name:stream, from MODULARITYLABEL;
 	// RHEL): Red Hat's advisories of a module apply to its stream only.
-	Module  string `json:"module,omitempty"`
-	Version string `json:"version"`
-	Arch    string `json:"arch,omitempty"`
+	Module string `json:"module,omitempty"`
+	// BuiltUsing is a Debian signed package's Built-Using, as dpkg gives it
+	// ("grub2 (= 2.06-13+deb12u2)"): the source and version it signs.
+	BuiltUsing string `json:"built_using,omitempty"`
+	// BuiltUsingRead says dpkg gave the package's line in the Built-Using
+	// query: an empty BuiltUsing then is none (no other source built in),
+	// not one not read.
+	BuiltUsingRead bool   `json:"built_using_read,omitempty"`
+	Version        string `json:"version"`
+	Arch           string `json:"arch,omitempty"`
 	// Origin is the third-party repository the package came from ("" for
 	// the distribution's own or unknown), OriginBy how that was found.
 	Origin   string `json:"origin,omitempty"`
