@@ -689,6 +689,10 @@ Chinese for the zh-TW pages; keep the two in step.
   CVE-2025-62595 (koa: `ctx.back()` redirected to a Referer starting with `/`, as `//other.example`
   does) is now reported at that line. Known issue: the fixed release is still reported, since a
   comparison of the parsed URL's host with the request's host is not read as a check.
+- `php-open-redirect-redirect` reads Laminas MVC (Zend Framework) redirects: `$this->redirect()->toUrl($url)`
+  is a sink, and the controller Params plugin is input (`$this->params()->fromQuery()`, `fromPost()`,
+  `fromRoute()` and its shortcut `$this->params('name')`; of the route parameters, `controller` and
+  `action` come from the route, not the client). `toRoute()` builds a URL on this site and is not a sink.
 - Fewer false positives from six PHP rules: `sanitize_key()` is now a sanitizer of
   `php-path-traversal-file-include`, `-file-read`, `-file-write`, `-wp-filesystem`,
   `php-deserialization-phar-wrapper` and `php-deserialization-wp-maybe-unserialize`. It keeps only
