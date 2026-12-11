@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -242,5 +243,125 @@ func TestNodeLive(t *testing.T) {
 		if strings.HasPrefix(r.Key, uncheckedPrefix) {
 			t.Errorf("unchecked: %s", r.Summary)
 		}
+	}
+}
+
+// N-472-1 (#472 review 1): when node_version.h and the install's package or
+// nvm folder give versions that differ, which is right is not known: not
+// judged, and both said; when they agree, judged as before.
+func TestNodeVersionsDisagree(t *testing.T) {
+	var down atomic.Bool
+	hc, _ := nodeServe(t, &down)
+	nodeNoProcs(t, nil, true)
+	withHost(t, nodeHost{root: true, dirHost: dirHost{scriptHost{memHost: memHost{
+		"/root/.nvm/versions/node/v18.0.0/bin/node":                         "\x7fELF",
+		"/root/.nvm/versions/node/v18.0.0/include/node/node_version.h":      nodeHeader(24, 24, 0),
+		"/home/ann/.nvm/versions/node/v24.24.0/bin/node":                    "\x7fELF",
+		"/home/ann/.nvm/versions/node/v24.24.0/include/node/node_version.h": nodeHeader(18, 0, 0),
+		"/home/bo/.nvm/versions/node/v24.24.0/bin/node":                     "\x7fELF",
+		"/home/bo/.nvm/versions/node/v24.24.0/include/node/node_version.h":  nodeHeader(24, 24, 0),
+		"/usr/bin/node":                    "\x7fELF",
+		"/usr/include/node/node_version.h": nodeHeader(20, 0, 0),
+	}, cmds: map[string]hostenv.CmdResult{
+		strings.Join(hostenv.DpkgSearchArgv("/usr/bin/node"), " "): {Stdout: []byte("nodejs: /usr/bin/node\n")},
+		strings.Join(hostenv.DpkgStatusArgv("nodejs"), " "):        {Stdout: []byte("installed 22.24.0-1nodesource1\n")},
+	}}}})
+	rs := riskByKey(nodeRisks(context.Background(), hc))
+	for k := range rs {
+		if !strings.HasPrefix(k, uncheckedPrefix) {
+			t.Errorf("judged by one of two versions: %s", k)
+		}
+	}
+	u := rs[uncheckedPrefix+"node:version"].Summary
+	for _, w := range []string{
+		"/root/.nvm/versions/node/v18.0.0/bin/node (its version not told: node_version.h says 24.24.0, its nvm folder 18.0.0)",
+		"/home/ann/.nvm/versions/node/v24.24.0/bin/node (its version not told: node_version.h says 18.0.0, its nvm folder 24.24.0)",
+		"/usr/bin/node (its version not told: node_version.h says 20.0.0, its package nodejs 22.24.0-1nodesource1 22.24.0)",
+	} {
+		if !strings.Contains(u, w) {
+			t.Errorf("not said: %q\nin %q", w, u)
+		}
+	}
+	if strings.Contains(u, "/home/bo/") {
+		t.Errorf("versions that agree said unread: %q", u)
+	}
+}
+
+// hdrDenied is nodeHost with one file unreadable (permission denied).
+type hdrDenied struct {
+	nodeHost
+	deny string
+}
+
+func (h hdrDenied) ReadFile(p string) ([]byte, error) {
+	if p == h.deny {
+		return nil, &fs.PathError{Op: "open", Path: p, Err: fs.ErrPermission}
+	}
+	return h.nodeHost.ReadFile(p)
+}
+
+// S-472-1: a header that could not be read, the version taken from the
+// nvm folder: its failure is kept in the finding.
+func TestNodeHeaderUnread(t *testing.T) {
+	var down atomic.Bool
+	hc, _ := nodeServe(t, &down)
+	nodeNoProcs(t, nil, true)
+	h := "/home/ann/.nvm/versions/node/v20.19.0/include/node/node_version.h"
+	withHost(t, hdrDenied{deny: h, nodeHost: nodeHost{root: true, dirHost: dirHost{scriptHost{memHost: memHost{
+		"/home/ann/.nvm/versions/node/v20.19.0/bin/node": "\x7fELF", h: nodeHeader(20, 19, 0)}}}}})
+	r := riskByKey(nodeRisks(context.Background(), hc))["node@/home/ann/.nvm/versions/node/v20.19.0/bin/node:eol"]
+	if !strings.Contains(r.Summary, "nvm; version from its folder's name; "+h+" could not be read (") || !strings.Contains(r.Summary, "permission denied") {
+		t.Errorf("eol: %+v", r)
+	}
+}
+
+// N-472-2: nodejs.org unreadable, the newer of the copy kept and the data
+// built in judges: an old copy (2025-10-01, 22.19.0 its newest security
+// release) does not pass 22.20.0, which the data built in knows lacks
+// 22.24.0's fixes; a copy newer than it is used.
+func TestNodeFeedNewer(t *testing.T) {
+	var down atomic.Bool
+	down.Store(true)
+	hc, _ := nodeServe(t, &down)
+	nodeNoProcs(t, nil, true)
+	withHost(t, nodeHost{root: true, dirHost: dirHost{scriptHost{memHost: memHost{
+		"/usr/local/bin/node":                    "\x7fELF",
+		"/usr/local/include/node/node_version.h": nodeHeader(22, 20, 0),
+	}}}})
+	dir := filepath.Join(cacheDir, "node")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	keep := func(index, date string) {
+		t.Helper()
+		ti, _ := time.Parse(time.DateOnly, date)
+		for name, body := range map[string]string{"schedule.json": nodeSchedule, "index.json": index} {
+			p := filepath.Join(dir, name)
+			if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			os.Chtimes(p, ti, ti)
+		}
+	}
+	keep(`[{"version":"v22.19.0","date":"2025-09-03","security":true,"lts":"Jod"}]`, "2025-10-01")
+	rs := riskByKey(nodeRisks(context.Background(), hc))
+	if r := rs["node@/usr/local/bin/node:outdated"]; !strings.Contains(r.Summary, "22.24.0 (2026-12-07) is the newest with them") {
+		t.Errorf("old copy kept: %+v", rs)
+	}
+	if f := rs[uncheckedPrefix+"node:feed"]; !strings.Contains(f.Summary, "judged by the data of "+nodeAsOf) {
+		t.Errorf("feed: %+v", f)
+	}
+	// a copy newer than the data built in (here made older), past its day
+	old := nodeBuiltin
+	nodeBuiltin.AsOf = "2025-01-01"
+	t.Cleanup(func() { nodeBuiltin = old })
+	newer := time.Now().UTC().AddDate(0, 0, -2).Format(time.DateOnly)
+	keep(`[{"version":"v22.25.0","date":"`+newer+`","security":true,"lts":"Jod"}]`, newer)
+	rs = riskByKey(nodeRisks(context.Background(), hc))
+	if r := rs["node@/usr/local/bin/node:outdated"]; !strings.Contains(r.Summary, "22.25.0 ("+newer+") is the newest with them") {
+		t.Errorf("newer copy: %+v", rs)
+	}
+	if f := rs[uncheckedPrefix+"node:feed"]; !strings.Contains(f.Summary, "judged by the data of "+newer) {
+		t.Errorf("feed: %+v", f)
 	}
 }

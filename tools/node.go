@@ -195,7 +195,9 @@ func nodeFeed(ctx context.Context, hc *http.Client) (d nodeData, stale string) {
 		}
 	}
 	reason := "nodejs.org could not be read: " + Cut(why.Error(), 200)
-	if d, ok := kept(false); ok {
+	// the newer of the copy kept (however old) and the data built in: a
+	// host long offline that then gets a newer shentu judges by the latter
+	if d, ok := kept(false); ok && d.AsOf >= nodeBuiltin.AsOf {
 		return d, reason
 	}
 	return nodeBuiltin, reason
@@ -316,15 +318,22 @@ func nodeInstalls(ctx context.Context) (ins []nodeInstall, unread []string) {
 			continue // the distribution's: its advisories speak for it
 		}
 		hv, why := nodeHeaderVersion(src, p)
+		var other, otherFrom string // the version its package or nvm folder gives
 		switch {
-		case hv != "":
-			in.version = hv
 		case pkg != "":
 			if m := pkgVersionRe.FindStringSubmatch(pv); m != nil {
-				in.version = m[1]
+				other, otherFrom = m[1], "its package "+pkg+" "+pv
 			}
 		case nvmPathRe.MatchString(p):
-			in.version = nvmPathRe.FindStringSubmatch(p)[1]
+			other, otherFrom = nvmPathRe.FindStringSubmatch(p)[1], "its nvm folder"
+		}
+		if hv != "" && other != "" && hv != other { // which is right is not known: not judged
+			unread = append(unread, p+" (its version not told: node_version.h says "+hv+", "+otherFrom+" "+other+")")
+			continue
+		}
+		in.version = hv
+		if hv == "" {
+			in.version = other
 		}
 		switch {
 		case pkg != "":
@@ -338,6 +347,9 @@ func nodeInstalls(ctx context.Context) (ins []nodeInstall, unread []string) {
 			in.from = "Homebrew"
 		default:
 			in.from = "not from a package"
+		}
+		if hv == "" && why != "" && in.version != "" { // read from elsewhere: the header's failure kept
+			in.from += "; " + why
 		}
 		if in.version == "" {
 			if why == "" {
