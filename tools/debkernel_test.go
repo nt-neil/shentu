@@ -268,3 +268,60 @@ func TestPackageVulnsDebianSignedCollected(t *testing.T) {
 		}
 	}
 }
+
+// S-470-1, replayed from GitHub runners (Debian 12 and 13 with grub's,
+// shim's and fwupd's signed packages): each signed package is looked up as
+// its Built-Using's source and version, none named in partial. grub2's
+// version is the unsigned grub packages': one entry, no via. No unsigned
+// fwupd-efi is installed: its advisory has its own entry, via naming the
+// signed package. shim-signed-common (Built-Using read, empty) is looked
+// up by its own source.
+func TestPackageVulnsDebianSignedReplay(t *testing.T) {
+	for fx, v := range map[string][3]string{
+		"debian12-signed-root": {"grub2@2.06-13+deb12u2", "shim@16.1-2~deb12u1", "fwupd-efi@1:1.4-1"},
+		"debian13-signed-root": {"grub2@2.12-9+deb13u4", "shim@16.1-2~deb13u1", "fwupd-efi@1:1.7-1"},
+	} {
+		t.Run(fx, func(t *testing.T) {
+			rp, err := hostenv.LoadReplay(filepath.Join("..", "hostenv", "testdata", "linux", fx))
+			if err != nil {
+				t.Fatal(err)
+			}
+			old := kevURL
+			kevURL = "https://kev.example.test/kev.json"
+			t.Cleanup(func() { kevURL = old })
+			withHost(t, rp)
+			var asked []string
+			hits := map[string][]string{v[0]: {"DEBIAN-CVE-2099-0001"}, v[2]: {"DEBIAN-CVE-2099-0002"}}
+			out, err := PackageVulns(context.Background(), &http.Client{Transport: srcOSV{asked: &asked, hits: hits}}, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range v {
+				if !slices.Contains(asked, w) {
+					t.Errorf("%s not asked: %q", w, asked)
+				}
+			}
+			if !slices.ContainsFunc(asked, func(a string) bool { return strings.HasPrefix(a, "shim-signed@") }) ||
+				slices.ContainsFunc(asked, func(a string) bool {
+					return strings.HasPrefix(a, "grub-efi-amd64-signed@") || strings.HasPrefix(a, "fwupd-amd64-signed@")
+				}) {
+				t.Errorf("asked %q: shim-signed (common) by its own source, the others by their Built-Using only", asked)
+			}
+			if p, _ := out["partial"].(string); strings.Contains(p, "signed") {
+				t.Errorf("partial %q", p)
+			}
+			if out["total_vulns"] != 2 {
+				t.Errorf("total_vulns %v, want 2", out["total_vulns"])
+			}
+			b, _ := json.Marshal(out["affected"])
+			grub, fwupd := strings.Split(v[0], "@"), strings.Split(v[2], "@")
+			if want := fmt.Sprintf(`{"package":%q,"version":%q,"vulns":1,"sample_ids":["DEBIAN-CVE-2099-0002"]`, fwupd[0], fwupd[1]); !strings.Contains(string(b), want) ||
+				!strings.Contains(string(b), `"via":"fwupd-amd64-signed (its Built-Using)"`) {
+				t.Errorf("fwupd-efi: no %s with via: %s", want, b)
+			}
+			if !strings.Contains(string(b), fmt.Sprintf(`"package":%q`, grub[0])) || strings.Count(string(b), `"via"`) != 1 {
+				t.Errorf("grub2 one entry, no via: %s", b)
+			}
+		})
+	}
+}
