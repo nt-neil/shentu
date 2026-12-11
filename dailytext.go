@@ -127,6 +127,7 @@ var dailyText = map[string][2]string{ // English, Chinese
 
 	"f_role_cve":         {"This server runs the %s role and lacks the fix for %s (%s%s); %s. Install %s.", "這台主機有 %s 角色，缺少 %s 的修補（%s%s）；%s。請安裝 %s。"},
 	"f_role_cve_plain":   {"This server has %s installed and lacks the fix for %s (%s%s). Install %s.", "這台主機裝有 %s，缺少 %s 的修補（%s%s）。請安裝 %s。"},
+	"f_role_cve_kev":     {"This server runs %s and lacks the fix for %s (%s%s); CISA lists it as actively exploited. Install %s now.", "這台主機有 %s，缺少 %s 的修補（%s%s）；CISA 已列為正在被利用的漏洞。請立即安裝 %s。"},
 	"f_role_cve_poc":     {"This server runs %s and lacks the fix for %s (%s%s); exploit code for it is public. Install %s as soon as possible.", "這台主機有 %s，缺少 %s 的修補（%s%s）；這個漏洞的攻擊程式已經公開。請盡快安裝 %s。"},
 	"role_dnssec_seen":   {"it has DNSSEC trust anchors", "設有 DNSSEC 信任錨點"},
 	"role_dnssec_unseen": {"whether DNSSEC validation is on could not be confirmed", "無法確認是否啟用 DNSSEC 驗證"},

@@ -108,7 +108,7 @@ func TestRoleCVEsDotNet(t *testing.T) {
 		case "/kev":
 			fmt.Fprint(w, `{"vulnerabilities":[]}`)
 		case "/kev-listed":
-			fmt.Fprint(w, `{"vulnerabilities":[{"cveID":"CVE-2026-142748","vulnerabilityName":"NET RCE","dateAdded":"2026-12-10"}]}`)
+			fmt.Fprint(w, `{"vulnerabilities":[{"cveID":"CVE-2026-142748","vulnerabilityName":"NET RCE","dateAdded":"2026-12-09","knownRansomwareCampaignUse":"Known"}]}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -171,7 +171,7 @@ func TestRoleCVEsDotNet(t *testing.T) {
 		{name: "installed KBs unknown", build: "20348", ubr: "5870", svcs: iis, comp: asp, release: v481, kbsErr: errors.New("access denied"),
 			unchecked: "whether it has the fix cannot be told (installed KBs unknown"},
 		{name: ".NET 4.5", build: "20348", ubr: "5870", svcs: iis, comp: asp, release: v45, unchecked: "older than 4.6.2"},
-		// the KEV alert covers the OS's missing fixes only: a .NET Framework one on the list still alerts here
+		// the KEV alert covers the OS's missing fixes only: a .NET Framework one on the list alerts here, said exploited
 		{name: "on the KEV list", build: "20348", ubr: "5870", svcs: iis, comp: asp, release: v481, kev: true, kb: "KB5137284"},
 		{name: "2012 R2 with the role", build: "9600", ubr: "21000", svcs: iis, comp: asp, release: v481,
 			err: "CVE-2026-142748: this server runs IIS with ASP.NET, and Microsoft no longer provides fix data for this Windows version"},
@@ -227,7 +227,14 @@ func TestRoleCVEsDotNet(t *testing.T) {
 				s[0].Package != "IIS with ASP.NET" || s[0].Fixed != c.kb {
 				t.Errorf("surface %+v", s)
 			}
-			if g.CVE != "CVE-2026-142748" || g.KB != c.kb || g.Severity != "critical" || g.Rated != "Critical" || g.Text != "f_role_cve_poc" ||
+			text := "f_role_cve_poc"
+			if c.kev {
+				text = "f_role_cve_kev"
+			}
+			if g.Exploited != c.kev || g.Ransomware != c.kev {
+				t.Errorf("exploited %v ransomware %v, want %v", g.Exploited, g.Ransomware, c.kev)
+			}
+			if g.CVE != "CVE-2026-142748" || g.KB != c.kb || g.Severity != "critical" || g.Rated != "Critical" || g.Text != text ||
 				!strings.Contains(g.Detail, `Services\W3SVC (running)`) || !strings.Contains(g.Detail, c.detail) ||
 				!strings.Contains(g.Detail, "runtime compilation is not checked") {
 				t.Errorf("finding %+v, want %s critical", g, c.kb)
