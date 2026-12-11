@@ -922,6 +922,14 @@ Chinese for the zh-TW pages; keep the two in step.
 - Windows: RDP that reaches the host through an RDP gateway or a reverse proxy on the same host can
   log its failed logons with a loopback address. Those are counted in the report, not alerted per
   source: the real address is not in the event.
+- PHP (WordPress): a value stored from the request under a literal key, in an option, a transient or a
+  user, post, term or comment meta (`update_option('k', $_POST['k'])`), is input again where the same key
+  is read (`get_option('k')`), in any file of the project; such a finding names the writes it comes from.
+  A write stores no input for a rule when the value passed one of the rule's sanitizers, a cast or a
+  numeric call, or a character whitelist (`preg_replace('/[^#0-9A-F]/', '', ...)`) that keeps out the
+  characters the rule's sink needs. A whitelist does not count where the file reading the value can
+  decode the characters kept into others (`hex2bin`, `html_entity_decode` and the like). A key made at
+  run time, a custom table or an SQL column does not pair.
 
 ## v0.5.9 — 2026-11-30
 
