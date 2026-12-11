@@ -14,7 +14,8 @@ Chinese for the zh-TW pages; keep the two in step.
   query is reported; a property given `$wpdb` through a local (`$this->db = $db = $wpdb`) is too.
   Before, such a variable was not a sink. Any other write leaves it as it was: another value,
   `$GLOBALS[$k]` with a computed name, `extract()` or passing it to a function (which may change it by
-  reference) in a function that declares it, a `foreach` target. A local or class property of the same
+  reference) in a function that declares it, a closure capturing it by reference (`use (&$db)`), a
+  `foreach` target. A local or class property of the same
   name is not the global.
 - Rocky Linux, openSUSE and SUSE: `package_vulns` also looks each package up by its source package's
   name (rpm's `SOURCERPM`), as these distributions' advisories in OSV name only that. Before, a
