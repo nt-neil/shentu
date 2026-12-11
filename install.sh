@@ -10,12 +10,20 @@ main() {
 	case "$(uname -s)" in
 		Linux) OS=linux ;;
 		Darwin) OS=darwin ;;
-		*) echo "Shentu supports Linux and macOS (Windows: see INSTALL.md in the Windows zip)" >&2; exit 1 ;;
+		FreeBSD) OS=freebsd ;;
+		OpenBSD) OS=openbsd ;;
+		*) echo "Shentu supports Linux, macOS, FreeBSD and OpenBSD (Windows: see INSTALL.md in the Windows zip)" >&2; exit 1 ;;
 	esac
 	case "$(uname -m)" in
 		x86_64|amd64) ARCH=amd64 ;;
 		aarch64|arm64) ARCH=arm64 ;;
 		*) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+	esac
+	case "$OS" in
+		freebsd|openbsd)
+			install_bsd
+			return
+			;;
 	esac
 
 	# Use files next to this script only when it was run as a file from an unpacked
@@ -98,6 +106,60 @@ install_darwin() {
 		/usr/local/shentu/bin/shentu setup </dev/tty >/dev/tty 2>&1 || echo "Setup did not finish. Run: sudo /usr/local/shentu/bin/shentu setup"
 	else
 		echo "Next: sudo /usr/local/shentu/bin/shentu setup   (guided: model, notifications, survey, patrols)"
+	fi
+}
+
+# FreeBSD and OpenBSD: as on macOS, shentu goes in /usr/local/shentu/bin,
+# root's alone: `shentu service` (cron, rc.d, pf) runs it from there only.
+# /usr/local/bin/shentu links to it for typing. Settings in /etc/shentu,
+# state in /var/lib/shentu. The services are installed by
+# `shentu service install` (and --bot, --pf). The base systems have no curl
+# or sha256sum: fetch (FreeBSD) or ftp (OpenBSD), and sha256 -q.
+install_bsd() {
+	AS=sudo
+	[ "$OS" = openbsd ] && AS=doas
+	S=/usr/local/shentu/bin/shentu
+	SRC=""
+	case "$0" in
+		*install.sh) [ -f "$0" ] && SRC=$(cd "$(dirname "$0")" && pwd) ;;
+	esac
+	if [ -n "$SRC" ] && [ -x "$SRC/shentu" ]; then
+		echo "installing from $SRC"
+	else
+		TMP=$(mktemp -d)
+		trap 'rm -rf "$TMP"' EXIT
+		BASE="https://github.com/$REPO/releases/latest/download"
+		A="shentu_${OS}_$ARCH.tar.gz"
+		GET="fetch -q -o"
+		[ "$OS" = openbsd ] && GET="ftp -V -o"
+		$GET "$TMP/shentu.tar.gz" "$BASE/$A"
+		$GET "$TMP/checksums.txt" "$BASE/checksums.txt"
+		WANT=$(grep " $A\$" "$TMP/checksums.txt" | cut -d' ' -f1)
+		GOT=$(sha256 -q "$TMP/shentu.tar.gz")
+		if [ -z "$WANT" ] || [ "$GOT" != "$WANT" ]; then
+			echo "$A does not match checksums.txt" >&2
+			exit 1
+		fi
+		tar -xzf "$TMP/shentu.tar.gz" -C "$TMP"
+		SRC="$TMP"
+	fi
+	install -d -o root -g wheel -m 0755 /usr/local/shentu /usr/local/shentu/bin
+	install -o root -g wheel -m 0755 "$SRC/shentu" "$S"
+	[ -d /usr/local/bin ] || install -d -m 0755 /usr/local/bin
+	ln -sfn "$S" /usr/local/bin/shentu
+	install -d -o root -g wheel -m 0755 /etc/shentu
+	install -d -o root -g wheel -m 0700 /var/lib/shentu
+	[ -f /etc/shentu/shentu.toml ] || install -o root -g wheel -m 0644 "$SRC/packaging/shentu.toml" /etc/shentu/shentu.toml
+	[ -f /etc/shentu/env ] || install -o root -g wheel -m 0600 /dev/null /etc/shentu/env
+	echo "Shentu installed in /usr/local/shentu/bin."
+	if [ -f /etc/shentu/setup.toml ]; then
+		echo "Settings kept. To change them: $AS $S setup"
+		echo "If the bot service runs, restart it for the new binary: $AS $S service stop --bot, then $AS $S service start --bot"
+	elif [ -z "${SHENTU_NO_SETUP:-}" ] && [ -r /dev/tty ] && [ -w /dev/tty ] && (exec </dev/tty) 2>/dev/null; then
+		echo "Starting the guided setup (Ctrl-C to stop; run '$AS $S setup' any time)..."
+		"$S" setup </dev/tty >/dev/tty 2>&1 || echo "Setup did not finish. Run: $AS $S setup"
+	else
+		echo "Next: $AS $S setup   (guided: model, notifications, survey), then $AS $S service install   (the patrols)"
 	fi
 }
 

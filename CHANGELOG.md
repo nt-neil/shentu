@@ -8,6 +8,32 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Rocky Linux, openSUSE and SUSE: `package_vulns` also looks each package up by its source package's
+  name (rpm's `SOURCERPM`), as these distributions' advisories in OSV name only that. Before, a
+  package installed without the one of its source's name (`glibc-common` or `openssl-libs` without
+  `glibc` or `openssl`) was not found vulnerable. When rpm does not give the source names, the
+  result says so (partial). AlmaLinux's advisories name every package: it is looked up as before.
+- Release binaries are built with Go 1.27.5, which fixes four standard library vulnerabilities:
+  GO-2026-7052, GO-2026-7051 and GO-2026-7049 (net/http) and GO-2026-7038 (encoding/json).
+- FreeBSD and OpenBSD: release archives (`shentu_freebsd_amd64.tar.gz`, `shentu_freebsd_arm64.tar.gz`,
+  `shentu_openbsd_amd64.tar.gz`, `shentu_openbsd_arm64.tar.gz`, in `checksums.txt` with the others)
+  and `install.sh` for them: `shentu` goes in `/usr/local/shentu/bin`, root's alone, where
+  `shentu service` runs it from, with a link in `/usr/local/bin`; settings in `/etc/shentu` (kept on
+  an upgrade), state in `/var/lib/shentu`. Piped from the release, `install.sh` fetches with the base
+  system's `fetch` (FreeBSD) or `ftp` (OpenBSD) and checks the archive with `sha256`. The patrols and
+  the bot are installed by `shentu service install` (and `--bot`, `--pf`), with sudo on FreeBSD and
+  doas on OpenBSD. On Linux and macOS, `install.sh` runs as before.
+- A scoped IPv6 address (with `%zone`) in a login record counts as one source however its letters
+  are written (`FE80::1%12` and `fe80::1%12`); before, it was counted as two in the login counts.
+- The daily patrol's alert for repeated failed logins over 24 hours is pushed again within the
+  cooldown when a source not pushed within it joins; sources already pushed are not, with more
+  failures or with fewer sources left. Before,
+  once the alert was pushed, a new source over the threshold waited for the cooldown to end.
+- The daily report says a vulnerability feed it could not reach (MSRC, OSV, the CISA KEV list,
+  Amazon Linux's ALAS) by a fixed reason only: a timeout, a failed name lookup, a proxy that could
+  not be reached, a refused connection, TLS, or a failed connection. Before, the error was passed
+  on as it came, with the address and port of a proxy or of this host, and went to Telegram with
+  the report. A failed name lookup no longer names the host either.
 - Windows: CVE-2026-145705 (MSRC: HTTP.sys information disclosure, December 2026, rated Important;
   not exploited, not publicly disclosed) is a warning in the daily patrol on a server with IIS installed
   (the W3SVC service, running or not) without the month's cumulative update: Windows Server 2019 KB5134640, 2022
@@ -50,8 +76,7 @@ Chinese for the zh-TW pages; keep the two in step.
   is read as before.
 - FreeBSD, a first step: host facts on FreeBSD 14 (platform, memory and load, pkg's packages,
   accounts, processes, listening sockets from `sockstat`, sshd's settings and authorized keys).
-  Patches, services, pf and sign-in events are said not collected yet. There is no FreeBSD release
-  archive yet. sshd settings not in its config are FreeBSD's own defaults (no root login, no
+  Patches, services, pf and sign-in events are said not collected yet. sshd settings not in its config are FreeBSD's own defaults (no root login, no
   `PasswordAuthentication`). Not run as root, processes and listeners are said partial (other users'
   may be hidden). An answer from pkg, sockstat, freebsd-version or ps that is empty or not understood
   is said unknown or partial, never read as none.
@@ -88,7 +113,7 @@ Chinese for the zh-TW pages; keep the two in step.
   sockets listen, sshd's settings and authorized keys, and sshd's failed logins in `/var/log/authlog`,
   not verified). sshd settings not in its config are OpenSSH's own defaults (root by key only,
   passwords yes), as `sshd -T` says on OpenBSD. Patches, services and pf are said not collected yet.
-  There is no OpenBSD release archive yet. An answer from fstat, netstat, pkg_info or sysctl that is
+  An answer from fstat, netstat, pkg_info or sysctl that is
   empty or not understood is said unknown or partial, never read as none. `ssh_logins` reads
   `/var/log/authlog` (not verified).
 - OpenBSD: sshd's failed logins (host facts, `ssh_logins`) also come from `/var/log/authlog.0.gz`,
@@ -725,10 +750,10 @@ Chinese for the zh-TW pages; keep the two in step.
   said to be one it cannot tell.
 - Recording host facts for tests masks every string of a UUID's shape, so a public file name of that
   shape is masked too.
-- FreeBSD: there is no release archive or `install.sh` yet (put the binary in
-  `/usr/local/shentu/bin` yourself), and `shentu setup` is for Linux, macOS and Windows.
-- FreeBSD: the bot runs as root under daemon(8), as under launchd on macOS; on Linux systemd runs it
-  as a user of its own (DynamicUser), with its hardening.
+- FreeBSD and OpenBSD: the bot runs as root (daemon(8), rc.d), as on macOS (launchd) and on Linux,
+  where systemd also runs it as root but limits it to reading (`CAP_DAC_READ_SEARCH`,
+  `CAP_SYS_PTRACE`, plus `CAP_NET_ADMIN` for `[bot] interaction` 3 or 4) with `ProtectSystem=strict`.
+  The BSDs have no such limit.
 - FreeBSD: the web servers' configurations are not read: a log written elsewhere is not read, and none
   is verified. newsyslog's rotated `auth.log.0.bz2` is not read. `anchor "shentu"` goes at the end of
   an existing `/etc/pf.conf`: a `pass quick` rule before it lets an address through.

@@ -54,8 +54,18 @@ func TestHttpdLive(t *testing.T) {
 	for _, r := range recs {
 		t.Logf("  %s %s %q vhost=%q path=%q query=%q status=%d", r.Time.Format(time.RFC3339), r.Client, r.Request, r.Vhost, r.Path, r.Query, r.Status)
 	}
-	last := recs[len(recs)-len(reqs):]
-	if last[0].Query != "id=1%27%20or%201=1" || last[0].Vhost != "default" || last[0].Client != "127.0.0.1" || last[0].Time.IsZero() || !strings.HasPrefix(last[1].Query, "q=") {
-		t.Errorf("as read: %+v", last)
+	// Found by query, not by place: the three requests are logged in one
+	// second, and the order they are read back in is not theirs.
+	var sqli, xss *AccessRecord
+	for i, r := range recs[len(recs)-len(reqs):] {
+		switch {
+		case r.Query == "id=1%27%20or%201=1":
+			sqli = &recs[len(recs)-len(reqs)+i]
+		case strings.HasPrefix(r.Query, "q="):
+			xss = &recs[len(recs)-len(reqs)+i]
+		}
+	}
+	if sqli == nil || sqli.Vhost != "default" || sqli.Client != "127.0.0.1" || sqli.Time.IsZero() || xss == nil {
+		t.Errorf("as read: %+v", recs[len(recs)-len(reqs):])
 	}
 }

@@ -1485,7 +1485,8 @@
           "version": "1:1.14.1-9.module_el8.10.0+4171+d7eec01b.alma.1",
           "arch": "x86_64"
         }
-      ]
+      ],
+      "src_rpm_unread": "rpm: hostenv: not in fixture: cmd /usr/bin/rpm -qa --qf %{NAME}\t%{ARCH}\t%{SOURCERPM}\n"
     }
   },
   "patches": {
