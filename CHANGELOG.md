@@ -686,6 +686,13 @@ Chinese for the zh-TW pages; keep the two in step.
   first value without a key, or one under the key `0`), so `$this->redirect(['action' => 'edit', 5,
   $id])`, a URL on this site, is no longer reported. An array with a spread, a key not written out
   as a string or a key that looks like another number is read whole, as before.
+- 28 PHP rules read CakePHP 4 and 5 request values as input: `getQuery()`, `getData()`,
+  `getParsedBody()`, `getCookie()`, `getHeaderLine()`, `getUploadedFile()`, `getParam()`, `getBody()`
+  and the other `ServerRequest` readers, called on `$this->request` or `$this->getRequest()`.
+  `php-weak-crypto-password-hash` takes only the password fields (`getData('password')`), as it does
+  for `$_POST`. `h()` is now a sanitizer of `php-xss-echo-html` and `php-xss-echo-attribute`. The two
+  open-redirect rules do not take these sources yet. CVE-2026-62955 (baserCMS theme file write, a
+  known gap) is now reported by `php-path-traversal-file-write`.
 - Attack detection has signatures for CVE-2026-142748 (MSRC: .NET Framework remote code execution,
   CVSS 9.8, no account needed; listed as not exploited and not publicly disclosed). The request is one
   GET whose URL carries it all; IIS's W3C log keeps three-dot segments (`/.../`), U+2028 and, with a
