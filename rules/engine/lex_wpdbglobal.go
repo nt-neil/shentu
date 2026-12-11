@@ -66,6 +66,10 @@ func wpdbGlobalFacts(toks []Token) (alias, other []string, obj bool) {
 			}
 			continue
 		}
+		if outer, ok := g.useByRef(toks, i); ok && name != "$wpdb" && g.globalIn(outer, i, name) {
+			ot[name] = true // function () use (&$db) { $db = ...; }: the closure may write the global
+			continue
+		}
 		if name == "$wpdb" || !g.global(i, name) {
 			continue
 		}
@@ -201,6 +205,43 @@ func (g *phpGlobals) global(i int, name string) bool {
 		return g.scope[i] == "" // outside any function: global, unless in a class body (a property)
 	}
 	return g.decl[g.fn[i]][name]
+}
+
+// globalIn reports whether name, at toks[i], is the global one in the
+// function whose body opens at fn (-1: outside any function).
+func (g *phpGlobals) globalIn(fn, i int, name string) bool {
+	if fn < 0 {
+		return g.scope[i] == ""
+	}
+	return g.decl[fn][name]
+}
+
+// useByRef reports whether the variable at toks[i] is captured by reference in
+// a closure's use (&$x) list, and gives the function the closure is written
+// in (the index of its body's {, -1 outside any): there the variable is the
+// enclosing scope's.
+func (g *phpGlobals) useByRef(toks []Token, i int) (int, bool) {
+	if i < 2 || !toks[i-1].op("&") {
+		return 0, false
+	}
+	for j := i - 2; j > 0 && i-j < 64; j-- {
+		if !toks[j].op("(") {
+			continue
+		}
+		if g.cl[j] < i || !toks[j-1].word("use") {
+			return 0, false
+		}
+		for k := j - 2; k >= 0 && j-k < 256; k-- {
+			if toks[k].word("function") {
+				if k == 0 {
+					return -1, true
+				}
+				return g.fn[k-1], true
+			}
+		}
+		return 0, false
+	}
+	return 0, false
 }
 
 // phpFuncBodies gives each token the index of the { opening the innermost
