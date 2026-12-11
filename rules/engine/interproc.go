@@ -66,6 +66,7 @@ type summary struct {
 	ret        uint64 // parameters whose input the return value carries
 	retWeak    uint64 // ... only through calls the analysis does not know
 	retEmb     uint64 // ... embedded in a larger string
+	retFlat    uint64 // library mode: ... not built into a string nor given back as is (libemb.go)
 	checks     uint64 // parameters the function validates when it returns true (a validator)
 	condChecks uint64 // ... only where the call's other arguments carry no input (the list may be one)
 	retSrc     bool   // the return value carries input of its own
@@ -91,7 +92,7 @@ type summary struct {
 }
 
 func (s *summary) equal(o *summary) bool {
-	if s.ret != o.ret || s.retSrc != o.retSrc || s.retEmb != o.retEmb || s.retWeak != o.retWeak || s.sinkEmb != o.sinkEmb || s.sinkPre != o.sinkPre || s.sinkArr != o.sinkArr || s.checks != o.checks || s.condChecks != o.condChecks {
+	if s.ret != o.ret || s.retSrc != o.retSrc || s.retEmb != o.retEmb || s.retFlat != o.retFlat || s.retWeak != o.retWeak || s.sinkEmb != o.sinkEmb || s.sinkPre != o.sinkPre || s.sinkArr != o.sinkArr || s.checks != o.checks || s.condChecks != o.condChecks {
 		return false
 	}
 	if !maps.EqualFunc(s.pcall, o.pcall, slices.Equal[[]uint64]) || !maps.EqualFunc(s.pcallSrc, o.pcallSrc, slices.Equal[[]bool]) {
@@ -1610,10 +1611,11 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 		s.addFields(r, 1<<i, i)
 		if r.ret.taint {
 			s.ret |= 1 << i
-			if r.ret.weak || lib && !composed[fi.params[i]] && !same[fi.params[i]] {
-				// library mode: a helper that neither builds it into a string nor gives it
-				// back as it is (a lookup, an escape, an object) holds it as the default does
+			if r.ret.weak {
 				s.retWeak |= 1 << i
+			}
+			if lib && !composed[fi.params[i]] && !same[fi.params[i]] {
+				s.retFlat |= 1 << i // a lookup, an escape, an object: see callVal
 			}
 			if r.ret.emb && (!lib || composed[fi.params[i]]) {
 				s.retEmb |= 1 << i // library mode: only a return that builds it into a string (libemb.go)
@@ -1943,6 +1945,16 @@ func (a *analysis) callVal(st state, s *summary, args [][]Token) val {
 		if i >= 0 {
 			weak = weak || s.retWeak&(1<<i) != 0
 			emb = emb || s.retEmb&(1<<i) != 0
+			if s.retFlat&(1<<i) != 0 {
+				// Library mode: the helper neither builds the argument into a string nor
+				// gives it back as it is. What it returns is not the argument's text, so
+				// a string the caller built the argument from does not make it embedded;
+				// and in a parameter run it holds the input as the default for a function
+				// without a summary does. A sources run keeps it: a request accessor's
+				// input (retSrc) goes through such helpers as before.
+				emb = s.retEmb&(1<<i) != 0
+				weak = weak || a.summ != nil && a.noSrc
+			}
 		}
 		v.weak = weakOf(v.taint, v.weak, true, weak)
 		v.taint, v.emb = true, v.emb || emb
