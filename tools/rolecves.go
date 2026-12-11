@@ -63,7 +63,7 @@ var roleCVEs = []roleCVE{
 	// HTTP.sys, which IIS serves through: MSRC's FAQ says an attacker "could
 	// view heap memory from a privileged process running on the server";
 	// not exploited, not publicly disclosed (MSRC, 12-08). The fix is the
-	// OS's cumulative update (OS rows). A warning on a server running IIS;
+	// OS's cumulative update (OS rows). A warning on a server with IIS installed (W3SVC, in any state; S-448-1: the text says installed);
 	// nothing else is read, MSRC naming no condition.
 	// https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-145705
 	{CVE: "CVE-2026-145705", Role: "IIS", RoleZh: "IIS", Service: "W3SVC", Text: "f_role_cve_plain",

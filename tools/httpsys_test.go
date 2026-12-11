@@ -32,7 +32,7 @@ func decHTTPSysCVRF() string {
 	return string(b)
 }
 
-// IIS2Bleed (CVE-2026-145705): a server running IIS (W3SVC) without
+// IIS2Bleed (CVE-2026-145705): a server with IIS installed (W3SVC) without
 // December's cumulative update gets a warning naming the CVE and the KB;
 // nothing else is read. Without IIS, with the fix, or on the KEV list
 // (alerted as exploited instead) there is none.

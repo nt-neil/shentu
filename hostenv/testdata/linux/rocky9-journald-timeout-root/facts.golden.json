@@ -2161,7 +2161,8 @@
           "version": "0:1.9-18.el9",
           "arch": "aarch64"
         }
-      ]
+      ],
+      "src_rpm_unread": "rpm: hostenv: not in fixture: cmd /usr/bin/rpm -qa --qf %{NAME}\t%{ARCH}\t%{SOURCERPM}\n"
     }
   },
   "patches": {
