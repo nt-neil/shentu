@@ -8,6 +8,11 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Rocky Linux, openSUSE and SUSE: `package_vulns` also looks each package up by its source package's
+  name (rpm's `SOURCERPM`), as these distributions' advisories in OSV name only that. Before, a
+  package installed without the one of its source's name (`glibc-common` or `openssl-libs` without
+  `glibc` or `openssl`) was not found vulnerable. When rpm does not give the source names, the
+  result says so (partial). AlmaLinux's advisories name every package: it is looked up as before.
 - Release binaries are built with Go 1.27.5, which fixes four standard library vulnerabilities:
   GO-2026-7052, GO-2026-7051 and GO-2026-7049 (net/http) and GO-2026-7038 (encoding/json).
 - FreeBSD and OpenBSD: release archives (`shentu_freebsd_amd64.tar.gz`, `shentu_freebsd_arm64.tar.gz`,
