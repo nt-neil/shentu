@@ -34,13 +34,13 @@ text = ["ORDER BY"]
 sinks = ["->orderBy(", "::orderBy("]
 keys = true
 
-# CakePHP getParam(): only 'pass' (the passed path parts) or a name not written out is input;
-# 'controller', 'action', 'plugin' and the like must name what exists. $this->request->getParam(
+# CakePHP getParam(): 'controller', 'action', 'plugin', 'prefix', '_ext' and '_matchedRoute'
+# must name what exists; every other name ('pass', a route element such as 'slug') is input. $this->request->getParam(
 # is also Yii's and Zend's, any request parameter, so it stays whole here.
 [[source_args]]
 sources = ["->getRequest()->getParam("]
 arg = 1
-values = ["pass", "?"]
+values = ["*", "?", "!controller", "!action", "!plugin", "!prefix", "!_ext", "!_matchedRoute"]
 
 [[samples]]
 kind = "vulnerable"

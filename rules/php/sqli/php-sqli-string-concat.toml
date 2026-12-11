@@ -44,12 +44,12 @@ unless_after = ["ORDER BY"]
 sinks = ["pg_query"]
 unless_after = ["ORDER BY"]
 
-# CakePHP getParam(): only 'pass' (the passed path parts) or a name not written out is input;
-# 'controller', 'action', 'plugin' and the like must name what exists
+# CakePHP getParam(): 'controller', 'action', 'plugin', 'prefix', '_ext' and '_matchedRoute'
+# must name what exists; every other name ('pass', a route element such as 'slug') is input
 [[source_args]]
 sources = ["->request->getParam(", "->getRequest()->getParam("]
 arg = 1
-values = ["pass", "?"]
+values = ["*", "?", "!controller", "!action", "!plugin", "!prefix", "!_ext", "!_matchedRoute"]
 
 [[samples]]
 kind = "vulnerable"
