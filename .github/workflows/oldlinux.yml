@@ -105,6 +105,68 @@ jobs:
             replayed.json
           retention-days: 3
 
+  # Node.js as installed outside a distribution's package: the official
+  # images (nodejs.org's tarball in /usr/local; 20 past its end of life,
+  # 22.20.0 without 2026-12-07's fixes) and nvm in a user's home on Debian
+  # 12. hostfacts records what the Node.js check reads, for the replay tests.
+  nodejs:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: node20
+            image: node@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0 # node:20-bookworm-slim
+          - name: node22
+            image: node@sha256:b21fe589dfbe5cc39365d0544b9be3f1f33f55f3c86c87a76ff65a02f8f5848e # node:22.20.0-bookworm-slim
+            versions: 22.20.0
+          - name: nvm
+            image: debian@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 # debian:12
+            versions: 20.19.0,24.24.0
+    container:
+      image: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: nvm in a user's home (nvm v0.41.0, by commit)
+        if: matrix.name == 'nvm'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates curl xz-utils > /dev/null
+          useradd -m ann
+          su ann -c 'curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/4e8758a801eea9479b32a904f31093e410ddaba4/install.sh | PROFILE=/dev/null bash > /dev/null'
+          su ann -c '. ~/.nvm/nvm.sh && nvm install 20.19.0 > /dev/null && nvm install 24.24.0 > /dev/null && ls ~/.nvm/versions/node'
+      - name: the node found
+        run: |
+          ls -l /usr/local/bin/node /home/ann/.nvm/versions/node/*/bin/node 2>/dev/null || true
+          find / -xdev -name node_version.h -path '*include/node/*' 2>/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: the node found, live (the recording hides paths under /home)
+        run: |
+          chmod +x bin/tools.test bin/hostfacts
+          if [ ! -e /etc/ssl/certs/ca-certificates.crt ]; then # the slim image has no CA bundle; a server has
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates > /dev/null
+          fi
+          V='${{ matrix.versions }}'
+          [ -n "$V" ] || V=$(/usr/local/bin/node --version | tr -d v) # the image's own (node:20 moves)
+          SHENTU_LIVE_NODE=$V ./bin/tools.test -test.v -test.count=1 -test.run '^TestNodeLive$'
+      - name: hostfacts fixture
+        run: |
+          ./bin/hostfacts -record fixture > /dev/null
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: hostfacts-fixture-${{ matrix.name }}-nodejs
+          path: fixture/
+          retention-days: 3
+
   # Red Hat Enterprise Linux 8 and 9 (UBI, Red Hat's freely redistributable
   # images): package_vulns against OSV itself, with nodejs from a module
   # stream, and a hostfacts fixture of each (uploaded for review, not

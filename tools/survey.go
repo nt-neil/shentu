@@ -116,6 +116,7 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 		f := windowsFacts(ctx)
 		p := surveyFromFacts(f, env)
 		p.Risks = append(p.Risks, phpRisks(ctx)...)
+		p.Risks = append(p.Risks, nodeWindowsUnchecked(f)...)
 		if winApacheSeen(f) {
 			p.Risks = append(p.Risks, apacheWindowsUnchecked)
 		}
@@ -193,6 +194,7 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 		p.Risks = append(p.Risks, Risk{"firewall:none", "info", what})
 	}
 	p.Risks = append(p.Risks, hostRisksTail(ctx, hostSource())...)
+	p.Risks = append(p.Risks, nodeRisks(ctx, env.HTTP)...)
 
 	// Through the host source like every other read (S-173r3-1: os.Stat read
 	// the machine running the survey, not the host it surveys, in a replay).
