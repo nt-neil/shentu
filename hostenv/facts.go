@@ -156,13 +156,23 @@ type PackageSet struct {
 	// in full ("name version (state)": dpkg's config-files, half-installed,
 	// unpacked...): not in Items, so not checked, and said.
 	NotChecked []string `json:"not_checked,omitempty"`
+	// SrcRPMUnread says why rpm's source package names were not read
+	// (each package is then looked up by its own name only).
+	SrcRPMUnread string `json:"src_rpm_unread,omitempty"`
 }
 
 type Package struct {
-	Name    string `json:"name"`
-	Source  string `json:"source,omitempty"` // source package (dpkg) when it differs
-	Version string `json:"version"`
-	Arch    string `json:"arch,omitempty"`
+	Name   string `json:"name"`
+	Source string `json:"source,omitempty"` // source package (dpkg) when it differs
+	// SrcRPM is the name of rpm's source package when it differs from
+	// Name: Rocky Linux's and SUSE's advisories in OSV name only it.
+	SrcRPM string `json:"src_rpm,omitempty"`
+	// SrcRPMVR is the source rpm's version-release (also when SrcRPM is
+	// the package's own name): a package may have a version of its own
+	// (openssh's pam_ssh_agent_auth), and an epoch (perl 4, perl-Errno 0).
+	SrcRPMVR string `json:"src_rpm_vr,omitempty"`
+	Version  string `json:"version"`
+	Arch     string `json:"arch,omitempty"`
 	// Origin is the third-party repository the package came from ("" for
 	// the distribution's own or unknown), OriginBy how that was found.
 	Origin   string `json:"origin,omitempty"`

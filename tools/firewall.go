@@ -124,7 +124,7 @@ func blockUnsupported() error {
 	if SupportedOn("block_ip", HostGOOS) {
 		return nil
 	}
-	return coded(BlockUnsupported, fmt.Errorf("block_ip is not supported on %s: it blocks with nftables on Linux, Windows Firewall on Windows and pf on macOS and FreeBSD", HostGOOS))
+	return coded(BlockUnsupported, fmt.Errorf("block_ip is not supported on %s: it blocks with nftables on Linux, Windows Firewall on Windows and pf on macOS, FreeBSD and OpenBSD", HostGOOS))
 }
 
 // blockReady is blockUnsupported, on Linux NFTCheck (refused, saying how
@@ -137,7 +137,7 @@ func blockReady() error {
 	switch HostGOOS {
 	case "linux":
 		return NFTCheck()
-	case "darwin", "freebsd":
+	case "darwin", "freebsd", "openbsd":
 		return PFCheck()
 	}
 	return nil
@@ -337,7 +337,7 @@ func textLoginCheck(env *Env, ip net.IP, want string, seen bool, source string) 
 
 var blockIP = Tool{
 	Name:        "block_ip",
-	Description: "Block all inbound traffic from one IP address, for a limited time (nftables on Linux; on Windows a Windows Firewall rule in the Shentu group, with a one-time scheduled task that removes it; on macOS pf, in the anchor com.apple/shentu, and on FreeBSD pf, in the anchor shentu, removed by the patrol up to 30 minutes after the end). Requires the operator to confirm. Refuses loopback, this server's own addresses, its default gateway and DNS servers, and the IPs of current SSH sessions (and RDP sessions on Windows). On Windows the SSH login evidence is the Security log (logons 4624 and 4625). An IP attack detection saw is blocked only for a verified L2 or L3 group of its own (not an overflow summary); one seen only from unverified sources needs override_unverified, from the server's terminal only. Any other IP is refused when its SSH login events are only in text logs anyone here can write to, or could not be read in full (override_unverified likewise). From a chat channel (Telegram) only an IP with verified evidence is blocked: a verified L2 or L3 group listing it, or SSH login events sshd itself logged; any other is refused, for the operator on the server. On the server, that check covers SSH login evidence only: a block based on other logs (log_search over syslog, nginx) is not checked, so say where the evidence came from; from a chat channel such a block is refused.",
+	Description: "Block all inbound traffic from one IP address, for a limited time (nftables on Linux; on Windows a Windows Firewall rule in the Shentu group, with a one-time scheduled task that removes it; on macOS pf, in the anchor com.apple/shentu, and on FreeBSD and OpenBSD pf, in the anchor shentu, removed by the patrol up to 30 minutes after the end). Requires the operator to confirm. Refuses loopback, this server's own addresses, its default gateway and DNS servers, and the IPs of current SSH sessions (and RDP sessions on Windows). On Windows the SSH login evidence is the Security log (logons 4624 and 4625). An IP attack detection saw is blocked only for a verified L2 or L3 group of its own (not an overflow summary); one seen only from unverified sources needs override_unverified, from the server's terminal only. Any other IP is refused when its SSH login events are only in text logs anyone here can write to, or could not be read in full (override_unverified likewise). From a chat channel (Telegram) only an IP with verified evidence is blocked: a verified L2 or L3 group listing it, or SSH login events sshd itself logged; any other is refused, for the operator on the server. On the server, that check covers SSH login evidence only: a block based on other logs (log_search over syslog, nginx) is not checked, so say where the evidence came from; from a chat channel such a block is refused.",
 	Control:     true,
 	Params: schema(`{"type":"object","required":["ip","reason"],"properties":{
 		"ip":{"type":"string","description":"single IPv4 or IPv6 address"},
@@ -362,7 +362,7 @@ var blockIP = Tool{
 		case "windows":
 			id := winRuleID(ip)
 			s = fmt.Sprintf("New-NetFirewallRule -Name %s -Group %s -Direction Inbound -Action Block -RemoteAddress %s -Profile Any   # for %s: %s\n# the one-time task %s%s removes it then", id, winFwGroup, ip, ttl, reason, winTaskPath, id)
-		case "darwin", "freebsd":
+		case "darwin", "freebsd", "openbsd":
 			s = fmt.Sprintf("pfctl -a %s -t %s -T add %s   # for %s: %s\n# %s", pfAnchor(), pfTable(ip), ip, ttl, reason, pfLate)
 		}
 		if a.OverrideUnverified {
@@ -413,7 +413,7 @@ func blockOn(ctx context.Context, ip net.IP, ttl time.Duration) (any, error) {
 	switch HostGOOS {
 	case "windows":
 		return winBlock(ctx, ip, ttl)
-	case "darwin", "freebsd":
+	case "darwin", "freebsd", "openbsd":
 		return pfBlock(ctx, ip, ttl)
 	}
 	return nftBlock(ctx, ip, ttl)
@@ -521,7 +521,7 @@ var unblockIP = Tool{
 		if err := blockReady(); err != nil {
 			return "", err
 		}
-		if HostGOOS == "darwin" || HostGOOS == "freebsd" {
+		if HostGOOS == "darwin" || pfBSD() {
 			return fmt.Sprintf("pfctl -a %s -t %s -T delete %s", pfAnchor(), pfTable(ip), ip), nil
 		}
 		return fmt.Sprintf("nft delete element inet %s %s { %s }", nftTable, setFor(ip), ip), nil
@@ -544,7 +544,7 @@ var unblockIP = Tool{
 		if err := blockReady(); err != nil {
 			return nil, err
 		}
-		if HostGOOS == "darwin" || HostGOOS == "freebsd" {
+		if HostGOOS == "darwin" || pfBSD() {
 			if v4 := ip.To4(); v4 != nil {
 				ip = v4
 			}
@@ -662,7 +662,7 @@ func checkBlock(args json.RawMessage) (ipArgs, net.IP, time.Duration, error) {
 	switch HostGOOS {
 	case "windows":
 		infra, err = winInfra()
-	case "darwin", "freebsd":
+	case "darwin", "freebsd", "openbsd":
 		infra, err = pfInfra()
 	}
 	if err != nil && HostGOOS != "linux" {
@@ -688,7 +688,7 @@ func checkBlock(args json.RawMessage) (ipArgs, net.IP, time.Duration, error) {
 		} else if c := os.Getenv("SSH_CLIENT"); c != "" {
 			peers[strings.Fields(c)[0]] = true
 		}
-	case "freebsd":
+	case "freebsd", "openbsd":
 		peers, err = pfPeers()
 		if err != nil {
 			err = fmt.Errorf("the established connections could not be read (%s), so active SSH sessions are not known", errText(err))

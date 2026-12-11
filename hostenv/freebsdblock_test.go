@@ -23,8 +23,9 @@ func (h lstatHost) Lstat(p string) (FileStat, error) {
 func (h lstatHost) Stat(p string) (FileStat, error) { return h.Lstat(p) }
 
 // F4: the default gateways (both families) and resolv.conf's nameservers;
-// no IPv6 default route is none; a route that fails otherwise, a
-// nameserver not understood, or an unreadable resolv.conf is an error.
+// no IPv6 default route is none; a route that fails otherwise or names no
+// gateway address, a nameserver not understood, or an unreadable
+// resolv.conf is an error.
 func TestFreeBSDGatewaysDNS(t *testing.T) {
 	h := freebsdHost()
 	h.cmds[argvKey(bsdRouteDefault4Argv)] = CmdResult{Stdout: []byte("   route to: default\ndestination: default\n       mask: default\n    gateway: 10.0.2.2\n        fib: 0\n  interface: em0\n")}
@@ -39,6 +40,13 @@ func TestFreeBSDGatewaysDNS(t *testing.T) {
 			h.cmds[argvKey(bsdRouteDefault4Argv)] = CmdResult{ExitCode: 1, Stderr: "route: writing to routing socket: Operation not permitted\n"}
 		},
 		"nameserver garbled": func(h *fakeHost) { h.files["/etc/resolv.conf"] = "nameserver ten.0.2.3\n" },
+		// S-445-1: a default route with no gateway address read is not skipped
+		"no gateway line": func(h *fakeHost) {
+			h.cmds[argvKey(bsdRouteDefault4Argv)] = CmdResult{Stdout: []byte("   route to: default\n  interface: tun0\n")}
+		},
+		"gateway not an address": func(h *fakeHost) {
+			h.cmds[argvKey(bsdRouteDefault4Argv)] = CmdResult{Stdout: []byte("    gateway: tun0\n")}
+		},
 		"resolv.conf denied": func(h *fakeHost) { h.denied["/etc/resolv.conf"] = true },
 	} {
 		h := freebsdHost()
@@ -46,8 +54,18 @@ func TestFreeBSDGatewaysDNS(t *testing.T) {
 		h.cmds[argvKey(bsdRouteDefault6Argv)] = CmdResult{ExitCode: 1, Stderr: "route: route has not been found\n"}
 		h.files["/etc/resolv.conf"] = "nameserver 10.0.2.3\n"
 		change(h)
-		if got, err := FreeBSDGatewaysDNS(context.Background(), h); err == nil {
+		got, err := FreeBSDGatewaysDNS(context.Background(), h)
+		if err == nil {
 			t.Errorf("%s: %v, no error", name, got)
+		}
+		// S-447-2: why, and what to do
+		if strings.HasPrefix(name, "no gateway") || strings.HasPrefix(name, "gateway not") {
+			if err == nil || !strings.Contains(err.Error(), "point-to-point link") || !strings.Contains(err.Error(), "by hand with pfctl") {
+				t.Errorf("%s: %v", name, err)
+			}
+			if name == "no gateway line" && !strings.Contains(err.Error(), `(interface "tun0")`) {
+				t.Errorf("%s: interface not named: %v", name, err)
+			}
 		}
 	}
 }

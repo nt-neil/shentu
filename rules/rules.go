@@ -129,6 +129,12 @@ type Args struct {
 	// array on every path that gives it input (array(...), [...], a value
 	// written by key, explode()): maybe_unserialize() returns a non-string as is.
 	NotArray bool `toml:"not_array"`
+	// NamedAll (PHP): when the argument arg or name names is not in a call and
+	// some argument is passed by name, every argument counts: one passed by
+	// name may be the URL under any name (redirect(status: 302, to: $url)).
+	// Without it such a call has no argument that counts, as a call without
+	// the argument at all.
+	NamedAll bool `toml:"named_all"`
 	// ReceiverFrom (Python method sinks): the call counts on a receiver the
 	// file shows made by one of these (env = jinja2.Environment(), or
 	// Environment imported from jinja2), followed as receiver is. A receiver

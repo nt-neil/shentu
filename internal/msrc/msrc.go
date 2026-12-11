@@ -23,6 +23,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/nt-neil/shentu/internal/netfail"
 )
 
 // DefaultAPI is the public MSRC CVRF v3 endpoint.
@@ -417,13 +419,13 @@ func (c *Client) get(ctx context.Context, url string) (io.ReadCloser, error) {
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, netfail.Wrap(err)
 	}
 	if resp.StatusCode/100 != 2 {
 		resp.Body.Close()
 		return nil, fmt.Errorf("%s: HTTP %d", req.URL.Host, resp.StatusCode)
 	}
-	return resp.Body, nil
+	return netfail.Body(resp.Body), nil
 }
 
 // Releases returns the monthly release IDs, newest first.

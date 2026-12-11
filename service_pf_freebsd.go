@@ -24,11 +24,6 @@ import (
 // removed, pf_enable as it was, pf stopped if it was off. Nothing else of
 // the rules file is changed.
 
-const (
-	bsdPfAnchorLine = `anchor "shentu"`
-	bsdPfAdded      = "\n# shentu: block_ip's anchor (shentu service install --pf; uninstall --pf removes these lines)\n" + bsdPfAnchorLine + "\n"
-)
-
 var (
 	bsdPfEnabled = tools.PFEnabled
 	bsdPfCheck   = func() error { return tools.PFCheck() }
@@ -36,16 +31,6 @@ var (
 )
 
 func bsdPfState() string { return filepath.Join(bsdLogDir, ".pf-state") }
-
-// pfState is what install --pf found, for uninstall --pf.
-type pfState struct {
-	EnableSet   bool   `json:"pf_enable_set"`   // pf_enable was in rc.conf
-	EnableValue string `json:"pf_enable_value"` // and its value
-	Conf        string `json:"pf_conf"`         // "created", "appended" or "" (named already)
-	WasOn       bool   `json:"pf_was_on"`
-	Rules       string `json:"pf_rules"` // the rules file (rc.conf's pf_rules)
-	Flags       string `json:"pf_flags"` // and pf_flags, as rc.d loads it
-}
 
 // bsdPfRules is the rules file rc.d loads and the flags it loads it with
 // (N-396-1): sysrc answers pf_rules from rc.conf or its default.
@@ -71,20 +56,7 @@ func pfLoad(ctx context.Context, st *pfState, check bool) error {
 	return bsdRunErr(ctx, "/sbin/pfctl", append(args, strings.Fields(st.Flags)...)...)
 }
 
-func readPfState() (*pfState, error) {
-	b, err := os.ReadFile(bsdPfState())
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var st pfState
-	if err := json.Unmarshal(b, &st); err != nil {
-		return nil, fmt.Errorf("%s not understood: %v", bsdPfState(), err)
-	}
-	return &st, nil
-}
+func readPfState() (*pfState, error) { return readPfStateFile(bsdPfState()) }
 
 func bsdRunErr(ctx context.Context, name string, args ...string) error {
 	if out, err := bsdRun(ctx, name, args...); err != nil {
@@ -157,22 +129,18 @@ func installBSDPf(ctx context.Context) error {
 		}
 		st.Conf = "appended"
 	}
-	undoConf := func() { restorePfConf(&st) }
 	if err := pfLoad(ctx, &st, true); err != nil {
-		undoConf()
-		return fmt.Errorf("%s does not load with shentu's anchor, so it was left as it was: %v", st.Rules, err)
+		return undoPfConf(&st, fmt.Errorf("%s does not load with shentu's anchor: %v", st.Rules, err))
 	}
 	if !st.WasOn && st.Conf != "created" { // S-396-2: its rules start applying too
 		fmt.Printf("pf was off: the %d lines of settings already in %s apply from now on too, as well as block_ip's anchor\n", pfRuleCount(conf), st.Rules)
 	}
 	if err := bsdLogFolder(); err != nil { // S-396-9: made once every check passed
-		undoConf()
-		return err
+		return undoPfConf(&st, err)
 	}
 	b, _ := json.Marshal(st)
 	if err := writeRootFile(bsdPfState(), b); err != nil {
-		undoConf()
-		return err
+		return undoPfConf(&st, err)
 	}
 	if err := bsdRunErr(ctx, "/usr/sbin/sysrc", "pf_enable=YES"); err != nil {
 		return err
@@ -186,40 +154,6 @@ func installBSDPf(ctx context.Context) error {
 		return fmt.Errorf("%v\nrun %s service uninstall --pf to put pf back as it was", err, freebsdShentu)
 	}
 	return bsdPfCheck()
-}
-
-// noLinkPath refuses a rules file that is a symbolic link, or is in a
-// folder that is one or is below one (N-396-3): appending follows a link,
-// a rewrite replaces it, so the file changed and the file restored would
-// not be the same; as M4's NoFollow reads, links are not followed.
-func noLinkPath(p string) error {
-	p = filepath.Clean(p)
-	for q := p; ; q = filepath.Dir(q) {
-		fi, err := os.Lstat(q)
-		switch {
-		case err == nil && fi.Mode()&fs.ModeSymlink != 0:
-			return fmt.Errorf("pf's rules file %s is a symbolic link or below one (%s), which is not supported", p, q)
-		case err != nil && !(q == p && errors.Is(err, fs.ErrNotExist)):
-			return fmt.Errorf("pf's rules file %s: %v", p, err)
-		}
-		if q == filepath.Dir(q) {
-			return nil
-		}
-	}
-}
-
-// pfRuleCount counts the lines of a rules file that are not blank or a
-// comment (a rule continued with \ counts once).
-func pfRuleCount(conf []byte) int {
-	n, cont := 0, false
-	for _, l := range strings.Split(string(conf), "\n") {
-		l = strings.TrimSpace(l)
-		if !cont && l != "" && !strings.HasPrefix(l, "#") && l != bsdPfAnchorLine {
-			n++
-		}
-		cont = strings.HasSuffix(l, "\\")
-	}
-	return n
 }
 
 func uninstallBSDPf(ctx context.Context) error {
@@ -260,62 +194,6 @@ func uninstallBSDPf(ctx context.Context) error {
 		return err
 	}
 	return nil
-}
-
-// restorePfConf undoes what install did to the rules file: the file it
-// made, if it is still that one line; else only its lines. Run again, or
-// after the user removed them, it finds nothing to undo (N-396-2): only
-// shentu's anchor line still there, its lines changed, is an error.
-func restorePfConf(st *pfState) error {
-	if err := noLinkPath(st.Rules); err != nil { // replaced by a link since install
-		return fmt.Errorf("%v since install --pf; shentu's lines were left in place: make it a file again, or remove the line %s yourself, then run uninstall --pf again", err, bsdPfAnchorLine)
-	}
-	b, err := os.ReadFile(st.Rules)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-	s := string(b)
-	switch st.Conf {
-	case "created":
-		if s == bsdPfAnchorLine+"\n" {
-			return os.Remove(st.Rules)
-		}
-		if !strings.Contains(s, bsdPfAnchorLine+"\n") {
-			return nil // removed already
-		}
-		s = strings.Replace(s, bsdPfAnchorLine+"\n", "", 1)
-	case "appended":
-		switch {
-		case strings.Contains(s, bsdPfAdded):
-			s = strings.Replace(s, bsdPfAdded, "", 1)
-		case !hasLine(s, bsdPfAnchorLine):
-			return nil // removed already, by an earlier uninstall or the user
-		default:
-			return fmt.Errorf("the lines shentu added to %s were changed; remove the line %s yourself, then run uninstall --pf again", st.Rules, bsdPfAnchorLine)
-		}
-	default:
-		return nil
-	}
-	fi, err := os.Stat(st.Rules)
-	if err != nil {
-		return err
-	}
-	if err := writeRootFile(st.Rules, []byte(s)); err != nil {
-		return err
-	}
-	return os.Chmod(st.Rules, fi.Mode().Perm()) // as it was
-}
-
-func hasLine(s, line string) bool {
-	for _, l := range strings.Split(s, "\n") {
-		if strings.TrimSpace(l) == line {
-			return true
-		}
-	}
-	return false
 }
 
 func bsdPfStatus() string {

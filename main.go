@@ -92,7 +92,10 @@ func printUsage(cmd string, stdout, stderr io.Writer) int {
 		u = strings.Replace(u, "  shentu version\n", "  shentu service install|uninstall|start|stop|status [--bot]\n"+
 			"                              as root: patrol every 30 minutes and the daily report at 09:00 (root's crontab);\n"+
 			"                              --bot: the Telegram bot (rc.d, shentu_bot); stop it with service stop --bot\n"+
-			"                              (rcctl stop alone is undone within 5 minutes)\n  shentu version\n", 1)
+			"                              (rcctl stop alone is undone within 5 minutes)\n"+
+			"  shentu service install|uninstall|status --pf\n"+
+			"                              as root: name pf's anchor \"shentu\" in /etc/pf.conf, for block_ip\n"+
+			"                              (asks for yes first; uninstall --pf takes it out)\n  shentu version\n", 1)
 	}
 	if runtime.GOOS == "darwin" { // sudo with the full path (S-378-1); the long one's text on its own line
 		u = onServer(strings.Replace(u, "  sudo shentu dispatch repair move", "  sudo shentu dispatch repair\n                              move", 1))

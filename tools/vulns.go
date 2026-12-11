@@ -15,11 +15,13 @@ import (
 
 	"github.com/nt-neil/shentu/detect"
 	"github.com/nt-neil/shentu/hostenv"
+	"github.com/nt-neil/shentu/internal/netfail"
 )
 
 var packageVulns = Tool{
 	Name: "package_vulns",
 	Description: "Checks installed OS packages against the OSV vulnerability database (online, api.osv.dev) and marks vulnerabilities that CISA lists as actively exploited (KEV); fix those first. Without arguments returns affected packages, vulnerability IDs and the exploited ones; with package set, returns the summary, severity and fixed version of that package's vulnerabilities. " +
+		"An entry with via is a source package looked up at the version the installed packages via names were built from (Rocky Linux, SUSE): upgrade those packages. " +
 		"Without package set, fix_available counts the vulnerabilities a fix is known to be out for; fix_unconfirmed the rest, not known either way (unconfirmed is not \"no fix\"; fix_note says how each is told). " +
 		"partial says what could not be checked (an advisory feed or topic that failed): those packages may have fixes pending. ecosystems_not_queried lists ecosystems the host may have that OSV does not carry; ecosystems lists every one queried when there are several (SUSE). kev_unchecked counts vulnerabilities not checked against KEV (lookups failed, or over 300 for one package): exploited ones among them are not marked. " +
 		"packages_not_checked lists packages the package manager knows but that were not checked, with their state: half-installed or a state not read (no version known to be on the disk), then config-files (only their configuration left); the first 20, packages_not_checked_more counts the rest. Packages not fully installed (unpacked, half-configured...) are checked at the version recorded, and named in partial.",
@@ -96,7 +98,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		return nil, nil, err
 	}
 	items := set.Items
-	pkgs := pkgsOf(items)
+	pkgs, installedN, srcQ, srcUnsure := pkgsOf(items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems))
 	if len(pkgs) == 0 { // a package list that parsed to nothing is not "no vulnerabilities"
 		return nil, nil, fmt.Errorf("cannot tell: no installed packages were read from the %s package list", eco)
 	}
@@ -138,6 +140,11 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		}
 		at := map[string]int{} // package -> index in found (SLES asks one ecosystem per module)
 		var cut []string       // packages OSV had more pages for than are read
+		type srcHit struct {
+			p  pkg
+			id string
+		}
+		var srcHits []srcHit // the source lookups' advisories, in order
 		for _, e := range feed.Ecosystems {
 			for start := 0; start < len(pkgs); start += 500 {
 				chunk := pkgs[start:min(start+500, len(pkgs))]
@@ -183,6 +190,12 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 						if len(r.Vulns) == 0 {
 							continue
 						}
+						if _, ok := srcQ[c]; ok { // a source's: counted after, less what installed packages found
+							for _, v := range r.Vulns {
+								srcHits = append(srcHits, srcHit{c, v.ID})
+							}
+							continue
+						}
 						k, ok := at[c.Name]
 						if !ok {
 							k = len(found)
@@ -200,12 +213,47 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				}
 			}
 		}
+		// A source's advisory is counted unless an installed package found
+		// it: under the source's name (with an installed package's of that
+		// name when there is one).
+		byInstalled := map[string]bool{}
+		for _, a := range found {
+			for _, id := range a.IDs {
+				byInstalled[id] = true
+			}
+		}
+		for _, h := range srcHits {
+			if byInstalled[h.id] {
+				continue
+			}
+			// Its own entry, at the version looked up (an installed package
+			// of the name may be at another, fixed one), via the packages
+			// built from it, the ones to upgrade.
+			key := h.p.Name + "\x00" + h.p.Version
+			k, ok := at[key]
+			if !ok {
+				k = len(found)
+				at[key] = k
+				found = append(found, affected{Package: h.p.Name, Version: h.p.Version})
+			}
+			if !slices.Contains(found[k].IDs, h.id) {
+				found[k].IDs = append(found[k].IDs, h.id)
+				total++
+			}
+		}
 		if len(cut) > 0 {
 			slices.Sort(cut)
 			partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("OSV listed more than %d pages of advisories for %s: the rest not checked", osvMaxPages, strings.Join(slices.Compact(cut), ", ")), "; ")
 		}
 	}
-	out := map[string]any{"ecosystem": eco, "packages_checked": len(pkgs), "affected_packages": len(found), "total_vulns": total}
+	out := map[string]any{"ecosystem": eco, "packages_checked": installedN, "affected_packages": len(found), "total_vulns": total}
+	if len(srcUnsure) > 0 {
+		listed, more := srcUnsure, ""
+		if len(listed) > maxSrcUnsure {
+			listed, more = listed[:maxSrcUnsure], fmt.Sprintf(", and %d more", len(srcUnsure)-maxSrcUnsure)
+		}
+		partial = strings.TrimPrefix(partial+"; not looked up by source package, its epoch not told (no installed package of it at its version-release, or several epochs): "+strings.Join(listed, ", ")+more, "; ")
+	}
 	if setPartial != "" { // the package list was read in part: those packages are not checked either
 		partial = strings.TrimPrefix(partial+"; package list: "+setPartial, "; ")
 	}
@@ -473,6 +521,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			Sample  []string `json:"sample_ids"`
 			Exploit int      `json:"actively_exploited,omitempty"`
 			Fixed   int      `json:"fix_available"`
+			Via     string   `json:"via,omitempty"` // a source package looked up for these installed packages
 		}
 		var rows []row
 		for i, a := range found {
@@ -480,7 +529,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				out["top"] = "only the 20 packages with the most vulnerabilities are listed; call again with package set for details"
 				break
 			}
-			rows = append(rows, row{a.Package, a.Version, len(a.IDs), a.IDs[:min(3, len(a.IDs))], len(exploited[a.Package]), fixKnownCount(a.IDs, advisories)})
+			rows = append(rows, row{a.Package, a.Version, len(a.IDs), a.IDs[:min(3, len(a.IDs))], len(exploited[a.Package]), fixKnownCount(a.IDs, advisories), srcQ[pkg{a.Package, a.Version}]})
 		}
 		out["affected"] = rows
 		return out, surface, nil
@@ -491,6 +540,10 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		Severity any    `json:"severity,omitempty"`
 		Fixed    string `json:"fixed_version,omitempty"`
 		Exploit  string `json:"actively_exploited,omitempty"`
+		// Version and Via: of an advisory found by a source package looked
+		// up at another version than the installed package of its name.
+		Version string `json:"version,omitempty"`
+		Via     string `json:"via,omitempty"`
 	}
 	var details []detail
 	for _, a := range found {
@@ -526,6 +579,9 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				continue
 			}
 			d := detail{ID: id, Summary: v.Summary, Severity: v.Severity}
+			if via := srcQ[pkg{a.Package, a.Version}]; via != "" {
+				d.Version, d.Via = a.Version, via
+			}
 			for _, e := range exploited[a.Package] {
 				if e.ID == id {
 					d.Exploit = e.CVE + ": " + e.Name + " (CISA KEV since " + e.Added + ")"
@@ -554,6 +610,9 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	out["vulns"] = details
 	return out, surface, nil
 }
+
+// maxSrcUnsure is how many sources not looked up partial names.
+const maxSrcUnsure = 20
 
 // fixPrefixes are advisories that are a distribution's update notice, issued
 // with the fixed package: one listed for the installed version means a fix
@@ -784,17 +843,93 @@ func installedPackages(ctx context.Context) (string, hostenv.PatchFeed, []pkg, e
 	if err != nil {
 		return "", feed, nil, err
 	}
-	return eco, feed, pkgsOf(set.Items), nil
+	pkgs, _, _, _ := pkgsOf(set.Items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems))
+	return eco, feed, pkgs, nil
 }
 
 // pkgsOf names each item as the security feed does (dpkg's source
-// package), one per name and version.
-func pkgsOf(items []hostenv.Package) []pkg {
-	var pkgs []pkg
+// package), one per name and version; installed counts them. With bySrc,
+// an rpm package's source rpm (SrcRPM) is also looked up, at its
+// version-release (SrcRPMVR) and the epoch of the installed packages built
+// from it at that version-release: Rocky Linux's and SUSE's advisories in
+// OSV may name only the source (AlmaLinux's name every binary package).
+// srcQ are those lookups, to the installed packages built from each (the
+// first three); one the same as an installed package's (name and version)
+// is not added. unsure names the sources not looked up: no package
+// of theirs at their version-release, or several epochs.
+func pkgsOf(items []hostenv.Package, bySrc bool) (pkgs []pkg, installed int, srcQ map[pkg]string, unsure []string) {
 	for _, p := range items {
 		pkgs = append(pkgs, pkg{sourceOf(p), p.Version})
 	}
-	return uniq(pkgs)
+	pkgs = uniq(pkgs)
+	installed = len(pkgs)
+	srcQ = map[pkg]string{}
+	if !bySrc {
+		return pkgs, installed, srcQ, nil
+	}
+	type srpm struct{ name, vr string }
+	var order []srpm
+	epochs := map[srpm]map[string]bool{}
+	wanted := map[srpm]bool{}  // a package of it has another name
+	via := map[srpm][]string{} // those packages
+	for _, p := range items {
+		if p.SrcRPMVR == "" {
+			continue
+		}
+		k := srpm{p.SrcRPM, p.SrcRPMVR}
+		if k.name == "" {
+			k.name = p.Name
+		}
+		if epochs[k] == nil {
+			epochs[k] = map[string]bool{}
+			order = append(order, k)
+		}
+		if e, vr, ok := strings.Cut(p.Version, ":"); ok && vr == p.SrcRPMVR {
+			epochs[k][e] = true
+		}
+		if p.SrcRPM != "" {
+			wanted[k] = true
+			if !slices.Contains(via[k], p.Name) {
+				via[k] = append(via[k], p.Name)
+			}
+		}
+	}
+	have := map[pkg]bool{}
+	for _, p := range pkgs {
+		have[p] = true
+	}
+	for _, k := range order {
+		if !wanted[k] {
+			continue
+		}
+		if len(epochs[k]) != 1 {
+			unsure = append(unsure, k.name+"-"+k.vr)
+			continue
+		}
+		var e string
+		for e = range epochs[k] {
+		}
+		q := pkg{k.name, e + ":" + k.vr}
+		if !have[q] {
+			pkgs = append(pkgs, q)
+			v := via[k]
+			if len(v) > 3 {
+				v = append(v[:3:3], fmt.Sprintf("%d more", len(via[k])-3))
+			}
+			srcQ[q] = strings.Join(v, ", ")
+		}
+	}
+	return uniq(pkgs), installed, srcQ, unsure
+}
+
+// bySourceRPM: the ecosystems whose advisories name source rpms only.
+func bySourceRPM(ecos []string) bool {
+	for _, e := range ecos {
+		if strings.HasPrefix(e, "Rocky Linux:") || strings.HasPrefix(e, "SUSE:") || strings.HasPrefix(e, "openSUSE:") {
+			return true
+		}
+	}
+	return false
 }
 
 // installedSet is the package fact as collected: every item (several
@@ -839,6 +974,9 @@ func installedSet(ctx context.Context) (string, hostenv.PatchFeed, hostenv.Packa
 	partial := "" // what the package list itself could not read (e.g. amzn2-extras.repo)
 	if set.Status == hostenv.StatusPartial {
 		partial = set.Detail
+	}
+	if set.Value.SrcRPMUnread != "" && feed.Kind == "osv" && bySourceRPM(feed.Ecosystems) {
+		partial = strings.TrimPrefix(partial+"; source package names not read ("+set.Value.SrcRPMUnread+"): a package whose advisories name its source package only is missed", "; ")
 	}
 	return eco, feed, set.Value, partial, nil
 }
@@ -924,7 +1062,7 @@ func getJSON(ctx context.Context, hc *http.Client, url string, out any) error {
 func doJSON(hc *http.Client, req *http.Request, out any) error {
 	resp, err := hc.Do(req)
 	if err != nil {
-		return err
+		return netfail.Wrap(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
@@ -933,5 +1071,5 @@ func doJSON(hc *http.Client, req *http.Request, out any) error {
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	return json.NewDecoder(netfail.Body(resp.Body)).Decode(out)
 }

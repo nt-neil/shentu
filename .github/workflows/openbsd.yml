@@ -3,7 +3,8 @@ name: openbsd
 # OpenBSD O1 and O2 (plan 743e09): host facts in throwaway OpenBSD VMs,
 # recorded and replayed; package_vulns (syspatch, pkg_add -u -n) live; O3a:
 # shentu service installed, run and removed there; O3b: httpd's access log
-# read by attack detection there. The formats the collector reads were taken from these VMs
+# read by attack detection there; O3c: block_ip with pf (install --pf)
+# there. The formats the collector reads were taken from these VMs
 # first (.agent-team probes, run 47743884058). QEMU on an Ubuntu runner;
 # vmactions/openbsd-vm is third-party: pinned to a full commit (tag
 # v1.4.9, OpenBSD 7.3 to 7.9), and no secrets reach it.
@@ -29,7 +30,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.27.3" # go.mod's toolchain line
+          go-version: "1.27.5" # go.mod's toolchain line
       - name: build for OpenBSD
         run: |
           GOOS=openbsd GOARCH=amd64 go build -trimpath -o hostfacts ./cmd/hostfacts
@@ -170,7 +171,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.27.3" # go.mod's toolchain line
+          go-version: "1.27.5" # go.mod's toolchain line
       - name: build for OpenBSD
         run: |
           GOOS=openbsd GOARCH=amd64 go build -trimpath -o shentu .
@@ -185,7 +186,7 @@ jobs:
           run: |
             set -e
             test "$(sysctl -n kern.osrelease)" = "${{ matrix.release }}"
-            ./shentu.test -test.run 'OpenBSDService|WithBlock' -test.count=1
+            ./shentu.test -test.run 'OpenBSDService|WithBlock|RcdSetup' -test.count=1
             # the binary where it is installed: root's alone, every folder too
             install -d -o root -g wheel -m 755 /usr/local/shentu /usr/local/shentu/bin
             install -o root -g wheel -m 755 shentu /usr/local/shentu/bin/shentu
@@ -246,6 +247,89 @@ jobs:
             "$S" service status
             "$S" service status --bot
 
+  pf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["7.9", "7.8"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.5" # go.mod's toolchain line
+      - name: build for OpenBSD
+        run: |
+          GOOS=openbsd GOARCH=amd64 go build -trimpath -o shentu .
+          GOOS=openbsd GOARCH=amd64 go test -c -o shentu.test .
+          GOOS=openbsd GOARCH=amd64 go test -c -o tools.test ./tools
+      - name: service install --pf, block, unblock, sweep, uninstall in OpenBSD ${{ matrix.release }}
+        timeout-minutes: 15 # a hang fails here, not at the job's 30
+        uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
+        with:
+          release: ${{ matrix.release }}
+          usesh: true
+          sync: rsync
+          run: |
+            set -e
+            test "$(sysctl -n kern.osrelease)" = "${{ matrix.release }}"
+            ./shentu.test -test.run 'OpenBSDPf' -test.count=1
+            install -d -o root -g wheel -m 755 /usr/local/shentu /usr/local/shentu/bin
+            install -o root -g wheel -m 755 shentu /usr/local/shentu/bin/shentu
+            S=/usr/local/shentu/bin/shentu
+            # what the lockout readers read, for the record
+            route -n get default
+            route -n get -inet6 default || true
+            fstat -n -u root | grep -E 'USER|internet.* tcp .*:22 '
+            pfctl -s info | grep -q 'Status: Enabled' || { echo "FAIL: pf is not on in a fresh OpenBSD"; exit 1; }
+            cp -p /etc/pf.conf pf.conf.before
+            stat -f '%Lp %Su' /etc/pf.conf > mode.before
+            pfctl -s rules > rules.before
+            same() { cmp /etc/pf.conf pf.conf.before && stat -f '%Lp %Su' /etc/pf.conf | cmp - mode.before && pfctl -s rules | cmp - rules.before; }
+            # not yes: nothing changes
+            if echo no | "$S" service install --pf; then echo "FAIL: install --pf went through without yes"; exit 1; fi
+            same || { echo "FAIL: changed without yes"; exit 1; }
+            # pf off: refused, and shentu does not turn it on
+            pfctl -d
+            if echo yes | "$S" service install --pf; then echo "FAIL: install --pf went through with pf off"; exit 1; fi
+            if pfctl -s info | grep -q 'Status: Enabled'; then echo "FAIL: pf turned on"; exit 1; fi
+            pfctl -e
+            same || { echo "FAIL: changed with pf off"; exit 1; }
+            # the stock pf.conf: the anchor added at its end and loaded
+            echo yes | "$S" service install --pf
+            tail -3 /etc/pf.conf
+            pfctl -s rules | grep -x 'anchor "shentu" all' || { echo "FAIL: anchor not loaded"; exit 1; }
+            "$S" service install --pf < /dev/null # again: no question, nothing added
+            [ "$(grep -c '^anchor "shentu"$' /etc/pf.conf)" = 1 ] || { echo "FAIL: anchor line twice"; exit 1; }
+            "$S" service status --pf
+            "$S" service uninstall --pf
+            "$S" service uninstall --pf # again: nothing left to do
+            same || { echo "FAIL: uninstall --pf did not put pf back"; exit 1; }
+            # blocking for real: OpenBSD's "set skip on lo" would let lo0's
+            # test connections through, so the stock file without that line
+            grep -v '^set skip on lo$' pf.conf.before > /etc/pf.conf
+            pfctl -f /etc/pf.conf
+            echo yes | "$S" service install --pf
+            # the bot (root) may block while pf is ready, and says it cannot
+            # once the anchor is removed, as on FreeBSD; Telegram is a dead
+            # local address, the token made up here
+            grep -q api.telegram.org /etc/hosts || echo '127.0.0.1 api.telegram.org' >> /etc/hosts
+            bd=$(mktemp -d); printf '[bot]\ninteraction = 3\ntelegram_token = "1:%s"\n' "$(openssl rand -hex 16)" > "$bd/s.toml"
+            # it started when it tried Telegram (deleteWebhook), after the line checked (S-447-1)
+            botsays() { env SHENTU_CONFIG="$bd/s.toml" "$S" bot > "$bd/out" 2>&1 || true; cat "$bd/out"; grep -q 'telegram deleteWebhook' "$bd/out"; }
+            botsays || { echo "FAIL: the bot did not start"; exit 1; }
+            if grep 'cannot change the firewall' "$bd/out"; then echo "FAIL: the bot says it cannot block, pf ready"; exit 1; fi
+            (cd tools && env SHENTU_LIVE_FIREWALL=1 SHENTU_OPENBSD_VM=1 ../tools.test -test.run 'TestPfLiveOpenBSD' -test.count=1 -test.v)
+            "$S" service uninstall --pf
+            botsays || { echo "FAIL: the bot did not start"; exit 1; }
+            grep 'cannot change the firewall' "$bd/out" || { echo "FAIL: the bot does not say pf cannot block"; exit 1; }
+            cp pf.conf.before /etc/pf.conf
+            pfctl -f /etc/pf.conf
+            same || { echo "FAIL: pf not as it was"; exit 1; }
+            ls /var/db/shentu-pf.json 2> /dev/null && { echo "FAIL: state left"; exit 1; }
+            "$S" service status --pf
+
   detect:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -257,7 +341,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.27.3" # go.mod's toolchain line
+          go-version: "1.27.5" # go.mod's toolchain line
       - name: build for OpenBSD
         run: GOOS=openbsd GOARCH=amd64 go test -c -o detect.test ./detect
       - name: httpd's access log read in OpenBSD ${{ matrix.release }}
@@ -274,3 +358,77 @@ jobs:
             rcctl -f start httpd
             (cd detect && GITHUB_ACTIONS=true SHENTU_LIVE_HTTPD=1 ../detect.test -test.run '^TestHttpdLive$' -test.v -test.count=1)
             rcctl -f stop httpd
+
+  # bsd-release: the release archive (a goreleaser snapshot, nothing is
+  # published) in checksums.txt, unpacked and installed with its install.sh
+  # in a throwaway VM, then `shentu service` from where it put it.
+  release-install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["7.9", "7.8"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.27.5" # go.mod's toolchain line
+      - uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      - name: release snapshot (nothing is published)
+        uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean
+      - name: the openbsd archives and their checksums
+        run: |
+          for a in amd64 arm64; do
+            n=shentu_openbsd_$a.tar.gz
+            got=$(tar -tzf dist/$n | grep -v '/$' | sort | tr '\n' ' ')
+            echo "$n: $got"
+            [ "$got" = "LICENSE README.md install.sh packaging/shentu.toml shentu " ] || { echo "FAIL: $n files"; exit 1; }
+            (cd dist && grep " $n$" checksums.txt | sha256sum -c -)
+            ls dist/$n.sbom.json
+          done
+          mkdir pkg && tar -xzf dist/shentu_openbsd_amd64.tar.gz -C pkg
+          file pkg/shentu
+      - name: install.sh from the archive in OpenBSD ${{ matrix.release }}
+        timeout-minutes: 15
+        uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
+        with:
+          release: ${{ matrix.release }}
+          usesh: true
+          sync: rsync
+          run: |
+            set -e
+            (cd pkg && SHENTU_NO_SETUP=1 ./install.sh) > install.out
+            cat install.out
+            grep -q 'Next: doas /usr/local/shentu/bin/shentu setup' install.out || { echo "FAIL: next step"; exit 1; }
+            S=/usr/local/shentu/bin/shentu
+            check() { got=$(stat -f '%Su %Sg %Lp' "$1"); [ "$got" = "$2" ] || { echo "FAIL: $1 is $got, want $2"; exit 1; }; echo "$1: $got"; }
+            check $S "root wheel 755"
+            check /usr/local/shentu/bin "root wheel 755"
+            check /usr/local/shentu "root wheel 755"
+            check /etc/shentu "root wheel 755"
+            check /etc/shentu/shentu.toml "root wheel 644"
+            check /etc/shentu/env "root wheel 600"
+            check /var/lib/shentu "root wheel 700"
+            [ "$(readlink /usr/local/bin/shentu)" = $S ] || { echo "FAIL: /usr/local/bin/shentu link"; exit 1; }
+            /usr/local/bin/shentu version
+            # CGO_ENABLED=0: on OpenBSD Go calls the system through the base
+            # system's libc (and libpthread), and nothing else is loaded
+            ldd "$S" > ldd.txt
+            cat ldd.txt
+            awk 'NR>3 {print $NF}' ldd.txt | grep -v -E '^/usr/lib/lib(c|pthread)\.so\.[0-9.]+$|^/usr/libexec/ld\.so$' > other.txt || true
+            grep -q ' /usr/lib/libc\.so\.' ldd.txt || { echo "FAIL: ldd not read"; exit 1; }
+            [ ! -s other.txt ] || { echo "FAIL: loads more than libc:"; cat other.txt; exit 1; }
+            echo '# kept' >> /etc/shentu/shentu.toml
+            cp /etc/shentu/shentu.toml kept.toml
+            # again, as an upgrade: settings kept, the binary replaced
+            (cd pkg && SHENTU_NO_SETUP=1 ./install.sh)
+            cmp kept.toml /etc/shentu/shentu.toml || { echo "FAIL: settings replaced"; exit 1; }
+            "$S" service install
+            "$S" service status
+            "$S" service uninstall

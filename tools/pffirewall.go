@@ -26,7 +26,8 @@ import (
 // the user's pf.conf is never changed and `pfctl -a com.apple/shentu -F
 // all` removes everything. On FreeBSD (F4) the anchor is "shentu", which
 // /etc/pf.conf must name (shentu service install --pf adds the line, with
-// the user's consent). pf's tables have no timeout per entry: each
+// the user's consent); on OpenBSD (O3c) the same, where pf is on from the
+// start and /etc/pf.conf is always the file loaded. pf's tables have no timeout per entry: each
 // block's end is recorded in pfBlocksFile and the patrol (every 30 minutes)
 // removes those past it, so a block ends up to 30 minutes late. pf's
 // tables are empty after a restart, as nftables' are.
@@ -35,9 +36,13 @@ const (
 	pfTable6 = "shentu_block6"
 )
 
+// pfBSD is whether this is FreeBSD or OpenBSD: anchor "shentu", named in
+// /etc/pf.conf by shentu service install --pf.
+func pfBSD() bool { return HostGOOS == "freebsd" || HostGOOS == "openbsd" }
+
 // pfAnchor is shentu's anchor on this platform.
 func pfAnchor() string {
-	if HostGOOS == "freebsd" {
+	if pfBSD() {
 		return "shentu"
 	}
 	return "com.apple/shentu"
@@ -68,16 +73,22 @@ var (
 	pfInfra = func() (map[string]bool, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		if HostGOOS == "freebsd" {
+		switch HostGOOS {
+		case "freebsd":
 			return hostenv.FreeBSDGatewaysDNS(ctx, hostSource())
+		case "openbsd":
+			return hostenv.OpenBSDGatewaysDNS(ctx, hostSource())
 		}
 		return hostenv.DarwinGatewaysDNS(ctx, hostSource())
 	}
 	pfPeers = func() (map[string]bool, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		if HostGOOS == "freebsd" {
+		switch HostGOOS {
+		case "freebsd":
 			return hostenv.FreeBSDSessionPeers(ctx, hostSource(), map[int]bool{22: true})
+		case "openbsd":
+			return hostenv.OpenBSDSessionPeers(ctx, hostSource(), map[int]bool{22: true})
 		}
 		return hostenv.DarwinSessionPeers(ctx, hostSource(), map[int]bool{22: true, 5900: true, 3283: true})
 	}
@@ -92,13 +103,18 @@ func pfTable(ip net.IP) string {
 
 // pfOff is the refusal when pf is not enabled.
 func pfOff() string {
-	if HostGOOS == "freebsd" {
+	switch HostGOOS {
+	case "freebsd":
 		return pfOffBSD
+	case "openbsd":
+		return pfOffOBSD
 	}
 	return pfOffMac
 }
 
 const pfOffBSD = "pf, FreeBSD's packet filter, is off, so block_ip cannot block: run `sudo /usr/local/shentu/bin/shentu service install --pf` to turn it on (now and at every start) with shentu's anchor in /etc/pf.conf"
+
+const pfOffOBSD = "pf, OpenBSD's packet filter, is off, so block_ip cannot block: turn it on with `doas pfctl -e` (and remove pf=NO from /etc/rc.conf.local, so it stays on at the next start), then run `doas /usr/local/shentu/bin/shentu service install --pf` to add shentu's anchor to /etc/pf.conf"
 
 const pfOffMac = "pf, macOS's packet filter, is off, so block_ip cannot block: turn it on with `sudo pfctl -E -f /etc/pf.conf` (until the next restart), or run `sudo /usr/local/shentu/bin/shentu setup` and let it turn pf on at every start"
 
@@ -115,6 +131,9 @@ var pfEuid = os.Geteuid
 
 func pfReady(ctx context.Context) error {
 	if pfEuid() != 0 {
+		if HostGOOS == "openbsd" {
+			return coded(BlockUnsupported, errors.New("block_ip on OpenBSD runs as root: from the bot service (doas /usr/local/shentu/bin/shentu service start --bot) or with doas"))
+		}
 		return coded(BlockUnsupported, fmt.Errorf("block_ip on %s runs as root: from the bot service (sudo /usr/local/shentu/bin/shentu service start --bot) or with sudo", map[bool]string{true: "FreeBSD", false: "macOS"}[HostGOOS == "freebsd"]))
 	}
 	out, err := runPfctl(ctx, "", "-s", "info")
@@ -128,9 +147,10 @@ func pfReady(ctx context.Context) error {
 	if err != nil {
 		return coded(BlockStateError, fmt.Errorf("pf's rules could not be read (pfctl -s rules: %v %s)", err, firstLine(string(out), 200)))
 	}
-	if HostGOOS == "freebsd" {
+	if pfBSD() {
 		if !pfNamesAnchor(string(out), "shentu") {
-			return coded(BlockStateError, errors.New("pf is on, but its rules do not include anchor \"shentu\", so a block would not be applied: run `sudo /usr/local/shentu/bin/shentu service install --pf`, or add the line anchor \"shentu\" to /etc/pf.conf and load it with `sudo pfctl -f /etc/pf.conf`"))
+			su := map[bool]string{true: "doas", false: "sudo"}[HostGOOS == "openbsd"]
+			return coded(BlockStateError, errors.New("pf is on, but its rules do not include anchor \"shentu\", so a block would not be applied: run `"+su+" /usr/local/shentu/bin/shentu service install --pf`, or add the line anchor \"shentu\" to /etc/pf.conf and load it with `"+su+" pfctl -f /etc/pf.conf`"))
 		}
 		return nil
 	}
@@ -300,7 +320,7 @@ func pfUnblock(ctx context.Context, ip net.IP) (map[string]any, error) {
 // shentu's tables with no end recorded. The patrol runs it on macOS; it
 // does nothing where no block was ever made.
 func SweepPfBlocks(ctx context.Context, now time.Time) (removed []string, err error) {
-	if HostGOOS != "darwin" && HostGOOS != "freebsd" {
+	if HostGOOS != "darwin" && !pfBSD() {
 		return nil, nil
 	}
 	p, perr := pfBlocksPath()

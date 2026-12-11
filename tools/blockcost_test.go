@@ -53,12 +53,12 @@ func memoFor(t *testing.T, ttl time.Duration) *time.Time {
 	return &now
 }
 
-// S-186-5: where block_ip cannot run (OpenBSD, say; macOS blocks with pf
-// since M3, FreeBSD since F4) it is refused as unsupported before any
+// S-186-5: where block_ip cannot run (NetBSD, say; macOS blocks with pf
+// since M3, FreeBSD since F4, OpenBSD since O3c) it is refused as unsupported before any
 // check: no logins are read for it, from Telegram (RemoteBlockCheck, the
 // precheck) or the server's terminal.
 func TestBlockIPUnsupportedBeforeGate(t *testing.T) {
-	for _, goos := range []string{"openbsd"} {
+	for _, goos := range []string{"netbsd"} {
 		onBlockPlatform(t, goos)
 		gateState(t)
 		n := countLogins(t, "203.0.113.12")

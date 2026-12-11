@@ -58,6 +58,14 @@ func TestRoleCVEFindings(t *testing.T) {
 	if len(q) != 1 || !strings.Contains(q[0].Summary, "fix for CVE-2026-142748 (T); exploit") || !strings.Contains(q[0].zh, "的修補（T）；") {
 		t.Errorf("poc no rating: %+v %q", q, q[0].zh)
 	}
+	// IIS2Bleed: no condition and no exploit code named: a warning with MSRC's title, rating and the KB only
+	w := roleCVEFindings(map[string]any{"role_cves": []tools.RoleCVE{{CVE: "CVE-2026-145705", Title: "HTTP.sys Information Disclosure Vulnerability",
+		Role: "IIS", RoleZh: "IIS", KB: "KB5133464", Rated: "Important", Severity: "warning", Text: "f_role_cve_plain"}}})
+	if len(w) != 1 || w[0].Key != "msrc:CVE-2026-145705" || w[0].Severity != "warning" ||
+		w[0].Summary != "This server has IIS installed and lacks the fix for CVE-2026-145705 (HTTP.sys Information Disclosure Vulnerability, rated Important by Microsoft). Install KB5133464." ||
+		w[0].zh != "這台主機裝有 IIS，缺少 CVE-2026-145705 的修補（HTTP.sys Information Disclosure Vulnerability，微軟評為重要）。請安裝 KB5133464。" {
+		t.Errorf("plain: %+v %q", w, w[0].zh)
+	}
 	if len(roleCVEFindings(map[string]any{})) != 0 {
 		t.Error("findings from a result without role_cves")
 	}
