@@ -988,7 +988,7 @@ func debianSigned(items []hostenv.Package, buUnread string) (out []hostenv.Packa
 			case buUnread != "":
 				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using not read: %s)", p.Name, p.Version, src, buUnread))
 			default:
-				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using not read: dpkg gave no line for it)", p.Name, p.Version, src))
+				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using not read)", p.Name, p.Version, src))
 			}
 		}
 	}

@@ -296,7 +296,7 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 		set.Manager = "dpkg"
 		if res, err = RunUnmasked(ctx, src, dpkgArgv); err == nil && res.ExitCode == 0 {
 			items, set.NotChecked, half = ParseDpkgQueryStates(res.Stdout)
-			if osr["ID"] == "debian" {
+			if BuiltUsingAsked(set.Ecosystem) {
 				set.BuiltUsingUnread = dpkgBuiltUsing(ctx, src, items)
 			}
 			// Not checked and not fully installed first: a list cut short
@@ -421,6 +421,14 @@ func SignedSource(src string) bool {
 	return strings.HasSuffix(src, "-signed") && !strings.HasPrefix(src, "linux-signed-")
 }
 
+// BuiltUsingAsked reports whether the Built-Using of signed packages is
+// read for a host of the OSV ecosystem: Debian's, the one tools looks the
+// signed packages up by it for (S-478-2: one condition, not the ID's).
+// Ubuntu's signed packages are not (yet).
+func BuiltUsingAsked(eco string) bool {
+	return strings.HasPrefix(eco, "Debian:")
+}
+
 // dpkgBuiltUsing sets the Built-Using of the items of a signing source
 // (Debian), read in as few queries as allowed, with only the names the
 // package list gave; and says why some or none were read ("" when all
@@ -433,6 +441,7 @@ func dpkgBuiltUsing(ctx context.Context, src Source, items []Package) string {
 		}
 	}
 	got := map[string]string{}
+	lines := map[string]map[string]bool{} // name -> its Built-Using lines (multiarch: one per architecture)
 	var why []string
 	for chunk := range slices.Chunk(names, maxBuiltUsingNames) {
 		res, err := RunUnmasked(ctx, src, DpkgBuiltUsingArgv(chunk))
@@ -446,8 +455,19 @@ func dpkgBuiltUsing(ctx context.Context, src Source, items []Package) string {
 		}
 		for _, l := range strings.Split(string(res.Stdout), "\n") {
 			if name, bu, ok := strings.Cut(l, "\t"); ok && slices.Contains(chunk, name) {
-				got[name] = strings.TrimSpace(bu)
+				bu = strings.TrimSpace(bu)
+				if lines[name] == nil {
+					lines[name] = map[string]bool{}
+				}
+				lines[name][bu] = true
+				got[name] = bu
 			}
+		}
+	}
+	for _, name := range names { // S-478-1: lines that differ tell no one source
+		if n := len(lines[name]); n > 1 {
+			delete(got, name)
+			why = append(why, fmt.Sprintf("%s: dpkg gave %d different Built-Using lines", name, n))
 		}
 	}
 	for i := range items {

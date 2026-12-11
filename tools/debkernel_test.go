@@ -94,7 +94,7 @@ func TestDebianSigned(t *testing.T) {
 	}
 	if !slices.Equal(unread, []string{"linux-image-odd 6.1.194+1 (source linux-signed-amd64)",
 		`two-signed 1 (source two-signed; Built-Using "a (= 1), b (= 2)" is not one source and version)`,
-		"noline-signed 1 (source noline-signed; Built-Using not read: dpkg gave no line for it)"}) {
+		"noline-signed 1 (source noline-signed; Built-Using not read)"}) {
 		t.Errorf("unread %q", unread)
 	}
 	if items[2].Source != "grub-efi-amd64-signed" || items[2].Version != "1+2.06+13+deb12u2" {
@@ -256,7 +256,7 @@ func TestPackageVulnsDebianSignedCollected(t *testing.T) {
 	}
 	noLine := strings.Replace(debSignedBU, "shim-signed-common\t\n", "", 1)
 	out, _ = srcRunHits(t, debSignedHost(&hostenv.CmdResult{Stdout: []byte(noLine)}), nil)
-	if p, _ := out["partial"].(string); !strings.Contains(p, "shim-signed-common 1.51~1+deb12u1+16.1-2~deb12u1 (source shim-signed; Built-Using not read: dpkg gave no line for it)") ||
+	if p, _ := out["partial"].(string); !strings.Contains(p, "shim-signed-common 1.51~1+deb12u1+16.1-2~deb12u1 (source shim-signed; Built-Using not read)") ||
 		strings.Contains(p, "grub-efi-amd64-signed") {
 		t.Errorf("no line: partial %q", p)
 	}
@@ -323,5 +323,54 @@ func TestPackageVulnsDebianSignedReplay(t *testing.T) {
 				t.Errorf("grub2 one entry, no via: %s", b)
 			}
 		})
+	}
+}
+
+// ranHost records the commands run on it.
+type ranHost struct {
+	dirHost
+	ran *[]string
+}
+
+func (h ranHost) Run(ctx context.Context, argv []string) (hostenv.CmdResult, error) {
+	*h.ran = append(*h.ran, strings.Join(argv, " "))
+	return h.dirHost.Run(ctx, argv)
+}
+
+// S-478-1: dpkg's lines for one name (multiarch, one per architecture)
+// that say the same are one; lines that differ tell no one source: named
+// in partial with why, not the last line taken.
+func TestPackageVulnsDebianSignedMultiarch(t *testing.T) {
+	list := "shim-signed\t\t1.51~1+deb12u1+16.1-2~deb12u1\tamd64\tii \n" +
+		"shim-signed\t\t1.51~1+deb12u1+16.1-2~deb12u1\ti386\tii \n"
+	same := "shim-signed\tshim (= 16.1-2~deb12u1)\nshim-signed\tshim (= 16.1-2~deb12u1)\n"
+	out, asked := srcRunHits(t, debianHost(list, []string{"shim-signed"}, same), nil)
+	if !slices.Contains(asked, "shim@16.1-2~deb12u1") || out["partial"] != nil {
+		t.Errorf("same lines: asked %q, partial %v", asked, out["partial"])
+	}
+	differ := "shim-signed\tshim (= 16.1-2~deb12u1)\nshim-signed\tshim (= 15.8-1~deb12u1)\n"
+	out, asked = srcRunHits(t, debianHost(list, []string{"shim-signed"}, differ), nil)
+	p, _ := out["partial"].(string)
+	if slices.ContainsFunc(asked, func(a string) bool { return strings.HasPrefix(a, "shim@") }) ||
+		!strings.Contains(p, "shim-signed 1.51~1+deb12u1+16.1-2~deb12u1 (source shim-signed; Built-Using not read: shim-signed: dpkg gave 2 different Built-Using lines)") {
+		t.Errorf("different lines: asked %q, partial %q", asked, p)
+	}
+}
+
+// S-478-2: the Built-Using query runs for the ecosystem tools reads it for
+// (Debian's), whatever the ID; never on Ubuntu (ID_LIKE=debian, its own
+// ecosystem), whose signed packages are not looked up by it.
+func TestBuiltUsingAsked(t *testing.T) {
+	for eco, want := range map[string]bool{"Debian:12": true, "Debian:13": true, "Ubuntu:24.04:LTS": false, "Ubuntu:25.10": false, "": false} {
+		if hostenv.BuiltUsingAsked(eco) != want {
+			t.Errorf("%q: %v", eco, !want)
+		}
+	}
+	var ran []string
+	h := ranHost{ubuntuHost("grub-efi-amd64-signed\tgrub2-signed\t1.202+2.12-1ubuntu7\tamd64\tii \n"), &ran}
+	b, _ := h.ReadFile("/etc/os-release")
+	set := hostenv.LinuxCollector{}.Packages(context.Background(), h, hostenv.ParseOSRelease(b))
+	if len(set.Value.Items) != 1 || slices.ContainsFunc(ran, func(c string) bool { return strings.Contains(c, "Built-Using") }) || set.Value.BuiltUsingUnread != "" {
+		t.Errorf("Ubuntu: items %v, ran %q, built_using_unread %q", set.Value.Items, ran, set.Value.BuiltUsingUnread)
 	}
 }
