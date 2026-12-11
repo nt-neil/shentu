@@ -642,6 +642,13 @@ Chinese for the zh-TW pages; keep the two in step.
   `php-deserialization-phar-wrapper` and `php-deserialization-wp-maybe-unserialize`. It keeps only
   lowercase letters, digits, `_` and `-`, so no `/`, `.`, `:` or serialized data is left. The SSRF
   rules do not take it: a name like `localhost` passes it unchanged.
+- 28 PHP rules read CakePHP 4 and 5 request values as input: `getQuery()`, `getData()`,
+  `getParsedBody()`, `getCookie()`, `getHeaderLine()`, `getUploadedFile()`, `getParam()`, `getBody()`
+  and the other `ServerRequest` readers, called on `$this->request` or `$this->getRequest()`.
+  `php-weak-crypto-password-hash` takes only the password fields (`getData('password')`), as it does
+  for `$_POST`. `h()` is now a sanitizer of `php-xss-echo-html` and `php-xss-echo-attribute`. The two
+  open-redirect rules do not take these sources yet. CVE-2026-62955 (baserCMS theme file write, a
+  known gap) is now reported by `php-path-traversal-file-write`; the fixed release is still reported.
 - Attack detection has signatures for CVE-2026-142748 (MSRC: .NET Framework remote code execution,
   CVSS 9.8, no account needed; listed as not exploited and not publicly disclosed). The request is one
   GET whose URL carries it all; IIS's W3C log keeps three-dot segments (`/.../`), U+2028 and, with a
