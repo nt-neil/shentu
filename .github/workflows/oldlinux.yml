@@ -24,7 +24,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.27.3" # go.mod's toolchain line
+          go-version: "1.27.5" # go.mod's toolchain line
       - uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
       - name: release snapshot (nothing is published)
         uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0
@@ -146,6 +146,11 @@ jobs:
           ./bin/hostfacts -replay fixture > replayed.json
           grep -qF '"${{ matrix.eco }}"' replayed.json || { echo "FAIL: feed is not ${{ matrix.eco }}"; grep -n '"feed"' -A6 replayed.json; exit 1; }
           echo "feed ${{ matrix.eco }}"
+      - name: rpm's source package names read (Rocky's advisories name only them)
+        if: ${{ startsWith(matrix.name, 'rocky') || startsWith(matrix.name, 'alma') }}
+        run: |
+          if grep -n '"src_rpm_unread"' replayed.json; then echo "FAIL: source package names not read"; exit 1; fi
+          grep -c '"src_rpm": "glibc"' replayed.json || { echo "FAIL: glibc-common etc. have no src_rpm glibc"; exit 1; }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
