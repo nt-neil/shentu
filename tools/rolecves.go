@@ -86,6 +86,10 @@ type RoleCVE struct {
 	Seen     bool   `json:"condition_seen"`
 	Text     string `json:"-"`
 	Detail   string `json:"detail"` // what was read: the service key, the files
+	// Exploited: a .NET Framework fix (not among the OS's KEV alerts) on the
+	// CISA KEV list; Ransomware: CISA knows it used in ransomware campaigns.
+	Exploited  bool `json:"actively_exploited,omitempty"`
+	Ransomware bool `json:"known_ransomware,omitempty"`
 }
 
 // dotnetFix is msrcVulns's answer for a .NET Framework CVE on this host,
@@ -95,12 +99,13 @@ type dotnetFix func(cve string, need []string) (msrc.KBResult, string, error)
 
 // roleCVEsOf matches the missing fixes against roleCVEs; a CVE alerted as
 // exploited already (kev: the OS's missing fixes on the CISA KEV list) is
-// skipped. A .NET Framework fix is never among those, so it alerts here. A row whose role
+// skipped. A .NET Framework fix is never among those, so it alerts here,
+// said exploited when catalog (the CISA KEV list; nil when unread) has it. A row whose role
 // cannot be told (the service list unreadable), or whose fix cannot be told
 // (from the build: hotpatch only; for the .NET Framework: its version or the
 // installed KBs unread, or MSRC lists no fix for it), is in unchecked, never
 // left out quietly.
-func roleCVEsOf(ws hostenv.WinSource, missing, cannotTell []msrc.Missing, kev map[string]bool, dotnet dotnetFix) (hits []RoleCVE, unchecked []string) {
+func roleCVEsOf(ws hostenv.WinSource, missing, cannotTell []msrc.Missing, kev map[string]bool, catalog map[string]kevEntry, dotnet dotnetFix) (hits []RoleCVE, unchecked []string) {
 	roles := roleReader{ws: ws}
 	for _, r := range roleCVEs {
 		if kev[r.CVE] {
@@ -126,7 +131,12 @@ func roleCVEsOf(ws hostenv.WinSource, missing, cannotTell []msrc.Missing, kev ma
 			case res.Fixed:
 				continue
 			}
-			hits = append(hits, roleHit(r, ws, res.Fix, svc, detail+"; .NET Framework "+ver+" ("+res.Product+")"))
+			h := roleHit(r, ws, res.Fix, svc, detail+"; .NET Framework "+ver+" ("+res.Product+")")
+			if e, ok := catalog[r.CVE]; ok {
+				h.Exploited, h.Ransomware = true, e.Ransomware == "Known"
+				h.Text = "f_role_cve_kev"
+			}
+			hits = append(hits, h)
 			continue
 		}
 		var m *msrc.Missing
