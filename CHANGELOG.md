@@ -8,6 +8,18 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Node.js: the survey (every patrol) finds the node installed on Linux, macOS and FreeBSD (the
+  official tarball under /usr/local or /opt, Homebrew, a distribution's or NodeSource's package, nvm
+  in each home, and a running node) and warns when its major line is past its end of life, or when a
+  security release of its line is out and it is older. Its version is read from the install's
+  `node_version.h`, its package, or nvm's path; node is never run. When these give different
+  versions, that node is not judged, and both versions are listed as not checked. A distribution's own package is
+  left to its package check. The release data is read once a day from nodejs.org
+  (`https://nodejs.org/dist/index.json`) and the Node.js release schedule
+  (`https://raw.githubusercontent.com/nodejs/Release/main/schedule.json`), and kept; when neither
+  can be read, the newer of the copy kept and the data built in (dated) is used, and the report
+  says so. On Windows, node.exe is
+  listed as not checked.
 - Windows: a release MSRC revises after it came out (CVE-2026-105519, an exploited IIS flaw fixed
   out of band, was added to the December 2026 release two days later) is read again as soon as
   MSRC's list shows the revision, checked daily. Before, a server that had read that release kept
