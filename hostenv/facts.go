@@ -156,11 +156,11 @@ type PackageSet struct {
 	// in full ("name version (state)": dpkg's config-files, half-installed,
 	// unpacked...): not in Items, so not checked, and said.
 	NotChecked []string `json:"not_checked,omitempty"`
-	// SrcRPMUnread says why rpm's source package names were not read, or
-	// some of them (each package is then looked up by its own name only).
+	// SrcRPMUnread says why rpm's source package names were not read
+	// (each package is then looked up by its own name only).
 	SrcRPMUnread string `json:"src_rpm_unread,omitempty"`
-	// ModulesUnread says why rpm's module streams were not read (the source
-	// query failed): every package is then taken as not from a module.
+	// ModulesUnread says why rpm's module streams were not read, or some of
+	// them (RHEL only): a package's stream not read is taken as no module.
 	ModulesUnread string `json:"modules_unread,omitempty"`
 }
 
@@ -174,8 +174,8 @@ type Package struct {
 	// the package's own name): a package may have a version of its own
 	// (openssh's pam_ssh_agent_auth), and an epoch (perl 4, perl-Errno 0).
 	SrcRPMVR string `json:"src_rpm_vr,omitempty"`
-	// Module is the rpm's module stream (name:stream, from MODULARITYLABEL):
-	// Red Hat's advisories of a module apply to its stream only.
+	// Module is the rpm's module stream (name:stream, from MODULARITYLABEL;
+	// RHEL): Red Hat's advisories of a module apply to its stream only.
 	Module  string `json:"module,omitempty"`
 	Version string `json:"version"`
 	Arch    string `json:"arch,omitempty"`

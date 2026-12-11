@@ -107,6 +107,33 @@ jobs:
             replayed.json
           retention-days: 1
 
+  # openSUSE Leap 15.6's rpm is 4.14.3, without tags newer rpms have (an
+  # unknown one prints nothing and exits 0): the source query read for real.
+  leap:
+    needs: build
+    runs-on: ubuntu-latest
+    container:
+      image: opensuse/leap@sha256:79be7751205ea84559990fb76b1bec71e38d6fad41c70a4f6c921b803b58f421 # opensuse/leap:15.6
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: a package built from glibc's source, not named glibc
+        run: |
+          zypper -n -q install glibc-locale-base > /dev/null
+          rpm -q --qf '%{NAME} %{SOURCERPM}\n' glibc-locale-base rpm
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: hostfacts reads the source packages
+        run: |
+          chmod +x bin/hostfacts
+          ./bin/hostfacts -record fixture > /dev/null
+          ./bin/hostfacts -replay fixture > replayed.json
+          grep -q '"src_rpm": "glibc"' replayed.json || { echo "FAIL: no source package read"; grep -n '"src_rpm' replayed.json | head; exit 1; }
+          if grep -n '"src_rpm_unread"' replayed.json; then echo "FAIL: source packages not read"; exit 1; fi
+
   distro:
     needs: build
     runs-on: ubuntu-latest

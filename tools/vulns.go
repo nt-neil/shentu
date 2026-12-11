@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/nt-neil/shentu/detect"
 	"github.com/nt-neil/shentu/hostenv"
@@ -254,9 +255,12 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				}
 			}
 			var kept []affected
-			unsure := 0
+			unsure, over := 0, 0
+			var left atomic.Int64
+			left.Store(maxRHELRecords)
 			for _, a := range found {
-				ids, d, u := rhelStreams(ctx, hc, &rhelRecs, a.Package, modules[a.Package], a.IDs, feed.Ecosystems)
+				ids, d, u, o := rhelStreams(ctx, hc, &rhelRecs, &left, a.Package, modules[a.Package], a.IDs, feed.Ecosystems)
+				over += o
 				total -= d
 				unsure += u
 				if len(ids) > 0 {
@@ -265,6 +269,9 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				}
 			}
 			found = kept
+			if over > 0 {
+				partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("%d Red Hat advisories kept without their record read (more than %d to read): their module stream not told, they may be another stream's", over, maxRHELRecords), "; ")
+			}
 			if unsure > 0 {
 				partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("%d Red Hat advisories kept without telling whether they are of the package's module stream (record unread, or it names none): they may be another stream's", unsure), "; ")
 			}

@@ -176,9 +176,19 @@
         "/usr/bin/rpm",
         "-qa",
         "--qf",
-        "%{NAME}\t%{ARCH}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n"
+        "%{NAME}\t%{ARCH}\t%{SOURCERPM}\n"
       ],
-      "blob": "blobs/f4801be650714e3f"
+      "blob": "blobs/0dff8391f3c40915"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-qa",
+        "--qf",
+        "%{NAME}\t%{ARCH}\t%{MODULARITYLABEL}\n"
+      ],
+      "blob": "blobs/3511fc76c44aa276"
     },
     {
       "op": "cmd",

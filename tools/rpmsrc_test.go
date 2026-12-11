@@ -15,10 +15,10 @@ import (
 
 // rpmSourceQF is hostenv.RpmSourceFormat, spelled out so this file builds on
 // a base without it (the reverse check runs it there).
-const rpmSourceQF = "%{NAME}\t%{ARCH}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n"
+const rpmSourceQF = "%{NAME}\t%{ARCH}\t%{SOURCERPM}\n"
 
 const subRpm = "glibc-common\t0:2.34-60.el9\tx86_64\nbash\t0:5.1.8-6.el9_1\tx86_64\ngpg-pubkey\t0:fd431d51-4ae0493b\t(none)\n"
-const subSrc = "glibc-common\tx86_64\tglibc-2.34-60.el9.src.rpm\t(none)\nbash\tx86_64\tbash-5.1.8-6.el9_1.src.rpm\t(none)\ngpg-pubkey\t(none)\t(none)\t(none)\n"
+const subSrc = "glibc-common\tx86_64\tglibc-2.34-60.el9.src.rpm\nbash\tx86_64\tbash-5.1.8-6.el9_1.src.rpm\ngpg-pubkey\t(none)\t(none)\n"
 
 // rpmHost is a host (id rocky, almalinux or opensuse-leap) with the rpm
 // package list given and rpm's source query answering src ("" when it fails).
@@ -137,6 +137,40 @@ func TestPackageVulnsLeapSourceRPM(t *testing.T) {
 	}
 }
 
+// rpm414 is rpm 4.14.3's answer to a tag it does not know (SUSE's rpm has
+// no MODULARITYLABEL): nothing on stdout, "incorrect format" on stderr,
+// exit 0.
+var rpm414 = hostenv.CmdResult{Stderr: "error: incorrect format: unknown tag: \"modularitylabel\"\n"}
+
+// B-463-1: on Leap (rpm 4.14.3, no MODULARITYLABEL) the source query is
+// the three columns rpm knows, and glibc is asked; the module query, would
+// it be asked, answers as rpm 4.14.3 does.
+func TestPackageVulnsLeapRpm414(t *testing.T) {
+	h := rpmSubHost("opensuse-leap", true)
+	h.cmds[strings.Join([]string{"/usr/bin/rpm", "-qa", "--qf", "%{NAME}\t%{ARCH}\t%{MODULARITYLABEL}\n"}, " ")] = rpm414
+	h.cmds[strings.Join([]string{"/usr/bin/rpm", "-qa", "--qf", "%{NAME}\t%{ARCH}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n"}, " ")] = rpm414
+	out, asked := srcRun(t, h)
+	if !slices.Contains(names(asked), "glibc") || out["total_vulns"] != 1 {
+		t.Errorf("asked %q, total_vulns %v: want glibc asked and found", asked, out["total_vulns"])
+	}
+	if p, _ := out["partial"].(string); p != "" {
+		t.Errorf("partial %q, want none", p)
+	}
+}
+
+// B-463-1: a source query exiting 0 with nothing on stdout (and "incorrect
+// format" on stderr, or not) is not read, and said.
+func TestPackageVulnsLeapSourceEmpty(t *testing.T) {
+	for name, res := range map[string]hostenv.CmdResult{"incorrect format": rpm414, "nothing printed": {}} {
+		h := rpmSubHost("opensuse-leap", false)
+		h.cmds[strings.Join([]string{"/usr/bin/rpm", "-qa", "--qf", rpmSourceQF}, " ")] = res
+		out, _ := srcRun(t, h)
+		if p, _ := out["partial"].(string); !strings.Contains(p, "source package names not read") {
+			t.Errorf("%s: partial %q, want the source names not read", name, p)
+		}
+	}
+}
+
 // AlmaLinux's advisories name every binary package: only the installed
 // names are asked, as before.
 func TestPackageVulnsAlmaBinaryNames(t *testing.T) {
@@ -184,7 +218,7 @@ func TestPackageVulnsRockySourceSameAdvisory(t *testing.T) {
 // 8.7p1, as openssh-clients is.
 func TestPackageVulnsRockySourceVersion(t *testing.T) {
 	h := rpmHost("rocky", "pam_ssh_agent_auth\t0:0.10.4-5.el9\tx86_64\nopenssh-clients\t0:8.7p1-45.el9\tx86_64\n",
-		"pam_ssh_agent_auth\tx86_64\topenssh-8.7p1-45.el9.src.rpm\t(none)\nopenssh-clients\tx86_64\topenssh-8.7p1-45.el9.src.rpm\t(none)\n")
+		"pam_ssh_agent_auth\tx86_64\topenssh-8.7p1-45.el9.src.rpm\nopenssh-clients\tx86_64\topenssh-8.7p1-45.el9.src.rpm\n")
 	out, asked := srcRunHits(t, h, map[string][]string{
 		"openssh@0:8.7p1-45.el9": {"RLSA-2099:0010"},
 		"openssh@0:0.10.4-5.el9": {"RLSA-2099:0010", "RLSA-2099:0011", "RLSA-2099:0012"},
@@ -197,7 +231,7 @@ func TestPackageVulnsRockySourceVersion(t *testing.T) {
 	}
 }
 
-const perlSrc = "perl-5.32.1-481.el9.src.rpm\t(none)"
+const perlSrc = "perl-5.32.1-481.el9.src.rpm"
 
 // N-461-3: the epoch is the source's, from its packages at its
 // version-release (perl-libs 4:5.32.1-481), not a package's own
@@ -239,7 +273,7 @@ func TestPackageVulnsRockySourceEpoch(t *testing.T) {
 // source's version; an advisory both find counts once.
 func TestPackageVulnsRockySourceOtherVersion(t *testing.T) {
 	h := rpmHost("rocky", "glibc\t0:2.34-60.el9\tx86_64\nglibc-common\t0:2.34-50.el9\tx86_64\n",
-		"glibc\tx86_64\tglibc-2.34-60.el9.src.rpm\t(none)\nglibc-common\tx86_64\tglibc-2.34-50.el9.src.rpm\t(none)\n")
+		"glibc\tx86_64\tglibc-2.34-60.el9.src.rpm\nglibc-common\tx86_64\tglibc-2.34-50.el9.src.rpm\n")
 	out, asked := srcRunHits(t, h, map[string][]string{
 		"glibc@0:2.34-60.el9": {"RLSA-2099:0030"},
 		"glibc@0:2.34-50.el9": {"RLSA-2099:0030", "RLSA-2099:0031"},
@@ -257,7 +291,7 @@ func TestPackageVulnsRockySourceOtherVersion(t *testing.T) {
 // version above it; not under the installed glibc 60.
 func TestPackageVulnsRockySourceOwnEntry(t *testing.T) {
 	h := rpmHost("rocky", "glibc\t0:2.34-60.el9\tx86_64\nglibc-common\t0:2.34-50.el9\tx86_64\n",
-		"glibc\tx86_64\tglibc-2.34-60.el9.src.rpm\t(none)\nglibc-common\tx86_64\tglibc-2.34-50.el9.src.rpm\t(none)\n")
+		"glibc\tx86_64\tglibc-2.34-60.el9.src.rpm\nglibc-common\tx86_64\tglibc-2.34-50.el9.src.rpm\n")
 	hits := map[string][]string{"glibc@0:2.34-50.el9": {"RLSA-2099:0031"}}
 	out, _ := srcRunHits(t, h, hits)
 	b, _ := json.Marshal(out["affected"])
@@ -303,7 +337,7 @@ func TestPackageVulnsRockySourceUnsureCap(t *testing.T) {
 	var list, src strings.Builder
 	for i := range 25 {
 		fmt.Fprintf(&list, "sub%02d\t0:1.0-1.el9\tx86_64\n", i)
-		fmt.Fprintf(&src, "sub%02d\tx86_64\tsrc%02d-2.0-1.el9.src.rpm\t(none)\n", i, i)
+		fmt.Fprintf(&src, "sub%02d\tx86_64\tsrc%02d-2.0-1.el9.src.rpm\n", i, i)
 	}
 	out, _ := srcRunHits(t, rpmHost("rocky", list.String(), src.String()), nil)
 	p, _ := out["partial"].(string)
@@ -316,7 +350,7 @@ func TestPackageVulnsRockySourceUnsureCap(t *testing.T) {
 // asked twice (glibc 60 and glibc-common 60).
 func TestPackageVulnsRockySourceSameEVR(t *testing.T) {
 	h := rpmHost("rocky", "glibc\t0:2.34-60.el9\tx86_64\nglibc-common\t0:2.34-60.el9\tx86_64\n",
-		"glibc\tx86_64\tglibc-2.34-60.el9.src.rpm\t(none)\nglibc-common\tx86_64\tglibc-2.34-60.el9.src.rpm\t(none)\n")
+		"glibc\tx86_64\tglibc-2.34-60.el9.src.rpm\nglibc-common\tx86_64\tglibc-2.34-60.el9.src.rpm\n")
 	_, asked := srcRunHits(t, h, nil)
 	n := 0
 	for _, a := range asked {
@@ -332,7 +366,7 @@ func TestPackageVulnsRockySourceSameEVR(t *testing.T) {
 // A source rpm name not name-version-release.src.rpm: the source is not
 // looked up (no guess), and that is said.
 func TestPackageVulnsRockySourceUnparsed(t *testing.T) {
-	h := rpmHost("rocky", "odd-sub\t0:1.0-1.el9\tx86_64\n", "odd-sub\tx86_64\toddsrc.src.rpm\t(none)\n")
+	h := rpmHost("rocky", "odd-sub\t0:1.0-1.el9\tx86_64\n", "odd-sub\tx86_64\toddsrc.src.rpm\n")
 	out, asked := srcRunHits(t, h, nil)
 	if len(asked) != 1 || !strings.HasPrefix(asked[0], "odd-sub@") {
 		t.Errorf("asked %q, want odd-sub only", asked)

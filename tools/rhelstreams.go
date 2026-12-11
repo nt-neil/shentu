@@ -7,7 +7,12 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
+
+// maxRHELRecords is how many OSV records one check reads for the module
+// streams; the advisories past it are kept and said.
+var maxRHELRecords int64 = 500
 
 // Red Hat's advisories of a module stream (nodejs:22) are in OSV as ranges
 // from 0 to that stream's fix: every other stream's package, and the
@@ -68,19 +73,20 @@ func streamOf(r rhelRecord, pkg, module string, ecos []string) (keep, unsure boo
 	if module == "" {
 		return false, false
 	}
-	named := advisoryStreams.FindAllString(r.Summary, -1)
+	named := advisoryStreams.FindAllString(strings.ToLower(r.Summary), -1)
 	if len(named) == 0 {
 		return true, true
 	}
-	return slices.Contains(named, module), false
+	return slices.Contains(named, strings.ToLower(module)), false
 }
 
 // rhelStreams filters ids, the advisories found for pkg (of module stream
 // module), by their records, fetched once each into recs (kept for the KEV
-// check's CVEs). dropped are the other streams' advisories; unsure are kept
-// without being told: their record unread, or not saying.
-func rhelStreams(ctx context.Context, hc *http.Client, recs *sync.Map, pkg, module string, ids, ecos []string) (kept []string, dropped, unsure int) {
-	type res struct{ keep, unsure bool }
+// check's CVEs) while left lasts. dropped are the other streams'
+// advisories; unsure are kept without being told: their record unread, or
+// not saying; over are kept unread, left spent.
+func rhelStreams(ctx context.Context, hc *http.Client, recs *sync.Map, left *atomic.Int64, pkg, module string, ids, ecos []string) (kept []string, dropped, unsure, over int) {
+	type res struct{ keep, unsure, over bool }
 	out := make([]res, len(ids))
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 8)
@@ -90,13 +96,16 @@ func rhelStreams(ctx context.Context, hc *http.Client, recs *sync.Map, pkg, modu
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			r, ok := rhelRecordOf(ctx, hc, recs, id)
-			if !ok {
-				out[i] = res{true, true}
-				return
+			r, ok, spent := rhelRecordOf(ctx, hc, recs, left, id)
+			switch {
+			case spent:
+				out[i] = res{true, false, true}
+			case !ok:
+				out[i] = res{true, true, false}
+			default:
+				k, u := streamOf(r, pkg, module, ecos)
+				out[i] = res{k, u, false}
 			}
-			k, u := streamOf(r, pkg, module, ecos)
-			out[i] = res{k, u}
 		}()
 	}
 	wg.Wait()
@@ -109,22 +118,28 @@ func rhelStreams(ctx context.Context, hc *http.Client, recs *sync.Map, pkg, modu
 			if out[i].unsure {
 				unsure++
 			}
+			if out[i].over {
+				over++
+			}
 		}
 	}
-	return kept, dropped, unsure
+	return kept, dropped, unsure, over
 }
 
-// rhelRecordOf is id's OSV record, from recs or fetched (and kept there).
-func rhelRecordOf(ctx context.Context, hc *http.Client, recs *sync.Map, id string) (rhelRecord, bool) {
-	if r, ok := recs.Load(id); ok {
-		return r.(rhelRecord), true
+// rhelRecordOf is id's OSV record, from recs or fetched (and kept there)
+// while left lasts; spent when it did not.
+func rhelRecordOf(ctx context.Context, hc *http.Client, recs *sync.Map, left *atomic.Int64, id string) (r rhelRecord, ok, spent bool) {
+	if c, ok := recs.Load(id); ok {
+		return c.(rhelRecord), true, false
 	}
-	var r rhelRecord
+	if left.Add(-1) < 0 {
+		return rhelRecord{}, false, true
+	}
 	if getJSON(ctx, hc, osvAPI+"/vulns/"+id, &r) != nil {
-		return rhelRecord{}, false
+		return rhelRecord{}, false, false
 	}
 	recs.Store(id, r)
-	return r, true
+	return r, true, false
 }
 
 // isRedHat: the feed is Red Hat's (OSV's Red Hat:enterprise_linux:...).

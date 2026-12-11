@@ -13,28 +13,39 @@ import (
 	"github.com/nt-neil/shentu/hostenv"
 )
 
+// rhelModuleQF is hostenv.RpmModuleFormat, spelled out.
+const rhelModuleQF = "%{NAME}\t%{ARCH}\t%{MODULARITYLABEL}\n"
+
 // rhelHost is a RHEL 9.4 host: glibc-common (baseos), nodejs and npm of the
-// nodejs:18 module, and nginx not from a module (appstream). src: rpm's
-// source query answers.
-func rhelHost(src bool) dirHost {
+// nodejs:18 module, and nginx not from a module (appstream). mod is rpm's
+// answer to the module query (nil: the query fails).
+func rhelHost(mod *hostenv.CmdResult) dirHost {
 	cmds := map[string]hostenv.CmdResult{
 		strings.Join([]string{"/usr/bin/rpm", "-qa", "--qf", hostenv.RpmQueryFormat}, " "): {Stdout: []byte(
 			"glibc-common\t0:2.34-60.el9\tx86_64\n" +
 				"nodejs\t1:18.20.2-2.module+el9.4.0+21731+46b5c8a7\tx86_64\n" +
 				"npm\t1:10.5.0-1.18.20.2.2.module+el9.4.0+21731+46b5c8a7\tx86_64\n" +
 				"nginx\t1:1.20.1-14.el9\tx86_64\n")},
+		strings.Join([]string{"/usr/bin/rpm", "-qa", "--qf", rpmSourceQF}, " "): {Stdout: []byte(
+			"glibc-common\tx86_64\tglibc-2.34-60.el9.src.rpm\n" +
+				"nodejs\tx86_64\tnodejs-18.20.2-2.module+el9.4.0+21731+46b5c8a7.src.rpm\n" +
+				"npm\tx86_64\tnodejs-18.20.2-2.module+el9.4.0+21731+46b5c8a7.src.rpm\n" +
+				"nginx\tx86_64\tnginx-1.20.1-14.el9.src.rpm\n")},
 	}
-	if src {
-		cmds[strings.Join([]string{"/usr/bin/rpm", "-qa", "--qf", rpmSourceQF}, " ")] = hostenv.CmdResult{Stdout: []byte(
-			"glibc-common\tx86_64\tglibc-2.34-60.el9.src.rpm\t(none)\n" +
-				"nodejs\tx86_64\tnodejs-18.20.2-2.module+el9.4.0+21731+46b5c8a7.src.rpm\tnodejs:18:9040020240501:rhel9\n" +
-				"npm\tx86_64\tnodejs-18.20.2-2.module+el9.4.0+21731+46b5c8a7.src.rpm\tnodejs:18:9040020240501:rhel9\n" +
-				"nginx\tx86_64\tnginx-1.20.1-14.el9.src.rpm\t(none)\n")}
+	if mod != nil {
+		cmds[strings.Join([]string{"/usr/bin/rpm", "-qa", "--qf", rhelModuleQF}, " ")] = *mod
 	}
 	return dirHost{scriptHost{memHost: memHost{
 		"/etc/os-release": "NAME=\"Red Hat Enterprise Linux\"\nVERSION_ID=\"9.4\"\nID=\"rhel\"\nID_LIKE=\"fedora\"\n",
 	}, cmds: cmds}}
 }
+
+// rhelModules is rpm's module query answered (the label's case as Red
+// Hat's summaries do not always write it).
+var rhelModules = &hostenv.CmdResult{Stdout: []byte("glibc-common\tx86_64\t(none)\n" +
+	"nodejs\tx86_64\tnodejs:18:9040020240501:rhel9\n" +
+	"npm\tx86_64\tnodejs:18:9040020240501:rhel9\n" +
+	"nginx\tx86_64\t(none)\n")}
 
 // rhelOSV answers as OSV does for Red Hat (made-up advisories RHSA-2099:*):
 // by repository, a module's advisory listed for every older version of
@@ -152,7 +163,7 @@ func rhelAffected(t *testing.T, out map[string]any) map[string][]string {
 // a module only those not of a module; an advisory whose record is not read
 // is kept and said.
 func TestPackageVulnsRHEL(t *testing.T) {
-	out, asked, record := rhelRun(t, rhelHost(true))
+	out, asked, record := rhelRun(t, rhelHost(rhelModules))
 	for _, e := range []string{"baseos", "appstream", "crb"} {
 		if !slices.Contains(asked, "nginx@Red Hat:enterprise_linux:9::"+e) {
 			t.Errorf("nginx not asked in %s: %q", e, asked)
@@ -194,10 +205,48 @@ func TestPackageVulnsRHEL(t *testing.T) {
 	}
 }
 
-// Module streams not read: said, as their advisories cannot be told apart.
+// Module streams not read: said, as their advisories cannot be told apart;
+// also when rpm exits 0 with nothing on stdout and "incorrect format" on
+// stderr (rpm 4.14 without the tag), and for a label not of four parts.
 func TestPackageVulnsRHELStreamsUnread(t *testing.T) {
-	out, _, _ := rhelRun(t, rhelHost(false))
-	if p, _ := out["partial"].(string); !strings.Contains(p, "module streams not read") {
-		t.Errorf("partial %q, want the module streams not read", p)
+	for name, mod := range map[string]*hostenv.CmdResult{
+		"query fails":     nil,
+		"incorrect format": {Stderr: "error: incorrect format: unknown tag: \"modularitylabel\"\n"},
+		"nothing printed":  {},
+		"label of 3 parts": {Stdout: []byte("nodejs\tx86_64\tnodejs:18:9040020240501\n")},
+	} {
+		out, _, _ := rhelRun(t, rhelHost(mod))
+		if p, _ := out["partial"].(string); !strings.Contains(p, "module streams not read") {
+			t.Errorf("%s: partial %q, want the module streams not read", name, p)
+		}
+	}
+}
+
+// S-463-3: past maxRHELRecords records, the advisories are kept unread and
+// said.
+func TestPackageVulnsRHELRecordCap(t *testing.T) {
+	old := maxRHELRecords
+	maxRHELRecords = 2
+	t.Cleanup(func() { maxRHELRecords = old })
+	out, _, record := rhelRun(t, rhelHost(rhelModules))
+	if len(record) > 3 { // 2 for the streams, the KEV check's own past them
+		t.Logf("records read: %q", record)
+	}
+	if p, _ := out["partial"].(string); !strings.Contains(p, "kept without their record read (more than 2 to read)") {
+		t.Errorf("partial %q, want the advisories past 2 records said", p)
+	}
+}
+
+// S-463-1: a summary naming the stream in another case is that stream's.
+func TestRHELStreamCase(t *testing.T) {
+	var r rhelRecord
+	json.Unmarshal([]byte(rhelRecordJSON("Red Hat Security Advisory: NodeJS:18 security update", map[string]string{
+		"nodejs": "1:18.20.4-1.module+el9.4.0+22197+9e60f127"})), &r)
+	ecos := []string{"Red Hat:enterprise_linux:9::appstream"}
+	if keep, unsure := streamOf(r, "nodejs", "nodejs:18", ecos); !keep || unsure {
+		t.Errorf("nodejs:18 keep %v unsure %v, want kept, sure", keep, unsure)
+	}
+	if keep, _ := streamOf(r, "nodejs", "nodejs:22", ecos); keep {
+		t.Error("nodejs:22 kept the NodeJS:18 advisory")
 	}
 }
