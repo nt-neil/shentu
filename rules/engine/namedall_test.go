@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/nt-neil/shentu/rules"
@@ -18,8 +19,10 @@ func TestNamedAllPHPOnly(t *testing.T) {
 		t.Errorf("php: %v", err)
 	}
 	for _, lang := range []string{"python", "js", "go"} {
-		if _, err := New(rule(lang)); err == nil {
-			t.Errorf("%s with named_all: accepted", lang)
+		// The error must name named_all: a rule refused for another reason
+		// would pass this check without testing it.
+		if _, err := New(rule(lang)); err == nil || !strings.Contains(err.Error(), "named_all") {
+			t.Errorf("%s with named_all: want a named_all error, got %v", lang, err)
 		}
 	}
 }

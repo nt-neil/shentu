@@ -90,7 +90,7 @@ values = ["INPUT_GET", "INPUT_POST", "INPUT_COOKIE"]
 
 [[samples]]
 kind = "safe"
-note = "sanitize_key keeps only a-z, 0-9, _ and -: no / . or : is left"
+note = "sanitize_key keeps only a-z, 0-9, _ and -: no / . or : is left (its result then passes apply_filters('sanitize_key'); a site filter that puts such characters back is not read)"
 code = '''
 <?php
 function load_part()
