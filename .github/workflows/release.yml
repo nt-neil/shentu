@@ -24,7 +24,10 @@ jobs:
           go-version-file: go.mod
       - name: Go version
         run: |
+          # No toolchain line once the go line is raised to the same Go (go mod tidy
+          # drops it): then the go line is the Go that builds.
           want=$(awk '/^toolchain/{print $2}' go.mod)
+          [ -n "$want" ] || want=go$(awk '/^go /{print $2}' go.mod)
           got=$(go env GOVERSION)
           [ "$got" = "$want" ] || { echo "FAIL: Go $got, go.mod wants $want"; exit 1; }
           go version
