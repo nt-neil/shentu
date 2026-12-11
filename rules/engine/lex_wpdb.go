@@ -11,7 +11,8 @@ import (
 // then $this->wpdb->get_results($sql); self::$mysqli =& $wpdb, then
 // self::$mysqli->get_results($sql). wpdbProps rewrites such a property, where
 // it is used as an object (followed by ->), to $wpdb, so the rules' $wpdb
-// sinks and sanitizers ($wpdb->prepare) match it.
+// sinks and sanitizers ($wpdb->prepare) match it. The assignment may go
+// through others: $this->db = $db = $wpdb.
 //
 // Only a property every assignment gives $wpdb is rewritten, and the file must
 // show it: a name (db, wpdb) alone says nothing, and a property set in another
@@ -53,12 +54,7 @@ func wpdbProps(toks []Token) []Token {
 		if op.Kind != Op || !phpAssignOps[op.Text] {
 			continue
 		}
-		k := i + n + 1
-		if op.Text == "=" && k < len(toks) && toks[k].op("&") {
-			k++ // = &$wpdb
-		}
-		set(scope[i], prop, op.Text == "=" && k < len(toks) && toks[k].Kind == Var && toks[k].Text == "$wpdb" &&
-			(k+1 == len(toks) || toks[k+1].op(";")))
+		set(scope[i], prop, op.Text == "=" && wpdbRHS(toks, i+n+1)) // = $wpdb;, = &$wpdb;, = $db = $wpdb;
 	}
 	// is reports whether the property is $wpdb in the scope: assigned there or
 	// in the traits it uses, and only ever $wpdb.
