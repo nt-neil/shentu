@@ -53,6 +53,14 @@ func TestRoleCVEFindings(t *testing.T) {
 		p[0].zh != "這台主機有 IIS 和 ASP.NET，缺少 CVE-2026-142748 的修補（.NET Framework Remote Code Execution Vulnerability，微軟評為重大）；這個漏洞的攻擊程式已經公開。請盡快安裝 KB5137284。" {
 		t.Errorf("poc: %+v %q", p, p[0].zh)
 	}
+	// on the CISA KEV list (W50): critical, says it is exploited, install now
+	k := roleCVEFindings(map[string]any{"role_cves": []tools.RoleCVE{{CVE: "CVE-2026-142748", Title: ".NET Framework Remote Code Execution Vulnerability",
+		Role: "IIS with ASP.NET", RoleZh: "IIS 和 ASP.NET", KB: "KB5137284", Rated: "Critical", Severity: "critical", Text: "f_role_cve_kev", Exploited: true}}})
+	if len(k) != 1 || k[0].Key != "msrc:CVE-2026-142748" || k[0].Severity != "critical" ||
+		k[0].Summary != "This server runs IIS with ASP.NET and lacks the fix for CVE-2026-142748 (.NET Framework Remote Code Execution Vulnerability, rated Critical by Microsoft); CISA lists it as actively exploited. Install KB5137284 now." ||
+		k[0].zh != "這台主機有 IIS 和 ASP.NET，缺少 CVE-2026-142748 的修補（.NET Framework Remote Code Execution Vulnerability，微軟評為重大）；CISA 已列為正在被利用的漏洞。請立即安裝 KB5137284。" {
+		t.Errorf("kev: %+v %q", k, k[0].zh)
+	}
 	// no rating with exploit code public: that part is left out too
 	q := roleCVEFindings(map[string]any{"role_cves": []tools.RoleCVE{{CVE: "CVE-2026-142748", Title: "T", Role: "IIS with ASP.NET", RoleZh: "IIS 和 ASP.NET", KB: "KB5137284", Severity: "critical", Text: "f_role_cve_poc"}}})
 	if len(q) != 1 || !strings.Contains(q[0].Summary, "fix for CVE-2026-142748 (T); exploit") || !strings.Contains(q[0].zh, "的修補（T）；") {

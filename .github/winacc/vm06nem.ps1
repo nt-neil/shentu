@@ -65,7 +65,9 @@ $po = (& $B patrol -daily -dry-run 2>&1 | Out-String)
 $pc = $LASTEXITCODE; $ps = [int]((Get-Date) - $t0).TotalSeconds
 wr "$O\ev\patrol.out" $po
 $alert = $po -match 'lacks the fix for CVE-2026-142748'
-$ok = $svc -and $role -and $fix -and $(if ($has) { -not $alert } else { $alert -and $po -match [regex]::Escape("exploit code for it is public. Install KB$fix as soon as possible.") })
+# the words: exploited, once CISA's KEV list has it (since 2026-12-09); exploit code public before
+$words = $po -match [regex]::Escape("CISA lists it as actively exploited. Install KB$fix now.") -or $po -match [regex]::Escape("exploit code for it is public. Install KB$fix as soon as possible.")
+$ok = $svc -and $role -and $fix -and $(if ($has) { -not $alert } else { $alert -and $words })
 res 'N1' $ok "alert for CVE-2026-142748: $alert (want $(-not $has)); KB$fix"
 # N2 failed: why goes into the summary (the patrol's exit code, its seconds, and its own not-checked lines, which
 # name the feed and its error: an HTTP status, a timeout, DNS), so a runner's network is told from Shentu's bug. No retry.

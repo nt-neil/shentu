@@ -296,7 +296,8 @@ func legacyProcesses(src hostenv.Source, all bool) []Proc {
 
 // containerFixture: recorded in a container (the oldlinux workflow), which
 // runs a few processes only; the comparison still holds for them.
-var containerFixture = map[string]bool{"debian11-root": true, "ubuntu2004-root": true, "rocky8-root": true, "alma8-root": true}
+var containerFixture = map[string]bool{"debian11-root": true, "ubuntu2004-root": true, "rocky8-root": true, "alma8-root": true, "ubi9-root": true, "ubi8-root": true,
+	"debian12-kernel-root": true, "debian13-kernel-root": true}
 
 func TestLegacyProcesses(t *testing.T) {
 	for name, rp := range fixtures(t) {
@@ -475,7 +476,7 @@ func TestLegacyPackages(t *testing.T) {
 			}
 			continue
 		}
-		if err != nil || eco != weco || len(want) < 100 || !reflect.DeepEqual(pkgs, want) {
+		if err != nil || eco != weco || len(want) < 100 && !containerFixture[name] || !reflect.DeepEqual(pkgs, want) {
 			t.Errorf("%s: eco %q/%q, %d/%d packages, err %v", name, eco, weco, len(pkgs), len(want), err)
 		}
 	}
