@@ -118,10 +118,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: a package built from glibc's source, not named glibc
-        run: |
-          zypper -n -q install glibc-locale-base > /dev/null
-          rpm -q --qf '%{NAME} %{SOURCERPM}\n' glibc-locale-base rpm
+      # The image's own packages (no zypper: its mirrors time out from runners);
+      # libz1 and others are built from a source of another name.
+      - name: rpm and the image's packages
+        run: rpm -q --qf '%{NAME} %{SOURCERPM}\n' rpm libz1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: oldlinux-bin
@@ -131,7 +131,7 @@ jobs:
           chmod +x bin/hostfacts
           ./bin/hostfacts -record fixture > /dev/null
           ./bin/hostfacts -replay fixture > replayed.json
-          grep -q '"src_rpm": "glibc"' replayed.json || { echo "FAIL: no source package read"; grep -n '"src_rpm' replayed.json | head; exit 1; }
+          grep -q '"src_rpm": "zlib"' replayed.json || { echo "FAIL: no source package read"; grep -n '"src_rpm' replayed.json | head; exit 1; }
           if grep -n '"src_rpm_unread"' replayed.json; then echo "FAIL: source packages not read"; exit 1; fi
 
   distro:
