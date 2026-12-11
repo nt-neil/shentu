@@ -259,7 +259,7 @@ func keepSafe(id, keep string) bool {
 var decoderNeeds = map[string]string{
 	"hex2bin": "0123456789", "pack": "0123456789", "chr": "0123456789", "mb_chr": "0123456789",
 	"base64_decode": "", "convert_uudecode": "", "gzinflate": "", "gzuncompress": "", "gzdecode": "",
-	"urldecode": "%", "rawurldecode": "%",
+	"urldecode": "%+", "rawurldecode": "%",
 	"html_entity_decode": "&", "htmlspecialchars_decode": "&", "wp_specialchars_decode": "&", "wp_kses_decode_entities": "&",
 	"json_decode": "\\", "stripcslashes": "\\",
 	"quoted_printable_decode": "=", "iconv": "+", "mb_convert_encoding": "+",

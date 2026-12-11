@@ -113,38 +113,76 @@ func storeRefs(tree []*stmt) []storeRef {
 		if depth > maxNest {
 			return
 		}
-		last := map[string][]Token{} // a local: the value its latest assignment gave it, in statement order
-		var walk func(ss []*stmt, d int)
-		walk = func(ss []*stmt, d int) {
+		lv := locals{vals: map[string][][]Token{}, odd: map[string]bool{}}
+		var walk func(ss []*stmt, d int, f func(s *stmt))
+		walk = func(ss []*stmt, d int, f func(s *stmt)) {
 			if d > maxNest {
 				return
 			}
 			for _, s := range ss {
-				out = append(out, storeWritesIn(s.toks, last)...)
-				if t := s.toks; s.kind == sSimple && len(t) > 2 && t[0].Kind == Var && t[1].op("=") {
-					last[t[0].Text] = slices.Clone(trimSemi(t[2:]))
-				}
-				for _, f := range s.funcs {
-					scope(f.body, depth+1)
-				}
-				if s.fn != nil {
-					scope(s.fn.body, depth+1)
-				}
-				walk(s.body, d+1)
-				walk(s.els, d+1)
-				walk(s.orelse, d+1)
+				f(s)
+				walk(s.body, d+1, f)
+				walk(s.els, d+1, f)
+				walk(s.orelse, d+1, f)
 				for _, h := range s.handlers {
-					walk(h, d+1)
+					walk(h, d+1, f)
 				}
 				for _, c := range s.cases {
-					walk(c, d+1)
+					walk(c, d+1, f)
 				}
 			}
 		}
-		walk(ss, depth)
+		walk(ss, depth, lv.add)
+		walk(ss, depth, func(s *stmt) {
+			out = append(out, storeWritesIn(s.toks, lv)...)
+			for _, f := range s.funcs {
+				scope(f.body, depth+1)
+			}
+			if s.fn != nil {
+				scope(s.fn.body, depth+1)
+			}
+		})
 	}
 	scope(tree, 0)
 	return out
+}
+
+// locals are the values a function gives its locals, in any block and order:
+// a stored local may hold any of them (a whitelist or a sanitizer in one
+// branch alone does not make the others safe).
+type locals struct {
+	vals map[string][][]Token // each = or compound (.= +=) assignment's value
+	odd  map[string]bool      // written some other way (by reference, foreach, list, an element, inside an expression): its values are not known safe
+}
+
+// add records the assignments of one statement.
+func (lv locals) add(s *stmt) {
+	t := s.toks
+	if s.kind == sSimple && len(t) > 2 && t[0].Kind == Var && t[1].Kind == Op && phpAssignOps[t[1].Text] {
+		lv.vals[t[0].Text] = append(lv.vals[t[0].Text], slices.Clone(trimSemi(t[2:])))
+	}
+	if o := slices.IndexFunc(t, func(x Token) bool { return x.op("(") || x.op("[") }); o >= 0 && o <= 1 && (o == 0 || t[0].word("list")) {
+		// list($a, $b) = ..., [$a, $b] = ...
+		if c := closeOf(t, o); c+1 < len(t) && t[c+1].Kind == Op && phpAssignOps[t[c+1].Text] {
+			for _, x := range t[o:c] {
+				if x.Kind == Var {
+					lv.odd[x.Text] = true
+				}
+			}
+		}
+	}
+	for k, tk := range t {
+		if tk.Kind != Var || k == 0 && s.kind == sSimple && len(t) > 1 && t[1].Kind == Op && phpAssignOps[t[1].Text] {
+			continue
+		}
+		j := k + 1
+		for j < len(t) && t[j].op("[") {
+			j = closeOf(t, j) + 1
+		}
+		if k > 0 && (t[k-1].op("&") || t[k-1].word("as") || t[k-1].op("=>")) || j < len(t) && t[j].Kind == Op && phpAssignOps[t[j].Text] {
+			lv.odd[tk.Text] = true
+		}
+	}
 }
 
 func trimSemi(t []Token) []Token {
@@ -154,9 +192,9 @@ func trimSemi(t []Token) []Token {
 	return t
 }
 
-// storeWritesIn reads the store writes of one statement; last holds the
-// locals assigned before it in the function.
-func storeWritesIn(t []Token, last map[string][]Token) []storeRef {
+// storeWritesIn reads the store writes of one statement; lv holds the values
+// the function gives its locals.
+func storeWritesIn(t []Token, lv locals) []storeRef {
 	var out []storeRef
 	for i := range t {
 		f, ok := storeCall(t, i, storeWrites)
@@ -174,14 +212,19 @@ func storeWritesIn(t []Token, last map[string][]Token) []storeRef {
 		v := args[f.val-1]
 		srcs := requestReads(v)
 		for j, tk := range v {
-			if tk.Kind != Var || storeSupers[tk.Text] || last[tk.Text] == nil {
+			if tk.Kind != Var || storeSupers[tk.Text] {
 				continue
 			}
-			for _, s := range requestReads(last[tk.Text]) {
-				if outer, keep, ok := wrapsAt(v, j, s.Keep); ok {
-					s.Wrap = slices.Compact(slices.Sorted(slices.Values(append(s.Wrap, outer...))))
-					s.Keep = keep
-					srcs = append(srcs, s)
+			for _, val := range lv.vals[tk.Text] {
+				for _, s := range requestReads(val) {
+					if outer, keep, ok := wrapsAt(v, j, s.Keep); ok {
+						s.Wrap = slices.Compact(slices.Sorted(slices.Values(append(s.Wrap, outer...))))
+						s.Keep = keep
+						if lv.odd[tk.Text] {
+							s.Wrap, s.Keep = nil, "" // written some other way too: the raw request
+						}
+						srcs = append(srcs, s)
+					}
 				}
 			}
 		}
