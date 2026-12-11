@@ -10,7 +10,10 @@ import "strings"
 // literal pattern that is one negated character class, replaced by nothing,
 // with no limit; any other call after it on the way to the store, but a few
 // that add no character (keepCalls), undoes it. A pattern it cannot read
-// counts as no whitelist. It is read for stored values only.
+// counts as no whitelist. It is read for stored values only, and not in a
+// file that calls a decoder able to make other characters of those kept
+// (hex2bin of 0-9a-f, html_entity_decode of & and ;: decodable); a decoder in
+// another file the value is passed to is not looked at.
 
 // keepCalls are calls a whitelisted value may pass after it and still hold
 // only the characters kept.
@@ -227,14 +230,15 @@ func keepSafe(id, keep string) bool {
 		// code or a URL, maybe unquoted: letters, digits, # and _ only
 		bad = func(c byte) bool { return !isAlnumByte(c) && c != '#' && c != '_' }
 	case strings.HasPrefix(id, "php-xss-") && strings.Contains(id, "attribute"):
-		bad = func(c byte) bool { return strings.IndexByte("<>\"'`= \t\n\v\f\r", c) >= 0 }
+		// & too: an attribute's value is entity-decoded (srcdoc, event handlers)
+		bad = func(c byte) bool { return strings.IndexByte("<>\"'`=& \t\n\v\f\r", c) >= 0 }
 	case strings.HasPrefix(id, "php-xss-"):
 		bad = func(c byte) bool { return strings.IndexByte("<>\"'`", c) >= 0 }
 	case strings.HasPrefix(id, "php-path-traversal-") || strings.HasPrefix(id, "php-deserialization-phar"):
 		bad = func(c byte) bool { return strings.IndexByte("./\\:\x00", c) >= 0 }
 	case strings.HasPrefix(id, "php-sqli-"):
-		// quoted or not: letters, digits, _ and . only (no quote, space, paren, comment)
-		bad = func(c byte) bool { return !isAlnumByte(c) && c != '_' && c != '.' }
+		// quoted or not: digits only (a name unquoted is a column: id = id)
+		bad = func(c byte) bool { return c < '0' || c > '9' }
 	default:
 		return false
 	}
@@ -244,4 +248,51 @@ func keepSafe(id, keep string) bool {
 		}
 	}
 	return true
+}
+
+// decoderNeeds are the decoders that make other characters of a value, each
+// with the characters its input needs ("" any).
+var decoderNeeds = map[string]string{
+	"hex2bin": "0123456789", "pack": "0123456789", "chr": "0123456789", "mb_chr": "0123456789",
+	"base64_decode": "", "convert_uudecode": "", "gzinflate": "", "gzuncompress": "", "gzdecode": "",
+	"urldecode": "%", "rawurldecode": "%",
+	"html_entity_decode": "&", "htmlspecialchars_decode": "&", "wp_specialchars_decode": "&", "wp_kses_decode_entities": "&",
+	"json_decode": "\\", "stripcslashes": "\\",
+	"quoted_printable_decode": "=", "iconv": "+", "mb_convert_encoding": "+",
+	"unserialize": ":", "maybe_unserialize": ":",
+}
+
+// decodable reports whether a decoder of decs can make other characters of a
+// value holding only keep.
+func decodable(keep string, decs map[string]bool) bool {
+	for d := range decs {
+		need := decoderNeeds[d]
+		if need == "" || strings.ContainsAny(keep, need) {
+			return true
+		}
+	}
+	return false
+}
+
+// decoders returns the decoders the file calls (functions, any case).
+func (a *analysis) decoders() map[string]bool {
+	if a.decs != nil {
+		return a.decs
+	}
+	a.decs = map[string]bool{}
+	t := a.ftoks
+	for i := range t {
+		if t[i].Kind != Ident || i+1 >= len(t) || !t[i+1].op("(") || i > 0 && (memberOp(true, t[i-1]) || t[i-1].word("function")) {
+			continue
+		}
+		if n := strings.ToLower(t[i].Text); hasKey(decoderNeeds, n) {
+			a.decs[n] = true
+		}
+	}
+	return a.decs
+}
+
+func hasKey(m map[string]string, k string) bool {
+	_, ok := m[k]
+	return ok
 }

@@ -198,6 +198,7 @@ type analysis struct {
 	noSrc     bool            // the rule's sources are off (a summary run for parameters)
 	noStore   bool            // the project's stored input is no source (storekeys.go): the run telling which findings only it makes
 	storedHit map[string]bool // the stored keys read as a source, "kind\x00key" (storedAt)
+	decs      map[string]bool // the decoders the file calls (decoders, charkeep.go); nil before it is read
 	cls       string          // class of the method being analysed, and its parent
 	parent    string
 	sfuncs    []*fn // the function literals of the statement being analysed

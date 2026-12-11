@@ -42,6 +42,7 @@ type StoreSite struct {
 	Path string `json:"path"`
 	Line int    `json:"line"`
 	Key  string `json:"key"`
+	keep string // what character whitelists let through when only they keep the rule's sink safe (charkeep.go): it stores input where a decoder may make more of it
 }
 
 // maxStored caps the writes a finding names.
@@ -363,15 +364,28 @@ func (p *Project) storedFor(r *crule) map[string][]StoreSite {
 	var m map[string][]StoreSite
 	for _, k := range slices.Sorted(maps.Keys(p.stores)) {
 		for _, w := range p.stores[k] {
-			if !slices.ContainsFunc(w.ref.Srcs, func(s storeSrc) bool {
-				return srcs[s.Src] && !slices.ContainsFunc(s.Wrap, func(c string) bool { return san[c] }) && !keepSafe(r.rule.ID, s.Keep)
-			}) {
+			in, plain, keep := false, false, ""
+			for _, s := range w.ref.Srcs {
+				if !srcs[s.Src] || slices.ContainsFunc(s.Wrap, func(c string) bool { return san[c] }) {
+					continue
+				}
+				in = true
+				if keepSafe(r.rule.ID, s.Keep) {
+					keep += s.Keep
+				} else {
+					plain = true
+				}
+			}
+			if !in {
 				continue
+			}
+			if plain {
+				keep = ""
 			}
 			if m == nil {
 				m = map[string][]StoreSite{}
 			}
-			m[k] = append(m[k], StoreSite{Path: w.file, Line: w.ref.Line, Key: w.ref.Key})
+			m[k] = append(m[k], StoreSite{Path: w.file, Line: w.ref.Line, Key: w.ref.Key, keep: keep})
 		}
 	}
 	if p.storedBy == nil {
@@ -404,12 +418,17 @@ func (p *Project) storedIn(r *crule, readKeys []string) bool {
 	return slices.ContainsFunc(readKeys, func(k string) bool { return m[k] != nil })
 }
 
-// storedSites lists the writes of the keys read, at most maxStored.
-func (p *Project) storedSites(r *crule, hit map[string]bool) []StoreSite {
+// storedSites lists the writes of the keys read that store input for a file
+// calling decs (decoders, charkeep.go), at most maxStored.
+func (p *Project) storedSites(r *crule, hit map[string]bool, decs map[string]bool) []StoreSite {
 	m := p.storedFor(r)
 	var out []StoreSite
 	for _, k := range slices.Sorted(maps.Keys(hit)) {
-		out = append(out, m[k]...)
+		for _, s := range m[k] {
+			if s.keep == "" || decodable(s.keep, decs) {
+				out = append(out, s)
+			}
+		}
 	}
 	if len(out) > maxStored {
 		out = out[:maxStored]
@@ -437,7 +456,7 @@ func (a *analysis) storedAt(t []Token, i int) (int, bool) {
 		return 0, false
 	}
 	k, ok := storeKey(args[f.key-1])
-	if !ok || m[f.kind+"\x00"+k] == nil {
+	if !ok || !slices.ContainsFunc(m[f.kind+"\x00"+k], func(s StoreSite) bool { return s.keep == "" || decodable(s.keep, a.decoders()) }) {
 		return 0, false
 	}
 	if a.storedHit == nil {

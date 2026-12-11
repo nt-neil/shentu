@@ -794,7 +794,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 					routes: routeFns, hooks: hooks, mws: mws, sinkSpans: map[loc][]string{}, via: map[loc][]loc{}, retCls: retCls, props: props, noStore: true}
 				a0.block(tree, state{})
 				if !b0.hit {
-					sites := proj.storedSites(r, a.storedHit)
+					sites := proj.storedSites(r, a.storedHit, a.decoders())
 					for _, l := range a.lines {
 						if !slices.Contains(a0.lines, l) {
 							if stored[r.rule.ID] == nil {
