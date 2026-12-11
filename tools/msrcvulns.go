@@ -166,11 +166,14 @@ func msrcVulns(ctx context.Context, hc *http.Client, cacheDir string, src hosten
 			}
 			return r, ver, nil
 		}
-		hits, unchecked := roleCVEsOf(ws, res.Missing, res.CannotTell, listed, dotnet)
+		hits, unchecked := roleCVEsOf(ws, res.Missing, res.CannotTell, listed, kev, dotnet)
 		out["role_cves"] = hits
 		if len(unchecked) > 0 {
 			out["role_cves_unchecked"] = strings.Join(unchecked, "; ")
 		}
+	}
+	if notes := c.Notes(); len(notes) > 0 { // a revised release not read again, or its revision date not read
+		out["partial"] = strings.Join(notes, "; ")
 	}
 	return out, nil
 }

@@ -1,6 +1,7 @@
 name: oldlinux
 
-# Debian 11, Ubuntu 20.04, Rocky Linux 8 and AlmaLinux 8 in containers on
+# Debian 11, Ubuntu 20.04, Rocky Linux 8 and AlmaLinux 8 (and RHEL 8, 9: the
+# rhel job) in containers on
 # GitHub's runners (official images, pinned by digest): the release
 # packages install, the units pass systemd-analyze, block_ip's nft commands
 # work with that nft, and hostfacts records a fixture of each (uploaded for
@@ -53,6 +54,199 @@ jobs:
           name: oldlinux-bin
           path: out/
           retention-days: 1
+
+  # Debian's kernel: the image package's source is linux-signed-<arch>,
+  # while OSV's Debian advisories name the source "linux". The kernel
+  # installed as an admin would (linux-image-amd64), looked up against OSV,
+  # and what dpkg says of it recorded.
+  debkernel:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: debian12
+            image: debian@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 # debian:12
+          - name: debian13
+            image: debian@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 # debian:13
+    container:
+      image: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: the kernel package
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends linux-image-amd64 ca-certificates > /dev/null # the slim image has no CA bundle; a server has
+          dpkg-query -W -f '${Package}\t${Version}\t${source:Package}\t${source:Version}\t${Status}\n' 'linux-*'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: package_vulns finds the kernel's advisories (OSV, linux)
+        run: |
+          chmod +x bin/tools.test bin/hostfacts
+          SHENTU_LIVE_OSV=1 ./bin/tools.test -test.v -test.count=1 -test.run '^TestPackageVulnsLiveDebianKernel$'
+      - name: hostfacts fixture
+        run: |
+          ./bin/hostfacts -record fixture > /dev/null
+          ./bin/hostfacts -replay fixture > replayed.json
+          grep -n '"linux-' replayed.json | head -20
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: hostfacts-fixture-${{ matrix.name }}-kernel
+          path: |
+            fixture/
+            replayed.json
+          retention-days: 3
+
+  # Node.js as installed outside a distribution's package: the official
+  # images (nodejs.org's tarball in /usr/local; 20 past its end of life,
+  # 22.20.0 without 2026-12-07's fixes) and nvm in a user's home on Debian
+  # 12. hostfacts records what the Node.js check reads, for the replay tests.
+  nodejs:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: node20
+            image: node@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0 # node:20-bookworm-slim
+          - name: node22
+            image: node@sha256:b21fe589dfbe5cc39365d0544b9be3f1f33f55f3c86c87a76ff65a02f8f5848e # node:22.20.0-bookworm-slim
+            versions: 22.20.0
+          - name: nvm
+            image: debian@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 # debian:12
+            versions: 20.19.0,24.24.0
+    container:
+      image: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: nvm in a user's home (nvm v0.41.0, by commit)
+        if: matrix.name == 'nvm'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates curl xz-utils > /dev/null
+          useradd -m ann
+          su ann -c 'curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/4e8758a801eea9479b32a904f31093e410ddaba4/install.sh | PROFILE=/dev/null bash > /dev/null'
+          su ann -c '. ~/.nvm/nvm.sh && nvm install 20.19.0 > /dev/null && nvm install 24.24.0 > /dev/null && ls ~/.nvm/versions/node'
+      - name: the node found
+        run: |
+          ls -l /usr/local/bin/node /home/ann/.nvm/versions/node/*/bin/node 2>/dev/null || true
+          find / -xdev -name node_version.h -path '*include/node/*' 2>/dev/null
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: the node found, live (the recording hides paths under /home)
+        run: |
+          chmod +x bin/tools.test bin/hostfacts
+          if [ ! -e /etc/ssl/certs/ca-certificates.crt ]; then # the slim image has no CA bundle; a server has
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates > /dev/null
+          fi
+          V='${{ matrix.versions }}'
+          [ -n "$V" ] || V=$(/usr/local/bin/node --version | tr -d v) # the image's own (node:20 moves)
+          SHENTU_LIVE_NODE=$V ./bin/tools.test -test.v -test.count=1 -test.run '^TestNodeLive$'
+      - name: hostfacts fixture
+        run: |
+          ./bin/hostfacts -record fixture > /dev/null
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: hostfacts-fixture-${{ matrix.name }}-nodejs
+          path: fixture/
+          retention-days: 3
+
+  # Red Hat Enterprise Linux 8 and 9 (UBI, Red Hat's freely redistributable
+  # images): package_vulns against OSV itself, with nodejs from a module
+  # stream, and a hostfacts fixture of each (uploaded for review, not
+  # committed automatically).
+  rhel:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ubi9
+            image: registry.access.redhat.com/ubi9/ubi@sha256:b53a088876cc7b894a4facb45f9e9833bd13f33c017208932ad24d263314c7b9 # ubi9/ubi
+            eco: "Red Hat:enterprise_linux:9::baseos"
+          - name: ubi8
+            image: registry.access.redhat.com/ubi8/ubi@sha256:97884199d05727fd9d36ce51885a80a2f96a4184b45045be9f44d244b90af1d9 # ubi8/ubi
+            eco: "Red Hat:enterprise_linux:8::baseos"
+    container:
+      image: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: nodejs from a module stream (UBI's repositories)
+        run: |
+          dnf module enable -y -q nodejs:20 > /dev/null
+          dnf install -y -q nodejs > /dev/null
+          rpm -q --qf '%{NAME} %{VERSION}-%{RELEASE} %{MODULARITYLABEL}\n' nodejs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: package_vulns against OSV
+        run: |
+          chmod +x bin/tools.test bin/hostfacts
+          SHENTU_LIVE_OSV=1 ./bin/tools.test -test.v -test.count=1 -test.run '^TestPackageVulnsLiveRHEL$'
+      - name: hostfacts fixture and the feed
+        run: |
+          ./bin/hostfacts -record fixture > /dev/null
+          ./bin/hostfacts -replay fixture > replayed.json
+          grep -qF '"${{ matrix.eco }}"' replayed.json || { echo "FAIL: feed is not ${{ matrix.eco }}"; grep -n '"feed"' -A6 replayed.json; exit 1; }
+          grep -q '"module": "nodejs:20"' replayed.json || { echo "FAIL: nodejs's module stream not recorded"; exit 1; }
+          if grep -n '"modules_unread"' replayed.json; then echo "FAIL: module streams not read"; exit 1; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: hostfacts-fixture-${{ matrix.name }}
+          path: |
+            fixture/
+            replayed.json
+          retention-days: 1
+
+  # openSUSE Leap 15.6's rpm is 4.14.3, without tags newer rpms have (an
+  # unknown one prints nothing and exits 0): the source query read for real.
+  leap:
+    needs: build
+    runs-on: ubuntu-latest
+    container:
+      image: opensuse/leap@sha256:79be7751205ea84559990fb76b1bec71e38d6fad41c70a4f6c921b803b58f421 # opensuse/leap:15.6
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The image's own packages (no zypper: its mirrors time out from runners);
+      # libz1 and others are built from a source of another name.
+      - name: rpm and the image's packages
+        run: |
+          rpm -qf --qf '%{NAME} %{VERSION}\n' /usr/bin/rpm
+          rpm -q --qf '%{NAME} %{SOURCERPM}\n' libz1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: hostfacts reads the source packages
+        run: |
+          chmod +x bin/hostfacts
+          ./bin/hostfacts -record fixture > /dev/null
+          ./bin/hostfacts -replay fixture > replayed.json
+          grep -q '"src_rpm": "zlib"' replayed.json || { echo "FAIL: no source package read"; grep -n '"src_rpm' replayed.json | head; exit 1; }
+          if grep -n '"src_rpm_unread"' replayed.json; then echo "FAIL: source packages not read"; exit 1; fi
 
   distro:
     needs: build
