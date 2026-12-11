@@ -750,8 +750,10 @@ Chinese for the zh-TW pages; keep the two in step.
   said to be one it cannot tell.
 - Recording host facts for tests masks every string of a UUID's shape, so a public file name of that
   shape is masked too.
-- FreeBSD: the bot runs as root under daemon(8), as under launchd on macOS; on Linux systemd runs it
-  as a user of its own (DynamicUser), with its hardening.
+- FreeBSD and OpenBSD: the bot runs as root (daemon(8), rc.d), as on macOS (launchd) and on Linux,
+  where systemd also runs it as root but limits it to reading (`CAP_DAC_READ_SEARCH`,
+  `CAP_SYS_PTRACE`, plus `CAP_NET_ADMIN` for `[bot] interaction` 3 or 4) with `ProtectSystem=strict`.
+  The BSDs have no such limit.
 - FreeBSD: the web servers' configurations are not read: a log written elsewhere is not read, and none
   is verified. newsyslog's rotated `auth.log.0.bz2` is not read. `anchor "shentu"` goes at the end of
   an existing `/etc/pf.conf`: a `pass quick` rule before it lets an address through.
