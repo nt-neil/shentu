@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -248,6 +249,66 @@ func TestPackageVulnsRockySourceOtherVersion(t *testing.T) {
 	}
 	if out["total_vulns"] != 2 || out["packages_checked"] != 2 {
 		t.Errorf("total_vulns %v, packages_checked %v; want 2 (0030 once, 0031) and 2", out["total_vulns"], out["packages_checked"])
+	}
+}
+
+// N-461-4: an advisory only the source at glibc-common's version found is
+// listed under glibc at that version, via glibc-common, with its fixed
+// version above it; not under the installed glibc 60.
+func TestPackageVulnsRockySourceOwnEntry(t *testing.T) {
+	h := rpmHost("rocky", "glibc\t0:2.34-60.el9\tx86_64\nglibc-common\t0:2.34-50.el9\tx86_64\n",
+		"glibc\tx86_64\tglibc-2.34-60.el9.src.rpm\t(none)\nglibc-common\tx86_64\tglibc-2.34-50.el9.src.rpm\t(none)\n")
+	hits := map[string][]string{"glibc@0:2.34-50.el9": {"RLSA-2099:0031"}}
+	out, _ := srcRunHits(t, h, hits)
+	b, _ := json.Marshal(out["affected"])
+	var rows []struct {
+		Package string   `json:"package"`
+		Version string   `json:"version"`
+		IDs     []string `json:"sample_ids"`
+		Via     string   `json:"via"`
+	}
+	json.Unmarshal(b, &rows)
+	if len(rows) != 1 || rows[0].Package != "glibc" || rows[0].Version != "0:2.34-50.el9" || rows[0].Via != "glibc-common" || !slices.Equal(rows[0].IDs, []string{"RLSA-2099:0031"}) {
+		t.Errorf("affected %+v, want glibc 0:2.34-50.el9 via glibc-common with RLSA-2099:0031 only", rows)
+	}
+	// The details: the record's fixed version is above 50, with the version and via said.
+	old := kevURL
+	kevURL = "https://kev.example.test/kev.json"
+	t.Cleanup(func() { kevURL = old })
+	withHost(t, h)
+	var asked []string
+	d, err := PackageVulns(context.Background(), &http.Client{Transport: recOSV{srcOSV{asked: &asked, hits: hits}}}, "glibc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, _ := json.Marshal(d["vulns"])
+	if !strings.Contains(string(db), `"fixed_version":"0:2.34-55.el9"`) || !strings.Contains(string(db), `"version":"0:2.34-50.el9"`) || !strings.Contains(string(db), `"via":"glibc-common"`) {
+		t.Errorf("details %s, want RLSA-2099:0031 fixed in 0:2.34-55.el9, at 0:2.34-50.el9 via glibc-common", db)
+	}
+}
+
+// recOSV is srcOSV with a record for RLSA-2099:0031 (fixed in 2.34-55).
+type recOSV struct{ srcOSV }
+
+func (o recOSV) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.HasSuffix(r.URL.Path, "/vulns/RLSA-2099:0031") {
+		body := `{"id":"RLSA-2099:0031","summary":"made-up","affected":[{"package":{"name":"glibc","ecosystem":"Rocky Linux:9"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"0:2.34-55.el9"}]}]}]}`
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	}
+	return o.srcOSV.RoundTrip(r)
+}
+
+// S-461-4: the sources not looked up are named up to 20, the rest counted.
+func TestPackageVulnsRockySourceUnsureCap(t *testing.T) {
+	var list, src strings.Builder
+	for i := range 25 {
+		fmt.Fprintf(&list, "sub%02d\t0:1.0-1.el9\tx86_64\n", i)
+		fmt.Fprintf(&src, "sub%02d\tx86_64\tsrc%02d-2.0-1.el9.src.rpm\t(none)\n", i, i)
+	}
+	out, _ := srcRunHits(t, rpmHost("rocky", list.String(), src.String()), nil)
+	p, _ := out["partial"].(string)
+	if !strings.Contains(p, "src19-2.0-1.el9, and 5 more") || strings.Contains(p, "src20-") {
+		t.Errorf("partial %q, want 20 named and 5 more", p)
 	}
 }
 
