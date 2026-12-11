@@ -7,3 +7,7 @@
 0033354a054d3c395363e7b59175f47aa22a6a79:hostenv/testdata/linux/ubuntu2004-root/manifest.json:generic-api-key:1859
 0033354a054d3c395363e7b59175f47aa22a6a79:hostenv/testdata/linux/ubuntu2004-root/manifest.json:generic-api-key:1910
 0033354a054d3c395363e7b59175f47aa22a6a79:.gitleaksignore:generic-api-key:1
+# Commit 903a4ca8: the same kind of dpkg info file name in the fixtures
+# recorded with Debian's signed boot packages; no secret.
+903a4ca80f0baf0c1724d0ab258dbe5991fa4863:hostenv/testdata/linux/debian12-signed-root/manifest.json:generic-api-key:1505
+903a4ca80f0baf0c1724d0ab258dbe5991fa4863:hostenv/testdata/linux/debian13-signed-root/manifest.json:generic-api-key:1447
