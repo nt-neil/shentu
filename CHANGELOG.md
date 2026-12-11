@@ -17,6 +17,26 @@ Chinese for the zh-TW pages; keep the two in step.
   reference) in a function that declares it, a closure capturing it by reference (`use (&$db)`), a
   `foreach` target. A local or class property of the same
   name is not the global.
+- Red Hat Enterprise Linux 8 and 9: `package_vulns` checks the installed packages against Red Hat's
+  advisories in OSV (BaseOS, AppStream and CodeReady Builder; each package is looked up in all
+  three). A package from a module stream (nodejs:18) is reported only its own stream's advisories,
+  and one not from a module only the advisories not of a module: OSV lists a stream's advisory for
+  every older version of the package, whatever its stream. An advisory whose stream could not be
+  told is kept and said (partial). Before, RHEL's packages were not checked ("cannot tell"). RHEL 7
+  and 10, CentOS and Oracle Linux are still not checked.
+- Windows: when CISA lists CVE-2026-142748 (ASP.NET on the .NET Framework under IIS) as actively
+  exploited, as it has since 2026-12-09, the patrol's finding for a server lacking its fix says so
+  (it said only that exploit code is public), and `msrc_vulns`'s `role_cves` entry has
+  `actively_exploited` (and `known_ransomware`). Before, the KEV check read only the operating
+  system's missing fixes, which never include a .NET Framework one.
+- Debian: `package_vulns` checks the kernel. Its image (`linux-image-amd64`) is built from the source
+  package `linux-signed-amd64`, while Debian's advisories in OSV name the source `linux`: the kernel
+  matched nothing, and nothing said so. It is now looked up as `linux` at the image's own version
+  (6.1.194-1, which is `linux`'s; the signing package's is 6.1.194+1), as recorded on Debian 12
+  and 13 with the kernel installed. Other signed packages whose advisories name their unsigned source
+  (`grub-efi-amd64-signed`, `shim-signed`) are named in `partial`. The KEV check's cap of 300 now
+  counts only the advisories whose CVEs have to be looked up: the kernel's hundreds of
+  `DEBIAN-CVE-…` name theirs and are all checked.
 - Rocky Linux, openSUSE and SUSE: `package_vulns` also looks each package up by its source package's
   name (rpm's `SOURCERPM`), as these distributions' advisories in OSV name only that. Before, a
   package installed without the one of its source's name (`glibc-common` or `openssl-libs` without

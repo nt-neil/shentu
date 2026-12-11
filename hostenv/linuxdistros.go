@@ -99,6 +99,18 @@ func PatchFeedFor(osr map[string]string) PatchFeed {
 		return PatchFeed{Kind: "osv", Ecosystems: []string{OSVEcosystem(osr)}, Upgrade: "dnf upgrade --security", VersionFmt: "evr"}
 	case "alpine":
 		return PatchFeed{Kind: "osv", Ecosystems: []string{OSVEcosystem(osr)}, Upgrade: "apk upgrade", VersionFmt: "evr"}
+	case "rhel":
+		// OSV has Red Hat's advisories by repository: a package is asked in
+		// each and the answers joined (which repository it came from is not
+		// read). Not RHEL 7 (extended support) or 10, nor EUS's streams.
+		if major != "8" && major != "9" {
+			return PatchFeed{}
+		}
+		var ecos []string
+		for _, r := range []string{"baseos", "appstream", "crb"} {
+			ecos = append(ecos, "Red Hat:enterprise_linux:"+major+"::"+r)
+		}
+		return PatchFeed{Kind: "osv", Ecosystems: ecos, Upgrade: "dnf upgrade --security", VersionFmt: "evr"}
 	case "opensuse-leap":
 		return PatchFeed{Kind: "osv", Ecosystems: []string{"openSUSE:Leap " + ver}, Upgrade: "zypper patch --category security", VersionFmt: "vr"}
 	case "opensuse-tumbleweed", "opensuse-slowroll":

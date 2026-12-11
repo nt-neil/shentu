@@ -110,6 +110,7 @@ agent, the folder, and whether it runs at load or is kept alive), `cron` (also p
 |---|---|---|---|---|
 | debian, ubuntu | `osv` | `Debian:12`, `Ubuntu:24.04:LTS` | `evr` | `apt-get update && apt-get upgrade` |
 | rocky, almalinux | `osv` | `Rocky Linux:9`, `AlmaLinux:9` | `evr` | `dnf upgrade --security` |
+| rhel (8, 9) | `osv` | `Red Hat:enterprise_linux:9::baseos`, `::appstream`, `::crb`: every package is asked in each and the answers joined | `evr` | `dnf upgrade --security` |
 | alpine | `osv` | `Alpine:v3.22` | `evr` | `apk upgrade` |
 | opensuse-leap | `osv` | `openSUSE:Leap 15.6` | `vr` | `zypper patch --category security` |
 | opensuse-tumbleweed, opensuse-slowroll | `osv` | `openSUSE:Tumbleweed` | `vr` | `zypper dup` |
@@ -122,9 +123,12 @@ agent, the folder, and whether it runs at load or is kept alive), `cron` (also p
 `version_fmt` `vr` means OSV spells rpm versions without a `0:` epoch. `alas` is matched against
 the release's public `updateinfo.xml` (cdn.amazonlinux.com), streamed. An unknown distribution has
 no `feed`; neither has Amazon Linux 1 (2018.03), past its end of life, so `package_vulns` answers
-cannot tell. RHEL itself, CentOS and Oracle Linux (`rhel`, `centos`, `ol`) have no feed yet either:
+cannot tell. RHEL 7 and 10, CentOS and Oracle Linux (`rhel`, `centos`, `ol`) have no feed yet either:
 `package_vulns` answers "cannot tell: … has no security data source here, so its packages are not
-checked (Rocky Linux and AlmaLinux are)", never that nothing was found.
+checked (Red Hat Enterprise Linux 8 and 9, Rocky Linux and AlmaLinux are)", never that nothing was
+found. On RHEL, a package's module stream (rpm's `MODULARITYLABEL`, `module` in `items`) decides
+which advisories are its: OSV lists a module's advisory (nodejs:22) for every older nodejs, so one
+of another stream, or of a module for a package not from one, is dropped by its OSV record.
 
 On Windows, `firewall.profiles` maps `Domain`, `Private` and `Public` to whether that profile is
 on, and `extra.active_profiles` lists the profiles in force now, comma-separated.

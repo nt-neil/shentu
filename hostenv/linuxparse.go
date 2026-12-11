@@ -227,6 +227,44 @@ func ParseDpkgQueryStates(b []byte) (pkgs []Package, other, half []string) {
 // package list's (RpmQueryFormat) recordings stay as they are.
 const RpmSourceFormat = "%{NAME}\t%{ARCH}\t%{SOURCERPM}\n"
 
+// RpmModuleFormat: each package's module stream, for Red Hat's advisories
+// (one of a stream is not another's). Asked on RHEL only: rpm before 4.15
+// has no MODULARITYLABEL (RHEL 8's 4.14.3 has it, SUSE's 4.14.3 not).
+const RpmModuleFormat = "%{NAME}\t%{ARCH}\t%{MODULARITYLABEL}\n"
+
+// ParseRpmModules is name<TAB>arch to the module stream (name:stream) of
+// the packages from a module, from RpmModuleFormat's output. bad names the
+// packages whose label is neither "(none)" nor name:stream:version:context.
+func ParseRpmModules(b []byte) (out map[string]string, bad []string) {
+	out = map[string]string{}
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Split(l, "\t")
+		if len(f) != 3 || f[0] == "" || f[2] == "(none)" || f[2] == "" {
+			continue
+		}
+		m := strings.Split(f[2], ":")
+		if len(m) != 4 || m[0] == "" || m[1] == "" {
+			bad = append(bad, f[0])
+			continue
+		}
+		out[f[0]+"\t"+f[1]] = m[0] + ":" + m[1]
+	}
+	return out, bad
+}
+
+// RpmQFFailed says why an `rpm -qa --qf` answer that exited 0 is not one
+// ("" when it is): rpm 4.14 prints "incorrect format" on stderr for a tag
+// it does not know, nothing on stdout, and exits 0.
+func RpmQFFailed(res CmdResult) string {
+	if strings.Contains(res.Stderr, "incorrect format") {
+		return "rpm: " + firstLine(res.Stderr)
+	}
+	if strings.TrimSpace(string(res.Stdout)) == "" {
+		return "rpm printed nothing"
+	}
+	return ""
+}
+
 // RpmSource is a package's source rpm: its name and version-release (from
 // the file name; the epoch is not in it, and is the package's own).
 type RpmSource struct{ Src, SrcVR string }

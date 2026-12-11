@@ -28,12 +28,17 @@ var (
 	rpmArgv  = []string{"/usr/bin/rpm", "-qa", "--qf", RpmQueryFormat}
 	// rpmSourceArgv reads each package's source rpm (RpmSourceFormat).
 	rpmSourceArgv = []string{"/usr/bin/rpm", "-qa", "--qf", RpmSourceFormat}
+	// rpmModuleArgv reads each package's module stream (RpmModuleFormat; RHEL).
+	rpmModuleArgv = []string{"/usr/bin/rpm", "-qa", "--qf", RpmModuleFormat}
 )
 
-func init() { registerBig(rpmSourceArgv, 16<<20, MaxTimeout) }
+func init() {
+	registerBig(rpmSourceArgv, 16<<20, MaxTimeout)
+	registerBig(rpmModuleArgv, 16<<20, MaxTimeout)
+}
 
 func (LinuxCollector) Allowlist() [][]string {
-	l := append([][]string{dpkgArgv, rpmArgv, rpmSourceArgv, rpmVendorArgv, rpmQalArgv, nftListArgv, iptablesArgv, iptablesSbin, journalArgv, journalBinArgv, journalSockArgv, journalSockBinArgv, journalSSHDArgv, journalSSHDBinArgv, journalSSHDSockArgv, journalSSHDSockBinArgv}, append(journalUnitArgvs(), sshJournalArgvs()...)...)
+	l := append([][]string{dpkgArgv, rpmArgv, rpmSourceArgv, rpmModuleArgv, rpmVendorArgv, rpmQalArgv, nftListArgv, iptablesArgv, iptablesSbin, journalArgv, journalBinArgv, journalSockArgv, journalSockBinArgv, journalSSHDArgv, journalSSHDBinArgv, journalSSHDSockArgv, journalSSHDSockBinArgv}, append(journalUnitArgvs(), sshJournalArgvs()...)...)
 	return append(l, webPackageArgvs()...)
 }
 
@@ -270,8 +275,14 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 	case "rhel", "suse":
 		set.Manager = "rpm"
 		if res, err = RunUnmasked(ctx, src, rpmArgv); err == nil && res.ExitCode == 0 {
+			if why := RpmQFFailed(res); why != "" {
+				return Unknown[PackageSet](ReasonCommandFailed, MaskSecrets(why)), nil
+			}
 			items = ParseRpmQA(res.Stdout)
 			set.SrcRPMUnread = rpmSources(ctx, src, items)
+			if osr["ID"] == "rhel" {
+				set.ModulesUnread = rpmModules(ctx, src, items)
+			}
 		}
 	case "alpine":
 		set.Manager = "apk"
@@ -301,7 +312,7 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 	for i := range items {
 		p := &items[i]
 		p.Name, p.Source, p.SrcRPM, p.Version, p.Arch = MaskSecrets(p.Name), MaskSecrets(p.Source), MaskSecrets(p.SrcRPM), MaskSecrets(p.Version), MaskSecrets(p.Arch)
-		p.SrcRPMVR = MaskSecrets(p.SrcRPMVR)
+		p.SrcRPMVR, p.Module = MaskSecrets(p.SrcRPMVR), MaskSecrets(p.Module)
 		p.Origin = MaskSecrets(p.Origin)
 	}
 	for i := range set.NotChecked {
@@ -339,6 +350,8 @@ func rpmSources(ctx context.Context, src Source, items []Package) string {
 		return "rpm: " + MaskSecrets(err.Error())
 	case res.ExitCode != 0:
 		return fmt.Sprintf("rpm exit %d: %s", res.ExitCode, MaskSecrets(firstLine(res.Stderr)))
+	case RpmQFFailed(res) != "":
+		return MaskSecrets(RpmQFFailed(res))
 	}
 	srcs, bad := ParseRpmSources(res.Stdout)
 	for i := range items {
@@ -354,6 +367,32 @@ func rpmSources(ctx context.Context, src Source, items []Package) string {
 			listed, more = listed[:maxHalfListed], fmt.Sprintf(", and %d more", len(bad)-maxHalfListed)
 		}
 		return MaskSecrets(fmt.Sprintf("the source rpm of %d package(s) is not name-version-release.src.rpm: %s%s", len(bad), strings.Join(listed, ", "), more))
+	}
+	return ""
+}
+
+// rpmModules sets each item's Module (RHEL), and says why some or none
+// were read ("" when all were).
+func rpmModules(ctx context.Context, src Source, items []Package) string {
+	res, err := RunUnmasked(ctx, src, rpmModuleArgv)
+	switch {
+	case err != nil:
+		return "rpm: " + MaskSecrets(err.Error())
+	case res.ExitCode != 0:
+		return fmt.Sprintf("rpm exit %d: %s", res.ExitCode, MaskSecrets(firstLine(res.Stderr)))
+	case RpmQFFailed(res) != "":
+		return MaskSecrets(RpmQFFailed(res))
+	}
+	mods, bad := ParseRpmModules(res.Stdout)
+	for i := range items {
+		items[i].Module = mods[items[i].Name+"\t"+items[i].Arch]
+	}
+	if len(bad) > 0 {
+		listed, more := bad, ""
+		if len(listed) > maxHalfListed {
+			listed, more = listed[:maxHalfListed], fmt.Sprintf(", and %d more", len(bad)-maxHalfListed)
+		}
+		return MaskSecrets(fmt.Sprintf("the module label of %d package(s) is not name:stream:version:context: %s%s", len(bad), strings.Join(listed, ", "), more))
 	}
 	return ""
 }

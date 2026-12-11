@@ -1,0 +1,1591 @@
+{
+  "schema": "hostfacts/1",
+  "collected_at": "2026-12-10T23:13:48.031761249Z",
+  "collector": {
+    "name": "linux",
+    "version": "0.1.0"
+  },
+  "platform": {
+    "status": "ok",
+    "value": {
+      "os": "linux",
+      "family": "rhel",
+      "distro": "rhel",
+      "version": "8.10",
+      "pretty_name": "Red Hat Enterprise Linux 8.10 (Ootpa)",
+      "kernel": "7.0.0-1020-azure",
+      "arch": "amd64",
+      "in_container": true
+    }
+  },
+  "privilege": {
+    "status": "ok",
+    "value": {
+      "elevated": true
+    }
+  },
+  "resources": {
+    "status": "ok",
+    "value": {
+      "mem_total_bytes": 16759431168,
+      "mem_available_bytes": 15668703232,
+      "load1": 0.98
+    }
+  },
+  "packages": {
+    "status": "ok",
+    "value": {
+      "manager": "rpm",
+      "feed": {
+        "kind": "osv",
+        "ecosystems": [
+          "Red Hat:enterprise_linux:8::baseos",
+          "Red Hat:enterprise_linux:8::appstream",
+          "Red Hat:enterprise_linux:8::crb"
+        ],
+        "upgrade": "dnf upgrade --security",
+        "version_fmt": "evr"
+      },
+      "items": [
+        {
+          "name": "gpg-pubkey",
+          "version": "0:fd431d51-4ae0493b",
+          "arch": "(none)"
+        },
+        {
+          "name": "libgcc",
+          "src_rpm": "gcc",
+          "src_rpm_vr": "8.5.0-31.el8_10",
+          "version": "0:8.5.0-31.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "filesystem",
+          "src_rpm_vr": "3.8-6.el8",
+          "version": "0:3.8-6.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-setuptools-wheel",
+          "src_rpm": "python-setuptools",
+          "src_rpm_vr": "39.2.0-9.el8_10",
+          "version": "0:39.2.0-9.el8_10",
+          "arch": "noarch"
+        },
+        {
+          "name": "basesystem",
+          "src_rpm_vr": "11-5.el8",
+          "version": "0:11-5.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "publicsuffix-list-dafsa",
+          "src_rpm": "publicsuffix-list",
+          "src_rpm_vr": "20180723-1.el8",
+          "version": "0:20180723-1.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "pcre2",
+          "src_rpm_vr": "10.32-4.el8_10",
+          "version": "0:10.32-4.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "ncurses-libs",
+          "src_rpm": "ncurses",
+          "src_rpm_vr": "6.1-10.20180224.el8",
+          "version": "0:6.1-10.20180224.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "glibc-common",
+          "src_rpm": "glibc",
+          "src_rpm_vr": "2.28-251.el8_10.55",
+          "version": "0:2.28-251.el8_10.55",
+          "arch": "x86_64"
+        },
+        {
+          "name": "bash",
+          "src_rpm_vr": "4.4.20-6.el8_10",
+          "version": "0:4.4.20-6.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "zlib",
+          "src_rpm_vr": "1.2.11-25.el8",
+          "version": "0:1.2.11-25.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "bzip2-libs",
+          "src_rpm": "bzip2",
+          "src_rpm_vr": "1.0.6-28.el8_10",
+          "version": "0:1.0.6-28.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libgpg-error",
+          "src_rpm_vr": "1.31-1.el8",
+          "version": "0:1.31-1.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "info",
+          "src_rpm": "texinfo",
+          "src_rpm_vr": "6.5-7.el8",
+          "version": "0:6.5-7.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libzstd",
+          "src_rpm": "zstd",
+          "src_rpm_vr": "1.4.4-1.el8",
+          "version": "0:1.4.4-1.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "popt",
+          "src_rpm_vr": "1.18-1.el8",
+          "version": "0:1.18-1.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libxml2",
+          "src_rpm_vr": "2.9.7-21.el8_10.10",
+          "version": "0:2.9.7-21.el8_10.10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "json-c",
+          "src_rpm_vr": "0.13.1-3.el8",
+          "version": "0:0.13.1-3.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libffi",
+          "src_rpm_vr": "3.1-24.el8",
+          "version": "0:3.1-24.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "readline",
+          "src_rpm_vr": "7.0-10.el8",
+          "version": "0:7.0-10.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gmp",
+          "src_rpm_vr": "6.1.2-11.el8",
+          "version": "1:6.1.2-11.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libstdc++",
+          "src_rpm": "gcc",
+          "src_rpm_vr": "8.5.0-31.el8_10",
+          "version": "0:8.5.0-31.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "p11-kit",
+          "src_rpm_vr": "0.23.22-2.el8",
+          "version": "0:0.23.22-2.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libunistring",
+          "src_rpm_vr": "0.9.9-3.el8",
+          "version": "0:0.9.9-3.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libgcrypt",
+          "src_rpm_vr": "1.8.5-8.el8_10",
+          "version": "0:1.8.5-8.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "dmidecode",
+          "src_rpm_vr": "3.5-1.el8",
+          "version": "1:3.5-1.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "audit-libs",
+          "src_rpm": "audit",
+          "src_rpm_vr": "3.1.2-1.el8_10.1",
+          "version": "0:3.1.2-1.el8_10.1",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libassuan",
+          "src_rpm_vr": "2.5.1-3.el8",
+          "version": "0:2.5.1-3.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "keyutils-libs",
+          "src_rpm": "keyutils",
+          "src_rpm_vr": "1.5.10-9.el8",
+          "version": "0:1.5.10-9.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "coreutils-single",
+          "src_rpm": "coreutils",
+          "src_rpm_vr": "8.30-21.el8_10",
+          "version": "0:8.30-21.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libmount",
+          "src_rpm": "util-linux",
+          "src_rpm_vr": "2.32.1-50.el8_10",
+          "version": "0:2.32.1-50.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "p11-kit-trust",
+          "src_rpm": "p11-kit",
+          "src_rpm_vr": "0.23.22-2.el8",
+          "version": "0:0.23.22-2.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "grep",
+          "src_rpm_vr": "3.1-6.el8",
+          "version": "0:3.1-6.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "dbus-libs",
+          "src_rpm": "dbus",
+          "src_rpm_vr": "1.12.8-28.el8_10",
+          "version": "1:1.12.8-28.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "dbus-tools",
+          "src_rpm": "dbus",
+          "src_rpm_vr": "1.12.8-28.el8_10",
+          "version": "1:1.12.8-28.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libfdisk",
+          "src_rpm": "util-linux",
+          "src_rpm_vr": "2.32.1-50.el8_10",
+          "version": "0:2.32.1-50.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "cracklib",
+          "src_rpm_vr": "2.9.6-15.el8",
+          "version": "0:2.9.6-15.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "which",
+          "src_rpm_vr": "2.21-21.el8_10",
+          "version": "0:2.21-21.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libsemanage",
+          "src_rpm_vr": "2.9-12.el8_10",
+          "version": "0:2.9-12.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libutempter",
+          "src_rpm_vr": "1.1.6-14.el8",
+          "version": "0:1.1.6-14.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "mpfr",
+          "src_rpm_vr": "3.1.6-1.el8",
+          "version": "0:3.1.6-1.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libcomps",
+          "src_rpm_vr": "0.1.18-1.el8",
+          "version": "0:0.1.18-1.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "acl",
+          "src_rpm_vr": "2.4.0-1.el8_10",
+          "version": "0:2.4.0-1.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libnghttp2",
+          "src_rpm": "nghttp2",
+          "src_rpm_vr": "1.33.0-6.el8_10.3",
+          "version": "0:1.33.0-6.el8_10.3",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libseccomp",
+          "src_rpm_vr": "2.5.2-1.el8",
+          "version": "0:2.5.2-1.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gawk",
+          "src_rpm_vr": "4.2.1-5.el8_10",
+          "version": "0:4.2.1-5.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libnsl2",
+          "src_rpm_vr": "1.2.0-2.20180605git4a062cf.el8",
+          "version": "0:1.2.0-2.20180605git4a062cf.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "krb5-libs",
+          "src_rpm": "krb5",
+          "src_rpm_vr": "1.18.2-34.el8_10.1",
+          "version": "0:1.18.2-34.el8_10.1",
+          "arch": "x86_64"
+        },
+        {
+          "name": "crypto-policies",
+          "src_rpm_vr": "20230731-1.git3177e06.el8",
+          "version": "0:20230731-1.git3177e06.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "platform-python-setuptools",
+          "src_rpm": "python-setuptools",
+          "src_rpm_vr": "39.2.0-9.el8_10",
+          "version": "0:39.2.0-9.el8_10",
+          "arch": "noarch"
+        },
+        {
+          "name": "python3-libs",
+          "src_rpm": "python3",
+          "src_rpm_vr": "3.6.8-82.el8_10",
+          "version": "0:3.6.8-82.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libpwquality",
+          "src_rpm_vr": "1.4.4-6.el8",
+          "version": "0:1.4.4-6.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-six",
+          "src_rpm": "python-six",
+          "src_rpm_vr": "1.11.0-8.el8",
+          "version": "0:1.11.0-8.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "python3-dateutil",
+          "src_rpm": "python-dateutil",
+          "src_rpm_vr": "2.6.1-6.el8",
+          "version": "1:2.6.1-6.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "glib2",
+          "src_rpm_vr": "2.56.4-179.el8_10",
+          "version": "0:2.56.4-179.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "librhsm",
+          "src_rpm_vr": "0.0.3-5.el8",
+          "version": "0:0.0.3-5.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "dbus-glib",
+          "src_rpm_vr": "0.110-2.el8",
+          "version": "0:0.110-2.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gobject-introspection",
+          "src_rpm_vr": "1.56.1-3.el8_10",
+          "version": "0:1.56.1-3.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "virt-what",
+          "src_rpm_vr": "1.25-4.el8",
+          "version": "0:1.25-4.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "openldap",
+          "src_rpm_vr": "2.4.46-21.el8_10",
+          "version": "0:2.4.46-21.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "passwd",
+          "src_rpm_vr": "0.80-4.el8",
+          "version": "0:0.80-4.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libdb-utils",
+          "src_rpm": "libdb",
+          "src_rpm_vr": "5.3.28-42.el8_4",
+          "version": "0:5.3.28-42.el8_4",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-libcomps",
+          "src_rpm": "libcomps",
+          "src_rpm_vr": "0.1.18-1.el8",
+          "version": "0:0.1.18-1.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-chardet",
+          "src_rpm": "python-chardet",
+          "src_rpm_vr": "3.0.4-7.el8",
+          "version": "0:3.0.4-7.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "python3-idna",
+          "src_rpm": "python-idna",
+          "src_rpm_vr": "2.5-8.el8_10",
+          "version": "0:2.5-8.el8_10",
+          "arch": "noarch"
+        },
+        {
+          "name": "python3-pysocks",
+          "src_rpm": "python-pysocks",
+          "src_rpm_vr": "1.6.8-3.el8",
+          "version": "0:1.6.8-3.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "python3-requests",
+          "src_rpm": "python-requests",
+          "src_rpm_vr": "2.20.0-6.el8_10",
+          "version": "0:2.20.0-6.el8_10",
+          "arch": "noarch"
+        },
+        {
+          "name": "python3-syspurpose",
+          "src_rpm": "subscription-manager",
+          "src_rpm_vr": "1.28.44-1.el8_10",
+          "version": "0:1.28.44-1.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "device-mapper",
+          "src_rpm": "lvm2",
+          "src_rpm_vr": "2.03.14-15.el8_10.3",
+          "version": "8:1.02.181-15.el8_10.3",
+          "arch": "x86_64"
+        },
+        {
+          "name": "cryptsetup-libs",
+          "src_rpm": "cryptsetup",
+          "src_rpm_vr": "2.3.7-7.el8",
+          "version": "0:2.3.7-7.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "elfutils-libs",
+          "src_rpm": "elfutils",
+          "src_rpm_vr": "0.190-2.el8",
+          "version": "0:0.190-2.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "dbus-daemon",
+          "src_rpm": "dbus",
+          "src_rpm_vr": "1.12.8-28.el8_10",
+          "version": "1:1.12.8-28.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "systemd",
+          "src_rpm_vr": "239-82.el8_10.21",
+          "version": "0:239-82.el8_10.21",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libarchive",
+          "src_rpm_vr": "3.3.3-7.el8_10",
+          "version": "0:3.3.3-7.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "ima-evm-utils",
+          "src_rpm_vr": "1.3.2-12.el8",
+          "version": "0:1.3.2-12.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "npth",
+          "src_rpm_vr": "1.5-4.el8",
+          "version": "0:1.5-4.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gpgme",
+          "src_rpm_vr": "1.13.1-12.el8",
+          "version": "0:1.13.1-12.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libssh-config",
+          "src_rpm": "libssh",
+          "src_rpm_vr": "0.9.6-17.el8_10",
+          "version": "0:0.9.6-17.el8_10",
+          "arch": "noarch"
+        },
+        {
+          "name": "libcurl",
+          "src_rpm": "curl",
+          "src_rpm_vr": "7.61.1-34.el8_10.21",
+          "version": "0:7.61.1-34.el8_10.21",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-librepo",
+          "src_rpm": "librepo",
+          "src_rpm_vr": "1.14.2-5.el8",
+          "version": "0:1.14.2-5.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "rpm",
+          "src_rpm_vr": "4.14.3-34.el8_10",
+          "version": "0:4.14.3-34.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libmodulemd",
+          "src_rpm_vr": "2.13.0-2.el8_10",
+          "version": "0:2.13.0-2.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libdnf",
+          "src_rpm_vr": "0.63.0-21.el8_10",
+          "version": "0:0.63.0-21.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-hawkey",
+          "src_rpm": "libdnf",
+          "src_rpm_vr": "0.63.0-21.el8_10",
+          "version": "0:0.63.0-21.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-rpm",
+          "src_rpm": "rpm",
+          "src_rpm_vr": "4.14.3-34.el8_10",
+          "version": "0:4.14.3-34.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libreport-filesystem",
+          "src_rpm": "libreport",
+          "src_rpm_vr": "2.9.5-15.el8",
+          "version": "0:2.9.5-15.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-dnf",
+          "src_rpm": "dnf",
+          "src_rpm_vr": "4.7.0-21.el8_10",
+          "version": "0:4.7.0-21.el8_10",
+          "arch": "noarch"
+        },
+        {
+          "name": "python3-dnf-plugins-core",
+          "src_rpm": "dnf-plugins-core",
+          "src_rpm_vr": "4.0.21-25.el8",
+          "version": "0:4.0.21-25.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "subscription-manager",
+          "src_rpm_vr": "1.28.44-1.el8_10",
+          "version": "0:1.28.44-1.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gdb-gdbserver",
+          "src_rpm": "gdb",
+          "src_rpm_vr": "8.2-20.1.el8_10",
+          "version": "0:8.2-20.1.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "tar",
+          "src_rpm_vr": "1.30-13.el8_10",
+          "version": "2:1.30-13.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "rootfiles",
+          "src_rpm_vr": "8.1-22.el8",
+          "version": "0:8.1-22.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "nodejs-docs",
+          "src_rpm": "nodejs",
+          "src_rpm_vr": "20.20.2-1.module+el8.10.0+24197+1602b452",
+          "module": "nodejs:20",
+          "version": "1:20.20.2-1.module+el8.10.0+24197+1602b452",
+          "arch": "noarch"
+        },
+        {
+          "name": "nodejs-full-i18n",
+          "src_rpm": "nodejs",
+          "src_rpm_vr": "20.20.2-1.module+el8.10.0+24197+1602b452",
+          "module": "nodejs:20",
+          "version": "1:20.20.2-1.module+el8.10.0+24197+1602b452",
+          "arch": "x86_64"
+        },
+        {
+          "name": "nodejs",
+          "src_rpm_vr": "20.20.2-1.module+el8.10.0+24197+1602b452",
+          "module": "nodejs:20",
+          "version": "1:20.20.2-1.module+el8.10.0+24197+1602b452",
+          "arch": "x86_64"
+        },
+        {
+          "name": "redhat-release",
+          "src_rpm_vr": "8.10-0.3.el8",
+          "version": "0:8.10-0.3.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gpg-pubkey",
+          "version": "0:d4082792-5b32db75",
+          "arch": "(none)"
+        },
+        {
+          "name": "setup",
+          "src_rpm_vr": "2.12.2-9.el8",
+          "version": "0:2.12.2-9.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "tzdata",
+          "src_rpm_vr": "2026f-1.el8_10",
+          "version": "0:2026f-1.el8_10",
+          "arch": "noarch"
+        },
+        {
+          "name": "python3-pip-wheel",
+          "src_rpm": "python-pip",
+          "src_rpm_vr": "9.0.3-24.el8",
+          "version": "0:9.0.3-24.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "subscription-manager-rhsm-certificates",
+          "src_rpm_vr": "20220623-1.el8",
+          "version": "0:20220623-1.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "ncurses-base",
+          "src_rpm": "ncurses",
+          "src_rpm_vr": "6.1-10.20180224.el8",
+          "version": "0:6.1-10.20180224.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "libselinux",
+          "src_rpm_vr": "2.9-11.el8_10",
+          "version": "0:2.9-11.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "glibc-minimal-langpack",
+          "src_rpm": "glibc",
+          "src_rpm_vr": "2.28-251.el8_10.55",
+          "version": "0:2.28-251.el8_10.55",
+          "arch": "x86_64"
+        },
+        {
+          "name": "glibc",
+          "src_rpm_vr": "2.28-251.el8_10.55",
+          "version": "0:2.28-251.el8_10.55",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libsepol",
+          "src_rpm_vr": "2.9-3.el8",
+          "version": "0:2.9-3.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "xz-libs",
+          "src_rpm": "xz",
+          "src_rpm_vr": "5.2.4-4.el8_6",
+          "version": "0:5.2.4-4.el8_6",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libacl",
+          "src_rpm": "acl",
+          "src_rpm_vr": "2.4.0-1.el8_10",
+          "version": "0:2.4.0-1.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "sqlite-libs",
+          "src_rpm": "sqlite",
+          "src_rpm_vr": "3.26.0-28.el8_10",
+          "version": "0:3.26.0-28.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libcap",
+          "src_rpm_vr": "2.48-6.el8_10.1",
+          "version": "0:2.48-6.el8_10.1",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libxcrypt",
+          "src_rpm_vr": "4.1.1-6.el8",
+          "version": "0:4.1.1-6.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "elfutils-libelf",
+          "src_rpm": "elfutils",
+          "src_rpm_vr": "0.190-2.el8",
+          "version": "0:0.190-2.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "expat",
+          "src_rpm_vr": "2.5.0-10.el8_10",
+          "version": "0:2.5.0-10.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libcom_err",
+          "src_rpm": "e2fsprogs",
+          "src_rpm_vr": "1.45.6-7.el8_10",
+          "version": "0:1.45.6-7.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libuuid",
+          "src_rpm": "util-linux",
+          "src_rpm_vr": "2.32.1-50.el8_10",
+          "version": "0:2.32.1-50.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "sed",
+          "src_rpm_vr": "4.5-5.el8_10",
+          "version": "0:4.5-5.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libsmartcols",
+          "src_rpm": "util-linux",
+          "src_rpm_vr": "2.32.1-50.el8_10",
+          "version": "0:2.32.1-50.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "lua-libs",
+          "src_rpm": "lua",
+          "src_rpm_vr": "5.3.4-12.el8",
+          "version": "0:5.3.4-12.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "chkconfig",
+          "src_rpm_vr": "1.19.2-1.el8",
+          "version": "0:1.19.2-1.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libidn2",
+          "src_rpm_vr": "2.2.0-1.el8",
+          "version": "0:2.2.0-1.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "file-libs",
+          "src_rpm": "file",
+          "src_rpm_vr": "5.33-27.el8_10",
+          "version": "0:5.33-27.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libcap-ng",
+          "src_rpm_vr": "0.7.11-1.el8",
+          "version": "0:0.7.11-1.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "lz4-libs",
+          "src_rpm": "lz4",
+          "src_rpm_vr": "1.8.3-5.el8_10",
+          "version": "0:1.8.3-5.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gdbm-libs",
+          "src_rpm": "gdbm",
+          "src_rpm_vr": "1.18-2.el8",
+          "version": "1:1.18-2.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libattr",
+          "src_rpm": "attr",
+          "src_rpm_vr": "2.6.0-1.el8_10",
+          "version": "0:2.6.0-1.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libblkid",
+          "src_rpm": "util-linux",
+          "src_rpm_vr": "2.32.1-50.el8_10",
+          "version": "0:2.32.1-50.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libtasn1",
+          "src_rpm_vr": "4.13-6.el8_10",
+          "version": "0:4.13-6.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "pcre",
+          "src_rpm_vr": "8.42-6.el8",
+          "version": "0:8.42-6.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "systemd-libs",
+          "src_rpm": "systemd",
+          "src_rpm_vr": "239-82.el8_10.21",
+          "version": "0:239-82.el8_10.21",
+          "arch": "x86_64"
+        },
+        {
+          "name": "ca-certificates",
+          "src_rpm_vr": "2026.2.92_v9.0.319-81.3.el8_10",
+          "version": "0:2026.2.92_v9.0.319-81.3.el8_10",
+          "arch": "noarch"
+        },
+        {
+          "name": "libusbx",
+          "src_rpm_vr": "1.0.30-1.el8_10",
+          "version": "0:1.0.30-1.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gzip",
+          "src_rpm_vr": "1.9-15.el8_10",
+          "version": "0:1.9-15.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "cracklib-dicts",
+          "src_rpm": "cracklib",
+          "src_rpm_vr": "2.9.6-15.el8",
+          "version": "0:2.9.6-15.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gdbm",
+          "src_rpm_vr": "1.18-2.el8",
+          "version": "1:1.18-2.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "shadow-utils",
+          "src_rpm_vr": "4.6-23.el8_10",
+          "version": "2:4.6-23.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libpsl",
+          "src_rpm_vr": "0.20.2-6.el8",
+          "version": "0:0.20.2-6.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "nettle",
+          "src_rpm_vr": "3.4.1-7.el8",
+          "version": "0:3.4.1-7.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libksba",
+          "src_rpm_vr": "1.3.5-9.el8_7",
+          "version": "0:1.3.5-9.el8_7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "brotli",
+          "src_rpm_vr": "1.0.6-5.el8_10",
+          "version": "0:1.0.6-5.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libnl3",
+          "src_rpm_vr": "3.7.0-1.el8",
+          "version": "0:3.7.0-1.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libsigsegv",
+          "src_rpm_vr": "2.11-5.el8",
+          "version": "0:2.11-5.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libverto",
+          "src_rpm_vr": "0.3.2-2.el8",
+          "version": "0:0.3.2-2.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libtirpc",
+          "src_rpm_vr": "1.1.4-12.el8_10",
+          "version": "0:1.1.4-12.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "openssl-libs",
+          "src_rpm": "openssl",
+          "src_rpm_vr": "1.1.1k-19.el8_10",
+          "version": "1:1.1.1k-19.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "crypto-policies-scripts",
+          "src_rpm": "crypto-policies",
+          "src_rpm_vr": "20230731-1.git3177e06.el8",
+          "version": "0:20230731-1.git3177e06.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "platform-python",
+          "src_rpm": "python3",
+          "src_rpm_vr": "3.6.8-82.el8_10",
+          "version": "0:3.6.8-82.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libdb",
+          "src_rpm_vr": "5.3.28-42.el8_4",
+          "version": "0:5.3.28-42.el8_4",
+          "arch": "x86_64"
+        },
+        {
+          "name": "pam",
+          "src_rpm_vr": "1.3.1-40.el8_10",
+          "version": "0:1.3.1-40.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "util-linux",
+          "src_rpm_vr": "2.32.1-50.el8_10",
+          "version": "0:2.32.1-50.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gnutls",
+          "src_rpm_vr": "3.6.16-8.el8_10.6",
+          "version": "0:3.6.16-8.el8_10.6",
+          "arch": "x86_64"
+        },
+        {
+          "name": "json-glib",
+          "src_rpm_vr": "1.4.4-2.el8_10",
+          "version": "0:1.4.4-2.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-iniparse",
+          "src_rpm": "python-iniparse",
+          "src_rpm_vr": "0.4-31.el8",
+          "version": "0:0.4-31.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "python3-dbus",
+          "src_rpm": "dbus-python",
+          "src_rpm_vr": "1.2.4-15.el8",
+          "version": "0:1.2.4-15.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-gobject-base",
+          "src_rpm": "pygobject3",
+          "src_rpm_vr": "3.28.3-2.el8",
+          "version": "0:3.28.3-2.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "cyrus-sasl-lib",
+          "src_rpm": "cyrus-sasl",
+          "src_rpm_vr": "2.1.27-6.el8_5",
+          "version": "0:2.1.27-6.el8_5",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libuser",
+          "src_rpm_vr": "0.62-26.el8_10",
+          "version": "0:0.62-26.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "usermode",
+          "src_rpm_vr": "1.113-2.el8",
+          "version": "0:1.113-2.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-ethtool",
+          "src_rpm": "python-ethtool",
+          "src_rpm_vr": "0.14-5.el8",
+          "version": "0:0.14-5.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-systemd",
+          "src_rpm": "python-systemd",
+          "src_rpm_vr": "234-8.el8",
+          "version": "0:234-8.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-decorator",
+          "src_rpm": "python-decorator",
+          "src_rpm_vr": "4.2.1-2.el8",
+          "version": "0:4.2.1-2.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "python3-inotify",
+          "src_rpm": "python-inotify",
+          "src_rpm_vr": "0.9.6-13.el8",
+          "version": "0:0.9.6-13.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "python3-urllib3",
+          "src_rpm": "python-urllib3",
+          "src_rpm_vr": "1.24.2-11.el8_10",
+          "version": "0:1.24.2-11.el8_10",
+          "arch": "noarch"
+        },
+        {
+          "name": "python3-cloud-what",
+          "src_rpm": "subscription-manager",
+          "src_rpm_vr": "1.28.44-1.el8_10",
+          "version": "0:1.28.44-1.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "kmod-libs",
+          "src_rpm": "kmod",
+          "src_rpm_vr": "25-20.el8",
+          "version": "0:25-20.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "device-mapper-libs",
+          "src_rpm": "lvm2",
+          "src_rpm_vr": "2.03.14-15.el8_10.3",
+          "version": "8:1.02.181-15.el8_10.3",
+          "arch": "x86_64"
+        },
+        {
+          "name": "elfutils-default-yama-scope",
+          "src_rpm": "elfutils",
+          "src_rpm_vr": "0.190-2.el8",
+          "version": "0:0.190-2.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "dbus-common",
+          "src_rpm": "dbus",
+          "src_rpm_vr": "1.12.8-28.el8_10",
+          "version": "1:1.12.8-28.el8_10",
+          "arch": "noarch"
+        },
+        {
+          "name": "systemd-pam",
+          "src_rpm": "systemd",
+          "src_rpm_vr": "239-82.el8_10.21",
+          "version": "0:239-82.el8_10.21",
+          "arch": "x86_64"
+        },
+        {
+          "name": "dbus",
+          "src_rpm_vr": "1.12.8-28.el8_10",
+          "version": "1:1.12.8-28.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "tpm2-tss",
+          "src_rpm_vr": "2.3.2-6.el8",
+          "version": "0:2.3.2-6.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libyaml",
+          "src_rpm_vr": "0.1.7-5.el8",
+          "version": "0:0.1.7-5.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gnupg2",
+          "src_rpm_vr": "2.2.20-4.el8_10",
+          "version": "0:2.2.20-4.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-gpg",
+          "src_rpm": "gpgme",
+          "src_rpm_vr": "1.13.1-12.el8",
+          "version": "0:1.13.1-12.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libssh",
+          "src_rpm_vr": "0.9.6-17.el8_10",
+          "version": "0:0.9.6-17.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "librepo",
+          "src_rpm_vr": "1.14.2-5.el8",
+          "version": "0:1.14.2-5.el8",
+          "arch": "x86_64"
+        },
+        {
+          "name": "curl",
+          "src_rpm_vr": "7.61.1-34.el8_10.21",
+          "version": "0:7.61.1-34.el8_10.21",
+          "arch": "x86_64"
+        },
+        {
+          "name": "rpm-libs",
+          "src_rpm": "rpm",
+          "src_rpm_vr": "4.14.3-34.el8_10",
+          "version": "0:4.14.3-34.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libsolv",
+          "src_rpm_vr": "0.7.20-7.el8_10",
+          "version": "0:0.7.20-7.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-libdnf",
+          "src_rpm": "libdnf",
+          "src_rpm_vr": "0.63.0-21.el8_10",
+          "version": "0:0.63.0-21.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "rpm-build-libs",
+          "src_rpm": "rpm",
+          "src_rpm_vr": "4.14.3-34.el8_10",
+          "version": "0:4.14.3-34.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python3-subscription-manager-rhsm",
+          "src_rpm": "subscription-manager",
+          "src_rpm_vr": "1.28.44-1.el8_10",
+          "version": "0:1.28.44-1.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "dnf-data",
+          "src_rpm": "dnf",
+          "src_rpm_vr": "4.7.0-21.el8_10",
+          "version": "0:4.7.0-21.el8_10",
+          "arch": "noarch"
+        },
+        {
+          "name": "dnf",
+          "src_rpm_vr": "4.7.0-21.el8_10",
+          "version": "0:4.7.0-21.el8_10",
+          "arch": "noarch"
+        },
+        {
+          "name": "dnf-plugin-subscription-manager",
+          "src_rpm": "subscription-manager",
+          "src_rpm_vr": "1.28.44-1.el8_10",
+          "version": "0:1.28.44-1.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "yum",
+          "src_rpm": "dnf",
+          "src_rpm_vr": "4.7.0-21.el8_10",
+          "version": "0:4.7.0-21.el8_10",
+          "arch": "noarch"
+        },
+        {
+          "name": "findutils",
+          "src_rpm_vr": "4.6.0-24.el8_10",
+          "version": "1:4.6.0-24.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "vim-minimal",
+          "src_rpm": "vim",
+          "src_rpm_vr": "8.0.1763-34.el8_10",
+          "version": "2:8.0.1763-34.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "langpacks-en",
+          "src_rpm": "langpacks",
+          "src_rpm_vr": "1.0-12.el8",
+          "version": "0:1.0-12.el8",
+          "arch": "noarch"
+        },
+        {
+          "name": "openssl",
+          "src_rpm_vr": "1.1.1k-19.el8_10",
+          "version": "1:1.1.1k-19.el8_10",
+          "arch": "x86_64"
+        },
+        {
+          "name": "npm",
+          "src_rpm": "nodejs",
+          "src_rpm_vr": "20.20.2-1.module+el8.10.0+24197+1602b452",
+          "module": "nodejs:20",
+          "version": "1:10.8.2-1.20.20.2.1.module+el8.10.0+24197+1602b452",
+          "arch": "x86_64"
+        }
+      ]
+    }
+  },
+  "patches": {
+    "status": "not_applicable",
+    "value": null
+  },
+  "services": {
+    "status": "unknown",
+    "reason": "not_collected",
+    "value": null
+  },
+  "processes": {
+    "status": "ok",
+    "value": [
+      {
+        "pid": 1,
+        "ppid": 0,
+        "name": "tail",
+        "exe": "/usr/bin/coreutils",
+        "exe_known": true,
+        "exe_exists": true,
+        "in_temp": false,
+        "cmdline": "/usr/bin/coreutils --coreutils-prog-shebang=tail /usr/bin/tail -f /dev/null",
+        "user": "root",
+        "uid": "0",
+        "started": "2026-12-10T23:13:34Z",
+        "start_ticks": 2349
+      },
+      {
+        "pid": 86,
+        "ppid": 0,
+        "name": "bash",
+        "exe": "/usr/bin/bash",
+        "exe_known": true,
+        "exe_exists": true,
+        "in_temp": false,
+        "cmdline": "bash --noprofile --norc -e -o pipefail /__w/_temp/00000000-0000-0000-0000-000000000001.sh",
+        "user": "root",
+        "uid": "0",
+        "started": "2026-12-10T23:13:48Z",
+        "start_ticks": 3681
+      },
+      {
+        "pid": 92,
+        "ppid": 86,
+        "name": "hostfacts",
+        "exe": "/__w/shentu/shentu/bin/hostfacts",
+        "exe_known": true,
+        "exe_exists": true,
+        "in_temp": false,
+        "cmdline": "./bin/hostfacts -record fixture",
+        "user": "root",
+        "uid": "0",
+        "started": "2026-12-10T23:13:48Z",
+        "start_ticks": 3683
+      }
+    ]
+  },
+  "accounts": {
+    "status": "ok",
+    "value": [
+      {
+        "name": "root",
+        "uid": "0",
+        "home": "/root",
+        "shell": "/bin/bash",
+        "can_login": true,
+        "is_admin": true
+      },
+      {
+        "name": "bin",
+        "uid": "1",
+        "home": "/bin",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "daemon",
+        "uid": "2",
+        "home": "/sbin",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "adm",
+        "uid": "3",
+        "home": "/var/adm",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "lp",
+        "uid": "4",
+        "home": "/var/spool/lpd",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "sync",
+        "uid": "5",
+        "home": "/sbin",
+        "shell": "/bin/sync",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "shutdown",
+        "uid": "6",
+        "home": "/sbin",
+        "shell": "/sbin/shutdown",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "halt",
+        "uid": "7",
+        "home": "/sbin",
+        "shell": "/sbin/halt",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "mail",
+        "uid": "8",
+        "home": "/var/spool/mail",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "operator",
+        "uid": "11",
+        "home": "/root",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "games",
+        "uid": "12",
+        "home": "/usr/games",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "ftp",
+        "uid": "14",
+        "home": "/var/ftp",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "nobody",
+        "uid": "65534",
+        "home": "/",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "dbus",
+        "uid": "81",
+        "home": "/",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "systemd-coredump",
+        "uid": "999",
+        "home": "/",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "systemd-resolve",
+        "uid": "193",
+        "home": "/",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "tss",
+        "uid": "59",
+        "home": "/",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      }
+    ]
+  },
+  "listeners": {
+    "status": "ok",
+    "value": [
+      {
+        "proto": "tcp",
+        "addr": "127.0.0.11",
+        "port": 36057,
+        "uid": "0"
+      },
+      {
+        "proto": "udp",
+        "addr": "127.0.0.11",
+        "port": 60854,
+        "uid": "0"
+      }
+    ]
+  },
+  "persistence": {
+    "status": "partial",
+    "reason": "permission_denied",
+    "detail": "not fully read: /etc/systemd/system/console-getty.service (not_regular_file), /etc/systemd/system/systemd-logind.service (not_regular_file), /etc/systemd/system/systemd-remount-fs.service (not_regular_file)",
+    "value": [
+      {
+        "kind": "rc_local",
+        "location": "/etc/rc.local",
+        "command": "touch /var/lock/subsys/local"
+      }
+    ]
+  },
+  "ssh_keys": {
+    "status": "ok",
+    "value": null
+  },
+  "firewall": {
+    "status": "ok",
+    "value": {
+      "backend": "",
+      "enabled": false,
+      "extra": {
+        "summary": "none detected"
+      }
+    }
+  },
+  "remote_access": {
+    "ssh": {
+      "status": "not_applicable",
+      "value": {
+        "config_path": "",
+        "settings": null
+      }
+    },
+    "rdp": {
+      "status": "not_applicable",
+      "value": {
+        "enabled": false,
+        "nla": false,
+        "port": 0
+      }
+    },
+    "winrm": {
+      "status": "not_applicable",
+      "value": {
+        "running": false,
+        "http_listener": false,
+        "allow_unencrypted": false,
+        "basic_auth": false
+      }
+    },
+    "smb": {
+      "status": "unknown",
+      "reason": "not_collected",
+      "detail": "samba not collected yet",
+      "value": {
+        "smb1_enabled": false,
+        "signing_required": false
+      }
+    }
+  },
+  "antimalware": {
+    "status": "not_applicable",
+    "value": {
+      "product": "",
+      "real_time": false,
+      "signature_age_days": 0
+    }
+  },
+  "protections": {
+    "status": "unknown",
+    "reason": "not_collected",
+    "value": {
+      "integrity": "",
+      "app_verification": "",
+      "disk_encryption": ""
+    }
+  },
+  "auth_events": {
+    "status": "unknown",
+    "reason": "command_failed",
+    "detail": "none (no auth log readable and journald unavailable (exit status 1))",
+    "value": {
+      "window_hours": 24
+    }
+  },
+  "web": {
+    "status": "ok",
+    "value": {}
+  }
+}
