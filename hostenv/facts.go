@@ -183,8 +183,12 @@ type Package struct {
 	// BuiltUsing is a Debian signed package's Built-Using, as dpkg gives it
 	// ("grub2 (= 2.06-13+deb12u2)"): the source and version it signs.
 	BuiltUsing string `json:"built_using,omitempty"`
-	Version    string `json:"version"`
-	Arch       string `json:"arch,omitempty"`
+	// BuiltUsingRead says dpkg gave the package's line in the Built-Using
+	// query: an empty BuiltUsing then is none (no other source built in),
+	// not one not read.
+	BuiltUsingRead bool   `json:"built_using_read,omitempty"`
+	Version        string `json:"version"`
+	Arch           string `json:"arch,omitempty"`
 	// Origin is the third-party repository the package came from ("" for
 	// the distribution's own or unknown), OriginBy how that was found.
 	Origin   string `json:"origin,omitempty"`

@@ -404,6 +404,15 @@ func rpmSources(ctx context.Context, src Source, items []Package) string {
 	return ""
 }
 
+// srcName is a dpkg package's source: Source, or its own name when they
+// are one (dpkg's list leaves Source empty then).
+func srcName(p Package) string {
+	if p.Source != "" {
+		return p.Source
+	}
+	return p.Name
+}
+
 // SignedSource reports whether a Debian source package is a signing one
 // (grub-efi-amd64-signed, shim-signed, fwupd-amd64-signed), whose images'
 // Built-Using names the source they sign. The kernel's (linux-signed-*) is
@@ -419,7 +428,7 @@ func SignedSource(src string) bool {
 func dpkgBuiltUsing(ctx context.Context, src Source, items []Package) string {
 	var names []string
 	for _, p := range items {
-		if SignedSource(p.Source) && !slices.Contains(names, p.Name) {
+		if SignedSource(srcName(p)) && !slices.Contains(names, p.Name) {
 			names = append(names, p.Name)
 		}
 	}
@@ -442,8 +451,8 @@ func dpkgBuiltUsing(ctx context.Context, src Source, items []Package) string {
 		}
 	}
 	for i := range items {
-		if bu, ok := got[items[i].Name]; ok && SignedSource(items[i].Source) {
-			items[i].BuiltUsing = bu
+		if bu, ok := got[items[i].Name]; ok && SignedSource(srcName(items[i])) {
+			items[i].BuiltUsing, items[i].BuiltUsingRead = bu, true
 		}
 	}
 	return strings.Join(why, "; ")

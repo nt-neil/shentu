@@ -1,14 +1,17 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -55,8 +58,11 @@ func TestPackageVulnsDebianKernel(t *testing.T) {
 // via names the signed packages for a source and version no unsigned
 // package installed is at (shim 16.1-2 here, shim-unsigned being at
 // another), never for one an unsigned package is looked up as (grub2).
-// A kernel image of another form, or a Built-Using not read, empty or not
-// one source, is named in partial with why, never left out quietly.
+// A package whose Built-Using was read and is empty (shim-signed-common)
+// is looked up by its own source, as any package, not named in partial. A
+// kernel image of another form, or a Built-Using not read (the query
+// failed, or dpkg gave no line for the package) or not one source, is
+// named in partial with why, never left out quietly.
 func TestDebianSigned(t *testing.T) {
 	items := []hostenv.Package{
 		{Name: "linux-image-amd64", Source: "linux-signed-amd64", Version: "6.1.194-1"},
@@ -68,7 +74,8 @@ func TestDebianSigned(t *testing.T) {
 		{Name: "shim-unsigned", Source: "shim", Version: "15.8-1~deb12u1"},
 		{Name: "fwupd-amd64-signed", Source: "fwupd-amd64-signed", Version: "1:1.4+1", BuiltUsing: "fwupd-efi (= 1:1.4-1)"},
 		{Name: "two-signed", Source: "two-signed", Version: "1", BuiltUsing: "a (= 1), b (= 2)"},
-		{Name: "empty-signed", Source: "empty-signed", Version: "1"},
+		{Name: "shim-signed-common", Source: "shim-signed", Version: "1.51~1+deb12u1+16.1-2~deb12u1", BuiltUsingRead: true}, // its line, Built-Using empty (as recorded)
+		{Name: "noline-signed", Source: "noline-signed", Version: "1"},                                                      // dpkg gave no line for it
 		{Name: "bash", Version: "5.2.15-2+b7"},
 	}
 	out, via, unread := debianSigned(items, "")
@@ -77,7 +84,8 @@ func TestDebianSigned(t *testing.T) {
 		got = append(got, sourceOf(p)+"@"+p.Version)
 	}
 	if !slices.Equal(got, []string{"linux@6.1.194-1", "linux-signed-amd64@6.1.194+1", "grub2@2.06-13+deb12u2", "grub2@2.06-13+deb12u2",
-		"shim@16.1-2~deb12u1", "shim@16.1-2~deb12u1", "shim@15.8-1~deb12u1", "fwupd-efi@1:1.4-1", "two-signed@1", "empty-signed@1", "bash@5.2.15-2+b7"}) {
+		"shim@16.1-2~deb12u1", "shim@16.1-2~deb12u1", "shim@15.8-1~deb12u1", "fwupd-efi@1:1.4-1", "two-signed@1",
+		"shim-signed@1.51~1+deb12u1+16.1-2~deb12u1", "noline-signed@1", "bash@5.2.15-2+b7"}) {
 		t.Errorf("looked up as %q", got)
 	}
 	if len(via) != 2 || via[pkg{"shim", "16.1-2~deb12u1"}] != "shim-signed (its Built-Using), shim-helpers-amd64-signed (its Built-Using)" ||
@@ -86,7 +94,7 @@ func TestDebianSigned(t *testing.T) {
 	}
 	if !slices.Equal(unread, []string{"linux-image-odd 6.1.194+1 (source linux-signed-amd64)",
 		`two-signed 1 (source two-signed; Built-Using "a (= 1), b (= 2)" is not one source and version)`,
-		"empty-signed 1 (source empty-signed; no Built-Using)"}) {
+		"noline-signed 1 (source noline-signed; Built-Using not read: dpkg gave no line for it)"}) {
 		t.Errorf("unread %q", unread)
 	}
 	if items[2].Source != "grub-efi-amd64-signed" || items[2].Version != "1+2.06+13+deb12u2" {
@@ -146,23 +154,117 @@ func TestPackageVulnsLiveDebianKernel(t *testing.T) {
 // TestPackageVulnsLiveDebianSigned runs in the oldlinux workflow's debsigned
 // job (SHENTU_LIVE_OSV=1), on Debian with grub's, shim's and fwupd's signed
 // packages installed: each looked up by its Built-Using against OSV, grub2's
-// and shim's advisories found, none of them left in partial.
+// advisories found (shim's at 16.1-2 and fwupd-efi's are none: looked up,
+// 0), none of them left in partial.
 func TestPackageVulnsLiveDebianSigned(t *testing.T) {
 	if os.Getenv("SHENTU_LIVE_OSV") != "1" {
 		t.Skip("set SHENTU_LIVE_OSV=1 (the debsigned CI job)")
 	}
-	out, err := PackageVulns(context.Background(), &http.Client{Timeout: 2 * time.Minute}, "")
+	asked := &osvAsked{}
+	out, err := PackageVulns(context.Background(), &http.Client{Timeout: 2 * time.Minute, Transport: asked}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, _ := json.Marshal(out["affected"])
-	for _, w := range []string{`"package":"grub2"`, `"package":"shim"`} {
-		if !strings.Contains(string(b), w) {
-			t.Errorf("no %s: %s", w, b)
+	if !strings.Contains(string(b), `"package":"grub2"`) {
+		t.Errorf("no grub2: %s", b)
+	}
+	for _, w := range []string{"grub2", "shim", "fwupd-efi", "shim-signed"} { // looked up, whatever OSV has
+		if !slices.Contains(asked.names, w) {
+			t.Errorf("%s not looked up: %q", w, asked.names)
 		}
 	}
 	if p, _ := out["partial"].(string); strings.Contains(p, "signed") {
 		t.Errorf("partial %q", p)
 	}
 	t.Logf("total_vulns %v, packages_checked %v, affected %s", out["total_vulns"], out["packages_checked"], b)
+}
+
+// osvAsked records the package names asked of OSV, passing each request on.
+type osvAsked struct {
+	mu    sync.Mutex
+	names []string
+}
+
+func (o *osvAsked) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.HasSuffix(r.URL.Path, "/querybatch") && r.Body != nil {
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		r.Body = io.NopCloser(bytes.NewReader(b))
+		var q struct {
+			Queries []struct {
+				Package struct{ Name string } `json:"package"`
+			} `json:"queries"`
+		}
+		json.Unmarshal(b, &q)
+		o.mu.Lock()
+		for _, x := range q.Queries {
+			if !slices.Contains(o.names, x.Package.Name) {
+				o.names = append(o.names, x.Package.Name)
+			}
+		}
+		o.mu.Unlock()
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// debSignedHost is Debian 12 with the signed packages as recorded on GitHub's
+// runners (dpkg's rows), and the Built-Using query answered by bu (nil: not
+// answered, the query failing).
+func debSignedHost(bu *hostenv.CmdResult) dirHost {
+	list := "grub-efi-amd64-bin\tgrub2\t2.06-13+deb12u2\tamd64\tii \n" +
+		"grub-efi-amd64-signed\tgrub-efi-amd64-signed\t1+2.06+13+deb12u2\tamd64\tii \n" +
+		"shim-signed\tshim-signed\t1.51~1+deb12u1+16.1-2~deb12u1\tamd64\tii \n" +
+		"shim-signed-common\tshim-signed\t1.51~1+deb12u1+16.1-2~deb12u1\tall\tii \n" +
+		"shim-unsigned\tshim\t16.1-2~deb12u1\tamd64\tii \n" +
+		"fwupd-amd64-signed\tfwupd-amd64-signed\t1:1.4+1\tamd64\tii \n"
+	names := []string{"grub-efi-amd64-signed", "shim-signed", "shim-signed-common", "fwupd-amd64-signed"}
+	cmds := map[string]hostenv.CmdResult{
+		strings.Join([]string{"/usr/bin/dpkg-query", "-W", "-f", hostenv.DpkgQueryFormat}, " "): {Stdout: []byte(list)},
+	}
+	if bu != nil {
+		cmds[strings.Join(hostenv.DpkgBuiltUsingArgv(names), " ")] = *bu
+	}
+	return dirHost{scriptHost{memHost: memHost{
+		"/etc/os-release": "PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nNAME=\"Debian GNU/Linux\"\nVERSION_ID=\"12\"\nID=debian\n",
+	}, cmds: cmds}}
+}
+
+// The Built-Using query as dpkg answers it on Debian 12 (recorded):
+// shim-signed-common's line is there, its Built-Using empty.
+const debSignedBU = "grub-efi-amd64-signed\tgrub2 (= 2.06-13+deb12u2)\n" +
+	"shim-signed\tshim (= 16.1-2~deb12u1)\n" +
+	"shim-signed-common\t\n" +
+	"fwupd-amd64-signed\tfwupd-efi (= 1:1.4-1)\n"
+
+// S-470-1, collected: one query names the four signed packages. Its line
+// there and Built-Using empty (shim-signed-common): looked up by its own
+// source, not in partial. No line for it, or the query failing: named in
+// partial, with why. fwupd-efi, which OSV has nothing for, is looked up.
+func TestPackageVulnsDebianSignedCollected(t *testing.T) {
+	_, asked := srcRunHits(t, debSignedHost(&hostenv.CmdResult{Stdout: []byte(debSignedBU)}), nil)
+	for _, w := range []string{"grub2@2.06-13+deb12u2", "shim@16.1-2~deb12u1", "fwupd-efi@1:1.4-1", "shim-signed@1.51~1+deb12u1+16.1-2~deb12u1"} {
+		if !slices.Contains(asked, w) {
+			t.Errorf("%s not asked: %q", w, asked)
+		}
+	}
+	out, _ := srcRunHits(t, debSignedHost(&hostenv.CmdResult{Stdout: []byte(debSignedBU)}), nil)
+	if p, _ := out["partial"].(string); p != "" {
+		t.Errorf("all told: partial %q", p)
+	}
+	noLine := strings.Replace(debSignedBU, "shim-signed-common\t\n", "", 1)
+	out, _ = srcRunHits(t, debSignedHost(&hostenv.CmdResult{Stdout: []byte(noLine)}), nil)
+	if p, _ := out["partial"].(string); !strings.Contains(p, "shim-signed-common 1.51~1+deb12u1+16.1-2~deb12u1 (source shim-signed; Built-Using not read: dpkg gave no line for it)") ||
+		strings.Contains(p, "grub-efi-amd64-signed") {
+		t.Errorf("no line: partial %q", p)
+	}
+	out, _ = srcRunHits(t, debSignedHost(nil), nil)
+	p, _ := out["partial"].(string)
+	for _, n := range []string{"grub-efi-amd64-signed", "shim-signed ", "shim-signed-common", "fwupd-amd64-signed"} {
+		if !strings.Contains(p, n) || !strings.Contains(p, "Built-Using not read: dpkg-query: ") {
+			t.Errorf("query failed: %s not said: partial %q", n, p)
+		}
+	}
 }

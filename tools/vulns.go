@@ -932,9 +932,12 @@ var builtUsingRe = regexp.MustCompile(`^([a-z0-9][a-z0-9.+-]+) \(= ([0-9][A-Za-z
 // (grub-efi-amd64-signed 1+2.06+13+deb12u2: grub2 2.06-13+deb12u2), which
 // is what was signed, whatever the unsigned packages installed are at; via
 // names, for a source and version no unsigned package installed is at, the
-// signed packages it was looked up for. unread names the signed packages
-// not looked up, and why: a kernel image whose version is not of linux's
-// form, a Built-Using not read (buUnread, why), empty, or not one source.
+// signed packages it was looked up for. A signed source's package whose
+// Built-Using was read and is empty has no other source built in
+// (shim-signed-common): looked up by its own source, as any package.
+// unread names the signed packages not looked up, and why: a kernel image
+// whose version is not of linux's form, a Built-Using not read (buUnread,
+// why; or no line for it), or not one source and version.
 func debianSigned(items []hostenv.Package, buUnread string) (out []hostenv.Package, via map[pkg]string, unread []string) {
 	out = make([]hostenv.Package, len(items))
 	copy(out, items)
@@ -945,18 +948,22 @@ func debianSigned(items []hostenv.Package, buUnread string) (out []hostenv.Packa
 			out[i].Source = "linux"
 		case strings.HasPrefix(p.Source, "linux-signed-"):
 			unread = append(unread, p.Name+" "+p.Version+" (source "+p.Source+")")
-		case hostenv.SignedSource(p.Source):
+		case hostenv.SignedSource(sourceOf(p)): // its own name when the source is (grub-efi-amd64-signed)
+			src := sourceOf(p)
 			m := builtUsingRe.FindStringSubmatch(p.BuiltUsing)
 			switch {
 			case m != nil && !strings.HasSuffix(m[1], "-signed"):
 				out[i].Source, out[i].Version = m[1], m[2]
 				fromBU[i] = true
 			case p.BuiltUsing != "":
-				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using %q is not one source and version)", p.Name, p.Version, p.Source, p.BuiltUsing))
+				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using %q is not one source and version)", p.Name, p.Version, src, p.BuiltUsing))
+			case p.BuiltUsingRead:
+				// none: no other source built in (shim-signed-common, its
+				// scripts): looked up by its own source, as any package
 			case buUnread != "":
-				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using not read: %s)", p.Name, p.Version, p.Source, buUnread))
+				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using not read: %s)", p.Name, p.Version, src, buUnread))
 			default:
-				unread = append(unread, fmt.Sprintf("%s %s (source %s; no Built-Using)", p.Name, p.Version, p.Source))
+				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using not read: dpkg gave no line for it)", p.Name, p.Version, src))
 			}
 		}
 	}

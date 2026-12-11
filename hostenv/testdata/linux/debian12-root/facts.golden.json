@@ -1952,7 +1952,7 @@
           "arch": "arm64"
         }
       ],
-      "built_using_unread": "dpkg-query: hostenv: not in fixture: cmd /usr/bin/dpkg-query -W -f ${Package}\t${Built-Using}\n shim-signed-common"
+      "built_using_unread": "dpkg-query: hostenv: not in fixture: cmd /usr/bin/dpkg-query -W -f ${Package}\t${Built-Using}\n grub-efi-arm64-signed shim-helpers-arm64-signed shim-signed shim-signed-common"
     }
   },
   "patches": {
