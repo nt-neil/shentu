@@ -21,6 +21,7 @@ import (
 var packageVulns = Tool{
 	Name: "package_vulns",
 	Description: "Checks installed OS packages against the OSV vulnerability database (online, api.osv.dev) and marks vulnerabilities that CISA lists as actively exploited (KEV); fix those first. Without arguments returns affected packages, vulnerability IDs and the exploited ones; with package set, returns the summary, severity and fixed version of that package's vulnerabilities. " +
+		"An entry with via is a source package looked up at the version the installed packages via names were built from (Rocky Linux, SUSE): upgrade those packages. " +
 		"Without package set, fix_available counts the vulnerabilities a fix is known to be out for; fix_unconfirmed the rest, not known either way (unconfirmed is not \"no fix\"; fix_note says how each is told). " +
 		"partial says what could not be checked (an advisory feed or topic that failed): those packages may have fixes pending. ecosystems_not_queried lists ecosystems the host may have that OSV does not carry; ecosystems lists every one queried when there are several (SUSE). kev_unchecked counts vulnerabilities not checked against KEV (lookups failed, or over 300 for one package): exploited ones among them are not marked. " +
 		"packages_not_checked lists packages the package manager knows but that were not checked, with their state: half-installed or a state not read (no version known to be on the disk), then config-files (only their configuration left); the first 20, packages_not_checked_more counts the rest. Packages not fully installed (unpacked, half-configured...) are checked at the version recorded, and named in partial.",
@@ -189,7 +190,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 						if len(r.Vulns) == 0 {
 							continue
 						}
-						if srcQ[c] { // a source's: counted after, less what installed packages found
+						if _, ok := srcQ[c]; ok { // a source's: counted after, less what installed packages found
 							for _, v := range r.Vulns {
 								srcHits = append(srcHits, srcHit{c, v.ID})
 							}
@@ -225,10 +226,14 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			if byInstalled[h.id] {
 				continue
 			}
-			k, ok := at[h.p.Name]
+			// Its own entry, at the version looked up (an installed package
+			// of the name may be at another, fixed one), via the packages
+			// built from it, the ones to upgrade.
+			key := h.p.Name + "\x00" + h.p.Version
+			k, ok := at[key]
 			if !ok {
 				k = len(found)
-				at[h.p.Name] = k
+				at[key] = k
 				found = append(found, affected{Package: h.p.Name, Version: h.p.Version})
 			}
 			if !slices.Contains(found[k].IDs, h.id) {
@@ -243,7 +248,11 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	}
 	out := map[string]any{"ecosystem": eco, "packages_checked": installedN, "affected_packages": len(found), "total_vulns": total}
 	if len(srcUnsure) > 0 {
-		partial = strings.TrimPrefix(partial+"; not looked up by source package, its epoch not told (no installed package of it at its version-release, or several epochs): "+strings.Join(srcUnsure, ", "), "; ")
+		listed, more := srcUnsure, ""
+		if len(listed) > maxSrcUnsure {
+			listed, more = listed[:maxSrcUnsure], fmt.Sprintf(", and %d more", len(srcUnsure)-maxSrcUnsure)
+		}
+		partial = strings.TrimPrefix(partial+"; not looked up by source package, its epoch not told (no installed package of it at its version-release, or several epochs): "+strings.Join(listed, ", ")+more, "; ")
 	}
 	if setPartial != "" { // the package list was read in part: those packages are not checked either
 		partial = strings.TrimPrefix(partial+"; package list: "+setPartial, "; ")
@@ -512,6 +521,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			Sample  []string `json:"sample_ids"`
 			Exploit int      `json:"actively_exploited,omitempty"`
 			Fixed   int      `json:"fix_available"`
+			Via     string   `json:"via,omitempty"` // a source package looked up for these installed packages
 		}
 		var rows []row
 		for i, a := range found {
@@ -519,7 +529,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				out["top"] = "only the 20 packages with the most vulnerabilities are listed; call again with package set for details"
 				break
 			}
-			rows = append(rows, row{a.Package, a.Version, len(a.IDs), a.IDs[:min(3, len(a.IDs))], len(exploited[a.Package]), fixKnownCount(a.IDs, advisories)})
+			rows = append(rows, row{a.Package, a.Version, len(a.IDs), a.IDs[:min(3, len(a.IDs))], len(exploited[a.Package]), fixKnownCount(a.IDs, advisories), srcQ[pkg{a.Package, a.Version}]})
 		}
 		out["affected"] = rows
 		return out, surface, nil
@@ -530,6 +540,10 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		Severity any    `json:"severity,omitempty"`
 		Fixed    string `json:"fixed_version,omitempty"`
 		Exploit  string `json:"actively_exploited,omitempty"`
+		// Version and Via: of an advisory found by a source package looked
+		// up at another version than the installed package of its name.
+		Version string `json:"version,omitempty"`
+		Via     string `json:"via,omitempty"`
 	}
 	var details []detail
 	for _, a := range found {
@@ -565,6 +579,9 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				continue
 			}
 			d := detail{ID: id, Summary: v.Summary, Severity: v.Severity}
+			if via := srcQ[pkg{a.Package, a.Version}]; via != "" {
+				d.Version, d.Via = a.Version, via
+			}
 			for _, e := range exploited[a.Package] {
 				if e.ID == id {
 					d.Exploit = e.CVE + ": " + e.Name + " (CISA KEV since " + e.Added + ")"
@@ -593,6 +610,9 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	out["vulns"] = details
 	return out, surface, nil
 }
+
+// maxSrcUnsure is how many sources not looked up partial names.
+const maxSrcUnsure = 20
 
 // fixPrefixes are advisories that are a distribution's update notice, issued
 // with the fixed package: one listed for the installed version means a fix
@@ -833,23 +853,25 @@ func installedPackages(ctx context.Context) (string, hostenv.PatchFeed, []pkg, e
 // version-release (SrcRPMVR) and the epoch of the installed packages built
 // from it at that version-release: Rocky Linux's and SUSE's advisories in
 // OSV may name only the source (AlmaLinux's name every binary package).
-// srcQ are those lookups; one the same as an installed package's (name and
-// version) is not added. unsure names the sources not looked up: no package
+// srcQ are those lookups, to the installed packages built from each (the
+// first three); one the same as an installed package's (name and version)
+// is not added. unsure names the sources not looked up: no package
 // of theirs at their version-release, or several epochs.
-func pkgsOf(items []hostenv.Package, bySrc bool) (pkgs []pkg, installed int, srcQ map[pkg]bool, unsure []string) {
+func pkgsOf(items []hostenv.Package, bySrc bool) (pkgs []pkg, installed int, srcQ map[pkg]string, unsure []string) {
 	for _, p := range items {
 		pkgs = append(pkgs, pkg{sourceOf(p), p.Version})
 	}
 	pkgs = uniq(pkgs)
 	installed = len(pkgs)
-	srcQ = map[pkg]bool{}
+	srcQ = map[pkg]string{}
 	if !bySrc {
 		return pkgs, installed, srcQ, nil
 	}
 	type srpm struct{ name, vr string }
 	var order []srpm
 	epochs := map[srpm]map[string]bool{}
-	wanted := map[srpm]bool{} // a package of it has another name
+	wanted := map[srpm]bool{}  // a package of it has another name
+	via := map[srpm][]string{} // those packages
 	for _, p := range items {
 		if p.SrcRPMVR == "" {
 			continue
@@ -865,7 +887,12 @@ func pkgsOf(items []hostenv.Package, bySrc bool) (pkgs []pkg, installed int, src
 		if e, vr, ok := strings.Cut(p.Version, ":"); ok && vr == p.SrcRPMVR {
 			epochs[k][e] = true
 		}
-		wanted[k] = wanted[k] || p.SrcRPM != ""
+		if p.SrcRPM != "" {
+			wanted[k] = true
+			if !slices.Contains(via[k], p.Name) {
+				via[k] = append(via[k], p.Name)
+			}
+		}
 	}
 	have := map[pkg]bool{}
 	for _, p := range pkgs {
@@ -885,7 +912,11 @@ func pkgsOf(items []hostenv.Package, bySrc bool) (pkgs []pkg, installed int, src
 		q := pkg{k.name, e + ":" + k.vr}
 		if !have[q] {
 			pkgs = append(pkgs, q)
-			srcQ[q] = true
+			v := via[k]
+			if len(v) > 3 {
+				v = append(v[:3:3], fmt.Sprintf("%d more", len(via[k])-3))
+			}
+			srcQ[q] = strings.Join(v, ", ")
 		}
 	}
 	return uniq(pkgs), installed, srcQ, unsure
