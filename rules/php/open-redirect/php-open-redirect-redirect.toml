@@ -14,6 +14,17 @@ fix = "Redirect with wp_safe_redirect(), or check the target with wp_validate_re
 refs = ["CVE-2018-19790"]
 
 [[args]]
+sinks = ["wp_redirect(", "Location:", "redirect()->to(", "redirect()->away(", "Redirect::to(", "Redirect::away("]
+leading = true
+
+# redirect($url, ...): the URL is the first argument in every framework
+# (Laravel, CakePHP, Joomla, CodeIgniter); a later one is a status or a
+# message ($this->redirect($url, 'success', $message)). A call passing
+# arguments by name (redirect(status: 302, to: $url)) has every one read.
+[[args]]
+sinks = ["redirect(", "->redirect("]
+arg = 1
+named_all = true
 leading = true
 
 [[samples]]
@@ -115,3 +126,46 @@ $this->app->redirect($return);
 sources = ["filter_input(", "->filterInput(", "->filter_input("]
 arg = 1
 values = ["INPUT_GET", "INPUT_POST", "INPUT_COOKIE"]
+
+[[samples]]
+kind = "safe"
+note = "the input is a message added to a fixed URL, not the URL"
+code = '''
+<?php
+public function confirm()
+{
+    $this->redirect(home_url('/account/'), 'success', $_GET['message']);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "a CakePHP route array whose _host comes from the request"
+code = '''
+<?php
+public function go()
+{
+    return $this->redirect(['_host' => $_GET['host'], 'action' => 'index']);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "the URL passed by name: every argument is read"
+code = '''
+<?php
+public function next()
+{
+    return redirect(status: 302, to: $_GET['next']);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+code = '''
+<?php
+public function go()
+{
+    return $this->redirect(url: $_GET['u']);
+}
+'''
