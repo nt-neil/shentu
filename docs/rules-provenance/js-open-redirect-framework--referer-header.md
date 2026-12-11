@@ -88,8 +88,22 @@ In 3.0.2, `:334` and, in 3.0.3, `:328` are the branch the fix keeps:
 `this.redirect(referrer)` after `new URL(referrer, this.ctx.href).host ===
 this.ctx.host`. The engine does not read a comparison of the parsed URL's host
 as a check, so these are false positives: a fixed false positive for this
-case. Accepting it, or reading that comparison as a check, is the
-commander's decision.
+case. The commander accepted it as a known false positive rather than read
+that comparison as a check.
 
-The full measurement (cvebench on the three sets and E7, base and head) is to
-come.
+Full measurement, base and head, every segment valid:
+
+| set | base | this change |
+|---|---|---|
+| cves (130): caught / fixed FP | 36 / 6 | 37 / 7 |
+| cves finding lines | 4570 | 4573 |
+| holdout (60): caught / fixed FP | 7 / 1 | 7 / 1, line for line the same |
+| cves-ts (20) | 2 / 1 | the same, line for line |
+| E7 findings (each side twice) | 134 | 134, line for line the same |
+
+cvebench ran on a Mac mini VM on 12-11, base integ 747d5a28 and this change
+merged with it (d2c32e21). The only new lines are the three above (3.0.2
+`:327`, `:334`, 3.0.3 `:328`); the one more caught case is CVE-2025-62595 and
+the one more fixed false positive is 3.0.3 `:328`, which the commander
+accepted. E7 ran on the work Mac on 12-10, base integ 8952a9e8 and this
+change at 39b098ef.
