@@ -226,6 +226,7 @@ type fileCtx struct {
 	rcls   map[string][]string  // PHP: variables bound only to new objects, for not_receiver (receiver.go)
 	ifacts map[string]bool      // JavaScript: the imports and names unless_imports looks for (imports.go)
 	defs   map[string]string    // PHP: define('NAME', 'text') in the file (context.go)
+	decs   map[string]bool      // PHP: the decoders the file calls (charkeep.go)
 }
 
 // NewProject indexes the files at paths. read returns a file's content; paths
@@ -1204,7 +1205,7 @@ func (p *Project) analysisFor(a *analysis, f string) *analysis {
 		p.sums[key] = sc
 	}
 	return &analysis{r: a.r, php: ctx.lang == "php", py: ctx.lang == "python", js: ctx.lang == "js", b: a.b,
-		kw: keywords[ctx.lang], seen: map[loc]bool{}, sc: sc, proj: p, file: f, rdefs: ctx.rdefs, hprops: ctx.hprops, rcls: ctx.rcls, ifacts: ctx.ifacts, defs: ctx.defs, nest: a.nest, heights: a.heights}
+		kw: keywords[ctx.lang], seen: map[loc]bool{}, sc: sc, proj: p, file: f, rdefs: ctx.rdefs, hprops: ctx.hprops, rcls: ctx.rcls, ifacts: ctx.ifacts, defs: ctx.defs, decs: ctx.decs, nest: a.nest, heights: a.heights}
 }
 
 // context returns the parsed file, parsing it if it is not kept.
@@ -1234,6 +1235,9 @@ func (p *Project) context(f string) *fileCtx {
 		return nil
 	}
 	c := &fileCtx{lang: fi.Lang, tree: parse(fi.Lang, toks, b), tokens: len(toks), rdefs: fileRecvDefs(fi.Lang, toks), hprops: p.e.fileHandleProps(fi.Lang, toks), rcls: fileRecvClasses(fi.Lang, toks), ifacts: p.e.importFacts(fi.Lang, toks), defs: phpDefines(fi.Lang, toks)}
+	if fi.Lang == "php" {
+		c.decs = fileDecoders(toks)
+	}
 	if b.hit {
 		p.unread[f], p.unsteady = true, true // the tree was cut short, by the clock or the work cap
 	}

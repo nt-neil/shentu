@@ -260,6 +260,8 @@ var decoderNeeds = map[string]string{
 	"json_decode": "\\", "stripcslashes": "\\",
 	"quoted_printable_decode": "=", "iconv": "+", "mb_convert_encoding": "+",
 	"unserialize": ":", "maybe_unserialize": ":",
+	"sodium_hex2bin": "0123456789", "sodium_base642bin": "", "imap_base64": "", "zlib_decode": "", "bzdecompress": "",
+	"imap_qprint": "=", "mb_decode_mimeheader": "=", "mb_decode_numericentity": "&", "imap_utf7_decode": "&", "imap_mutf7_to_utf8": "&",
 }
 
 // decodable reports whether a decoder of decs can make other characters of a
@@ -274,22 +276,38 @@ func decodable(keep string, decs map[string]bool) bool {
 	return false
 }
 
-// decoders returns the decoders the file calls (functions, any case).
+// decoders returns the decoders the file calls; not knowing the file's
+// tokens, every one.
 func (a *analysis) decoders() map[string]bool {
-	if a.decs != nil {
-		return a.decs
-	}
-	a.decs = map[string]bool{}
-	t := a.ftoks
-	for i := range t {
-		if t[i].Kind != Ident || i+1 >= len(t) || !t[i+1].op("(") || i > 0 && (memberOp(true, t[i-1]) || t[i-1].word("function")) {
-			continue
-		}
-		if n := strings.ToLower(t[i].Text); hasKey(decoderNeeds, n) {
-			a.decs[n] = true
+	if a.decs == nil {
+		if len(a.ftoks) == 0 {
+			a.decs = map[string]bool{"*": true} // not in decoderNeeds: needs nothing
+		} else {
+			a.decs = fileDecoders(a.ftoks)
 		}
 	}
 	return a.decs
+}
+
+// fileDecoders lists the decoders a file calls, or names as a callback
+// ('hex2bin'), any case.
+func fileDecoders(t []Token) map[string]bool {
+	out := map[string]bool{}
+	for i := range t {
+		var n string
+		switch {
+		case t[i].Kind == Ident && i+1 < len(t) && t[i+1].op("(") && !(i > 0 && (memberOp(true, t[i-1]) || t[i-1].word("function"))):
+			n = t[i].Text
+		case t[i].Kind == Str && len(t[i].Parts) == 0:
+			n = t[i].Text
+		default:
+			continue
+		}
+		if n = strings.ToLower(n); hasKey(decoderNeeds, n) {
+			out[n] = true
+		}
+	}
+	return out
 }
 
 func hasKey(m map[string]string, k string) bool {
