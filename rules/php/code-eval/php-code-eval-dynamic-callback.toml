@@ -6,7 +6,9 @@ severity = "critical"
 tier = "info"
 title = "Function to call chosen by the request"
 frameworks = ["wordpress", "laravel"]
-sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "->get_param(", "$request['", "$request->input(", "$request->get(", "filter_input(", "->filterInput(", "->filter_input("]
+sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "->get_param(", "$request['", "$request->input(", "$request->get(", "filter_input(", "->filterInput(", "->filter_input(",
+           # CakePHP 4/5 ServerRequest readers, through $this->request or $this->getRequest()
+           "->request->getQuery(", "->getRequest()->getQuery(", "->request->getQueryParams(", "->getRequest()->getQueryParams(", "->request->getData(", "->getRequest()->getData(", "->request->getParsedBody(", "->getRequest()->getParsedBody(", "->request->getCookie(", "->getRequest()->getCookie(", "->request->getCookieParams(", "->getRequest()->getCookieParams(", "->request->getHeader(", "->getRequest()->getHeader(", "->request->getHeaderLine(", "->getRequest()->getHeaderLine(", "->request->getHeaders(", "->getRequest()->getHeaders(", "->request->getUploadedFile(", "->getRequest()->getUploadedFile(", "->request->getUploadedFiles(", "->getRequest()->getUploadedFiles(", "->request->getParam(", "->getRequest()->getParam(", "->request->getBody(", "->getRequest()->getBody(", "->request->input(", "->getRequest()->input("]
 sinks = ["call_user_func(", "call_user_func_array(", "forward_static_call(", "forward_static_call_array(", "array_map(", "usort(", "uasort(", "uksort(", "array_filter(", "array_walk(", "iterator_apply("]
 sanitizers = ["in_array", "array_key_exists", "absint", "intval", "get_taxonomy(", "get_post_type_object("]
 fix = "Never let the request name a function or method: map the requested action to a fixed list of callbacks (in_array($action, $allowed, true) or a lookup table) before calling it."

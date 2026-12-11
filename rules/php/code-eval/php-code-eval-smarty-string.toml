@@ -5,7 +5,9 @@ cwe = "CWE-1336"
 severity = "critical"
 tier = "info"
 title = "Request input rendered as a Smarty template through the string: or eval: resource"
-sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "$request->input(", "$request->get(", "$request->query->get(", "$request->request->get(", "->get_param(", "filter_input(", "->filterInput(", "->filter_input("]
+sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "$request->input(", "$request->get(", "$request->query->get(", "$request->request->get(", "->get_param(", "filter_input(", "->filterInput(", "->filter_input(",
+           # CakePHP 4/5 ServerRequest readers, through $this->request or $this->getRequest()
+           "->request->getQuery(", "->getRequest()->getQuery(", "->request->getQueryParams(", "->getRequest()->getQueryParams(", "->request->getData(", "->getRequest()->getData(", "->request->getParsedBody(", "->getRequest()->getParsedBody(", "->request->getCookie(", "->getRequest()->getCookie(", "->request->getCookieParams(", "->getRequest()->getCookieParams(", "->request->getHeader(", "->getRequest()->getHeader(", "->request->getHeaderLine(", "->getRequest()->getHeaderLine(", "->request->getHeaders(", "->getRequest()->getHeaders(", "->request->getUploadedFile(", "->getRequest()->getUploadedFile(", "->request->getUploadedFiles(", "->getRequest()->getUploadedFiles(", "->request->getParam(", "->getRequest()->getParam(", "->request->getBody(", "->getRequest()->getBody(", "->request->input(", "->getRequest()->input("]
 sinks = ["->fetch(", "->display(", "->isCached("]
 sanitizers = []
 fix = "Never render text from a request as a Smarty template: render a template file and pass the input with assign(), where it is data ({$body|escape}). A security policy (enableSecurity()) narrows what a template can call but does not make request text safe to compile."

@@ -5,7 +5,9 @@ cwe = "CWE-22"
 severity = "high"
 title = "File name from the request used to read or send a file"
 frameworks = ["wordpress"]
-sources = ["$_GET", "$_POST", "$_REQUEST", "$request->input(", "->get(", "filter_input(", "->filterInput(", "->filter_input("]
+sources = ["$_GET", "$_POST", "$_REQUEST", "$request->input(", "->get(", "filter_input(", "->filterInput(", "->filter_input(",
+           # CakePHP 4/5 ServerRequest readers, through $this->request or $this->getRequest()
+           "->request->getQuery(", "->getRequest()->getQuery(", "->request->getQueryParams(", "->getRequest()->getQueryParams(", "->request->getData(", "->getRequest()->getData(", "->request->getParsedBody(", "->getRequest()->getParsedBody(", "->request->getCookie(", "->getRequest()->getCookie(", "->request->getCookieParams(", "->getRequest()->getCookieParams(", "->request->getHeader(", "->getRequest()->getHeader(", "->request->getHeaderLine(", "->getRequest()->getHeaderLine(", "->request->getHeaders(", "->getRequest()->getHeaders(", "->request->getUploadedFile(", "->getRequest()->getUploadedFile(", "->request->getUploadedFiles(", "->getRequest()->getUploadedFiles(", "->request->getParam(", "->getRequest()->getParam(", "->request->getBody(", "->getRequest()->getBody(", "->request->input(", "->getRequest()->input("]
 sinks = ["file_get_contents(", "readfile(", "fopen(", "file(", "fpassthru(", "highlight_file("]
 sanitizers = ["basename(", "sanitize_file_name(", "str_starts_with(", "strpos(", "stripos(", "strncmp(", "validate_file(", "validate_file_to_edit(", "Path::isBasePath("]
 fix = "Resolve the path with realpath() and refuse it unless it starts with the intended base directory plus a separator, or look files up by an id instead of a path."
@@ -150,3 +152,18 @@ readfile(__DIR__ . '/exports/' . $file);
 sources = ["filter_input(", "->filterInput(", "->filter_input("]
 arg = 1
 values = ["INPUT_GET", "INPUT_POST"]
+
+[[samples]]
+kind = "vulnerable"
+note = "CakePHP: a posted file name joined to a directory"
+code = '''
+<?php
+class DocumentsController extends AppController
+{
+    public function show()
+    {
+        $name = $this->request->getData('file');
+        $this->set('text', file_get_contents(WWW_ROOT . 'docs/' . $name));
+    }
+}
+'''

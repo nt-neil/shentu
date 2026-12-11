@@ -11,7 +11,9 @@ frameworks = ["laravel"]
 # helper's result), $request->post( and ->all(, and the Request facade.
 sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "$_FILES[*]['name']", "$_FILES[*]['type']", "$_SERVER['HTTP_", "$request->input(", "$request->query(", "$request->getHost()", "$request->header(",
            "$request->query->get(", "$request->attributes->get(", "$request->request->get(", "$request->get(", "$request->query->all(", "->get_param(",
-           "request(", "$request->post(", "$request->all(", "Request::input(", "Request::query(", "filter_input(", "->filterInput(", "->filter_input("]
+           "request(", "$request->post(", "$request->all(", "Request::input(", "Request::query(", "filter_input(", "->filterInput(", "->filter_input(",
+           # CakePHP 4/5 ServerRequest readers, through $this->request or $this->getRequest()
+           "->request->getQuery(", "->getRequest()->getQuery(", "->request->getQueryParams(", "->getRequest()->getQueryParams(", "->request->getData(", "->getRequest()->getData(", "->request->getParsedBody(", "->getRequest()->getParsedBody(", "->request->getCookie(", "->getRequest()->getCookie(", "->request->getCookieParams(", "->getRequest()->getCookieParams(", "->request->getHeader(", "->getRequest()->getHeader(", "->request->getHeaderLine(", "->getRequest()->getHeaderLine(", "->request->getHeaders(", "->getRequest()->getHeaders(", "->request->getUploadedFile(", "->getRequest()->getUploadedFile(", "->request->getUploadedFiles(", "->getRequest()->getUploadedFiles(", "->request->getParam(", "->getRequest()->getParam(", "->request->getBody(", "->getRequest()->getBody(", "->request->input(", "->getRequest()->input("]
 sinks = ["exec(", "shell_exec(", "system(", "passthru(", "popen(", "proc_open(", "`", "$this->process->execute(", "$this->process->executeAsync(", "Process::run(", "Process::start("]
 # request()->ip() and ->method() are not free text: Symfony's getClientIp() keeps
 # only valid addresses, and getMethod() only letters. ->path() and ->url() are
@@ -266,3 +268,17 @@ class HookController extends Controller
 sources = ["filter_input(", "->filterInput(", "->filter_input("]
 arg = 1
 values = ["INPUT_GET", "INPUT_POST", "INPUT_COOKIE"]
+
+[[samples]]
+kind = "vulnerable"
+note = "CakePHP: a request header in a shell command"
+code = '''
+<?php
+class ToolsController extends AppController
+{
+    public function ping()
+    {
+        $this->set('out', shell_exec('ping -c 1 ' . $this->getRequest()->getHeaderLine('X-Target')));
+    }
+}
+'''

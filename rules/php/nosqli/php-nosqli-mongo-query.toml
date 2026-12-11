@@ -6,7 +6,9 @@ severity = "high"
 tier = "info"
 title = "Request input placed in a MongoDB query without forcing it to a string"
 frameworks = ["laravel"]
-sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "$request->input(", "$request->all(", "$request->get(", "->get_param(", "json_decode(file_get_contents('php://input'", "filter_input(", "->filterInput(", "->filter_input("]
+sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "$request->input(", "$request->all(", "$request->get(", "->get_param(", "json_decode(file_get_contents('php://input'", "filter_input(", "->filterInput(", "->filter_input(",
+           # CakePHP 4/5 ServerRequest readers, through $this->request or $this->getRequest()
+           "->request->getQuery(", "->getRequest()->getQuery(", "->request->getQueryParams(", "->getRequest()->getQueryParams(", "->request->getData(", "->getRequest()->getData(", "->request->getParsedBody(", "->getRequest()->getParsedBody(", "->request->getCookie(", "->getRequest()->getCookie(", "->request->getCookieParams(", "->getRequest()->getCookieParams(", "->request->getHeader(", "->getRequest()->getHeader(", "->request->getHeaderLine(", "->getRequest()->getHeaderLine(", "->request->getHeaders(", "->getRequest()->getHeaders(", "->request->getUploadedFile(", "->getRequest()->getUploadedFile(", "->request->getUploadedFiles(", "->getRequest()->getUploadedFiles(", "->request->getParam(", "->getRequest()->getParam(", "->request->getBody(", "->getRequest()->getBody(", "->request->input(", "->getRequest()->input("]
 sinks = ["->findOne(", "->find(", "->findOneAndUpdate(", "->findOneAndDelete(", "->updateOne(", "->updateMany(", "->deleteOne(", "->deleteMany(", "->countDocuments(", "->count(", "$where"]
 # a method sink of a project that never names the library and declares a method of that name is its own (Project.ownMethodOnly)
 receivers = ["MongoDB", "MongoClient", "MongoCollection", "Mongo", "Jenssegers", "mongodb/mongodb", "jenssegers/mongodb", "mongodb/laravel-mongodb", "alcaeus/mongo-php-adapter"]

@@ -7,7 +7,9 @@ title = "unserialize() on data the client can send or tamper with"
 frameworks = ["laravel"]
 sources = ["$_GET", "$_POST", "$_COOKIE", "$_REQUEST", "$_SERVER['HTTP_", "php://input", "$request->cookie(", "$request->input(",
            "$request->query(", "$request->get(", "request()->cookie(", "request()->input(", "Cookie::get(", "filter_input(", "->filterInput(", "->filter_input(",
-           "fgetcsv("]   # the rows of a CSV file, an uploaded one most often (an import)
+           "fgetcsv(",
+           # CakePHP 4/5 ServerRequest readers, through $this->request or $this->getRequest()
+           "->request->getQuery(", "->getRequest()->getQuery(", "->request->getQueryParams(", "->getRequest()->getQueryParams(", "->request->getData(", "->getRequest()->getData(", "->request->getParsedBody(", "->getRequest()->getParsedBody(", "->request->getCookie(", "->getRequest()->getCookie(", "->request->getCookieParams(", "->getRequest()->getCookieParams(", "->request->getHeader(", "->getRequest()->getHeader(", "->request->getHeaderLine(", "->getRequest()->getHeaderLine(", "->request->getHeaders(", "->getRequest()->getHeaders(", "->request->getUploadedFile(", "->getRequest()->getUploadedFile(", "->request->getUploadedFiles(", "->getRequest()->getUploadedFiles(", "->request->getParam(", "->getRequest()->getParam(", "->request->getBody(", "->getRequest()->getBody(", "->request->input(", "->getRequest()->input("]   # the rows of a CSV file, an uploaded one most often (an import)
 sinks = ["unserialize("]
 sanitizers = ["is_serialized_string("]   # a check: a serialized string unserializes to a string, never an object
 text = ["php://input"]
