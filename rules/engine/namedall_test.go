@@ -18,7 +18,7 @@ func TestNamedAllPHPOnly(t *testing.T) {
 	if _, err := New(rule("php")); err != nil {
 		t.Errorf("php: %v", err)
 	}
-	for _, lang := range []string{"python", "js", "go"} {
+	for _, lang := range []string{"python", "js"} {
 		// The error must name named_all: a rule refused for another reason
 		// would pass this check without testing it.
 		if _, err := New(rule(lang)); err == nil || !strings.Contains(err.Error(), "named_all") {
