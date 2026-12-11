@@ -8,6 +8,8 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Debian: when dpkg gives a signed package's `Built-Using` once per architecture (multiarch) and the
+  lines differ, the package is named in `partial` with why. Before, the last line was taken.
 - `package_vulns`: a package installed at two versions (two kernels) is two entries, each with the
   advisories found for its own version. Before, they were one entry named with the first version, and
   an advisory found for both versions was counted once. `actively_exploited` in each entry counts the

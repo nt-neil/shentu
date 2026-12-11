@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- Debian：同一個簽章套件裝了多個架構（multiarch），dpkg 每個架構各給一行 `Built-Using`，內容不同時，這個套件會列在 `partial` 並寫明原因。原本會直接用最後一行。
 - `package_vulns`：同一個套件裝了兩個版本時（例如兩個 kernel），會分成兩筆，每筆只列出它自己的版本查到的公告。原本會合成一筆，版本寫的是第一個，兩個版本都查到的公告只算一次。每筆的 `actively_exploited` 只計算它自己的版本查到的公告；原本同名的每一筆都顯示同樣的數字。`affected_packages` 改成受影響的套件名稱數：同一個套件的多個版本，或用其他套件的建置版本查詢的原始碼套件，都只算一個。
 - Debian：`package_vulns` 會檢查開機用的簽章套件了。`grub-efi-amd64-signed`、`shim-signed`、`shim-helpers-amd64-signed`、`fwupd-amd64-signed` 會改用 `Built-Using` 寫的原始碼套件和版本查詢（例如 `grub2` 2.06-13+deb12u2、`shim` 16.1-2~deb12u1、`fwupd-efi` 1:1.4-1），這就是實際被簽章的版本；簽章套件自己的版本（1+2.06+13+deb12u2）不是原始碼的版本。原本每台有 EFI 的 Debian 主機都會把這些套件列在 `partial`。簽章用的原始碼版本和主機上安裝的未簽章套件不同時，兩個都會查，簽章套件查到的那一筆會在 `via` 註明。`Built-Using` 是空的套件（例如只有腳本的 `shim-signed-common`）用它自己的原始碼查詢。`Built-Using` 讀不到或寫了多個原始碼的套件，仍然列在 `partial`。
 - Node.js：每次巡檢會找出 Linux、macOS、FreeBSD 上安裝的 node（/usr/local 或 /opt 下 nodejs.org 提供的安裝檔、Homebrew、發行版或 NodeSource 的套件、每個使用者的 nvm、正在執行的 node），版本已經停止支援，或同一版本線已經推出安全更新而這台還比較舊時，會發出警告。版本從安裝內的 `node_version.h`、套件或 nvm 的路徑讀取，不會執行 node；這些來源的版本不同時，不判斷那個 node，兩個版本都列為未檢查。發行版自己的套件交給套件檢查處理。版本資料每天從 nodejs.org（`https://nodejs.org/dist/index.json`）和 Node.js 的發行時程（`https://raw.githubusercontent.com/nodejs/Release/main/schedule.json`）讀一次並保存；兩者都讀不到時，改用保存的資料和內建資料中日期較新的那份，報告會寫明。Windows 上會列出 node.exe，標為未檢查。
