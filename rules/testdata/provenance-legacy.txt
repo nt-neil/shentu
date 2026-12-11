@@ -21,7 +21,6 @@ js-file-upload-client-name
 js-hardcoded-secret-credentials
 js-ldapi-filter
 js-nosqli-mongo-query
-js-open-redirect-framework
 js-open-redirect-host-header
 js-open-redirect-location-header
 js-open-redirect-next
