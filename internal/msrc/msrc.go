@@ -19,9 +19,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nt-neil/shentu/internal/netfail"
@@ -45,8 +47,11 @@ type Fix struct {
 // Month is the cached index of one release: product name → fixes, for
 // Windows Server products only.
 type Month struct {
-	ID       string           `json:"id"` // "2026-Oct"
-	Fetched  time.Time        `json:"fetched"`
+	ID      string    `json:"id"` // "2026-Oct"
+	Fetched time.Time `json:"fetched"`
+	// Revised is the release's last revision MSRC's list gave when it was
+	// fetched (zero when the list gave none, or before it was kept).
+	Revised  time.Time        `json:"revised,omitzero"`
 	Products map[string][]Fix `json:"products"`
 }
 
@@ -395,6 +400,28 @@ type Client struct {
 	API      string // DefaultAPI when empty
 	CacheDir string
 	Now      func() time.Time
+
+	mu      sync.Mutex
+	revised map[string]time.Time // by release, from Releases: when MSRC last revised it
+	badDate map[string]string    // by release: a revision date in the list not read
+	notes   []string             // what was not read as it should be (Notes)
+}
+
+// Notes are what Month could not read as it should have, said: a revised
+// release whose refetch failed (the copy kept used), or one whose revision
+// date was not read (its copy kept by age). Empty when nothing was.
+func (c *Client) Notes() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.notes)
+}
+
+func (c *Client) note(s string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !slices.Contains(c.notes, s) {
+		c.notes = append(c.notes, s)
+	}
 }
 
 func (c *Client) api() string {
@@ -433,6 +460,10 @@ func (c *Client) Releases(ctx context.Context) ([]string, error) {
 	type update struct {
 		ID                 string
 		InitialReleaseDate time.Time
+		// its last revision (an out-of-band fix added, say); read as text,
+		// each date on its own: one in another form is that release's
+		// revision not told, never the whole list unread
+		CurrentReleaseDate *string
 	}
 	var list []update
 	if !c.readCache("updates.json", 24*time.Hour, &list) {
@@ -450,16 +481,36 @@ func (c *Client) Releases(ctx context.Context) ([]string, error) {
 	}
 	sort.SliceStable(list, func(i, j int) bool { return list[i].InitialReleaseDate.After(list[j].InitialReleaseDate) })
 	ids := make([]string, 0, len(list))
+	c.mu.Lock()
+	c.revised, c.badDate = map[string]time.Time{}, map[string]string{}
 	for _, u := range list {
-		if u.ID != "" {
-			ids = append(ids, u.ID)
+		if u.ID == "" {
+			continue
+		}
+		ids = append(ids, u.ID)
+		if u.CurrentReleaseDate == nil || *u.CurrentReleaseDate == "" {
+			continue // none given
+		}
+		if t, err := time.Parse(time.RFC3339, *u.CurrentReleaseDate); err == nil {
+			c.revised[u.ID] = t
+		} else {
+			c.badDate[u.ID] = *u.CurrentReleaseDate
 		}
 	}
+	c.mu.Unlock()
 	return ids, nil
 }
 
 // Month returns the Windows Server index of one release. The two newest
-// releases are refreshed weekly (MSRC revises them), older ones monthly.
+// releases (recent) are refreshed weekly (MSRC revises them), older ones
+// monthly; and a recent one sooner, when MSRC's list (Releases) says it was
+// revised after the copy kept was fetched: an out-of-band fix added to a
+// month's release is read the day the list shows it, not a week later.
+// Older releases are kept by age only: MSRC revises them in batches (the
+// last 24 months within three days in 2026-12), and refetching each a host
+// behind on updates walks back to (~30 MB each) would ask MSRC for far more,
+// and be refused (HTTP 429). When the refetch of a revised release fails,
+// the copy kept is used and said (Notes).
 func (c *Client) Month(ctx context.Context, id string, recent bool) (Month, error) {
 	if strings.ContainsAny(id, `/\.`) {
 		return Month{}, fmt.Errorf("msrc: bad release id %q", id)
@@ -471,9 +522,28 @@ func (c *Client) Month(ctx context.Context, id string, recent bool) (Month, erro
 	var m Month
 	// ".v2": the index gained Fix.Hotpatch; an older one would count a
 	// hotpatch build as cumulative. ".v3": it keeps the .NET Framework too.
-	if c.readCache(id+".v3.json", ttl, &m) && m.ID == id {
+	c.mu.Lock()
+	revised, bad := c.revised[id], c.badDate[id]
+	c.mu.Unlock()
+	kept := c.readCache(id+".v3.json", ttl, &m) && m.ID == id
+	if kept && recent && bad != "" {
+		c.note(fmt.Sprintf("MSRC's list gave release %s a revision date not read (%q): the copy fetched %s used, a revision since not known", id, bad, m.Fetched.Format("2006-01-02")))
+	}
+	if kept && !(recent && revisedSince(m, revised)) {
 		return m, nil
 	}
+	fresh, err := c.fetchMonth(ctx, id, revised)
+	if err != nil {
+		if kept { // revised, but the copy kept is still in date: used, and said
+			c.note(fmt.Sprintf("MSRC revised release %s on %s; fetching it again failed (%v): the copy fetched %s used", id, revised.Format("2006-01-02"), err, m.Fetched.Format("2006-01-02")))
+			return m, nil
+		}
+		return Month{}, err
+	}
+	return fresh, nil
+}
+
+func (c *Client) fetchMonth(ctx context.Context, id string, revised time.Time) (Month, error) {
 	body, err := c.get(ctx, c.api()+"/cvrf/"+id)
 	if err != nil {
 		return Month{}, err
@@ -483,9 +553,22 @@ func (c *Client) Month(ctx context.Context, id string, recent bool) (Month, erro
 	if err != nil {
 		return Month{}, err
 	}
-	m = Month{ID: id, Fetched: c.now().UTC(), Products: prods}
+	m := Month{ID: id, Fetched: c.now().UTC(), Revised: revised, Products: prods}
 	c.writeCache(id+".v3.json", m)
 	return m, nil
+}
+
+// revisedSince reports whether MSRC revised a release (revised, from its
+// list) after m, kept, was fetched: by the revision it was fetched at; a copy
+// kept before that was recorded, by when it was fetched (the host's clock).
+func revisedSince(m Month, revised time.Time) bool {
+	if revised.IsZero() {
+		return false
+	}
+	if !m.Revised.IsZero() {
+		return revised.After(m.Revised)
+	}
+	return revised.After(m.Fetched)
 }
 
 func (c *Client) cachePath(name string) string { return filepath.Join(c.CacheDir, "msrc", name) }
