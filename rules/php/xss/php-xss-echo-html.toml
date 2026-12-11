@@ -126,7 +126,7 @@ kind = "vulnerable"
 note = "a CakePHP template writing a query value unescaped"
 code = '''
 <?php $term = $this->getRequest()->getQuery('q'); ?>
-<p>Results for <?= $term ?></p>
+<p>Results for <?php echo $term; ?></p>
 '''
 
 [[samples]]
