@@ -7,7 +7,7 @@ title = "include or require of a path built from user-controlled data"
 sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "$_SERVER['REQUEST_URI']", "$request->input(", "filter_input(", "->filterInput(", "->filter_input("]
 sinks = ["include ", "include_once", "require ", "require_once", "include(", "require(",
   "load_template(", "STM_LMS_Templates::load_lms_template("]
-sanitizers = ["in_array", "basename(", "sanitize_file_name(", "validate_file("]
+sanitizers = ["in_array", "basename(", "sanitize_key(", "sanitize_file_name(", "validate_file("]
 fix = "Never include a path derived from input: map the value to a fixed list of files (array lookup or in_array with strict mode) before including."
 refs = ["CVE-2026-41228", "CVE-2026-62858", "CVE-2024-3136", "CVE-2025-13035"]
 
@@ -87,3 +87,15 @@ load_template(get_stylesheet_directory() . '/parts/' . $part . '.php');
 sources = ["filter_input(", "->filterInput(", "->filter_input("]
 arg = 1
 values = ["INPUT_GET", "INPUT_POST", "INPUT_COOKIE"]
+
+[[samples]]
+kind = "safe"
+note = "sanitize_key keeps only a-z, 0-9, _ and -: no / . or : is left (its result then passes apply_filters('sanitize_key'); a site filter that puts such characters back is not read)"
+code = '''
+<?php
+function load_part()
+{
+    $name = sanitize_key($_GET['part']);
+    include __DIR__ . '/parts/' . $name . '.php';
+}
+'''

@@ -159,6 +159,9 @@ type PackageSet struct {
 	// SrcRPMUnread says why rpm's source package names were not read
 	// (each package is then looked up by its own name only).
 	SrcRPMUnread string `json:"src_rpm_unread,omitempty"`
+	// ModulesUnread says why rpm's module streams were not read, or some of
+	// them (RHEL only): a package's stream not read is taken as no module.
+	ModulesUnread string `json:"modules_unread,omitempty"`
 }
 
 type Package struct {
@@ -171,8 +174,11 @@ type Package struct {
 	// the package's own name): a package may have a version of its own
 	// (openssh's pam_ssh_agent_auth), and an epoch (perl 4, perl-Errno 0).
 	SrcRPMVR string `json:"src_rpm_vr,omitempty"`
-	Version  string `json:"version"`
-	Arch     string `json:"arch,omitempty"`
+	// Module is the rpm's module stream (name:stream, from MODULARITYLABEL;
+	// RHEL): Red Hat's advisories of a module apply to its stream only.
+	Module  string `json:"module,omitempty"`
+	Version string `json:"version"`
+	Arch    string `json:"arch,omitempty"`
 	// Origin is the third-party repository the package came from ("" for
 	// the distribution's own or unknown), OriginBy how that was found.
 	Origin   string `json:"origin,omitempty"`

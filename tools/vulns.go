@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/nt-neil/shentu/detect"
 	"github.com/nt-neil/shentu/hostenv"
@@ -98,6 +99,10 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		return nil, nil, err
 	}
 	items := set.Items
+	var signedUnread []string
+	if feed.Kind == "osv" && slices.ContainsFunc(feed.Ecosystems, func(e string) bool { return strings.HasPrefix(e, "Debian:") }) {
+		items, signedUnread = debianSigned(items)
+	}
 	pkgs, installedN, srcQ, srcUnsure := pkgsOf(items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems))
 	if len(pkgs) == 0 { // a package list that parsed to nothing is not "no vulnerabilities"
 		return nil, nil, fmt.Errorf("cannot tell: no installed packages were read from the %s package list", eco)
@@ -109,6 +114,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	}
 	var found []affected
 	var advisories map[string]hostenv.Advisory // ALAS id -> advisory (Amazon Linux)
+	var rhelRecs sync.Map                      // Red Hat: OSV records read for the module streams, by id
 	partial := ""                              // what could not be checked
 	total := 0
 	switch feed.Kind {
@@ -245,6 +251,35 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			slices.Sort(cut)
 			partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("OSV listed more than %d pages of advisories for %s: the rest not checked", osvMaxPages, strings.Join(slices.Compact(cut), ", ")), "; ")
 		}
+		if isRedHat(feed.Ecosystems) { // each package keeps its own module stream's advisories
+			modules := map[string]string{}
+			for _, p := range items {
+				if p.Module != "" {
+					modules[p.Name] = p.Module
+				}
+			}
+			var kept []affected
+			unsure, over := 0, 0
+			var left atomic.Int64
+			left.Store(maxRHELRecords)
+			for _, a := range found {
+				ids, d, u, o := rhelStreams(ctx, hc, &rhelRecs, &left, a.Package, modules[a.Package], a.IDs, feed.Ecosystems)
+				over += o
+				total -= d
+				unsure += u
+				if len(ids) > 0 {
+					a.IDs = ids
+					kept = append(kept, a)
+				}
+			}
+			found = kept
+			if over > 0 {
+				partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("%d Red Hat advisories kept without their record read (more than %d to read): their module stream not told, they may be another stream's", over, maxRHELRecords), "; ")
+			}
+			if unsure > 0 {
+				partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("%d Red Hat advisories kept without telling whether they are of the package's module stream (record unread, or it names none): they may be another stream's", unsure), "; ")
+			}
+		}
 	}
 	out := map[string]any{"ecosystem": eco, "packages_checked": installedN, "affected_packages": len(found), "total_vulns": total}
 	if len(srcUnsure) > 0 {
@@ -253,6 +288,9 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			listed, more = listed[:maxSrcUnsure], fmt.Sprintf(", and %d more", len(srcUnsure)-maxSrcUnsure)
 		}
 		partial = strings.TrimPrefix(partial+"; not looked up by source package, its epoch not told (no installed package of it at its version-release, or several epochs): "+strings.Join(listed, ", ")+more, "; ")
+	}
+	if len(signedUnread) > 0 {
+		partial = strings.TrimPrefix(partial+"; not checked, Debian's advisories naming the unsigned source package (not looked up from the signed one): "+strings.Join(signedUnread, ", "), "; ")
 	}
 	if setPartial != "" { // the package list was read in part: those packages are not checked either
 		partial = strings.TrimPrefix(partial+"; package list: "+setPartial, "; ")
@@ -286,7 +324,13 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	if hint != "" {
 		out["upgrade_command"] = hint
 	}
-	cvesOf := func(id string) ([]string, bool) { return osvCVEs(ctx, hc, id) }
+	cvesOf := func(id string) ([]string, bool) {
+		if r, ok := rhelRecs.Load(id); ok { // read already for the module streams
+			r := r.(rhelRecord)
+			return cveRe.FindAllString(strings.Join(append(r.Aliases, r.Upstream...), " "), -1), true
+		}
+		return osvCVEs(ctx, hc, id)
+	}
 	if advisories != nil {
 		cvesOf = func(id string) ([]string, bool) { return advisories[id].CVEs, true }
 	}
@@ -617,9 +661,9 @@ const maxSrcUnsure = 20
 // fixPrefixes are advisories that are a distribution's update notice, issued
 // with the fixed package: one listed for the installed version means a fix
 // is out.
-var fixPrefixes = []string{"DSA-", "DLA-", "USN-", "RLSA-", "ALSA-", "SUSE-SU-", "openSUSE-SU-"}
+var fixPrefixes = []string{"DSA-", "DLA-", "USN-", "RLSA-", "ALSA-", "RHSA-", "RHBA-", "RHEA-", "SUSE-SU-", "openSUSE-SU-"}
 
-const fixNote = "fix_available: the advisory is a distribution's update notice (DSA, DLA, USN, RLSA, ALSA, SUSE-SU) or an ALAS naming a fixed version newer than the installed one, so a fixed package is out; or php.net or nginx.org has released a fixed version upstream, which the repository the package came from (sury, for one) may not have packaged yet. " +
+const fixNote = "fix_available: the advisory is a distribution's update notice (DSA, DLA, USN, RLSA, ALSA, RHSA, SUSE-SU) or an ALAS naming a fixed version newer than the installed one, so a fixed package is out; or php.net or nginx.org has released a fixed version upstream, which the repository the package came from (sury, for one) may not have packaged yet. " +
 	"fix_unconfirmed: whether a fix is out was not read (the overview does not fetch each advisory's OSV record); unconfirmed does not mean there is no fix. Call with package set for each one's fixed_version."
 
 // fixKnownCount counts the advisories of ids a fix is known to be out for:
@@ -732,10 +776,22 @@ func matchKEV(kev map[string]kevEntry, ids []string, cves func(id string) ([]str
 	var out []Exploit
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 8)
-	if len(ids) > 300 { // past the cap, not looked up: said, never taken as "not exploited"
-		unchecked = len(ids) - 300
-		ids = ids[:300]
+	// The cap is on IDs whose CVEs are looked up (a DSA, a USN); one naming
+	// its CVE (DEBIAN-CVE-…, Linux's hundreds) costs no lookup. Past the cap,
+	// not looked up: said, never taken as "not exploited".
+	var direct, lookups []string
+	for _, id := range ids {
+		if cveRe.MatchString(id) {
+			direct = append(direct, id)
+		} else {
+			lookups = append(lookups, id)
+		}
 	}
+	if len(lookups) > 300 {
+		unchecked = len(lookups) - 300
+		lookups = lookups[:300]
+	}
+	ids = append(direct, lookups...)
 	for _, id := range ids {
 		wg.Add(1)
 		go func(id string) {
@@ -825,7 +881,7 @@ func upgradeHint(eco string) string {
 	switch {
 	case strings.HasPrefix(eco, "Debian"), strings.HasPrefix(eco, "Ubuntu"):
 		return "apt-get update && apt-get upgrade"
-	case strings.HasPrefix(eco, "Rocky"), strings.HasPrefix(eco, "AlmaLinux"):
+	case strings.HasPrefix(eco, "Rocky"), strings.HasPrefix(eco, "AlmaLinux"), strings.HasPrefix(eco, "Red Hat"):
 		return "dnf upgrade --security"
 	case strings.HasPrefix(eco, "Alpine"):
 		return "apk upgrade"
@@ -836,7 +892,7 @@ func upgradeHint(eco string) string {
 // installedPackages lists packages from hostenv's packages fact, named as
 // the distribution's security feed names them (dpkg's source packages, apk
 // origins, rpm names), duplicates dropped, order kept, and the feed: OSV
-// (Debian, Ubuntu, Alpine, Rocky, Alma, SUSE, openSUSE) or ALAS (Amazon
+// (Debian, Ubuntu, Alpine, RHEL, Rocky, Alma, SUSE, openSUSE) or ALAS (Amazon
 // Linux). eco names the distribution in the result.
 func installedPackages(ctx context.Context) (string, hostenv.PatchFeed, []pkg, error) {
 	eco, feed, set, _, err := installedSet(ctx)
@@ -857,6 +913,31 @@ func installedPackages(ctx context.Context) (string, hostenv.PatchFeed, []pkg, e
 // first three); one the same as an installed package's (name and version)
 // is not added. unsure names the sources not looked up: no package
 // of theirs at their version-release, or several epochs.
+// debianKernelVersion is the form of the linux source's version (6.1.194-1,
+// 6.12.12-1~bpo12+1), which Debian gives the signed kernel images too.
+var debianKernelVersion = regexp.MustCompile(`^\d+\.\d+(\.\d+)?-\d+[0-9A-Za-z.+~]*$`)
+
+// debianSigned is items with a signed kernel image (source linux-signed-
+// <arch>) looked up as the linux source, whose name Debian's advisories in
+// OSV give: the image's own version is linux's (6.1.194-1; its source's,
+// 6.1.194+1, is the signing package's). unread names the packages of a
+// signed source not looked up: another signed source (grub, shim, fwupd),
+// whose version is not its unsigned source's, or a kernel image whose
+// version is not of linux's form.
+func debianSigned(items []hostenv.Package) (out []hostenv.Package, unread []string) {
+	out = make([]hostenv.Package, len(items))
+	copy(out, items)
+	for i, p := range out {
+		switch {
+		case strings.HasPrefix(p.Source, "linux-signed-") && debianKernelVersion.MatchString(p.Version):
+			out[i].Source = "linux"
+		case strings.HasPrefix(p.Source, "linux-signed-") || strings.HasSuffix(p.Source, "-signed"):
+			unread = append(unread, p.Name+" "+p.Version+" (source "+p.Source+")")
+		}
+	}
+	return out, unread
+}
+
 func pkgsOf(items []hostenv.Package, bySrc bool) (pkgs []pkg, installed int, srcQ map[pkg]string, unsure []string) {
 	for _, p := range items {
 		pkgs = append(pkgs, pkg{sourceOf(p), p.Version})
@@ -947,9 +1028,8 @@ func installedSet(ctx context.Context) (string, hostenv.PatchFeed, hostenv.Packa
 			return "", feed, hostenv.PackageSet{}, "", errors.New("cannot tell: Amazon Linux " + ver + " is past its end of life and has no security feed here")
 		}
 		if id == "rhel" || id == "centos" || id == "ol" {
-			// Red Hat's own advisories are not read yet (Rocky and Alma are):
-			// say so, never "nothing found".
-			return "", feed, hostenv.PackageSet{}, "", errors.New("cannot tell: " + id + " " + ver + " has no security data source here, so its packages are not checked (Rocky Linux and AlmaLinux are)")
+			// No advisories read for them here: say so, never "nothing found".
+			return "", feed, hostenv.PackageSet{}, "", errors.New("cannot tell: " + id + " " + ver + " has no security data source here, so its packages are not checked (Red Hat Enterprise Linux 8 and 9, Rocky Linux and AlmaLinux are)")
 		}
 		return "", feed, hostenv.PackageSet{}, "", errors.New("unsupported distribution for package_vulns: " + id + " " + ver)
 	}
@@ -977,6 +1057,9 @@ func installedSet(ctx context.Context) (string, hostenv.PatchFeed, hostenv.Packa
 	}
 	if set.Value.SrcRPMUnread != "" && feed.Kind == "osv" && bySourceRPM(feed.Ecosystems) {
 		partial = strings.TrimPrefix(partial+"; source package names not read ("+set.Value.SrcRPMUnread+"): a package whose advisories name its source package only is missed", "; ")
+	}
+	if set.Value.ModulesUnread != "" && feed.Kind == "osv" && isRedHat(feed.Ecosystems) {
+		partial = strings.TrimPrefix(partial+"; module streams not read ("+set.Value.ModulesUnread+"): a package from a module is checked as if it were not, so its own stream's advisories are missed and the others' may be reported", "; ")
 	}
 	return eco, feed, set.Value, partial, nil
 }

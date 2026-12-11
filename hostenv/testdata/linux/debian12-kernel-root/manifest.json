@@ -1,0 +1,3065 @@
+{
+  "format": "hostenv-fixture/1",
+  "info": {
+    "goos": "linux",
+    "goarch": "amd64",
+    "elevated": true,
+    "recorded_at": "2026-12-11T02:59:39.878628868Z"
+  },
+  "entries": [
+    {
+      "op": "cmd",
+      "argv": [
+        "/bin/journalctl",
+        "-u",
+        "ssh",
+        "-u",
+        "sshd",
+        "--since",
+        "2026-12-10 02:59:39 UTC",
+        "-o",
+        "short-iso",
+        "--no-pager"
+      ],
+      "err": "not_exist"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/sbin/iptables",
+        "-S"
+      ],
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${Package}\t${source:Package}\t${Version}\t${Architecture}\t${db:Status-Abbrev}\n"
+      ],
+      "blob": "blobs/a5c0f87da3146421"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${Version}",
+        "apache2"
+      ],
+      "blob": "blobs/e3b0c44298fc1c14",
+      "exit_code": 1,
+      "stderr": "dpkg-query: no packages found matching apache2\n"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx"
+      ],
+      "blob": "blobs/e3b0c44298fc1c14",
+      "exit_code": 1,
+      "stderr": "dpkg-query: no packages found matching nginx\n"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-core"
+      ],
+      "blob": "blobs/e3b0c44298fc1c14",
+      "exit_code": 1,
+      "stderr": "dpkg-query: no packages found matching nginx-core\n"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-extras"
+      ],
+      "blob": "blobs/e3b0c44298fc1c14",
+      "exit_code": 1,
+      "stderr": "dpkg-query: no packages found matching nginx-extras\n"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-full"
+      ],
+      "blob": "blobs/e3b0c44298fc1c14",
+      "exit_code": 1,
+      "stderr": "dpkg-query: no packages found matching nginx-full\n"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "nginx-light"
+      ],
+      "blob": "blobs/e3b0c44298fc1c14",
+      "exit_code": 1,
+      "stderr": "dpkg-query: no packages found matching nginx-light\n"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/dpkg-query",
+        "-W",
+        "-f",
+        "${db:Status-Status} ${Version}",
+        "openresty"
+      ],
+      "blob": "blobs/e3b0c44298fc1c14",
+      "exit_code": 1,
+      "stderr": "dpkg-query: no packages found matching openresty\n"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/journalctl",
+        "-u",
+        "ssh",
+        "-u",
+        "sshd",
+        "--since",
+        "2026-12-10 02:59:39 UTC",
+        "-o",
+        "short-iso",
+        "--no-pager"
+      ],
+      "err": "not_exist"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-q",
+        "--qf",
+        "%{EPOCHNUM}:%{VERSION}-%{RELEASE}",
+        "httpd"
+      ],
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-q",
+        "--qf",
+        "%{EPOCHNUM}:%{VERSION}-%{RELEASE}",
+        "nginx"
+      ],
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/bin/rpm",
+        "-q",
+        "--qf",
+        "%{EPOCHNUM}:%{VERSION}-%{RELEASE}",
+        "openresty"
+      ],
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/sbin/iptables",
+        "-S"
+      ],
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "cmd",
+      "argv": [
+        "/usr/sbin/nft",
+        "list",
+        "ruleset"
+      ],
+      "err": "not_exist",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/apache2/sites-enabled",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/cron.d",
+      "names": [
+        "e2scrub_all"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/etc/crontabs",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/httpd/conf.d",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/nginx/conf.d",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/nginx/sites-enabled",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/periodic/15min",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/periodic/daily",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/periodic/hourly",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/periodic/monthly",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/periodic/weekly",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/runlevels",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/sudoers.d",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/etc/systemd/system",
+      "names": [
+        "multi-user.target.wants",
+        "timers.target.wants"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/lib",
+      "names": [
+        "apt",
+        "dpkg",
+        "init",
+        "klibc",
+        "klibc-XX6cASCB7KZyJWpIJW79y94XHBY.so",
+        "locale",
+        "lsb",
+        "mime",
+        "modprobe.d",
+        "modules",
+        "os-release",
+        "systemd",
+        "terminfo",
+        "tmpfiles.d",
+        "udev",
+        "x86_64-linux-gnu"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/lib/apt/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/dpkg/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/init/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/klibc-XX6cASCB7KZyJWpIJW79y94XHBY.so/security",
+      "err": "other:open /lib/klibc-XX6cASCB7KZyJWpIJW79y94XHBY.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/klibc/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/locale/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/lsb/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/mime/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/modprobe.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/modules/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/os-release/security",
+      "err": "other:open /lib/os-release/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/systemd/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/terminfo/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/tmpfiles.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/udev/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/lib/x86_64-linux-gnu/security",
+      "names": [
+        "pam_access.so",
+        "pam_debug.so",
+        "pam_deny.so",
+        "pam_echo.so",
+        "pam_env.so",
+        "pam_exec.so",
+        "pam_faildelay.so",
+        "pam_faillock.so",
+        "pam_filter.so",
+        "pam_ftp.so",
+        "pam_group.so",
+        "pam_issue.so",
+        "pam_keyinit.so",
+        "pam_lastlog.so",
+        "pam_limits.so",
+        "pam_listfile.so",
+        "pam_localuser.so",
+        "pam_loginuid.so",
+        "pam_mail.so",
+        "pam_mkhomedir.so",
+        "pam_motd.so",
+        "pam_namespace.so",
+        "pam_nologin.so",
+        "pam_permit.so",
+        "pam_pwhistory.so",
+        "pam_rhosts.so",
+        "pam_rootok.so",
+        "pam_securetty.so",
+        "pam_selinux.so",
+        "pam_sepermit.so",
+        "pam_setquota.so",
+        "pam_shells.so",
+        "pam_stress.so",
+        "pam_succeed_if.so",
+        "pam_time.so",
+        "pam_timestamp.so",
+        "pam_tty_audit.so",
+        "pam_umask.so",
+        "pam_unix.so",
+        "pam_userdb.so",
+        "pam_usertype.so",
+        "pam_warn.so",
+        "pam_wheel.so",
+        "pam_xauth.so"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/lib64/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/opt/alt",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/opt/cpanel",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/opt/remi",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/proc",
+      "names": [
+        "1",
+        "26300",
+        "26307",
+        "acpi",
+        "bootconfig",
+        "buddyinfo",
+        "bus",
+        "cgroups",
+        "cmdline",
+        "consoles",
+        "cpuinfo",
+        "crypto",
+        "devices",
+        "diskstats",
+        "dma",
+        "driver",
+        "dynamic_debug",
+        "execdomains",
+        "fb",
+        "filesystems",
+        "fs",
+        "interrupts",
+        "iomem",
+        "ioports",
+        "irq",
+        "kallsyms",
+        "kcore",
+        "key-users",
+        "keys",
+        "kmsg",
+        "kpagecgroup",
+        "kpagecount",
+        "kpageflags",
+        "latency_stats",
+        "loadavg",
+        "locks",
+        "mdstat",
+        "meminfo",
+        "misc",
+        "modules",
+        "mounts",
+        "mtrr",
+        "net",
+        "pagetypeinfo",
+        "partitions",
+        "pressure",
+        "schedstat",
+        "scsi",
+        "self",
+        "slabinfo",
+        "softirqs",
+        "stat",
+        "swaps",
+        "sys",
+        "sysrq-trigger",
+        "sysvipc",
+        "thread-self",
+        "timer_list",
+        "tty",
+        "uptime",
+        "version",
+        "version_signature",
+        "vmallocinfo",
+        "vmstat",
+        "zoneinfo"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/proc/1/fd",
+      "names": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/proc/26300/fd",
+      "names": [
+        "0",
+        "1",
+        "2",
+        "255"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/proc/26307/fd",
+      "names": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/run/systemd/system",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/bin",
+      "names": [
+        "[",
+        "addpart",
+        "apt",
+        "apt-cache",
+        "apt-cdrom",
+        "apt-config",
+        "apt-get",
+        "apt-key",
+        "apt-mark",
+        "arch",
+        "awk",
+        "b2sum",
+        "base32",
+        "base64",
+        "basename",
+        "basenc",
+        "bash",
+        "bashbug",
+        "captoinfo",
+        "cat",
+        "chage",
+        "chattr",
+        "chcon",
+        "chfn",
+        "chgrp",
+        "chmod",
+        "choom",
+        "chown",
+        "chrt",
+        "chsh",
+        "cksum",
+        "clear",
+        "clear_console",
+        "cmp",
+        "comm",
+        "cp",
+        "cpio",
+        "csplit",
+        "cut",
+        "dash",
+        "date",
+        "dd",
+        "deb-systemd-helper",
+        "deb-systemd-invoke",
+        "debconf",
+        "debconf-apt-progress",
+        "debconf-communicate",
+        "debconf-copydb",
+        "debconf-escape",
+        "debconf-set-selections",
+        "debconf-show",
+        "delpart",
+        "df",
+        "diff",
+        "diff3",
+        "dir",
+        "dircolors",
+        "dirname",
+        "dmesg",
+        "dnsdomainname",
+        "domainname",
+        "dpkg",
+        "dpkg-deb",
+        "dpkg-divert",
+        "dpkg-maintscript-helper",
+        "dpkg-query",
+        "dpkg-realpath",
+        "dpkg-split",
+        "dpkg-statoverride",
+        "dpkg-trigger",
+        "du",
+        "echo",
+        "egrep",
+        "env",
+        "expand",
+        "expiry",
+        "expr",
+        "factor",
+        "faillog",
+        "fallocate",
+        "false",
+        "fgrep",
+        "fincore",
+        "find",
+        "findmnt",
+        "flock",
+        "fmt",
+        "fold",
+        "getconf",
+        "getent",
+        "getopt",
+        "gpasswd",
+        "gpgv",
+        "grep",
+        "groups",
+        "gunzip",
+        "gzexe",
+        "gzip",
+        "hardlink",
+        "head",
+        "hostid",
+        "hostname",
+        "i386",
+        "iconv",
+        "id",
+        "infocmp",
+        "infotocap",
+        "install",
+        "ionice",
+        "ipcmk",
+        "ipcrm",
+        "ipcs",
+        "ischroot",
+        "join",
+        "kmod",
+        "last",
+        "lastb",
+        "lastlog",
+        "ld.so",
+        "ldd",
+        "link",
+        "linux-check-removal",
+        "linux-run-hooks",
+        "linux-update-symlinks",
+        "linux-version",
+        "linux32",
+        "linux64",
+        "ln",
+        "locale",
+        "localedef",
+        "logger",
+        "login",
+        "logname",
+        "ls",
+        "lsattr",
+        "lsblk",
+        "lscpu",
+        "lsfd",
+        "lsinitramfs",
+        "lsipc",
+        "lsirq",
+        "lslocks",
+        "lslogins",
+        "lsmem",
+        "lsmod",
+        "lsns",
+        "mawk",
+        "mcookie",
+        "md5sum",
+        "md5sum.textutils",
+        "mesg",
+        "mkdir",
+        "mkfifo",
+        "mknod",
+        "mktemp",
+        "more",
+        "mount",
+        "mountpoint",
+        "mt",
+        "mt-gnu",
+        "mv",
+        "namei",
+        "nawk",
+        "newgrp",
+        "nice",
+        "nisdomainname",
+        "nl",
+        "nohup",
+        "nproc",
+        "nsenter",
+        "numfmt",
+        "od",
+        "pager",
+        "partx",
+        "passwd",
+        "paste",
+        "pathchk",
+        "perl",
+        "perl5.36.0",
+        "pidof",
+        "pinky",
+        "pldd",
+        "pr",
+        "printenv",
+        "printf",
+        "prlimit",
+        "ptx",
+        "pwd",
+        "rbash",
+        "readlink",
+        "realpath",
+        "rename.ul",
+        "renice",
+        "reset",
+        "resizepart",
+        "rev",
+        "rgrep",
+        "rm",
+        "rmdir",
+        "run-parts",
+        "runcon",
+        "savelog",
+        "script",
+        "scriptlive",
+        "scriptreplay",
+        "sdiff",
+        "sed",
+        "seq",
+        "setarch",
+        "setpriv",
+        "setsid",
+        "setterm",
+        "sg",
+        "sh",
+        "sha1sum",
+        "sha224sum",
+        "sha256sum",
+        "sha384sum",
+        "sha512sum",
+        "shred",
+        "shuf",
+        "sleep",
+        "sort",
+        "split",
+        "stat",
+        "stdbuf",
+        "stty",
+        "su",
+        "sum",
+        "sync",
+        "systemd-hwdb",
+        "tabs",
+        "tac",
+        "tail",
+        "tar",
+        "taskset",
+        "tee",
+        "tempfile",
+        "test",
+        "tic",
+        "timeout",
+        "toe",
+        "touch",
+        "tput",
+        "tr",
+        "true",
+        "truncate",
+        "tset",
+        "tsort",
+        "tty",
+        "tzselect",
+        "uclampset",
+        "udevadm",
+        "umount",
+        "uname",
+        "uncompress",
+        "unexpand",
+        "uniq",
+        "unlink",
+        "unmkinitramfs",
+        "unshare",
+        "update-alternatives",
+        "users",
+        "utmpdump",
+        "vdir",
+        "wall",
+        "wc",
+        "wdctl",
+        "whereis",
+        "which",
+        "which.debianutils",
+        "who",
+        "whoami",
+        "x86_64",
+        "xargs",
+        "yes",
+        "ypdomainname",
+        "zcat",
+        "zcmp",
+        "zdiff",
+        "zdump",
+        "zegrep",
+        "zfgrep",
+        "zforce",
+        "zgrep",
+        "zless",
+        "zmore",
+        "znew"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib",
+      "names": [
+        "apt",
+        "dpkg",
+        "init",
+        "klibc",
+        "klibc-XX6cASCB7KZyJWpIJW79y94XHBY.so",
+        "locale",
+        "lsb",
+        "mime",
+        "modprobe.d",
+        "modules",
+        "os-release",
+        "systemd",
+        "terminfo",
+        "tmpfiles.d",
+        "udev",
+        "x86_64-linux-gnu"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/apt/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/cgi-bin",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/dpkg/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/init/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/klibc-XX6cASCB7KZyJWpIJW79y94XHBY.so/security",
+      "err": "other:open /usr/lib/klibc-XX6cASCB7KZyJWpIJW79y94XHBY.so/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/klibc/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/locale/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/lsb/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/mime/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/modprobe.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/modules/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/os-release/security",
+      "err": "other:open /usr/lib/os-release/security: not a directory"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/systemd/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/terminfo/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/tmpfiles.d/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/udev/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib/x86_64-linux-gnu/security",
+      "names": [
+        "pam_access.so",
+        "pam_debug.so",
+        "pam_deny.so",
+        "pam_echo.so",
+        "pam_env.so",
+        "pam_exec.so",
+        "pam_faildelay.so",
+        "pam_faillock.so",
+        "pam_filter.so",
+        "pam_ftp.so",
+        "pam_group.so",
+        "pam_issue.so",
+        "pam_keyinit.so",
+        "pam_lastlog.so",
+        "pam_limits.so",
+        "pam_listfile.so",
+        "pam_localuser.so",
+        "pam_loginuid.so",
+        "pam_mail.so",
+        "pam_mkhomedir.so",
+        "pam_motd.so",
+        "pam_namespace.so",
+        "pam_nologin.so",
+        "pam_permit.so",
+        "pam_pwhistory.so",
+        "pam_rhosts.so",
+        "pam_rootok.so",
+        "pam_securetty.so",
+        "pam_selinux.so",
+        "pam_sepermit.so",
+        "pam_setquota.so",
+        "pam_shells.so",
+        "pam_stress.so",
+        "pam_succeed_if.so",
+        "pam_time.so",
+        "pam_timestamp.so",
+        "pam_tty_audit.so",
+        "pam_umask.so",
+        "pam_unix.so",
+        "pam_userdb.so",
+        "pam_usertype.so",
+        "pam_warn.so",
+        "pam_wheel.so",
+        "pam_xauth.so"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/usr/lib64/security",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/local/bin"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/local/sbin"
+    },
+    {
+      "op": "dir",
+      "path": "/usr/sbin",
+      "names": [
+        "add-shell",
+        "addgroup",
+        "adduser",
+        "agetty",
+        "badblocks",
+        "blkdiscard",
+        "blkid",
+        "blkzone",
+        "blockdev",
+        "chcpu",
+        "chgpasswd",
+        "chmem",
+        "chpasswd",
+        "chroot",
+        "cpgr",
+        "cppw",
+        "ctrlaltdel",
+        "debugfs",
+        "delgroup",
+        "deluser",
+        "depmod",
+        "dpkg-fsys-usrunmess",
+        "dpkg-preconfigure",
+        "dpkg-reconfigure",
+        "dumpe2fs",
+        "e2freefrag",
+        "e2fsck",
+        "e2image",
+        "e2label",
+        "e2mmpstatus",
+        "e2scrub",
+        "e2scrub_all",
+        "e2undo",
+        "e4crypt",
+        "e4defrag",
+        "faillock",
+        "filefrag",
+        "findfs",
+        "fsck",
+        "fsck.cramfs",
+        "fsck.ext2",
+        "fsck.ext3",
+        "fsck.ext4",
+        "fsck.minix",
+        "fsfreeze",
+        "fstab-decode",
+        "fstrim",
+        "getty",
+        "groupadd",
+        "groupdel",
+        "groupmems",
+        "groupmod",
+        "grpck",
+        "grpconv",
+        "grpunconv",
+        "hwclock",
+        "iconvconfig",
+        "insmod",
+        "installkernel",
+        "invoke-rc.d",
+        "isosize",
+        "killall5",
+        "ldattach",
+        "ldconfig",
+        "logsave",
+        "losetup",
+        "lsmod",
+        "mke2fs",
+        "mkfs",
+        "mkfs.bfs",
+        "mkfs.cramfs",
+        "mkfs.ext2",
+        "mkfs.ext3",
+        "mkfs.ext4",
+        "mkfs.minix",
+        "mkhomedir_helper",
+        "mkinitramfs",
+        "mklost+found",
+        "mkswap",
+        "modinfo",
+        "modprobe",
+        "newusers",
+        "nologin",
+        "pam-auth-update",
+        "pam_getenv",
+        "pam_namespace_helper",
+        "pam_timestamp_check",
+        "pivot_root",
+        "policy-rc.d",
+        "pwck",
+        "pwconv",
+        "pwhistory_helper",
+        "pwunconv",
+        "readprofile",
+        "remove-shell",
+        "resize2fs",
+        "rmmod",
+        "rmt",
+        "rmt-tar",
+        "rtcwake",
+        "runuser",
+        "service",
+        "shadowconfig",
+        "start-stop-daemon",
+        "sulogin",
+        "swaplabel",
+        "swapoff",
+        "swapon",
+        "switch_root",
+        "tarcat",
+        "tune2fs",
+        "unix_chkpwd",
+        "unix_update",
+        "update-initramfs",
+        "update-passwd",
+        "update-rc.d",
+        "update-shells",
+        "useradd",
+        "userdel",
+        "usermod",
+        "vigr",
+        "vipw",
+        "wipefs",
+        "zic",
+        "zramctl"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/var/lib/apt/lists",
+      "names": [
+        "auxfiles",
+        "deb.debian.org_debian-security_dists_bookworm-security_InRelease",
+        "deb.debian.org_debian-security_dists_bookworm-security_main_binary-amd64_Packages.lz4",
+        "deb.debian.org_debian_dists_bookworm-updates_InRelease",
+        "deb.debian.org_debian_dists_bookworm-updates_main_binary-amd64_Packages.lz4",
+        "deb.debian.org_debian_dists_bookworm_InRelease",
+        "deb.debian.org_debian_dists_bookworm_main_binary-amd64_Packages.lz4",
+        "lock",
+        "partial"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/var/lib/dpkg/info",
+      "names": [
+        "adduser.conffiles",
+        "adduser.list",
+        "adduser.md5sums",
+        "adduser.postrm",
+        "adduser.preinst",
+        "apt.conffiles",
+        "apt.list",
+        "apt.md5sums",
+        "apt.postinst",
+        "apt.postrm",
+        "apt.preinst",
+        "apt.prerm",
+        "apt.shlibs",
+        "apt.triggers",
+        "base-files.conffiles",
+        "base-files.list",
+        "base-files.md5sums",
+        "base-files.postinst",
+        "base-passwd.list",
+        "base-passwd.md5sums",
+        "base-passwd.postinst",
+        "base-passwd.postrm",
+        "base-passwd.preinst",
+        "base-passwd.templates",
+        "bash.conffiles",
+        "bash.list",
+        "bash.md5sums",
+        "bash.postinst",
+        "bash.postrm",
+        "bash.prerm",
+        "bsdutils.list",
+        "bsdutils.md5sums",
+        "coreutils.list",
+        "coreutils.md5sums",
+        "coreutils.postinst",
+        "coreutils.postrm",
+        "cpio.list",
+        "cpio.md5sums",
+        "cpio.postinst",
+        "cpio.prerm",
+        "dash.list",
+        "dash.md5sums",
+        "dash.postinst",
+        "dash.postrm",
+        "dash.prerm",
+        "debconf.conffiles",
+        "debconf.config",
+        "debconf.list",
+        "debconf.md5sums",
+        "debconf.postinst",
+        "debconf.templates",
+        "debian-archive-keyring.conffiles",
+        "debian-archive-keyring.list",
+        "debian-archive-keyring.md5sums",
+        "debian-archive-keyring.postinst",
+        "debian-archive-keyring.postrm",
+        "debian-archive-keyring.preinst",
+        "debian-archive-keyring.prerm",
+        "debianutils.list",
+        "debianutils.md5sums",
+        "debianutils.postinst",
+        "debianutils.postrm",
+        "debianutils.prerm",
+        "debianutils.triggers",
+        "diffutils.list",
+        "diffutils.md5sums",
+        "dpkg.conffiles",
+        "dpkg.list",
+        "dpkg.md5sums",
+        "dpkg.postinst",
+        "dpkg.postrm",
+        "dpkg.prerm",
+        "e2fsprogs.conffiles",
+        "e2fsprogs.list",
+        "e2fsprogs.md5sums",
+        "e2fsprogs.postinst",
+        "e2fsprogs.postrm",
+        "e2fsprogs.preinst",
+        "e2fsprogs.prerm",
+        "findutils.list",
+        "findutils.md5sums",
+        "format",
+        "gcc-12-base:amd64.list",
+        "gcc-12-base:amd64.md5sums",
+        "gpgv.list",
+        "gpgv.md5sums",
+        "grep.list",
+        "grep.md5sums",
+        "gzip.list",
+        "gzip.md5sums",
+        "hostname.list",
+        "hostname.md5sums",
+        "init-system-helpers.list",
+        "init-system-helpers.md5sums",
+        "init-system-helpers.postinst",
+        "initramfs-tools-core.conffiles",
+        "initramfs-tools-core.list",
+        "initramfs-tools-core.md5sums",
+        "initramfs-tools-core.postinst",
+        "initramfs-tools-core.postrm",
+        "initramfs-tools.conffiles",
+        "initramfs-tools.list",
+        "initramfs-tools.md5sums",
+        "initramfs-tools.postinst",
+        "initramfs-tools.postrm",
+        "initramfs-tools.preinst",
+        "initramfs-tools.prerm",
+        "initramfs-tools.triggers",
+        "klibc-utils.list",
+        "klibc-utils.md5sums",
+        "klibc-utils.postinst",
+        "klibc-utils.triggers",
+        "kmod.conffiles",
+        "kmod.list",
+        "kmod.md5sums",
+        "kmod.postinst",
+        "kmod.postrm",
+        "kmod.preinst",
+        "kmod.triggers",
+        "libacl1:amd64.list",
+        "libacl1:amd64.md5sums",
+        "libacl1:amd64.shlibs",
+        "libacl1:amd64.symbols",
+        "libacl1:amd64.triggers",
+        "libapt-pkg6.0:amd64.list",
+        "libapt-pkg6.0:amd64.md5sums",
+        "libapt-pkg6.0:amd64.shlibs",
+        "libapt-pkg6.0:amd64.symbols",
+        "libapt-pkg6.0:amd64.triggers",
+        "libattr1:amd64.conffiles",
+        "libattr1:amd64.list",
+        "libattr1:amd64.md5sums",
+        "libattr1:amd64.shlibs",
+        "libattr1:amd64.symbols",
+        "libattr1:amd64.triggers",
+        "libaudit-common.conffiles",
+        "libaudit-common.list",
+        "libaudit-common.md5sums",
+        "libaudit1:amd64.list",
+        "libaudit1:amd64.md5sums",
+        "libaudit1:amd64.shlibs",
+        "libaudit1:amd64.symbols",
+        "libaudit1:amd64.triggers",
+        "libblkid1:amd64.list",
+        "libblkid1:amd64.md5sums",
+        "libblkid1:amd64.shlibs",
+        "libblkid1:amd64.symbols",
+        "libblkid1:amd64.triggers",
+        "libbz2-1.0:amd64.list",
+        "libbz2-1.0:amd64.md5sums",
+        "libbz2-1.0:amd64.shlibs",
+        "libbz2-1.0:amd64.triggers",
+        "libc-bin.conffiles",
+        "libc-bin.list",
+        "libc-bin.md5sums",
+        "libc-bin.postinst",
+        "libc-bin.triggers",
+        "libc6:amd64.conffiles",
+        "libc6:amd64.list",
+        "libc6:amd64.md5sums",
+        "libc6:amd64.postinst",
+        "libc6:amd64.postrm",
+        "libc6:amd64.preinst",
+        "libc6:amd64.shlibs",
+        "libc6:amd64.symbols",
+        "libc6:amd64.templates",
+        "libc6:amd64.triggers",
+        "libcap-ng0:amd64.list",
+        "libcap-ng0:amd64.md5sums",
+        "libcap-ng0:amd64.shlibs",
+        "libcap-ng0:amd64.symbols",
+        "libcap-ng0:amd64.triggers",
+        "libcap2:amd64.list",
+        "libcap2:amd64.md5sums",
+        "libcap2:amd64.shlibs",
+        "libcap2:amd64.symbols",
+        "libcap2:amd64.triggers",
+        "libcom-err2:amd64.list",
+        "libcom-err2:amd64.md5sums",
+        "libcom-err2:amd64.shlibs",
+        "libcom-err2:amd64.symbols",
+        "libcom-err2:amd64.triggers",
+        "libcrypt1:amd64.list",
+        "libcrypt1:amd64.md5sums",
+        "libcrypt1:amd64.shlibs",
+        "libcrypt1:amd64.symbols",
+        "libcrypt1:amd64.triggers",
+        "libdb5.3:amd64.list",
+        "libdb5.3:amd64.md5sums",
+        "libdb5.3:amd64.shlibs",
+        "libdb5.3:amd64.triggers",
+        "libdebconfclient0:amd64.list",
+        "libdebconfclient0:amd64.md5sums",
+        "libdebconfclient0:amd64.shlibs",
+        "libdebconfclient0:amd64.symbols",
+        "libdebconfclient0:amd64.triggers",
+        "libext2fs2:amd64.list",
+        "libext2fs2:amd64.md5sums",
+        "libext2fs2:amd64.shlibs",
+        "libext2fs2:amd64.symbols",
+        "libext2fs2:amd64.triggers",
+        "libffi8:amd64.list",
+        "libffi8:amd64.md5sums",
+        "libffi8:amd64.shlibs",
+        "libffi8:amd64.symbols",
+        "libffi8:amd64.triggers",
+        "libgcc-s1:amd64.list",
+        "libgcc-s1:amd64.md5sums",
+        "libgcc-s1:amd64.shlibs",
+        "libgcc-s1:amd64.symbols",
+        "libgcc-s1:amd64.triggers",
+        "libgcrypt20:amd64.list",
+        "libgcrypt20:amd64.md5sums",
+        "libgcrypt20:amd64.postinst",
+        "libgcrypt20:amd64.shlibs",
+        "libgcrypt20:amd64.symbols",
+        "libgcrypt20:amd64.triggers",
+        "libgmp10:amd64.list",
+        "libgmp10:amd64.md5sums",
+        "libgmp10:amd64.shlibs",
+        "libgmp10:amd64.triggers",
+        "libgnutls30:amd64.list",
+        "libgnutls30:amd64.md5sums",
+        "libgnutls30:amd64.shlibs",
+        "libgnutls30:amd64.symbols",
+        "libgnutls30:amd64.triggers",
+        "libgpg-error0:amd64.list",
+        "libgpg-error0:amd64.md5sums",
+        "libgpg-error0:amd64.shlibs",
+        "libgpg-error0:amd64.symbols",
+        "libgpg-error0:amd64.triggers",
+        "libhogweed6:amd64.list",
+        "libhogweed6:amd64.md5sums",
+        "libhogweed6:amd64.shlibs",
+        "libhogweed6:amd64.symbols",
+        "libhogweed6:amd64.triggers",
+        "libidn2-0:amd64.list",
+        "libidn2-0:amd64.md5sums",
+        "libidn2-0:amd64.shlibs",
+        "libidn2-0:amd64.symbols",
+        "libidn2-0:amd64.triggers",
+        "libklibc:amd64.list",
+        "libklibc:amd64.md5sums",
+        "libkmod2:amd64.list",
+        "libkmod2:amd64.md5sums",
+        "libkmod2:amd64.shlibs",
+        "libkmod2:amd64.symbols",
+        "libkmod2:amd64.triggers",
+        "liblz4-1:amd64.list",
+        "liblz4-1:amd64.md5sums",
+        "liblz4-1:amd64.shlibs",
+        "liblz4-1:amd64.symbols",
+        "liblz4-1:amd64.triggers",
+        "liblzma5:amd64.list",
+        "liblzma5:amd64.md5sums",
+        "liblzma5:amd64.shlibs",
+        "liblzma5:amd64.symbols",
+        "liblzma5:amd64.triggers",
+        "libmd0:amd64.list",
+        "libmd0:amd64.md5sums",
+        "libmd0:amd64.shlibs",
+        "libmd0:amd64.symbols",
+        "libmd0:amd64.triggers",
+        "libmount1:amd64.list",
+        "libmount1:amd64.md5sums",
+        "libmount1:amd64.shlibs",
+        "libmount1:amd64.symbols",
+        "libmount1:amd64.triggers",
+        "libnettle8:amd64.list",
+        "libnettle8:amd64.md5sums",
+        "libnettle8:amd64.shlibs",
+        "libnettle8:amd64.symbols",
+        "libnettle8:amd64.triggers",
+        "libp11-kit0:amd64.list",
+        "libp11-kit0:amd64.md5sums",
+        "libp11-kit0:amd64.shlibs",
+        "libp11-kit0:amd64.symbols",
+        "libp11-kit0:amd64.triggers",
+        "libpam-modules-bin.list",
+        "libpam-modules-bin.md5sums",
+        "libpam-modules:amd64.conffiles",
+        "libpam-modules:amd64.list",
+        "libpam-modules:amd64.md5sums",
+        "libpam-modules:amd64.postinst",
+        "libpam-modules:amd64.postrm",
+        "libpam-modules:amd64.preinst",
+        "libpam-modules:amd64.templates",
+        "libpam-runtime.conffiles",
+        "libpam-runtime.list",
+        "libpam-runtime.md5sums",
+        "libpam-runtime.postinst",
+        "libpam-runtime.postrm",
+        "libpam-runtime.prerm",
+        "libpam-runtime.templates",
+        "libpam0g:amd64.list",
+        "libpam0g:amd64.md5sums",
+        "libpam0g:amd64.postinst",
+        "libpam0g:amd64.postrm",
+        "libpam0g:amd64.shlibs",
+        "libpam0g:amd64.symbols",
+        "libpam0g:amd64.templates",
+        "libpam0g:amd64.triggers",
+        "libpcre2-8-0:amd64.list",
+        "libpcre2-8-0:amd64.md5sums",
+        "libpcre2-8-0:amd64.shlibs",
+        "libpcre2-8-0:amd64.symbols",
+        "libpcre2-8-0:amd64.triggers",
+        "libseccomp2:amd64.list",
+        "libseccomp2:amd64.md5sums",
+        "libseccomp2:amd64.shlibs",
+        "libseccomp2:amd64.symbols",
+        "libseccomp2:amd64.triggers",
+        "libselinux1:amd64.list",
+        "libselinux1:amd64.md5sums",
+        "libselinux1:amd64.shlibs",
+        "libselinux1:amd64.symbols",
+        "libselinux1:amd64.triggers",
+        "libsemanage-common.conffiles",
+        "libsemanage-common.list",
+        "libsemanage-common.md5sums",
+        "libsemanage2:amd64.list",
+        "libsemanage2:amd64.md5sums",
+        "libsemanage2:amd64.shlibs",
+        "libsemanage2:amd64.symbols",
+        "libsemanage2:amd64.triggers",
+        "libsepol2:amd64.list",
+        "libsepol2:amd64.md5sums",
+        "libsepol2:amd64.shlibs",
+        "libsepol2:amd64.symbols",
+        "libsepol2:amd64.triggers",
+        "libsmartcols1:amd64.list",
+        "libsmartcols1:amd64.md5sums",
+        "libsmartcols1:amd64.shlibs",
+        "libsmartcols1:amd64.symbols",
+        "libsmartcols1:amd64.triggers",
+        "libss2:amd64.list",
+        "libss2:amd64.md5sums",
+        "libss2:amd64.shlibs",
+        "libss2:amd64.symbols",
+        "libss2:amd64.triggers",
+        "libssl3:amd64.list",
+        "libssl3:amd64.md5sums",
+        "libssl3:amd64.shlibs",
+        "libssl3:amd64.symbols",
+        "libssl3:amd64.triggers",
+        "libstdc++6:amd64.list",
+        "libstdc++6:amd64.md5sums",
+        "libstdc++6:amd64.prerm",
+        "libstdc++6:amd64.shlibs",
+        "libstdc++6:amd64.symbols",
+        "libstdc++6:amd64.triggers",
+        "libsystemd0:amd64.list",
+        "libsystemd0:amd64.md5sums",
+        "libsystemd0:amd64.shlibs",
+        "libsystemd0:amd64.symbols",
+        "libsystemd0:amd64.triggers",
+        "libtasn1-6:amd64.list",
+        "libtasn1-6:amd64.md5sums",
+        "libtasn1-6:amd64.shlibs",
+        "libtasn1-6:amd64.symbols",
+        "libtasn1-6:amd64.triggers",
+        "libtinfo6:amd64.list",
+        "libtinfo6:amd64.md5sums",
+        "libtinfo6:amd64.shlibs",
+        "libtinfo6:amd64.symbols",
+        "libtinfo6:amd64.triggers",
+        "libudev1:amd64.list",
+        "libudev1:amd64.md5sums",
+        "libudev1:amd64.shlibs",
+        "libudev1:amd64.symbols",
+        "libudev1:amd64.triggers",
+        "libunistring2:amd64.list",
+        "libunistring2:amd64.md5sums",
+        "libunistring2:amd64.shlibs",
+        "libunistring2:amd64.symbols",
+        "libunistring2:amd64.triggers",
+        "libuuid1:amd64.list",
+        "libuuid1:amd64.md5sums",
+        "libuuid1:amd64.shlibs",
+        "libuuid1:amd64.symbols",
+        "libuuid1:amd64.triggers",
+        "libxxhash0:amd64.list",
+        "libxxhash0:amd64.md5sums",
+        "libxxhash0:amd64.shlibs",
+        "libxxhash0:amd64.symbols",
+        "libxxhash0:amd64.triggers",
+        "libzstd1:amd64.list",
+        "libzstd1:amd64.md5sums",
+        "libzstd1:amd64.shlibs",
+        "libzstd1:amd64.triggers",
+        "linux-base.list",
+        "linux-base.md5sums",
+        "linux-base.postinst",
+        "linux-base.postrm",
+        "linux-base.templates",
+        "linux-image-6.1.0-58-amd64.list",
+        "linux-image-6.1.0-58-amd64.md5sums",
+        "linux-image-6.1.0-58-amd64.postinst",
+        "linux-image-6.1.0-58-amd64.postrm",
+        "linux-image-6.1.0-58-amd64.preinst",
+        "linux-image-6.1.0-58-amd64.prerm",
+        "linux-image-amd64.list",
+        "linux-image-amd64.md5sums",
+        "linux-image-amd64.postinst",
+        "linux-image-amd64.postrm",
+        "linux-image-amd64.preinst",
+        "linux-image-amd64.prerm",
+        "login.conffiles",
+        "login.list",
+        "login.md5sums",
+        "login.postinst",
+        "login.postrm",
+        "login.preinst",
+        "login.prerm",
+        "logsave.list",
+        "logsave.md5sums",
+        "mawk.list",
+        "mawk.md5sums",
+        "mawk.postinst",
+        "mawk.prerm",
+        "mount.list",
+        "mount.md5sums",
+        "ncurses-base.conffiles",
+        "ncurses-base.list",
+        "ncurses-base.md5sums",
+        "ncurses-bin.list",
+        "ncurses-bin.md5sums",
+        "passwd.conffiles",
+        "passwd.list",
+        "passwd.md5sums",
+        "passwd.postinst",
+        "passwd.postrm",
+        "passwd.preinst",
+        "passwd.prerm",
+        "perl-base.list",
+        "perl-base.md5sums",
+        "perl-base.postinst",
+        "perl-base.postrm",
+        "perl-base.preinst",
+        "perl-base.prerm",
+        "sed.list",
+        "sed.md5sums",
+        "sysvinit-utils.list",
+        "sysvinit-utils.md5sums",
+        "tar.list",
+        "tar.md5sums",
+        "tar.postinst",
+        "tar.prerm",
+        "tzdata.config",
+        "tzdata.list",
+        "tzdata.md5sums",
+        "tzdata.postinst",
+        "tzdata.postrm",
+        "tzdata.preinst",
+        "tzdata.prerm",
+        "tzdata.templates",
+        "udev.conffiles",
+        "udev.list",
+        "udev.md5sums",
+        "udev.postinst",
+        "udev.postrm",
+        "udev.preinst",
+        "udev.prerm",
+        "udev.triggers",
+        "usr-is-merged.list",
+        "usr-is-merged.md5sums",
+        "usr-is-merged.postinst",
+        "usr-is-merged.preinst",
+        "util-linux-extra.conffiles",
+        "util-linux-extra.list",
+        "util-linux-extra.md5sums",
+        "util-linux-extra.postinst",
+        "util-linux-extra.postrm",
+        "util-linux-extra.preinst",
+        "util-linux.conffiles",
+        "util-linux.list",
+        "util-linux.md5sums",
+        "util-linux.postinst",
+        "util-linux.postrm",
+        "util-linux.prerm",
+        "zlib1g:amd64.list",
+        "zlib1g:amd64.md5sums",
+        "zlib1g:amd64.shlibs",
+        "zlib1g:amd64.symbols",
+        "zlib1g:amd64.triggers"
+      ]
+    },
+    {
+      "op": "dir",
+      "path": "/var/spool/cron",
+      "err": "not_exist"
+    },
+    {
+      "op": "dir",
+      "path": "/var/spool/cron/crontabs",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/.dockerenv",
+      "blob": "blobs/e3b0c44298fc1c14"
+    },
+    {
+      "op": "file",
+      "path": "/etc/cron.d/e2scrub_all",
+      "blob": "blobs/d4df081b982b23e6"
+    },
+    {
+      "op": "file",
+      "path": "/etc/crontab",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/group",
+      "blob": "blobs/aa703cef0264f674"
+    },
+    {
+      "op": "file",
+      "path": "/etc/ld.so.preload",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/nsswitch.conf",
+      "blob": "blobs/eec30745bade42a3"
+    },
+    {
+      "op": "file",
+      "path": "/etc/os-release",
+      "blob": "blobs/59a77b5f2666d9c8"
+    },
+    {
+      "op": "file",
+      "path": "/etc/passwd",
+      "blob": "blobs/16d7afab816c77fe"
+    },
+    {
+      "op": "file",
+      "path": "/etc/rc.local",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/ssh/sshd_config",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/sudoers",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/etc/ufw/ufw.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/proc/1/cmdline",
+      "blob": "blobs/9eaa60f145781d1c"
+    },
+    {
+      "op": "file",
+      "path": "/proc/1/comm",
+      "blob": "blobs/bc2d901b7d0a8558"
+    },
+    {
+      "op": "file",
+      "path": "/proc/1/stat",
+      "blob": "blobs/f50fe7c5ac394064"
+    },
+    {
+      "op": "file",
+      "path": "/proc/1/status",
+      "blob": "blobs/4e8ab4d83231b17f"
+    },
+    {
+      "op": "file",
+      "path": "/proc/26300/cmdline",
+      "blob": "blobs/427b067e2fe87b67"
+    },
+    {
+      "op": "file",
+      "path": "/proc/26300/comm",
+      "blob": "blobs/7f2899874b54240c"
+    },
+    {
+      "op": "file",
+      "path": "/proc/26300/stat",
+      "blob": "blobs/0e75ec0de47322ce"
+    },
+    {
+      "op": "file",
+      "path": "/proc/26300/status",
+      "blob": "blobs/15cc379ff84a5840"
+    },
+    {
+      "op": "file",
+      "path": "/proc/26307/cmdline",
+      "blob": "blobs/b58ae6d84985c10c"
+    },
+    {
+      "op": "file",
+      "path": "/proc/26307/comm",
+      "blob": "blobs/a155a0c8fcb92d6a"
+    },
+    {
+      "op": "file",
+      "path": "/proc/26307/stat",
+      "blob": "blobs/15c267f3a5f4688d"
+    },
+    {
+      "op": "file",
+      "path": "/proc/26307/status",
+      "blob": "blobs/84fe85bd1eff538d"
+    },
+    {
+      "op": "file",
+      "path": "/proc/loadavg",
+      "blob": "blobs/f4747fec1d78c025"
+    },
+    {
+      "op": "file",
+      "path": "/proc/meminfo",
+      "blob": "blobs/2d50320f4997a02b"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/tcp",
+      "blob": "blobs/136531dee1af16a1"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/tcp6",
+      "blob": "blobs/66f915c0e78f7e3b"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/udp",
+      "blob": "blobs/845455b800f7483b"
+    },
+    {
+      "op": "file",
+      "path": "/proc/net/udp6",
+      "blob": "blobs/144b058060374047"
+    },
+    {
+      "op": "file",
+      "path": "/proc/self/cgroup",
+      "blob": "blobs/e57fd7b21104f091"
+    },
+    {
+      "op": "file",
+      "path": "/proc/sys/kernel/osrelease",
+      "blob": "blobs/46279f7589beaaf4"
+    },
+    {
+      "op": "file",
+      "path": "/run/reboot-required",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/sys/fs/cgroup/cpu.cfs_period_us",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/sys/fs/cgroup/cpu.cfs_quota_us",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/sys/fs/cgroup/cpu.max",
+      "blob": "blobs/04afe0d058a8924a"
+    },
+    {
+      "op": "file",
+      "path": "/sys/fs/cgroup/memory.limit_in_bytes",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/sys/fs/cgroup/memory.max",
+      "blob": "blobs/dbe7218fd3953d71"
+    },
+    {
+      "op": "file",
+      "path": "/usr/bin/nginx",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/usr/local/nginx/sbin/nginx",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/usr/local/openresty/nginx/sbin/nginx",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/usr/local/sbin/nginx",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/usr/sbin/nginx",
+      "err": "not_exist"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/apt/lists/deb.debian.org_debian-security_dists_bookworm-security_InRelease",
+      "blob": "blobs/adcbe48ef0fbdb65"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/apt/lists/deb.debian.org_debian_dists_bookworm-updates_InRelease",
+      "blob": "blobs/0a30b39e30be69e3"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/apt/lists/deb.debian.org_debian_dists_bookworm_InRelease",
+      "blob": "blobs/77737fa4b34f2693"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/adduser.list",
+      "blob": "blobs/cf5b21cdee0b955d"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/apt.list",
+      "blob": "blobs/b0e4340b19ec7750"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/base-files.list",
+      "blob": "blobs/118f4dd6bafffcf4"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/base-passwd.list",
+      "blob": "blobs/3b61c897a85b3754"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/bash.list",
+      "blob": "blobs/b2bcd6e89e19499f"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/bsdutils.list",
+      "blob": "blobs/67d4c26edcd1ddba"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/coreutils.list",
+      "blob": "blobs/166d57e2dac19f5e"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/cpio.list",
+      "blob": "blobs/2665747caf0ec2d1"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/dash.list",
+      "blob": "blobs/7c29eaf4a161e2e7"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/debconf.list",
+      "blob": "blobs/685a03044ee16c8d"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/debian-archive-keyring.list",
+      "blob": "blobs/f4974df506e8018f"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/debianutils.list",
+      "blob": "blobs/32ada2611155c658"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/diffutils.list",
+      "blob": "blobs/429f33b358e9800b"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/dpkg.list",
+      "blob": "blobs/a11c42c54f25d90c"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/e2fsprogs.list",
+      "blob": "blobs/8cc7b1533ddcd634"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/findutils.list",
+      "blob": "blobs/9a54da3b46601ba8"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/gcc-12-base:amd64.list",
+      "blob": "blobs/33ce2fe687984303"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/gpgv.list",
+      "blob": "blobs/fa4d4420c6b77df2"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/grep.list",
+      "blob": "blobs/c5026a704934cf92"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/gzip.list",
+      "blob": "blobs/3ec70e83716c0d0c"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/hostname.list",
+      "blob": "blobs/973b0a026b9bf3e8"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/init-system-helpers.list",
+      "blob": "blobs/bb383ad3073a8004"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/initramfs-tools-core.list",
+      "blob": "blobs/287e91531206bee4"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/initramfs-tools.list",
+      "blob": "blobs/f080a5ea0bd681b1"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/klibc-utils.list",
+      "blob": "blobs/8a6818f11bd08c8f"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/kmod.list",
+      "blob": "blobs/dc95adeab51a532a"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libacl1:amd64.list",
+      "blob": "blobs/a846126dcae348b0"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libapt-pkg6.0:amd64.list",
+      "blob": "blobs/bc7ce5c56a0fb88a"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libattr1:amd64.list",
+      "blob": "blobs/56cef09497d9a350"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libaudit-common.list",
+      "blob": "blobs/809f79c7732df66a"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libaudit1:amd64.list",
+      "blob": "blobs/af8c5c402019fb6f"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libblkid1:amd64.list",
+      "blob": "blobs/0138a48911671f49"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libbz2-1.0:amd64.list",
+      "blob": "blobs/94b485209f4f3818"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libc-bin.list",
+      "blob": "blobs/f285066634c14bf6"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libc6:amd64.list",
+      "blob": "blobs/6882fc253f04ea10"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libcap-ng0:amd64.list",
+      "blob": "blobs/612af541ab6b6d68"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libcap2:amd64.list",
+      "blob": "blobs/a8284688db7de2c0"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libcom-err2:amd64.list",
+      "blob": "blobs/7fc52c95a1b7c57e"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libcrypt1:amd64.list",
+      "blob": "blobs/ec13bdf7db55c701"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libdb5.3:amd64.list",
+      "blob": "blobs/3d4faca15ced0305"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libdebconfclient0:amd64.list",
+      "blob": "blobs/91c1e72cb0d15206"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libext2fs2:amd64.list",
+      "blob": "blobs/e0fd3f590f63e1b6"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libffi8:amd64.list",
+      "blob": "blobs/ff7bc0511c632eb0"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libgcc-s1:amd64.list",
+      "blob": "blobs/2c71e68ef07b7e8d"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libgcrypt20:amd64.list",
+      "blob": "blobs/45841c880069b857"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libgmp10:amd64.list",
+      "blob": "blobs/26e43d53dfbf65c3"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libgnutls30:amd64.list",
+      "blob": "blobs/a3d755e2ee9f953c"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libgpg-error0:amd64.list",
+      "blob": "blobs/1fd115e4086493ff"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libhogweed6:amd64.list",
+      "blob": "blobs/07018a90bf404ed3"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libidn2-0:amd64.list",
+      "blob": "blobs/5a42eeabe07243ac"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libklibc:amd64.list",
+      "blob": "blobs/787113413ae9c118"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libkmod2:amd64.list",
+      "blob": "blobs/a020dc72838e0416"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/liblz4-1:amd64.list",
+      "blob": "blobs/89399adb2b0fba3a"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/liblzma5:amd64.list",
+      "blob": "blobs/dd81f783ebefe243"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libmd0:amd64.list",
+      "blob": "blobs/df1a8792d9e3ba2e"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libmount1:amd64.list",
+      "blob": "blobs/921bbc95f064d0bf"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libnettle8:amd64.list",
+      "blob": "blobs/48a106eda5a64372"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libp11-kit0:amd64.list",
+      "blob": "blobs/e64ae7cd6264d5a2"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libpam-modules-bin.list",
+      "blob": "blobs/9479f7ee58a56343"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libpam-modules:amd64.list",
+      "blob": "blobs/39250bd952cb118a"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libpam-runtime.list",
+      "blob": "blobs/973559e42e4919de"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libpam0g:amd64.list",
+      "blob": "blobs/fcb0a98f3cad8d28"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libpcre2-8-0:amd64.list",
+      "blob": "blobs/82ebc186fd65711c"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libseccomp2:amd64.list",
+      "blob": "blobs/13e586a3accda04b"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libselinux1:amd64.list",
+      "blob": "blobs/df450135a6f1c91a"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libsemanage-common.list",
+      "blob": "blobs/c69504d68f6462c8"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libsemanage2:amd64.list",
+      "blob": "blobs/21634108601b3e4e"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libsepol2:amd64.list",
+      "blob": "blobs/87437350ef695a1e"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libsmartcols1:amd64.list",
+      "blob": "blobs/f025d7cf297f5a10"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libss2:amd64.list",
+      "blob": "blobs/c97f2ebe516a0377"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libssl3:amd64.list",
+      "blob": "blobs/f3538bfc0b04fe68"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libstdc++6:amd64.list",
+      "blob": "blobs/aeea296ab249e6fc"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libsystemd0:amd64.list",
+      "blob": "blobs/c76d238dbdca4210"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libtasn1-6:amd64.list",
+      "blob": "blobs/5b1b3d4cd6b22c09"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libtinfo6:amd64.list",
+      "blob": "blobs/c439d4596b5a2596"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libudev1:amd64.list",
+      "blob": "blobs/76cd27f9cf9b68d3"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libunistring2:amd64.list",
+      "blob": "blobs/a09bab678e03968a"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libuuid1:amd64.list",
+      "blob": "blobs/02492feb2b9d125f"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libxxhash0:amd64.list",
+      "blob": "blobs/236e6f6c88c0b685"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/libzstd1:amd64.list",
+      "blob": "blobs/d72e503bbd7734b6"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/linux-base.list",
+      "blob": "blobs/bf60ed4d0814d9db"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/linux-image-6.1.0-58-amd64.list",
+      "blob": "blobs/e4ae1b85cb657380"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/linux-image-amd64.list",
+      "blob": "blobs/c58ccb55525c7e48"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/login.list",
+      "blob": "blobs/db83bf276d1455d9"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/logsave.list",
+      "blob": "blobs/d2946ac6d511f95b"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/mawk.list",
+      "blob": "blobs/a5dc9051e135b302"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/mount.list",
+      "blob": "blobs/3b72a09fa24a15a1"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/ncurses-base.list",
+      "blob": "blobs/ff3c661d527b141d"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/ncurses-bin.list",
+      "blob": "blobs/9c28f1e97eb7a36b"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/passwd.list",
+      "blob": "blobs/296e0315a4e2aa98"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/perl-base.list",
+      "blob": "blobs/4658ca14a9fb827c"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/sed.list",
+      "blob": "blobs/ee0ca77bd0433f31"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/sysvinit-utils.list",
+      "blob": "blobs/655650d4cc9f83b2"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/tar.list",
+      "blob": "blobs/ecfae764fe6afbd5"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/tzdata.list",
+      "blob": "blobs/dfc084c9e97e7642"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/udev.list",
+      "blob": "blobs/7032ad15b9d1effe"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/usr-is-merged.list",
+      "blob": "blobs/99d30d3c4dc0bf7a"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/util-linux-extra.list",
+      "blob": "blobs/a6a06bbe17342efa"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/util-linux.list",
+      "blob": "blobs/e305b845644f8324"
+    },
+    {
+      "op": "file",
+      "path": "/var/lib/dpkg/info/zlib1g:amd64.list",
+      "blob": "blobs/46e088a1664523c8"
+    },
+    {
+      "op": "file",
+      "path": "/var/run/reboot-required",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/bin/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/bin/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/bin/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/dev/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/dev/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/dev/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/etc/httpd/conf/httpd.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/etc/nginx/nginx.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/lib",
+      "target": "usr/lib"
+    },
+    {
+      "op": "link",
+      "path": "/nonexistent/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/nonexistent/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/nonexistent/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/proc/1/exe",
+      "target": "/usr/bin/tail"
+    },
+    {
+      "op": "link",
+      "path": "/proc/1/fd/0",
+      "target": "/dev/null"
+    },
+    {
+      "op": "link",
+      "path": "/proc/1/fd/1",
+      "target": "pipe:[19493]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/1/fd/2",
+      "target": "pipe:[19494]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/1/fd/3",
+      "target": "/dev/null"
+    },
+    {
+      "op": "link",
+      "path": "/proc/26300/exe",
+      "target": "/usr/bin/bash"
+    },
+    {
+      "op": "link",
+      "path": "/proc/26300/fd/0",
+      "target": "pipe:[44178]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/26300/fd/1",
+      "target": "pipe:[44179]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/26300/fd/2",
+      "target": "pipe:[44180]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/26300/fd/255",
+      "target": "/__w/_temp/00000000-0000-0000-0000-000000000001.sh"
+    },
+    {
+      "op": "link",
+      "path": "/proc/26307/exe",
+      "target": "/__w/shentu/shentu/bin/hostfacts"
+    },
+    {
+      "op": "link",
+      "path": "/proc/26307/fd/0",
+      "target": "pipe:[44178]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/26307/fd/1",
+      "target": "/dev/null"
+    },
+    {
+      "op": "link",
+      "path": "/proc/26307/fd/2",
+      "target": "pipe:[44180]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/26307/fd/3",
+      "target": "/sys/fs/cgroup/cpu.max"
+    },
+    {
+      "op": "link",
+      "path": "/proc/26307/fd/4",
+      "target": "anon_inode:[eventpoll]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/26307/fd/5",
+      "target": "anon_inode:[eventfd]"
+    },
+    {
+      "op": "link",
+      "path": "/proc/26307/fd/6",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/root/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/root/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/root/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/run/ircd/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/run/ircd/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/run/ircd/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/usr",
+      "err": "other:readlink /usr: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/usr/games/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/usr/games/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/usr/games/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/usr/lib",
+      "err": "other:readlink /usr/lib: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/usr/lib/x86_64-linux-gnu",
+      "err": "other:readlink /usr/lib/x86_64-linux-gnu: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/usr/lib/x86_64-linux-gnu/security",
+      "err": "other:readlink /usr/lib/x86_64-linux-gnu/security: invalid argument"
+    },
+    {
+      "op": "link",
+      "path": "/usr/sbin/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/usr/sbin/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/usr/sbin/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/backups/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/backups/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/backups/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/cache/man/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/cache/man/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/cache/man/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/list/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/list/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/list/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/log/auth.log",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/log/auth.log.1",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/log/secure",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/log/secure.1",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/mail/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/mail/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/mail/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/lpd/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/lpd/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/lpd/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/news/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/news/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/news/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/uucp/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/uucp/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/spool/uucp/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/www/.ssh",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/www/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "link",
+      "path": "/var/www/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/bin/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/bin/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/dev/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/dev/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/apache2/apache2.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/cron.d/e2scrub_all",
+      "stat": {
+        "mode": 420,
+        "size": 201,
+        "mtime": "2025-06-06T17:12:48Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "2026-12-11T02:58:57.557309816Z",
+        "ctime": "2026-12-11T02:58:57.557388813Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/etc/crontab",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/httpd/conf/httpd.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/nginx/nginx.conf",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/etc/nginx/nginx.conf.rpmsave",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/nonexistent/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/nonexistent/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/proc/1",
+      "stat": {
+        "mode": 2147484013,
+        "size": 0,
+        "mtime": "2026-12-11T02:58:59.348683109Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-12-11T02:58:59.348683109Z",
+        "nlink": 9
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/proc/26300",
+      "stat": {
+        "mode": 2147484013,
+        "size": 0,
+        "mtime": "2026-12-11T02:59:39.848727185Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-12-11T02:59:39.848727185Z",
+        "nlink": 9
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/proc/26307",
+      "stat": {
+        "mode": 2147484013,
+        "size": 0,
+        "mtime": "2026-12-11T02:59:39.870727213Z",
+        "uid": 0,
+        "gid": 0,
+        "born": "0001-01-01T00:00:00Z",
+        "ctime": "2026-12-11T02:59:39.870727213Z",
+        "nlink": 9
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/root/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/root/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/run/docker.sock",
+      "stat": {
+        "mode": 16777648,
+        "size": 0,
+        "mtime": "2026-12-11T02:56:44.265991904Z",
+        "uid": 0,
+        "gid": 112,
+        "born": "2026-12-11T02:56:44.264450141Z",
+        "ctime": "2026-12-11T02:56:44.273450141Z",
+        "nlink": 1
+      }
+    },
+    {
+      "op": "stat",
+      "path": "/run/ircd/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/run/ircd/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/run/podman",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/usr/games/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/usr/games/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/usr/local/openresty/nginx/conf/nginx.conf.rpmsave",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/usr/sbin/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/usr/sbin/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/backups/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/backups/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/cache/man/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/cache/man/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/list/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/list/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/auth.log",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/auth.log.1",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/messages",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/messages.0",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/secure",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/log/secure.1",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/mail/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/mail/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/lpd/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/lpd/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/news/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/news/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/uucp/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/spool/uucp/.ssh/authorized_keys2",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/www/.ssh/authorized_keys",
+      "err": "not_exist"
+    },
+    {
+      "op": "stat",
+      "path": "/var/www/.ssh/authorized_keys2",
+      "err": "not_exist"
+    }
+  ]
+}

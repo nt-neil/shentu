@@ -87,6 +87,7 @@ type Project struct {
 	koa                  bool                       // some JavaScript file imports Koa (reqalias.go koaFile)
 	laravel              bool                       // some PHP file uses a class of Illuminate (callbacks.go laravelRequest)
 	named                map[string]bool            // receivers names some PHP file names (fileIndex.Named)
+	wpdbG, otherG        map[string]bool            // PHP globals some file gives $wpdb (true while no file gives them anything else), and those some file gives anything else (fileIndex.WpdbG, OtherG)
 	pkgs                 map[string]bool            // Composer packages composer.json or composer.lock requires, or a vendor/ path holds (lower case)
 	gap                  bool                       // some file was not indexed to its end (unreadable, too big, the file or time limit)
 	gapLang              map[string]bool            // languages (baseLang) of single files the caller left out (ProjectOptions.IncompleteLangs)
@@ -150,7 +151,7 @@ const DefaultProjectWork = 1_500_000_000
 // 16: RetClass (rettypes.go).
 // 17: Uses keeps the alias of use Foo\Bar as Baz (it kept Bar), every item
 // of a group use and of use A, B; and no use function / use const; MultiNS.
-const indexVersion = "20"
+const indexVersion = "21"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
@@ -181,6 +182,8 @@ type fileIndex struct {
 	Hooks    []hookRef         `json:"hk,omitempty"` // PHP: add_filter / add_action registrations with a literal hook and a named callback (hooks.go)
 	RetClass map[string]string `json:"rc,omitempty"` // PHP: function or method key → the class every return of it makes, qualified (rettypes.go)
 	Declared []string          `json:"dq,omitempty"` // JavaScript: declaration route models (object_keys, class_members) whose requires the file names (Project.declUsed)
+	WpdbG    []string          `json:"wg,omitempty"` // PHP: global variables the file gives $wpdb, and nothing else (wpdbGlobalFacts)
+	OtherG   []string          `json:"og,omitempty"` // PHP: global variables the file gives anything else
 	Ifaces   []string          `json:"if,omitempty"` // PHP: the interfaces the file declares, by name
 	Impls    []implDecl        `json:"im,omitempty"` // PHP: each class, enum or anonymous class the file declares with "implements"
 }
@@ -244,7 +247,7 @@ func (e *Engine) NewProject(paths []string, read func(string) ([]byte, error), o
 	p := &Project{e: e, opt: opt, read: read, files: map[string]*fileIndex{}, bySuffix: map[string][]string{}, byClean: map[string]string{},
 		funcs: map[string]map[string][]string{}, classes: map[string]map[string][]string{}, impls: map[string][]implRef{}, ifaces: map[string]bool{}, declared: map[string]map[string][]string{},
 		ctx: map[string]*fileCtx{}, sums: map[ruleFile]*summaries{}, kept: map[ruleFile]*keptSums{}, costs: map[[2]string]int{}, seen: map[string]bool{},
-		incl: map[string][]string{}, fnMemo: map[[2]string]string{}, deps: map[string]map[string]bool{}, unread: map[string]bool{}, sinkRules: map[string]bool{}, named: map[string]bool{}, pkgs: map[string]bool{},
+		incl: map[string][]string{}, fnMemo: map[[2]string]string{}, deps: map[string]map[string]bool{}, unread: map[string]bool{}, sinkRules: map[string]bool{}, named: map[string]bool{}, wpdbG: map[string]bool{}, otherG: map[string]bool{}, pkgs: map[string]bool{},
 		deadline: time.Now().Add(opt.MaxTime), gap: opt.Incomplete, gapLang: map[string]bool{}}
 	for _, l := range opt.IncompleteLangs {
 		if l == "" {
@@ -426,6 +429,15 @@ func (p *Project) stop(reason string, c Cut) {
 	}
 }
 
+// wpdbNames is the globals every file of the project gives $wpdb when it
+// gives them anything, none when some write is not known (wpdbGlobalFacts).
+func (p *Project) wpdbNames() map[string]bool {
+	if p.otherG["*"] {
+		return nil
+	}
+	return p.wpdbG
+}
+
 func (p *Project) add(f string, fi *fileIndex) {
 	p.files[f] = fi
 	for _, m := range fi.Imports {
@@ -450,10 +462,19 @@ func (p *Project) add(f string, fi *fileIndex) {
 		s = s[i+1:]
 	}
 	if fi.Limited {
+		if fi.Lang == "php" {
+			p.otherG["*"] = true // its writes are not known: no global is taken for $wpdb
+		}
 		return
 	}
 	for _, id := range fi.Sinks {
 		p.sinkRules[id] = true
+	}
+	for _, n := range fi.WpdbG {
+		p.wpdbG[n] = p.wpdbG[n] || !p.otherG[n]
+	}
+	for _, n := range fi.OtherG {
+		p.otherG[n], p.wpdbG[n] = true, false
 	}
 	if p.funcs[fi.Lang] == nil {
 		p.funcs[fi.Lang] = map[string][]string{}
@@ -597,6 +618,12 @@ func indexFile(e *Engine, lang string, src []byte) *fileIndex {
 		return fi
 	}
 	names := nameSet(toks, map[string]bool{})
+	if lang == "php" {
+		var obj bool
+		if fi.WpdbG, fi.OtherG, obj = wpdbGlobalFacts(toks); obj {
+			names["$wpdb"] = true // a global used as an object may be $wpdb (Project.wpdbG)
+		}
+	}
 	for _, r := range e.byLang[lang] {
 		if sinkNames(r, names, src) {
 			fi.Sinks = append(fi.Sinks, r.rule.ID)
@@ -1225,6 +1252,9 @@ func (p *Project) context(f string) *fileCtx {
 			p.unread[f], p.unsteady = true, true
 		}
 		return nil
+	}
+	if fi.Lang == "php" {
+		toks = globalWpdb(toks, p.wpdbNames())
 	}
 	c := &fileCtx{lang: fi.Lang, tree: parse(fi.Lang, toks, b), tokens: len(toks), rdefs: fileRecvDefs(fi.Lang, toks), hprops: p.e.fileHandleProps(fi.Lang, toks), rcls: fileRecvClasses(fi.Lang, toks), ifacts: p.e.importFacts(fi.Lang, toks), defs: phpDefines(fi.Lang, toks)}
 	if b.hit {

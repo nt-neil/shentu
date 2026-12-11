@@ -368,6 +368,8 @@ func compileRule(r rules.Rule) (*crule, error) {
 			return nil, fmt.Errorf("args: not_array needs arg or name")
 		case a.NamedAll && a.Arg == nil && a.Name == "":
 			return nil, fmt.Errorf("args: named_all needs arg or name")
+		case a.NamedAll && r.Lang != "php":
+			return nil, fmt.Errorf("args: named_all: PHP rules only")
 		}
 		for _, ct := range a.UnlessContentType {
 			ac.unlessCT = append(ac.unlessCT, strings.ToLower(ct))
@@ -586,6 +588,13 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 	fl := &fileFlags{} // what toks says of the file, for every rule's analysis of it
 	if b.hit {
 		return nil, b.timeHit, cutErr(ErrLimit, b.cut())
+	}
+	if base == "php" { // a global holding $wpdb: the project's, or the file's own when alone
+		if proj != nil {
+			toks = globalWpdb(toks, proj.wpdbNames())
+		} else {
+			toks = globalWpdb(toks, wpdbGlobalNames(toks))
+		}
 	}
 	tree := parse(base, toks, b)
 	ff := newFileFuncs(collectFuncs(tree, base), base)

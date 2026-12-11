@@ -14,6 +14,35 @@ Chinese for the zh-TW pages; keep the two in step.
   its copy for up to a week and did not know of the fix until then. This holds for the two newest
   releases; older ones are still read again monthly, as MSRC revises them in batches. When reading
   a revised release again fails, the copy already read is used, and the report says so.
+- PHP rules: a `global` variable every write of which gives it WordPress's `$wpdb` (`global $wpdb, $db;
+  $db = $wpdb;`, `$db = &$wpdb`, `$GLOBALS['db'] = $wpdb`), in any file of the project, is `$wpdb` where
+  a function declares it `global` and queries through it, so request input concatenated into such a
+  query is reported; a property given `$wpdb` through a local (`$this->db = $db = $wpdb`) is too.
+  Before, such a variable was not a sink. Any other write leaves it as it was: another value,
+  `$GLOBALS[$k]` with a computed name, `extract()` or passing it to a function (which may change it by
+  reference) in a function that declares it, a closure capturing it by reference (`use (&$db)`), a
+  `foreach` target. A local or class property of the same
+  name is not the global.
+- Red Hat Enterprise Linux 8 and 9: `package_vulns` checks the installed packages against Red Hat's
+  advisories in OSV (BaseOS, AppStream and CodeReady Builder; each package is looked up in all
+  three). A package from a module stream (nodejs:18) is reported only its own stream's advisories,
+  and one not from a module only the advisories not of a module: OSV lists a stream's advisory for
+  every older version of the package, whatever its stream. An advisory whose stream could not be
+  told is kept and said (partial). Before, RHEL's packages were not checked ("cannot tell"). RHEL 7
+  and 10, CentOS and Oracle Linux are still not checked.
+- Windows: when CISA lists CVE-2026-142748 (ASP.NET on the .NET Framework under IIS) as actively
+  exploited, as it has since 2026-12-09, the patrol's finding for a server lacking its fix says so
+  (it said only that exploit code is public), and `msrc_vulns`'s `role_cves` entry has
+  `actively_exploited` (and `known_ransomware`). Before, the KEV check read only the operating
+  system's missing fixes, which never include a .NET Framework one.
+- Debian: `package_vulns` checks the kernel. Its image (`linux-image-amd64`) is built from the source
+  package `linux-signed-amd64`, while Debian's advisories in OSV name the source `linux`: the kernel
+  matched nothing, and nothing said so. It is now looked up as `linux` at the image's own version
+  (6.1.194-1, which is `linux`'s; the signing package's is 6.1.194+1), as recorded on Debian 12
+  and 13 with the kernel installed. Other signed packages whose advisories name their unsigned source
+  (`grub-efi-amd64-signed`, `shim-signed`) are named in `partial`. The KEV check's cap of 300 now
+  counts only the advisories whose CVEs have to be looked up: the kernel's hundreds of
+  `DEBIAN-CVE-…` name theirs and are all checked.
 - Rocky Linux, openSUSE and SUSE: `package_vulns` also looks each package up by its source package's
   name (rpm's `SOURCERPM`), as these distributions' advisories in OSV name only that. Before, a
   package installed without the one of its source's name (`glibc-common` or `openssl-libs` without
@@ -634,6 +663,11 @@ Chinese for the zh-TW pages; keep the two in step.
   CVE-2025-62595 (koa: `ctx.back()` redirected to a Referer starting with `/`, as `//other.example`
   does) is now reported at that line. Known issue: the fixed release is still reported, since a
   comparison of the parsed URL's host with the request's host is not read as a check.
+- Fewer false positives from six PHP rules: `sanitize_key()` is now a sanitizer of
+  `php-path-traversal-file-include`, `-file-read`, `-file-write`, `-wp-filesystem`,
+  `php-deserialization-phar-wrapper` and `php-deserialization-wp-maybe-unserialize`. It keeps only
+  lowercase letters, digits, `_` and `-`, so no `/`, `.`, `:` or serialized data is left. The SSRF
+  rules do not take it: a name like `localhost` passes it unchanged.
 - Attack detection has signatures for CVE-2026-142748 (MSRC: .NET Framework remote code execution,
   CVSS 9.8, no account needed; listed as not exploited and not publicly disclosed). The request is one
   GET whose URL carries it all; IIS's W3C log keeps three-dot segments (`/.../`), U+2028 and, with a
