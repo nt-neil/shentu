@@ -591,6 +591,13 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 	if b.hit {
 		return nil, b.timeHit, cutErr(ErrLimit, b.cut())
 	}
+	if base == "php" { // a global holding $wpdb: the project's, or the file's own when alone
+		if proj != nil {
+			toks = globalWpdb(toks, proj.wpdbNames())
+		} else {
+			toks = globalWpdb(toks, wpdbGlobalNames(toks))
+		}
+	}
 	tree := parse(base, toks, b)
 	ff := newFileFuncs(collectFuncs(tree, base), base)
 	fl.funcs = ff
