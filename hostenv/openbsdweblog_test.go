@@ -78,6 +78,8 @@ func TestOpenBSDWebLogs(t *testing.T) {
 		{"httpd macro not defined", server + "\tlisten on $nope port 80\n}\n", false, "httpd", "httpd.conf uses a macro not defined before", ""},
 		// S-443-4: an include in the top types block only (mime.types)
 		{"httpd types include", "types {\n\tinclude \"/usr/share/misc/mime.types\"\n}\n" + server + "}\n", false, "httpd", "common", httpdStyles["common"]},
+		{"httpd types include elsewhere", "types {\n\tinclude \"/etc/my.types\"\n}\n" + server + "}\n", false, "httpd", "httpd.conf includes other files, which are not read", ""},
+		{"httpd types include by macro", "t = \"/usr/share/misc/mime.types\"\ntypes {\n\tinclude $t\n}\n" + server + "}\n", false, "httpd", "httpd.conf includes other files, which are not read", ""},
 		{"httpd include in a server", server + "\tinclude \"/etc/b.conf\"\n}\n", false, "httpd", "httpd.conf includes other files, which are not read", ""},
 		{"httpd log block with access", server + "\tlog {\n\t\taccess \"access.log\"\n\t\tstyle combined\n\t}\n}\n", false, "httpd", "combined", httpdStyles["combined"]},
 		{"httpd tls block, quoted style", server + "\ttls {\n\t\tkey \"/k\"\n\t}\n\tlog style \"combined\"\n}\n", false, "httpd", "combined", httpdStyles["combined"]},

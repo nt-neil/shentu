@@ -309,3 +309,31 @@ func TestFreeBSDPfRulesLink(t *testing.T) {
 		t.Error("state removed though nothing was restored")
 	}
 }
+
+// S-447-3: when pf.conf does not load with the anchor and cannot be put
+// back (shentu's lines changed meanwhile), the error says so rather than
+// "left as it was", and install goes no further.
+func TestFreeBSDPfRestoreFails(t *testing.T) {
+	ran := bsdPfFiles(t, false, "", true)
+	os.WriteFile(pfRules, []byte("pass all\n"), 0o644)
+	run := bsdRun
+	bsdRun = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if filepath.Base(name) == "pfctl" && len(args) > 0 && args[0] == "-n" { // someone edits shentu's lines meanwhile
+			b, err := os.ReadFile(pfRules)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(pfRules, []byte(strings.Replace(string(b), bsdPfAdded, "\n"+bsdPfAnchorLine+"\n", 1)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return run(ctx, name, args...)
+	}
+	err := serviceCommand(context.Background(), nil, nil, []string{"install", "--pf"})
+	if err == nil || !strings.Contains(err.Error(), "does not load with shentu's anchor") || !strings.Contains(err.Error(), "back as it was failed") || strings.Contains(err.Error(), "left as it was") {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(bsdPfState()); err == nil || strings.Contains(strings.Join(*ran, "|"), "pf_enable=YES") {
+		t.Errorf("went on: %v", *ran)
+	}
+}

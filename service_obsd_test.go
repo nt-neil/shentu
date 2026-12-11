@@ -26,8 +26,9 @@ type obsdHost struct {
 
 func obsdFake(t *testing.T, h *obsdHost) {
 	t.Helper()
-	old, oldExe, oldRoot, oldRun, oldTok := obsdRcScript, obsdServiceExe, obsdServiceRoot, obsdRun, obsdHasToken
+	old, oldExe, oldRoot, oldRun, oldTok, oldPf := obsdRcScript, obsdServiceExe, obsdServiceRoot, obsdRun, obsdHasToken, obsdPfState
 	obsdHasToken = func(*Config) bool { return true }
+	obsdPfState = filepath.Join(t.TempDir(), "shentu-pf.json") // none: pf not installed
 	obsdRcScript = filepath.Join(t.TempDir(), "shentu_bot")
 	obsdServiceExe = func() (string, error) { return "/bin/ls", nil } // root's alone
 	obsdServiceRoot = func() bool { return true }
@@ -46,7 +47,7 @@ func obsdFake(t *testing.T, h *obsdHost) {
 		return nil, nil
 	}
 	t.Cleanup(func() {
-		obsdRcScript, obsdServiceExe, obsdServiceRoot, obsdRun, obsdHasToken = old, oldExe, oldRoot, oldRun, oldTok
+		obsdRcScript, obsdServiceExe, obsdServiceRoot, obsdRun, obsdHasToken, obsdPfState = old, oldExe, oldRoot, oldRun, oldTok, oldPf
 	})
 }
 

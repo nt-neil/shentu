@@ -222,6 +222,58 @@ func ParseDpkgQueryStates(b []byte) (pkgs []Package, other, half []string) {
 	return pkgs, other, half
 }
 
+// RpmSourceFormat: each package's source rpm, for the advisories that name
+// only it (Rocky Linux, SUSE, openSUSE in OSV). A second query, so the
+// package list's (RpmQueryFormat) recordings stay as they are.
+const RpmSourceFormat = "%{NAME}\t%{ARCH}\t%{SOURCERPM}\n"
+
+// RpmSource is a package's source rpm: its name and version-release (from
+// the file name; the epoch is not in it, and is the package's own).
+type RpmSource struct{ Src, SrcVR string }
+
+// ParseRpmSources is name<TAB>arch to the source rpm, from RpmSourceFormat's
+// output. bad names the packages whose SOURCERPM is not of the form
+// <name>-<version>-<release>.src.rpm (gpg-pubkey's "(none)" is not one).
+func ParseRpmSources(b []byte) (out map[string]RpmSource, bad []string) {
+	out = map[string]RpmSource{}
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Split(l, "\t")
+		if len(f) != 3 || f[0] == "" {
+			continue
+		}
+		if f[2] == "(none)" || f[2] == "" {
+			continue
+		}
+		n, vr := srpmSplit(f[2])
+		if n == "" {
+			bad = append(bad, f[0])
+			continue
+		}
+		out[f[0]+"\t"+f[1]] = RpmSource{Src: n, SrcVR: vr}
+	}
+	return out, bad
+}
+
+// srpmSplit is <name> and <version>-<release> of
+// <name>-<version>-<release>.src.rpm (or .nosrc.rpm); "" when not of it.
+func srpmSplit(s string) (name, vr string) {
+	s, ok := strings.CutSuffix(s, ".src.rpm")
+	if !ok {
+		if s, ok = strings.CutSuffix(s, ".nosrc.rpm"); !ok {
+			return "", ""
+		}
+	}
+	r := strings.LastIndexByte(s, '-')
+	if r <= 0 || r == len(s)-1 {
+		return "", ""
+	}
+	v := strings.LastIndexByte(s[:r], '-')
+	if v <= 0 || v == r-1 {
+		return "", ""
+	}
+	return s[:v], s[v+1:]
+}
+
 // RpmQueryFormat is the --qf argument the Linux collector passes to rpm -qa.
 const RpmQueryFormat = "%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{ARCH}\n"
 

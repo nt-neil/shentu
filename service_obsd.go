@@ -63,33 +63,48 @@ func obsdExec(ctx context.Context, stdin, name string, args ...string) ([]byte, 
 	return out, err
 }
 
-const obsdServiceUsage = "usage: doas " + openbsdShentu + " service install|uninstall|start|stop|status [--bot]"
+const obsdServiceUsage = "usage: doas " + openbsdShentu + " service install|uninstall|start|stop|status [--bot]\n       doas " + openbsdShentu + " service install|uninstall|status --pf"
 
 // obsdService is shentu service on OpenBSD.
 func obsdService(ctx context.Context, cfg *Config, args []string) error {
-	bot := false
+	bot, pf := false, false
 	if len(args) == 2 && args[1] == "--bot" {
 		bot, args = true, args[:1]
+	} else if len(args) == 2 && args[1] == "--pf" {
+		pf, args = true, args[:1]
 	}
 	if len(args) != 1 {
 		return errors.New(obsdServiceUsage)
+	}
+	if args[0] == "status" && pf {
+		fmt.Println(obsdPfStatus())
+		return nil
 	}
 	if args[0] == "status" {
 		fmt.Println(obsdStatus(ctx, bot))
 		return nil
 	}
+	if !obsdServiceRoot() && pf {
+		return errors.New("shentu service " + args[0] + " --pf changes /etc/pf.conf and pf's rules; run it as root")
+	}
 	if !obsdServiceRoot() {
 		return errors.New("shentu service " + args[0] + " changes root's crontab and rc.d; run it as root")
 	}
 	switch {
+	case args[0] == "install" && pf:
+		return installOBSDPf(ctx)
+	case args[0] == "uninstall" && pf:
+		return uninstallOBSDPf(ctx)
+	case pf:
+		return errors.New(obsdServiceUsage)
 	case args[0] == "install" && bot:
 		return installOBSDBot(ctx, cfg)
 	case args[0] == "install":
 		return installOBSDPatrol(ctx)
 	case args[0] == "uninstall" && bot:
 		return uninstallOBSDBot(ctx)
-	case args[0] == "uninstall":
-		return obsdSetBlock(ctx, "patrol", "")
+	case args[0] == "uninstall": // the patrol ends pf's blocks: they go with it
+		return errors.Join(obsdSetBlock(ctx, "patrol", ""), uninstallOBSDPf(ctx))
 	case (args[0] == "start" || args[0] == "stop") && bot:
 		if _, err := os.Lstat(obsdRcScript); err != nil {
 			return errors.New("the bot is not installed: " + openbsdShentu + " service install --bot")

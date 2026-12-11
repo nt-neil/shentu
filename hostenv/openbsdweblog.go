@@ -102,6 +102,10 @@ func httpdTokens(conf string) ([]httpdTok, error) {
 	return out, nil
 }
 
+// httpdMimeTypes is the one file an include may read (in the top types
+// block): the system's MIME types, as httpd.conf(5)'s example has it.
+const httpdMimeTypes = "/usr/share/misc/mime.types"
+
 // httpdMacroWords are the words a macro's value must not hold: put in
 // where it is used, they would set or change a log (N-443-4).
 var httpdMacroWords = map[string]bool{"log": true, "style": true, "access": true, "{": true, "}": true, "include": true}
@@ -138,11 +142,11 @@ func httpdMacros(toks []httpdTok) string {
 // whatever its name) decides alone: no style is common, one is that one,
 // two or more (even the same) cannot be told. The servers must all agree.
 // Cannot be told either: a log style set in a location block, or outside
-// a server; an include (its files are not read) but in the top types
-// block (mime.types, S-443-4); a macro ($name) in a log statement, one
-// not defined, or one whose value holds a word that would change the
-// logs (httpd puts the value in as it is, N-443-4); braces that do not
-// balance; a quote not closed.
+// a server; an include (its files are not read) but of the system's
+// mime.types in the top types block (S-443-4, S-443-6); a macro ($name)
+// in a log statement, one not defined, or one whose value holds a word
+// that would change the logs (httpd puts the value in as it is,
+// N-443-4); braces that do not balance; a quote not closed.
 func httpdStyle(conf string) (style, why string) {
 	toks, err := httpdTokens(conf)
 	if err != nil {
@@ -171,8 +175,8 @@ func httpdStyle(conf string) (style, why string) {
 		}
 		switch t.text {
 		case "include":
-			if len(stack) == 1 && stack[0].kind == "types" {
-				continue // mime.types: no server or log in it
+			if len(stack) == 1 && stack[0].kind == "types" && i+1 < len(toks) && toks[i+1].text == httpdMimeTypes {
+				continue // the system's mime.types: no server or log in it (S-443-6)
 			}
 			return "", "httpd.conf includes other files, which are not read"
 		case "{":

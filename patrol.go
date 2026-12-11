@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -18,6 +17,7 @@ import (
 	"github.com/nt-neil/shentu/detect"
 	"github.com/nt-neil/shentu/detect/sig"
 	"github.com/nt-neil/shentu/hostenv"
+	"github.com/nt-neil/shentu/internal/netfail"
 	"github.com/nt-neil/shentu/tools"
 )
 
@@ -41,30 +41,63 @@ func riskFindings(prof tools.SiteProfile, risks []tools.Risk) []finding {
 	var out []finding
 	for _, r := range risks {
 		if r.Severity != "info" {
-			out = append(out, finding{Key: r.Key, Severity: r.Severity, Summary: r.Summary, cooling: prof.Cooling[r.Key]})
+			cooling := prof.Cooling[r.Key]
+			if r.Key == dailyBruteforceKey {
+				cooling = dailyBruteforceCooling(r.Summary)
+			}
+			out = append(out, finding{Key: r.Key, Severity: r.Severity, Summary: r.Summary, cooling: cooling})
 		}
 	}
 	return out
 }
 
-// freshFindings are the findings not alerted within cooldown (by coolKey).
+// freshFindings are the findings with a coolKeys key not alerted within
+// cooldown.
 func freshFindings(all []finding, alerted map[string]time.Time, cooldown time.Duration, now time.Time) []finding {
 	var fresh []finding
 	for _, f := range all {
-		if t, ok := alerted[coolKey(f)]; ok && now.Sub(t) < cooldown {
-			continue
+		for _, k := range coolKeys(f) {
+			if t, ok := alerted[k]; !ok || now.Sub(t) >= cooldown {
+				fresh = append(fresh, f)
+				break
+			}
 		}
-		fresh = append(fresh, f)
 	}
 	return fresh
 }
 
-// markAlerted records the findings sent, by coolKey: what freshFindings
-// reads on the next patrol.
-func markAlerted(alerted map[string]time.Time, sent []finding, now time.Time) {
+// markAlerted records the findings sent, by coolKeys: what freshFindings
+// reads on the next patrol. The 24-hour alert's per-source keys past
+// cooldown are dropped, the oldest past maxSourceMarks too (N-456-2) but
+// none of a source in this round's findings (all, sent or not: N-456-3);
+// every other key is kept as it is.
+func markAlerted(alerted map[string]time.Time, all, sent []finding, cooldown time.Duration, now time.Time) {
 	for _, f := range sent {
-		alerted[coolKey(f)] = now
+		for _, k := range coolKeys(f) {
+			alerted[k] = now
+		}
 	}
+	current := map[string]bool{}
+	for _, f := range all {
+		for _, k := range coolKeys(f) {
+			current[k] = true
+		}
+	}
+	pruneSourceMarks(alerted, current, cooldown, now)
+}
+
+// coolKeys are the keys f's cooldown reads: the 24-hour alert's one per
+// source (N-456-1: pushed while any source is not cooling), coolKey for
+// every other finding.
+func coolKeys(f finding) []string {
+	if f.Key != dailyBruteforceKey || f.cooling == "" {
+		return []string{coolKey(f)}
+	}
+	var ks []string
+	for _, s := range strings.Split(f.cooling, ",") {
+		ks = append(ks, f.Key+"#"+s)
+	}
+	return ks
 }
 
 // coolKey is the cooldown's key of f: Key, and what it joins when its
@@ -218,12 +251,12 @@ func sshFindings(r map[string]any, err error, threshold int, zh bool) (out []fin
 
 // dnsHint says, after an error, that a failed name lookup is a DNS problem on
 // this host (the resolver in /etc/resolv.conf), not the service's; "" otherwise.
+// It names no host (S-450-1).
 func dnsHint(err error, zh bool) string {
-	var d *net.DNSError
-	if !errors.As(err, &d) {
+	if netfail.Kind(err) != "name lookup failed" {
 		return ""
 	}
-	return fmt.Sprintf(dt(zh, "vuln_dns"), mask(d.Name))
+	return dt(zh, "vuln_dns")
 }
 
 // uncheckedSection lists, at the end of a report, the checks that could not
@@ -846,7 +879,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 	if carry != "" {
 		clearCarryOver(cfg.StateDir) // said in this report
 	}
-	markAlerted(st.Alerted, fresh, time.Now())
+	markAlerted(st.Alerted, all, fresh, dur(cfg.Patrol.Cooldown), time.Now())
 	return st.save(cfg.StateDir)
 }
 
@@ -955,7 +988,7 @@ func roleCVEFindings(r map[string]any) []finding {
 		if c.Rated != "" {
 			en, zh = ", rated "+c.Rated+" by Microsoft", "，微軟評為"+msrcRatingZh(c.Rated)
 		}
-		if c.Text == "f_role_cve_poc" { // exploit code public: no condition, install now
+		if c.Text == "f_role_cve_poc" || c.Text == "f_role_cve_plain" { // no condition: exploit code public, install now; or none named
 			out = append(out, newFindingIn("msrc:"+c.CVE, c.Severity, c, c.Text,
 				[]any{c.Role, c.CVE, c.Title, en, c.KB}, []any{c.RoleZh, c.CVE, c.Title, zh, c.KB}))
 			continue

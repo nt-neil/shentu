@@ -57,3 +57,22 @@ func TestScanTextAuthLogsBesideJournald(t *testing.T) {
 		t.Errorf("read %v, %+v", read, s)
 	}
 }
+
+// S-439-1: a scoped IPv6 address is one source however its hex is written;
+// the zone stays, and what is not an address is kept as it is.
+func TestCanonicalIPZone(t *testing.T) {
+	for in, want := range map[string]string{
+		"FE80::1%12":            "fe80::1%12",
+		"fe80::1%12":            "fe80::1%12",
+		"fe80:0:0:0:0:0:0:1%12": "fe80::1%12",
+		"::FFFF:203.0.113.77":   "203.0.113.77",
+		"2001:DB8::1":           "2001:db8::1",
+		"203.0.113.77":          "203.0.113.77",
+		"not-an-address":        "not-an-address",
+		"":                      "",
+	} {
+		if got := CanonicalIP(in); got != want {
+			t.Errorf("CanonicalIP(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -1,4 +1,4 @@
-//go:build freebsd
+//go:build freebsd || openbsd
 
 package tools
 
@@ -18,13 +18,26 @@ import (
 // SHENTU_FREEBSD_VM=1, as root). The address is a documentation one (RFC
 // 5737), added to lo0 and removed again.
 func TestPfLiveFreeBSD(t *testing.T) {
-	if os.Getenv("SHENTU_LIVE_FIREWALL") != "1" || os.Getenv("SHENTU_FREEBSD_VM") != "1" {
-		t.Skip("changes this host's pf: the freebsd workflow's VM only")
+	testPfLiveBSD(t, "freebsd", "SHENTU_FREEBSD_VM", []string{"lo0", "alias", pfLiveAddr + "/32"}, []string{"lo0", "-alias", pfLiveAddr})
+}
+
+// TestPfLiveOpenBSD is TestPfLiveFreeBSD in the openbsd workflow's VM (O3c,
+// SHENTU_OPENBSD_VM=1), whose pf.conf the workflow loads without OpenBSD's
+// "set skip on lo": pf filters nothing on lo0 otherwise.
+func TestPfLiveOpenBSD(t *testing.T) {
+	testPfLiveBSD(t, "openbsd", "SHENTU_OPENBSD_VM", []string{"lo0", "inet", pfLiveAddr + "/32", "alias"}, []string{"lo0", "inet", pfLiveAddr, "delete"})
+}
+
+const pfLiveAddr = "198.51.100.200"
+
+func testPfLiveBSD(t *testing.T, goos, vmEnv string, alias, unalias []string) {
+	if os.Getenv("SHENTU_LIVE_FIREWALL") != "1" || os.Getenv(vmEnv) != "1" {
+		t.Skip("changes this host's pf: the " + goos + " workflow's VM only")
 	}
 	if os.Geteuid() != 0 {
 		t.Fatal("run as root")
 	}
-	onBlockPlatform(t, "freebsd")
+	onBlockPlatform(t, goos)
 	prevD := attackStateDir
 	attackStateDir = t.TempDir() // shentu's record of its blocks (pfblocks.json)
 	t.Cleanup(func() { attackStateDir = prevD })
@@ -58,9 +71,9 @@ func TestPfLiveFreeBSD(t *testing.T) {
 
 	// A connection from 198.51.100.200 on lo0 to itself goes through until
 	// that address is blocked, and again once it is unblocked.
-	const addr = "198.51.100.200"
-	run("/sbin/ifconfig", "lo0", "alias", addr+"/32")
-	t.Cleanup(func() { exec.Command("/sbin/ifconfig", "lo0", "-alias", addr).Run() })
+	const addr = pfLiveAddr
+	run("/sbin/ifconfig", alias...)
+	t.Cleanup(func() { exec.Command("/sbin/ifconfig", unalias...).Run() })
 	ln, err := net.Listen("tcp4", addr+":0")
 	if err != nil {
 		t.Fatal(err)

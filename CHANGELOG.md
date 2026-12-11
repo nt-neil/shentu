@@ -8,6 +8,38 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Rocky Linux, openSUSE and SUSE: `package_vulns` also looks each package up by its source package's
+  name (rpm's `SOURCERPM`), as these distributions' advisories in OSV name only that. Before, a
+  package installed without the one of its source's name (`glibc-common` or `openssl-libs` without
+  `glibc` or `openssl`) was not found vulnerable. When rpm does not give the source names, the
+  result says so (partial). AlmaLinux's advisories name every package: it is looked up as before.
+- Release binaries are built with Go 1.27.5, which fixes four standard library vulnerabilities:
+  GO-2026-7052, GO-2026-7051 and GO-2026-7049 (net/http) and GO-2026-7038 (encoding/json).
+- FreeBSD and OpenBSD: release archives (`shentu_freebsd_amd64.tar.gz`, `shentu_freebsd_arm64.tar.gz`,
+  `shentu_openbsd_amd64.tar.gz`, `shentu_openbsd_arm64.tar.gz`, in `checksums.txt` with the others)
+  and `install.sh` for them: `shentu` goes in `/usr/local/shentu/bin`, root's alone, where
+  `shentu service` runs it from, with a link in `/usr/local/bin`; settings in `/etc/shentu` (kept on
+  an upgrade), state in `/var/lib/shentu`. Piped from the release, `install.sh` fetches with the base
+  system's `fetch` (FreeBSD) or `ftp` (OpenBSD) and checks the archive with `sha256`. The patrols and
+  the bot are installed by `shentu service install` (and `--bot`, `--pf`), with sudo on FreeBSD and
+  doas on OpenBSD. On Linux and macOS, `install.sh` runs as before.
+- A scoped IPv6 address (with `%zone`) in a login record counts as one source however its letters
+  are written (`FE80::1%12` and `fe80::1%12`); before, it was counted as two in the login counts.
+- The daily patrol's alert for repeated failed logins over 24 hours is pushed again within the
+  cooldown when a source not pushed within it joins; sources already pushed are not, with more
+  failures or with fewer sources left. Before,
+  once the alert was pushed, a new source over the threshold waited for the cooldown to end.
+- The daily report says a vulnerability feed it could not reach (MSRC, OSV, the CISA KEV list,
+  Amazon Linux's ALAS) by a fixed reason only: a timeout, a failed name lookup, a proxy that could
+  not be reached, a refused connection, TLS, or a failed connection. Before, the error was passed
+  on as it came, with the address and port of a proxy or of this host, and went to Telegram with
+  the report. A failed name lookup no longer names the host either.
+- Windows: CVE-2026-145705 (MSRC: HTTP.sys information disclosure, December 2026, rated Important;
+  not exploited, not publicly disclosed) is a warning in the daily patrol on a server with IIS installed
+  (the W3SVC service, running or not) without the month's cumulative update: Windows Server 2019 KB5134640, 2022
+  KB5133464, 2025 KB5134635 (or its hotpatch KB5134633). The text gives MSRC's title, its rating and
+  the KB. Before, the missing update was only counted with the others. Nothing else is read: MSRC
+  names no condition. Windows Server 2016 is not in MSRC's list.
 - Windows: a confirmation answered through a pipe from Windows PowerShell 5.1 (`'y' | shentu chat ...`)
   was read as a refusal, since PowerShell starts what it pipes with a byte order mark. One leading
   mark is now ignored in `shentu chat`'s confirmations, `shentu bot pair` and `shentu bot approve`;
@@ -44,8 +76,7 @@ Chinese for the zh-TW pages; keep the two in step.
   is read as before.
 - FreeBSD, a first step: host facts on FreeBSD 14 (platform, memory and load, pkg's packages,
   accounts, processes, listening sockets from `sockstat`, sshd's settings and authorized keys).
-  Patches, services, pf and sign-in events are said not collected yet. There is no FreeBSD release
-  archive yet. sshd settings not in its config are FreeBSD's own defaults (no root login, no
+  Patches, services, pf and sign-in events are said not collected yet. sshd settings not in its config are FreeBSD's own defaults (no root login, no
   `PasswordAuthentication`). Not run as root, processes and listeners are said partial (other users'
   may be hidden). An answer from pkg, sockstat, freebsd-version or ps that is empty or not understood
   is said unknown or partial, never read as none.
@@ -82,7 +113,7 @@ Chinese for the zh-TW pages; keep the two in step.
   sockets listen, sshd's settings and authorized keys, and sshd's failed logins in `/var/log/authlog`,
   not verified). sshd settings not in its config are OpenSSH's own defaults (root by key only,
   passwords yes), as `sshd -T` says on OpenBSD. Patches, services and pf are said not collected yet.
-  There is no OpenBSD release archive yet. An answer from fstat, netstat, pkg_info or sysctl that is
+  An answer from fstat, netstat, pkg_info or sysctl that is
   empty or not understood is said unknown or partial, never read as none. `ssh_logins` reads
   `/var/log/authlog` (not verified).
 - OpenBSD: sshd's failed logins (host facts, `ssh_logins`) also come from `/var/log/authlog.0.gz`,
@@ -126,7 +157,7 @@ Chinese for the zh-TW pages; keep the two in step.
   comes from `log style` in each server block of httpd.conf (a server that sets none logs
   `common`). What httpd.conf does not make plain is not guessed: another style (`connection`,
   `forwarded`), servers logging in different styles, a server setting its style twice, a style set
-  in a `location` block, an `include` (but the top `types` block's, for mime.types), a macro in a
+  in a `location` block, an `include` (but the top `types` block's of `/usr/share/misc/mime.types`), a macro in a
   log statement, a macro not defined, a macro whose value holds `log`, `style`, `access`, `include`
   or a brace (httpd puts the value in as it is), a quote not closed, braces that
   do not balance, an httpd.conf that cannot be read, or httpd and nginx both installed (both write
@@ -135,6 +166,38 @@ Chinese for the zh-TW pages; keep the two in step.
   limits: a log written elsewhere (`log access` in httpd.conf, nginx's `access_log`) is not read;
   httpd logs a path after resolving `..`, so `/../../etc/passwd` reads as `/etc/passwd`: path
   traversal attacks (`../`) cannot be seen in OpenBSD httpd's log.
+- OpenBSD: `block_ip` and `unblock_ip` block with pf, in the anchor `shentu`, as on FreeBSD; the
+  patrol removes a block up to 30 minutes after its end. `doas /usr/local/shentu/bin/shentu service
+  install --pf` shows the two lines it adds at the end of `/etc/pf.conf` and adds them only when
+  `yes` is typed, then checks the file with `pfctl -n` and loads it; `service uninstall --pf` (and
+  `service uninstall`) removes the blocks and those lines and loads the file again, as it was. pf is
+  on in a fresh OpenBSD: one turned off is refused, saying how to turn it on, and shentu does not
+  turn it on. A `/etc/pf.conf` that is a symbolic link, or missing while pf is on, is refused.
+  block_ip never blocks the default gateways, the DNS servers or the address of an SSH session (read
+  with fstat from root's processes, sshd's privileged one among them: fstat writes IPv6 addresses in
+  full, and other users cannot make a line look like a session; OpenBSD has no sockstat). The bot
+  service, run as root from rc.d, blocks once pf is ready. Known limit: the anchor is at the end of `/etc/pf.conf`,
+  so a `pass quick` rule before it lets a blocked address through.
+- FreeBSD: the bot service could never block: it looked for Linux's CAP_NET_ADMIN in
+  `/proc/self/status`, which FreeBSD does not have, and said at start that it could not change the
+  firewall, with Linux's advice (`sudo shentu setup`). It now blocks once pf is ready (`service
+  install --pf`), as on OpenBSD; while pf is not, it says why and how to make it ready.
+- OpenBSD: the sub-agents can read the attacks the patrol's detection found (`attack_attempts`),
+  which the attack and incident roles need to know which addresses to propose blocking.
+- FreeBSD and OpenBSD: block_ip also refuses when a default route names no gateway address, and on
+  OpenBSD when fstat writes more fields after a socket's than expected (they were skipped). When
+  `service install --pf` cannot put the rules file back after a failed check, it says so rather
+  than that the file was left as it was.
+- FreeBSD and OpenBSD: `shentu setup` runs no systemctl and writes no systemd file. Choosing
+  interaction 3 or 4 wrote a systemd drop-in under `/etc/systemd`, which these systems do not use;
+  turning patrols on, starting the bot and `setup --local` ran systemctl, which is not there, and
+  failed with an empty message. Now setup says, in the wizard's language, that the patrol runs from
+  cron set up by `service install`, that the bot can block once pf is ready (`service install
+  --pf`), and how to install, restart or remove the bot's rc.d service; `setup --local` does not
+  run Linux's Ollama installer (an Ollama already installed is used), and `shentu bot resume` and
+  pairing name `service start --bot`. block_ip's refusal when the
+  default route names no gateway address says why (a route straight out of an interface, as over a
+  VPN tunnel or PPP) and what to do.
 - macOS host facts: `ps` listing nothing, or `sysctl`'s memory size or load not understood, is said
   unknown (it read as no processes, or 0 bytes). `resources` is partial on macOS and FreeBSD: the
   memory available is not read, and its 0 means not known.
@@ -555,6 +618,16 @@ Chinese for the zh-TW pages; keep the two in step.
   `request.json(`) in `python-open-redirect-redirect`, `python-path-traversal-send-file` and
   `python-xss-response`. A request value of these kinds that reaches the rule's sink is now
   reported where another request value already was.
+- Fewer false positives from `php-open-redirect-redirect`: it reads only the first argument of
+  `redirect(` and `->redirect(` as the URL, as a later one is a status or a message
+  (`$this->redirect($url, 'success', $message)`). A call that passes arguments by name
+  (`redirect(status: 302, to: $url)`) has every argument read, as before. A CakePHP route array
+  whose `_host` comes from the request is still reported.
+- `js-open-redirect-framework` reads the Referer header as input when read through Koa's getters
+  (`ctx.get('Referer')`, `ctx.request.get('Referrer')`, either spelling) or `ctx.request.header.referer`.
+  CVE-2025-62595 (koa: `ctx.back()` redirected to a Referer starting with `/`, as `//other.example`
+  does) is now reported at that line. Known issue: the fixed release is still reported, since a
+  comparison of the parsed URL's host with the request's host is not read as a check.
 - Attack detection has signatures for CVE-2026-142748 (MSRC: .NET Framework remote code execution,
   CVSS 9.8, no account needed; listed as not exploited and not publicly disclosed). The request is one
   GET whose URL carries it all; IIS's W3C log keeps three-dot segments (`/.../`), U+2028 and, with a
@@ -687,10 +760,10 @@ Chinese for the zh-TW pages; keep the two in step.
   said to be one it cannot tell.
 - Recording host facts for tests masks every string of a UUID's shape, so a public file name of that
   shape is masked too.
-- FreeBSD: there is no release archive or `install.sh` yet (put the binary in
-  `/usr/local/shentu/bin` yourself), and `shentu setup` is for Linux, macOS and Windows.
-- FreeBSD: the bot runs as root under daemon(8), as under launchd on macOS; on Linux systemd runs it
-  as a user of its own (DynamicUser), with its hardening.
+- FreeBSD and OpenBSD: the bot runs as root (daemon(8), rc.d), as on macOS (launchd) and on Linux,
+  where systemd also runs it as root but limits it to reading (`CAP_DAC_READ_SEARCH`,
+  `CAP_SYS_PTRACE`, plus `CAP_NET_ADMIN` for `[bot] interaction` 3 or 4) with `ProtectSystem=strict`.
+  The BSDs have no such limit.
 - FreeBSD: the web servers' configurations are not read: a log written elsewhere is not read, and none
   is verified. newsyslog's rotated `auth.log.0.bz2` is not read. `anchor "shentu"` goes at the end of
   an existing `/etc/pf.conf`: a `pass quick` rule before it lets an address through.

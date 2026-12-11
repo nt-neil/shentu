@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"slices"
 	"strings"
 )
 
@@ -24,6 +25,12 @@ var (
 // of a family is none; a route that cannot be read, or a resolv.conf
 // there but unreadable, is an error.
 func FreeBSDGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error) {
+	return bsdGatewaysDNS(ctx, src, "not in table", "has not been found")
+}
+
+// bsdGatewaysDNS is FreeBSDGatewaysDNS and OpenBSDGatewaysDNS: noRoute
+// are what route writes when a family has no default route.
+func bsdGatewaysDNS(ctx context.Context, src Source, noRoute ...string) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, argv := range [][]string{bsdRouteDefault4Argv, bsdRouteDefault6Argv} {
 		r, err := RunUnmasked(ctx, src, argv)
@@ -31,13 +38,17 @@ func FreeBSDGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error
 			return nil, fmt.Errorf("%s: %w", strings.Join(argv, " "), err)
 		}
 		if r.ExitCode != 0 {
-			if strings.Contains(r.Stderr+string(r.Stdout), "not in table") || strings.Contains(r.Stderr+string(r.Stdout), "has not been found") {
+			if slices.ContainsFunc(noRoute, func(m string) bool { return strings.Contains(r.Stderr+string(r.Stdout), m) }) {
 				continue // no default route of this family
 			}
 			return nil, fmt.Errorf("%s exited %d", strings.Join(argv, " "), r.ExitCode)
 		}
+		found, iface := false, ""
 		for _, l := range strings.Split(string(r.Stdout), "\n") {
 			k, v, ok := strings.Cut(strings.TrimSpace(l), ":")
+			if ok && k == "interface" {
+				iface = strings.TrimSpace(v)
+			}
 			if !ok || k != "gateway" {
 				continue
 			}
@@ -46,8 +57,15 @@ func FreeBSDGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error
 				v = v[:z]
 			}
 			if ip := net.ParseIP(v); ip != nil {
-				out[canonIP(ip)] = true
+				out[canonIP(ip)], found = true, true
 			}
+		}
+		if !found { // S-445-1, S-447-2: a default route whose gateway is not an address read is not guessed
+			if iface == "" {
+				iface = "not named"
+			}
+			return nil, fmt.Errorf("%s printed no gateway address (interface %.40q): the default route goes straight out of an interface, as over a point-to-point link (a VPN tunnel, PPP), so which address on its far side must never be blocked is not known and nothing is blocked; block the address by hand with pfctl if you are sure it is not that link's far end or the VPN server",
+				strings.Join(argv, " "), iface)
 		}
 	}
 	b, err := src.ReadFile("/etc/resolv.conf")

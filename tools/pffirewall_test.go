@@ -49,7 +49,7 @@ func (f *pfFake) run(_ context.Context, stdin string, args ...string) ([]byte, e
 		return []byte("Status: Enabled for 0 days 00:10:00"), nil
 	case a == "-s rules" && f.noAnchor:
 		return []byte("pass all flags S/SA keep state\n"), nil
-	case a == "-s rules" && HostGOOS == "freebsd":
+	case a == "-s rules" && pfBSD():
 		return []byte("pass all flags S/SA keep state\n" + `anchor "shentu" all` + "\n"), nil
 	case a == "-s rules":
 		return []byte(`anchor "com.apple/*" all` + "\n"), nil
@@ -419,8 +419,14 @@ func TestPfBlockCutsStates(t *testing.T) {
 // must name; pf off or the anchor not named is refused, before anything
 // is loaded; the lockout guards (gateway, DNS, an SSH session, SSH_CLIENT)
 // hold, and their reads failing refuses; the patrol's sweep ends a block.
-func TestPfFreeBSD(t *testing.T) {
-	f := onPfOn(t, "freebsd")
+func TestPfFreeBSD(t *testing.T) { testPfBSD(t, "freebsd", "FreeBSD") }
+
+// O3c: OpenBSD blocks as FreeBSD does, in anchor "shentu" (its own
+// readers stubbed here; hostenv tests them), and says doas.
+func TestPfOpenBSD(t *testing.T) { testPfBSD(t, "openbsd", "OpenBSD") }
+
+func testPfBSD(t *testing.T, goos, name string) {
+	f := onPfOn(t, goos)
 	ctx := context.Background()
 	blockIP := func(_ context.Context, ip, ttl string) (any, error) {
 		countLogins(t, ip)
@@ -478,7 +484,7 @@ func TestPfFreeBSD(t *testing.T) {
 	}
 	f.noAnchor = false
 	pfEuid = func() int { return 1001 }
-	if err := pfReady(ctx); err == nil || !strings.Contains(err.Error(), "FreeBSD runs as root") {
+	if err := pfReady(ctx); err == nil || !strings.Contains(err.Error(), name+" runs as root") {
 		t.Errorf("not root: %v", err)
 	}
 	pfEuid = prevE

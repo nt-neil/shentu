@@ -141,6 +141,18 @@ web attack detection reads Homebrew's nginx and Apache logs, as unverified sourc
 alone to block). The binary is not signed or notarized.
 Step by step: [packaging/macos/INSTALL.md](packaging/macos/INSTALL.md).
 
+### FreeBSD and OpenBSD
+
+FreeBSD 14 and OpenBSD 7.8 and 7.9 (amd64 and arm64), checked in throwaway VMs on GitHub-hosted runners.
+FreeBSD: `fetch -o - https://github.com/nt-neil/shentu/releases/latest/download/install.sh | sudo sh`; OpenBSD: `ftp -o - https://github.com/nt-neil/shentu/releases/latest/download/install.sh | doas sh`;
+or `./install.sh` as root in the unpacked `shentu_freebsd_amd64.tar.gz` (or `shentu_openbsd_amd64.tar.gz`,
+or `_arm64`). It puts `shentu` in `/usr/local/shentu/bin`. Then run, by that full path,
+`shentu setup` and `shentu service install` (the patrol every 30 minutes and the daily report, from
+cron), with `--bot` for the bot and `--pf` to block IPs with pf.
+The bot runs as root: it reads the login logs, sees every SSH connection (so it never blocks your
+own) and changes pf, which need root here. It changes pf only at `[bot] interaction` 3 or 4, once pf
+is ready. Its token (`/etc/shentu/env`) and its state (`/var/lib/shentu`) are readable by root only.
+
 **Which model should I use?** [Choosing a model](docs/models.md) compares 14 models on the same
 planted intrusion, on speed, correctness, completion, prompt-injection resistance and cost
 (round 2, 2026-11-08: glm-5.3-flash is the best value). Raw data is in
