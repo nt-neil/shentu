@@ -8,6 +8,12 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- `package_vulns`: a package installed at two versions (two kernels) is two entries, each with the
+  advisories found for its own version. Before, they were one entry named with the first version, and
+  an advisory found for both versions was counted once. `actively_exploited` in each entry counts the
+  ones found for that version only; before, every entry of the name showed the same number.
+  `affected_packages` is now the number of package names affected: a package at several versions, or
+  a source package looked up at the version other packages were built from, counts once.
 - Debian: `package_vulns` checks the signed boot packages. `grub-efi-amd64-signed`, `shim-signed`,
   `shim-helpers-amd64-signed` and `fwupd-amd64-signed` are looked up as the source package and
   version their `Built-Using` names (`grub2` 2.06-13+deb12u2, `shim` 16.1-2~deb12u1, `fwupd-efi`
