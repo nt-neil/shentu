@@ -8,6 +8,15 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- PHP rules: a `global` variable every write of which gives it WordPress's `$wpdb` (`global $wpdb, $db;
+  $db = $wpdb;`, `$db = &$wpdb`, `$GLOBALS['db'] = $wpdb`), in any file of the project, is `$wpdb` where
+  a function declares it `global` and queries through it, so request input concatenated into such a
+  query is reported; a property given `$wpdb` through a local (`$this->db = $db = $wpdb`) is too.
+  Before, such a variable was not a sink. Any other write leaves it as it was: another value,
+  `$GLOBALS[$k]` with a computed name, `extract()` or passing it to a function (which may change it by
+  reference) in a function that declares it, a closure capturing it by reference (`use (&$db)`), a
+  `foreach` target. A local or class property of the same
+  name is not the global.
 - Rocky Linux, openSUSE and SUSE: `package_vulns` also looks each package up by its source package's
   name (rpm's `SOURCERPM`), as these distributions' advisories in OSV name only that. Before, a
   package installed without the one of its source's name (`glibc-common` or `openssl-libs` without
@@ -623,6 +632,11 @@ Chinese for the zh-TW pages; keep the two in step.
   (`$this->redirect($url, 'success', $message)`). A call that passes arguments by name
   (`redirect(status: 302, to: $url)`) has every argument read, as before. A CakePHP route array
   whose `_host` comes from the request is still reported.
+- `js-open-redirect-framework` reads the Referer header as input when read through Koa's getters
+  (`ctx.get('Referer')`, `ctx.request.get('Referrer')`, either spelling) or `ctx.request.header.referer`.
+  CVE-2025-62595 (koa: `ctx.back()` redirected to a Referer starting with `/`, as `//other.example`
+  does) is now reported at that line. Known issue: the fixed release is still reported, since a
+  comparison of the parsed URL's host with the request's host is not read as a check.
 - Fewer false positives from `php-open-redirect-redirect` and `php-open-redirect-redirect-response`:
   a route array given to `redirect(` or `$this->redirect(` (CakePHP, Yii) counts only by the
   values under `_host`, `_full` and `_scheme`, so `$this->redirect(['action' => 'edit', $id])`, a
