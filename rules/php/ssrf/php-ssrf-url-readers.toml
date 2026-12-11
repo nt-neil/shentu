@@ -5,7 +5,9 @@ cwe = "CWE-918"
 severity = "medium"
 tier = "info"
 title = "Function that opens URLs called with a URL taken from the request"
-sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "->get_param(", "$request->input(", "$request->query->get(", "$request->request->get(", "$request->get(", "filter_input(", "->filterInput(", "->filter_input("]
+sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "->get_param(", "$request->input(", "$request->query->get(", "$request->request->get(", "$request->get(", "filter_input(", "->filterInput(", "->filter_input(",
+           # CakePHP 4/5 ServerRequest readers, through $this->request or $this->getRequest()
+           "->request->getQuery(", "->getRequest()->getQuery(", "->request->getQueryParams(", "->getRequest()->getQueryParams(", "->request->getData(", "->getRequest()->getData(", "->request->getParsedBody(", "->getRequest()->getParsedBody(", "->request->getCookie(", "->getRequest()->getCookie(", "->request->getCookieParams(", "->getRequest()->getCookieParams(", "->request->getHeader(", "->getRequest()->getHeader(", "->request->getHeaderLine(", "->getRequest()->getHeaderLine(", "->request->getHeaders(", "->getRequest()->getHeaders(", "->request->getUploadedFile(", "->getRequest()->getUploadedFile(", "->request->getUploadedFiles(", "->getRequest()->getUploadedFiles(", "->request->getParam(", "->getRequest()->getParam(", "->request->getBody(", "->getRequest()->getBody(", "->request->input(", "->getRequest()->input("]
 sinks = ["get_headers(", "getimagesize(", "exif_read_data(", "exif_imagetype(", "simplexml_load_file(", "SoapClient(", "md5_file(", "sha1_file(", "hash_file(", "imagecreatefromjpeg(", "imagecreatefrompng(", "imagecreatefromgif(", "imagecreatefromwebp(", "$dom->load(", "$doc->load(", "$document->load("]
 sanitizers = ["in_array", "array_key_exists", "absint", "intval", "basename(", "->get_file_params("]
 fix = "These functions follow http:// and ftp:// URLs (get_headers() also follows redirects): accept only URLs from a fixed list (in_array($url, $allowed, true)), build the URL from a fixed host and an id, or take only a local file name joined to a fixed directory."
@@ -20,6 +22,13 @@ leading = true
 sinks = ["hash_file("]
 arg = 2
 leading = true
+
+# CakePHP getParam(): 'controller', 'action', 'plugin', 'prefix', '_ext' and '_matchedRoute'
+# must name what exists; every other name ('pass', a route element such as 'slug') is input
+[[source_args]]
+sources = ["->request->getParam(", "->getRequest()->getParam("]
+arg = 1
+values = ["*", "?", "!controller", "!action", "!plugin", "!prefix", "!_ext", "!_matchedRoute"]
 
 [[samples]]
 kind = "vulnerable"

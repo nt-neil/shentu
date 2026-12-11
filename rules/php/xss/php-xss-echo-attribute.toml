@@ -8,14 +8,23 @@ title = "Request input written into an HTML attribute without attribute escaping
 frameworks = ["wordpress", "laravel"]
 # A shortcode's attributes are php-xss-shortcode-attribute's.
 routes_not = ["wp-shortcode"]
-sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "$_SERVER['PHP_SELF']", "$_SERVER['REQUEST_URI']", "$_SERVER['QUERY_STRING']", "$_SERVER['HTTP_", "get_query_var(", "->get_param(", "$request->input(", "$request->query(", "get_search_query(false", "$wp_query->get(", "filter_input(", "->filterInput(", "->filter_input("]
+sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "$_SERVER['PHP_SELF']", "$_SERVER['REQUEST_URI']", "$_SERVER['QUERY_STRING']", "$_SERVER['HTTP_", "get_query_var(", "->get_param(", "$request->input(", "$request->query(", "get_search_query(false", "$wp_query->get(", "filter_input(", "->filterInput(", "->filter_input(",
+           # CakePHP 4/5 ServerRequest readers, through $this->request or $this->getRequest()
+           "->request->getQuery(", "->getRequest()->getQuery(", "->request->getQueryParams(", "->getRequest()->getQueryParams(", "->request->getData(", "->getRequest()->getData(", "->request->getParsedBody(", "->getRequest()->getParsedBody(", "->request->getCookie(", "->getRequest()->getCookie(", "->request->getCookieParams(", "->getRequest()->getCookieParams(", "->request->getHeader(", "->getRequest()->getHeader(", "->request->getHeaderLine(", "->getRequest()->getHeaderLine(", "->request->getHeaders(", "->getRequest()->getHeaders(", "->request->getUploadedFile(", "->getRequest()->getUploadedFile(", "->request->getUploadedFiles(", "->getRequest()->getUploadedFiles(", "->request->getParam(", "->getRequest()->getParam(", "->request->getBody(", "->getRequest()->getBody(", "->request->input(", "->getRequest()->input("]
 sinks = ["echo", "print"]
-sanitizers = ["check_admin_referer", "check_ajax_referer", "wp_verify_nonce", "current_user_can", "esc_attr", "esc_html", "esc_textarea", "esc_url", "esc_attr__", "esc_html__", "htmlspecialchars", "htmlentities", "sanitize_key", "sanitize_title", "sanitize_html_class", "urlencode", "rawurlencode", "number_format", "e(", "count(", "wp_send_json", "wp_send_json_success", "wp_send_json_error"]
+sanitizers = ["check_admin_referer", "check_ajax_referer", "wp_verify_nonce", "current_user_can", "esc_attr", "esc_html", "esc_textarea", "esc_url", "esc_attr__", "esc_html__", "htmlspecialchars", "htmlentities", "sanitize_key", "sanitize_title", "sanitize_html_class", "urlencode", "rawurlencode", "number_format", "e(", "h(", "count(", "wp_send_json", "wp_send_json_success", "wp_send_json_error"]
 fix = "Escape attribute values with esc_attr() or htmlspecialchars($v, ENT_QUOTES); sanitize_text_field() and strip_tags() leave quotes in place, so they do not protect an attribute."
 refs = ["CVE-2026-52881"]
 
 [[args]]
 context = ["attr"]
+
+# CakePHP getParam(): 'controller', 'action', 'plugin', 'prefix', '_ext' and '_matchedRoute'
+# must name what exists; every other name ('pass', a route element such as 'slug') is input
+[[source_args]]
+sources = ["->request->getParam(", "->getRequest()->getParam("]
+arg = 1
+values = ["*", "?", "!controller", "!action", "!plugin", "!prefix", "!_ext", "!_matchedRoute"]
 
 [[samples]]
 kind = "vulnerable"
