@@ -108,12 +108,13 @@ func storeKey(arg []Token) (string, bool) {
 // storeRefs lists the writes of the request under a literal key in a PHP file.
 func storeRefs(tree []*stmt) []storeRef {
 	var out []storeRef
-	var scope func(ss []*stmt, depth int)
-	scope = func(ss []*stmt, depth int) {
+	var scope func(ss []*stmt, depth int, params []Token)
+	scope = func(ss []*stmt, depth int, params []Token) {
 		if depth > maxNest {
 			return
 		}
-		lv := locals{vals: map[string][][]Token{}, odd: map[string]bool{}}
+		lv := &locals{vals: map[string][][]Token{}, odd: map[string]bool{}, other: map[string]bool{}, noKeep: depth == 0}
+		lv.uses(params)
 		var walk func(ss []*stmt, d int, f func(s *stmt))
 		walk = func(ss []*stmt, d int, f func(s *stmt)) {
 			if d > maxNest {
@@ -136,27 +137,90 @@ func storeRefs(tree []*stmt) []storeRef {
 		walk(ss, depth, func(s *stmt) {
 			out = append(out, storeWritesIn(s.toks, lv)...)
 			for _, f := range s.funcs {
-				scope(f.body, depth+1)
+				scope(f.body, depth+1, f.params)
 			}
 			if s.fn != nil {
-				scope(s.fn.body, depth+1)
+				scope(s.fn.body, depth+1, s.fn.params)
 			}
 		})
 	}
-	scope(tree, 0)
+	scope(tree, 0, nil)
 	return out
 }
 
 // locals are the values a function gives its locals, in any block and order:
 // a stored local may hold any of them (a whitelist or a sanitizer in one
 // branch alone does not make the others safe).
+//
+// A character whitelist counts only for a local every use of which in the
+// function is one of: the left of a plain $c = ...; inside the value of such
+// an assignment to it; the value stored (update_option('k', $c)). Any other
+// use (an argument, use (...), global, a parameter, an element written, ...)
+// leaves it the raw request, and so does any extract(, $$, ${, $GLOBALS,
+// include, require or eval in the function, or code outside any function.
 type locals struct {
-	vals map[string][][]Token // each = or compound (.= +=) assignment's value
-	odd  map[string]bool      // written some other way (by reference, foreach, list, an element, inside an expression): its values are not known safe
+	vals   map[string][][]Token // each = or compound (.= +=) assignment's value
+	odd    map[string]bool      // written some other way (by reference, foreach, list, an element, inside an expression): its values are not known safe
+	other  map[string]bool      // used some other way than the three a whitelist allows
+	noKeep bool                 // no whitelist counts in the function
+}
+
+// noKeepWords may give any local a value: no whitelist counts where they are.
+var noKeepWords = words("extract include include_once require require_once eval")
+
+// uses records tokens where every local named is used some other way.
+func (lv *locals) uses(t []Token) {
+	for _, x := range t {
+		if x.Kind == Var {
+			lv.other[x.Text] = true
+		}
+	}
+}
+
+// keepUses records, for one statement, the locals used some other way than a
+// whitelist allows, and what makes no whitelist count in the function.
+func (lv *locals) keepUses(s *stmt) {
+	t := s.toks
+	for _, f := range s.funcs {
+		lv.uses(f.uses) // use (&$c), use ($c)
+		if f.arrow {
+			for _, b := range f.body {
+				lv.uses(b.toks) // fn () => ...: the enclosing locals
+			}
+		}
+	}
+	own := ""
+	if s.kind == sSimple && len(t) > 2 && t[0].Kind == Var && t[1].op("=") {
+		own = t[0].Text
+	}
+	ok := make([]bool, len(t))
+	for i := range t {
+		if f, isW := storeCall(t, i, storeWrites); isW {
+			if c := closeOf(t, i+1); c > i+1 {
+				for k := i + 2; k < c && k < len(t); k++ {
+					if argIndex(t, i+1, k) == f.val-1 {
+						ok[k] = true // the value stored
+					}
+				}
+			}
+		}
+	}
+	for k, x := range t {
+		switch {
+		case x.Kind == Var && x.Text == "$GLOBALS",
+			x.Text == "$" && x.Kind != Str, // $$n, ${'n'}
+			x.Kind == Ident && noKeepWords[strings.ToLower(x.Text)]:
+			lv.noKeep = true
+		case x.Kind != Var || ok[k] || own != "" && x.Text == own:
+		default:
+			lv.other[x.Text] = true
+		}
+	}
 }
 
 // add records the assignments of one statement.
-func (lv locals) add(s *stmt) {
+func (lv *locals) add(s *stmt) {
+	lv.keepUses(s)
 	t := s.toks
 	if s.kind == sSimple && len(t) > 2 && t[0].Kind == Var && t[1].Kind == Op && phpAssignOps[t[1].Text] {
 		lv.vals[t[0].Text] = append(lv.vals[t[0].Text], slices.Clone(trimSemi(t[2:])))
@@ -194,7 +258,7 @@ func trimSemi(t []Token) []Token {
 
 // storeWritesIn reads the store writes of one statement; lv holds the values
 // the function gives its locals.
-func storeWritesIn(t []Token, lv locals) []storeRef {
+func storeWritesIn(t []Token, lv *locals) []storeRef {
 	var out []storeRef
 	for i := range t {
 		f, ok := storeCall(t, i, storeWrites)
@@ -223,6 +287,9 @@ func storeWritesIn(t []Token, lv locals) []storeRef {
 						if lv.odd[tk.Text] {
 							s.Wrap, s.Keep = nil, "" // written some other way too: the raw request
 						}
+						if lv.other[tk.Text] {
+							s.Keep = "" // used some other way: a whitelist does not count
+						}
 						srcs = append(srcs, s)
 					}
 				}
@@ -230,6 +297,11 @@ func storeWritesIn(t []Token, lv locals) []storeRef {
 		}
 		if len(srcs) == 0 {
 			continue
+		}
+		if lv.noKeep {
+			for k := range srcs {
+				srcs[k].Keep = ""
+			}
 		}
 		out = append(out, storeRef{Kind: f.kind, Key: key, Line: t[i].Line, Srcs: srcs})
 	}
