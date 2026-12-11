@@ -664,9 +664,10 @@ Chinese for the zh-TW pages; keep the two in step.
   rules do not take it: a name like `localhost` passes it unchanged.
 - Fewer false positives from `php-open-redirect-redirect` and `php-open-redirect-redirect-response`:
   a route array given to `redirect(` or `$this->redirect(` (CakePHP, Yii) counts only by the
-  values under `_host`, `_full` and `_scheme` (and a Yii route, the first item without a key), so `$this->redirect(['action' => 'edit', $id])`, a
-  URL on this site, is no longer reported. An array with a spread or a key not written out as a
-  string is read whole, as before.
+  values under `_host`, `_port`, `_base`, `_full` and `_scheme` and by Yii's route (`$route[0]`: the
+  first value without a key, or one under the key `0`), so `$this->redirect(['action' => 'edit', 5,
+  $id])`, a URL on this site, is no longer reported. An array with a spread, a key not written out
+  as a string or a key that looks like another number is read whole, as before.
 - Attack detection has signatures for CVE-2026-142748 (MSRC: .NET Framework remote code execution,
   CVSS 9.8, no account needed; listed as not exploited and not publicly disclosed). The request is one
   GET whose URL carries it all; IIS's W3C log keeps three-dot segments (`/.../`), U+2028 and, with a

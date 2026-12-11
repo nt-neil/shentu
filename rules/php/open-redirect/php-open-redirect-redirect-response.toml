@@ -13,11 +13,12 @@ fix = "Redirect to a route the server names ($this->redirectToRoute(), redirect(
 refs = ["CVE-2026-31819", "CVE-2024-21641"]
 
 # A route array given to $this->redirect( (CakePHP, Yii) builds a URL on this
-# site: only _host, _full and _scheme count (php-open-redirect-redirect).
+# site: only _host, _port, _base, _full, _scheme and Yii's route count
+# (php-open-redirect-redirect).
 [[args]]
 arg = 1
 leading = true
-host_keys = ["_host", "_full", "_scheme"]
+host_keys = ["_host", "_port", "_base", "_full", "_scheme"]
 
 [[samples]]
 kind = "vulnerable"
@@ -131,11 +132,11 @@ function handle(ServerRequestInterface $request): ResponseInterface {
 
 [[samples]]
 kind = "safe"
-note = "a route array: the input is a part of the path on this site"
+note = "a route array: the input is a part of the path on this site (the route, $route[0], is the 5)"
 code = '''
 <?php
 public function save()
 {
-    return $this->redirect(['action' => 'edit', $_GET['id']]);
+    return $this->redirect(['action' => 'edit', 5, $_GET['id']]);
 }
 '''
