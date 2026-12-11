@@ -137,6 +137,40 @@ func TestPackageVulnsLeapSourceRPM(t *testing.T) {
 	}
 }
 
+// rpm414 is rpm 4.14.3's answer to a tag it does not know (SUSE's rpm has
+// no MODULARITYLABEL): nothing on stdout, "incorrect format" on stderr,
+// exit 0.
+var rpm414 = hostenv.CmdResult{Stderr: "error: incorrect format: unknown tag: \"modularitylabel\"\n"}
+
+// B-463-1: on Leap (rpm 4.14.3, no MODULARITYLABEL) the source query is
+// the three columns rpm knows, and glibc is asked; the module query, would
+// it be asked, answers as rpm 4.14.3 does.
+func TestPackageVulnsLeapRpm414(t *testing.T) {
+	h := rpmSubHost("opensuse-leap", true)
+	h.cmds[strings.Join([]string{"/usr/bin/rpm", "-qa", "--qf", "%{NAME}\t%{ARCH}\t%{MODULARITYLABEL}\n"}, " ")] = rpm414
+	h.cmds[strings.Join([]string{"/usr/bin/rpm", "-qa", "--qf", "%{NAME}\t%{ARCH}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n"}, " ")] = rpm414
+	out, asked := srcRun(t, h)
+	if !slices.Contains(names(asked), "glibc") || out["total_vulns"] != 1 {
+		t.Errorf("asked %q, total_vulns %v: want glibc asked and found", asked, out["total_vulns"])
+	}
+	if p, _ := out["partial"].(string); p != "" {
+		t.Errorf("partial %q, want none", p)
+	}
+}
+
+// B-463-1: a source query exiting 0 with nothing on stdout (and "incorrect
+// format" on stderr, or not) is not read, and said.
+func TestPackageVulnsLeapSourceEmpty(t *testing.T) {
+	for name, res := range map[string]hostenv.CmdResult{"incorrect format": rpm414, "nothing printed": {}} {
+		h := rpmSubHost("opensuse-leap", false)
+		h.cmds[strings.Join([]string{"/usr/bin/rpm", "-qa", "--qf", rpmSourceQF}, " ")] = res
+		out, _ := srcRun(t, h)
+		if p, _ := out["partial"].(string); !strings.Contains(p, "source package names not read") {
+			t.Errorf("%s: partial %q, want the source names not read", name, p)
+		}
+	}
+}
+
 // AlmaLinux's advisories name every binary package: only the installed
 // names are asked, as before.
 func TestPackageVulnsAlmaBinaryNames(t *testing.T) {

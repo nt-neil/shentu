@@ -1,6 +1,9 @@
 package tools
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestMatchKEV(t *testing.T) {
 	kev := map[string]kevEntry{
@@ -27,12 +30,13 @@ func TestMatchKEV(t *testing.T) {
 	if len(got) != 1 {
 		t.Errorf("one CVE under three IDs gave %d findings: %+v", len(got), got)
 	}
-	// N-C: a lookup that failed, and IDs past the 300 cap, are counted as unchecked.
+	// N-C: a lookup that failed, and IDs past the 300 cap of lookups, are
+	// counted as unchecked (W50: IDs naming their CVE need none, so are not capped).
 	ids := []string{"RLSA-2024:9999"}
 	for i := 0; i < 305; i++ {
-		ids = append(ids, "CVE-2026-1111")
+		ids = append(ids, fmt.Sprintf("DLA-%d-1", 4000+i))
 	}
-	_, unchecked = matchKEV(kev, ids, func(string) ([]string, bool) { return nil, false })
+	_, unchecked = matchKEV(kev, ids, func(id string) ([]string, bool) { return nil, id != "RLSA-2024:9999" })
 	if unchecked != 7 {
 		t.Errorf("unchecked %d, want 7 (1 lookup failed, 6 of 306 past the cap)", unchecked)
 	}
