@@ -12,8 +12,9 @@ import "strings"
 // escapes or quotes it, or returns an object or a tuple built from it may
 // still carry the input, but not as text embedded in a string.
 
-// libComposed returns the parameters of fi that a return builds into a string.
-func (a *analysis) libComposed(fi *fnInfo) map[string]bool {
+// libComposed returns the parameters of fi that a return builds into a string,
+// and those a return gives back as they are ($p, $p['a'], or a local set to $p).
+func (a *analysis) libComposed(fi *fnInfo) (composed, same map[string]bool) {
 	of := map[string]string{} // a parameter, or a local set to one as it is: the parameter
 	for _, p := range fi.params {
 		if p != "" {
@@ -47,10 +48,16 @@ func (a *analysis) libComposed(fi *fnInfo) map[string]bool {
 		}
 	}
 	c := &composer{a: a, of: of, assigned: assigned, out: map[string]bool{}}
+	same = map[string]bool{}
 	for _, e := range rets {
 		c.in(e, 0)
+		if len(e) > 0 && a.isParam(e, 0, of) {
+			if end, ok := a.operandEnd(e, 0); ok && end == len(e) {
+				same[of[e[0].Text]] = true
+			}
+		}
 	}
-	return c.out
+	return c.out, same
 }
 
 type composer struct {
@@ -78,10 +85,13 @@ func (c *composer) in(e []Token, depth int) {
 	}
 	for k, x := range e {
 		for _, p := range x.Parts {
-			// "...$p...", f"...{p}...", `...${p}...`: the whole interpolation is the parameter
-			if len(p.Toks) > 0 && a.isParam(p.Toks, 0, c.of) {
-				if end, ok := a.operandEnd(p.Toks, 0); ok && end == len(p.Toks) {
-					c.out[c.of[p.Toks[0].Text]] = true
+			// "...$p...", f"...{p}...", `...${p}...`: the interpolation is the parameter,
+			// or ends in it after a ? or : (`${x === undefined ? '*' : cols.map(...).join(', ')}`)
+			for j := range p.Toks {
+				if (j == 0 || p.Toks[j-1].op("?") || p.Toks[j-1].op(":")) && a.isParam(p.Toks, j, c.of) {
+					if end, ok := a.operandEnd(p.Toks, j); ok && end == len(p.Toks) {
+						c.out[c.of[p.Toks[j].Text]] = true
+					}
 				}
 			}
 		}

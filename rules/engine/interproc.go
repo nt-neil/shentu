@@ -1541,9 +1541,9 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 	}
 	read := paramsRead(fi)
 	lib := a.sc != nil && a.sc.lib
-	var composed map[string]bool
+	var composed, same map[string]bool
 	if lib {
-		composed = a.libComposed(fi)
+		composed, same = a.libComposed(fi)
 	}
 	var none *summRun // the run with no parameter given input
 	for i := 0; i < n && !a.b.hit; i++ {
@@ -1610,7 +1610,9 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 		s.addFields(r, 1<<i, i)
 		if r.ret.taint {
 			s.ret |= 1 << i
-			if r.ret.weak {
+			if r.ret.weak || lib && !composed[fi.params[i]] && !same[fi.params[i]] {
+				// library mode: a helper that neither builds it into a string nor gives it
+				// back as it is (a lookup, an escape, an object) holds it as the default does
 				s.retWeak |= 1 << i
 			}
 			if r.ret.emb && (!lib || composed[fi.params[i]]) {
