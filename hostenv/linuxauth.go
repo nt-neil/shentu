@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"net/netip"
 	"regexp"
 	"sort"
 	"strconv"
@@ -418,17 +419,15 @@ func (h *aggHeap) Pop() any {
 	return a
 }
 
-// CanonicalIP is s as net.IP writes it, an IPv4-mapped address as IPv4; s
-// itself when it is not an address.
+// CanonicalIP is s as netip writes it, an IPv4-mapped address as IPv4 and a
+// scoped one with its zone (S-439-1: "FE80::1%12" and "fe80::1%12" are one
+// source); s itself when it is not an address.
 func CanonicalIP(s string) string {
-	ip := net.ParseIP(s)
-	if ip == nil {
+	a, err := netip.ParseAddr(s)
+	if err != nil {
 		return s
 	}
-	if v4 := ip.To4(); v4 != nil {
-		return v4.String()
-	}
-	return ip.String()
+	return a.Unmap().String()
 }
 
 // NewSSHLogins starts a count of events since since (only onlyIP when set).

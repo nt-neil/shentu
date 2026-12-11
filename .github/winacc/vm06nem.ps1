@@ -3,7 +3,8 @@
 # or, with ACC_NEM=35, its ASP.NET 3.5 role service alone (Web-Asp-Net): MSRC lists 3.5 with the 4.x installed, one KB.
 #   N1 the patrol alerts for CVE-2026-142748 exactly when this host lacks the fix (the KB for its .NET Framework version
 #      not installed), critical, saying exploit code is public and the KB to install
-#   N2 the vulnerability check ran: no "Not checked for vulnerabilities", no not-checked line for CVE-2026-142748
+#   N2 the vulnerability check ran: the daily report is there (its heading, so an empty output is not a pass), no
+#      "Not checked for vulnerabilities", no not-checked line for CVE-2026-142748
 # The KBs are MSRC's (api.msrc.microsoft.com affectedProduct and the 2026-Dec CVRF, read 12-09), written here by hand
 # so that the kit does not judge Shentu by Shentu's own reading of the same data. A later .NET update the runner
 # image may carry is not known here: the kit then reports the KBs it saw, and the run is read by hand.
@@ -74,8 +75,8 @@ function why($id, $po, $pc, $ps, $pat) {
   if (-not $m.Count) { $m = @($po -split "\r?\n" | Where-Object { $_.Trim() } | Select-Object -Last 3) }
   foreach ($l in $m) { sum "$id why: $l" }
 }
-$okN2 = ($po -notmatch 'Not checked for vulnerabilities' -and $po -notmatch 'CVE-2026-142748: [^\r\n]*cannot be told|CVE-2026-142748: [^\r\n]*lists no fix')
-res 'N2' $okN2 "vulnerability check ran: $($po -notmatch 'Not checked for vulnerabilities'); CVE-2026-142748 not left unchecked: $($po -notmatch 'CVE-2026-142748: [^\r\n]*(cannot be told|lists no fix)')"
+$okN2 = ($po -match '(?m)^Daily security report' -and $po -notmatch 'Not checked for vulnerabilities' -and $po -notmatch 'CVE-2026-142748: [^\r\n]*cannot be told|CVE-2026-142748: [^\r\n]*lists no fix')
+res 'N2' $okN2 "daily report: $($po -match '(?m)^Daily security report'); vulnerability check ran: $($po -notmatch 'Not checked for vulnerabilities'); CVE-2026-142748 not left unchecked: $($po -notmatch 'CVE-2026-142748: [^\r\n]*(cannot be told|lists no fix)')"
 if (-not $okN2) { why 'N2' $po $pc $ps 'Not checked for vulnerabilities|CVE-2026-142748: [^\r\n]*(cannot be told|lists no fix)' }
 if ($fl) { Stop-Process -Id $fl.Id -Force -ErrorAction SilentlyContinue }
 sum "end $(Get-Date -Format s); PASS $(@(Get-Content $SUM | Where-Object { $_ -match '^\S+\s+PASS ' }).Count) FAIL $(@(Get-Content $SUM | Where-Object { $_ -match '^\S+\s+FAIL ' }).Count)"
