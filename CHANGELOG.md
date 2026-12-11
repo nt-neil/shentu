@@ -639,7 +639,7 @@ Chinese for the zh-TW pages; keep the two in step.
   comparison of the parsed URL's host with the request's host is not read as a check.
 - Fewer false positives from `php-open-redirect-redirect` and `php-open-redirect-redirect-response`:
   a route array given to `redirect(` or `$this->redirect(` (CakePHP, Yii) counts only by the
-  values under `_host`, `_full` and `_scheme`, so `$this->redirect(['action' => 'edit', $id])`, a
+  values under `_host`, `_full` and `_scheme` (and a Yii route, the first item without a key), so `$this->redirect(['action' => 'edit', $id])`, a
   URL on this site, is no longer reported. An array with a spread or a key not written out as a
   string is read whole, as before.
 - Attack detection has signatures for CVE-2026-142748 (MSRC: .NET Framework remote code execution,
