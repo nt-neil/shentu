@@ -135,27 +135,28 @@ var libIterRows = []struct {
 	{"python helper chains it", "python", "import itertools\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kinds):\n    return 'SELECT * FROM t WHERE k IN (' + ', '.join(itertools.chain(['0'], kinds)) + ')'\n", 4},
 }
 
-// libCopyRows: a helper that only copies its parameter (p = cloneDeep(p)) gives
-// it back; anything more than a copy of the parameter itself still counts as
-// built in (library mode only; TestLibraryIterUsualMode keeps the usual mode).
+// libCopyRows: a JS helper that only defaults its parameter (p = p || {}) or
+// spreads it alone with a bundler helper (p = __spreadValues({}, p)) gives it
+// back; anything more, or another copy by name, still counts as built in
+// (library mode only; TestLibraryIterUsualMode keeps the usual mode).
 var libCopyRows = []struct {
 	name, lang, src string
 	want            int
 }{
-	{"js helper deep-copies it", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = Utils.cloneDeep(v)\n  return v\n}\n", 0},
-	{"js helper copies it with lodash clone", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = _.clone(v)\n  return v\n}\n", 0},
-	{"js helper structured-clones it", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = structuredClone(v)\n  return v\n}\n", 0},
-	{"js helper assigns it into an empty object", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = Object.assign({}, v)\n  return v\n}\n", 0},
-	{"js helper spreads it into an object", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = { ...v }\n  return v\n}\n", 0},
-	{"js helper spreads it into an array", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = [...v]\n  return v\n}\n", 0},
-	{"python helper deep-copies it", "python", "import copy\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    kind = copy.deepcopy(kind)\n    return kind\n", 0},
-	{"python helper copies it", "python", "import copy\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    kind = copy.copy(kind)\n    return kind\n", 0},
-	{"python helper copies it into a dict", "python", "import copy\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    kind = dict(kind)\n    return kind\n", 0},
-	{"js helper clones it with its own clone", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = this.clone(v)\n  return v\n}\n", 2},
-	{"js helper deep-copies a part of it", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = Utils.cloneDeep(v.where)\n  return v\n}\n", 2},
-	{"js helper assigns more into a copy", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = Object.assign({}, v, extra)\n  return v\n}\n", 2},
-	{"js helper spreads it with more", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = { ...v, raw: true }\n  return v\n}\n", 2},
-	{"python helper copies it with more", "python", "import copy\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    kind = dict(kind, raw=True)\n    return kind\n", 4},
+	{"js helper defaults it to an empty object", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = v || {}\n  return v\n}\n", 0},
+	{"js helper defaults it to an empty array", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = v || []\n  return v\n}\n", 0},
+	{"js helper spreads it with a bundler helper", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = __spreadValues({}, v)\n  return v\n}\n", 0},
+	{"js helper defaults it, then lodash deep-copies it", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = v || {}\n  return _.cloneDeepWith(v, (e) => {\n    if (typeof e === \"object\") {\n      return e\n    }\n  })\n}\n", 0},
+	{"js helper defaults it to a name", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = v || defaults\n  return v\n}\n", 2},
+	{"js helper defaults it to an object with fields", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = v || { raw: true }\n  return v\n}\n", 2},
+	{"js helper sets it from another name", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = other || {}\n  return v\n}\n", 2},
+	{"js helper spreads it with fields", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = __spreadValues({ raw: true }, v)\n  return v\n}\n", 2},
+	{"js helper spreads it with another argument", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = __spreadValues({}, v, extra)\n  return v\n}\n", 2},
+	{"js helper spreads a field of it", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = __spreadValues({}, v.where)\n  return v\n}\n", 2},
+	{"js helper deep-copies it by name", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = Utils.cloneDeep(v)\n  return v\n}\n", 2},
+	{"js helper spreads it into an object", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = { ...v }\n  return v\n}\n", 2},
+	{"python helper defaults it", "python", "import copy\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    kind = kind or {}\n    return kind\n", 4},
+	{"python helper copies it", "python", "import copy\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    kind = copy.deepcopy(kind)\n    return kind\n", 4},
 }
 
 // A project scanned in library mode and in the usual mode (either order) gives
