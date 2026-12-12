@@ -66,6 +66,7 @@ type summary struct {
 	ret        uint64 // parameters whose input the return value carries
 	retWeak    uint64 // ... only through calls the analysis does not know
 	retEmb     uint64 // ... embedded in a larger string
+	retFlat    uint64 // library mode: ... only looked up with (libFlat)
 	checks     uint64 // parameters the function validates when it returns true (a validator)
 	condChecks uint64 // ... only where the call's other arguments carry no input (the list may be one)
 	retSrc     bool   // the return value carries input of its own
@@ -91,7 +92,7 @@ type summary struct {
 }
 
 func (s *summary) equal(o *summary) bool {
-	if s.ret != o.ret || s.retSrc != o.retSrc || s.retEmb != o.retEmb || s.retWeak != o.retWeak || s.sinkEmb != o.sinkEmb || s.sinkPre != o.sinkPre || s.sinkArr != o.sinkArr || s.checks != o.checks || s.condChecks != o.condChecks {
+	if s.ret != o.ret || s.retSrc != o.retSrc || s.retEmb != o.retEmb || s.retFlat != o.retFlat || s.retWeak != o.retWeak || s.sinkEmb != o.sinkEmb || s.sinkPre != o.sinkPre || s.sinkArr != o.sinkArr || s.checks != o.checks || s.condChecks != o.condChecks {
 		return false
 	}
 	if !maps.EqualFunc(s.pcall, o.pcall, slices.Equal[[]uint64]) || !maps.EqualFunc(s.pcallSrc, o.pcallSrc, slices.Equal[[]bool]) {
@@ -140,6 +141,7 @@ type summaries struct {
 	cross  map[string][]relNode // the functions of other files the function calls
 	retUnk map[string]uint8     // 1: the function returns the result of a call the analysis does not know; 2: it does not
 	keyed  map[string]*summary  // sinks a parameter reaches when only some keys of its argument carry input (keyedSinks)
+	lib    bool                 // a library mode scan (relevance.go: a helper that returns from a parameter matters)
 	capped bool                 // a summary hit a cap (depth, runs, rounds, parameters) and may say too little
 	runs   int
 	depth  int
@@ -1082,7 +1084,7 @@ func (a *analysis) summaryOf(key string) *summary {
 			return nil
 		}
 		if keep && a.proj != nil {
-			cost = a.proj.firstCost(a.r.rule.ID, a.file+"\x00"+key, cost)
+			cost = a.proj.firstCost(a.r.rule.ID, a.file+"\x00"+key, sc.lib, cost)
 		}
 		s.capped, s.capCut, s.height, s.cost, s.id = capped, a.sumCut, height, cost, a.file+"\x00"+key
 		switch {
@@ -1129,7 +1131,7 @@ func (a *analysis) summaryOf(key string) *summary {
 	// of them pays it once (one id for the cycle, by its first function).
 	id := a.file + "\x00" + sc.ff.comps[c][0]
 	if keep && a.proj != nil {
-		cost = a.proj.firstCost(a.r.rule.ID, id, cost)
+		cost = a.proj.firstCost(a.r.rule.ID, id, sc.lib, cost)
 	}
 	for _, m := range members {
 		delete(sc.busy, m)
@@ -1535,6 +1537,27 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 			s.checks |= 1 << i
 		}
 	}
+	lib := a.sc != nil && a.sc.lib
+	var composed, flat map[string]bool
+	if lib {
+		var nested, moved map[string]bool
+		composed, flat, nested, moved = a.libComposed(fi)
+		for i, p := range fi.params {
+			if i < maxSumParams && moved[p] {
+				// Assigned to or iterated over: what it holds at the return is
+				// not followed, so the result may build it into a string.
+				s.ret |= 1 << i
+				s.retEmb |= 1 << i
+			}
+			if i < maxSumParams && nested[p] {
+				// A function declared in it names the parameter: the runs do not
+				// follow it there, so its result is what the default for a function
+				// without a summary makes it (the argument, weak).
+				s.ret |= 1 << i
+				s.retWeak |= 1 << i
+			}
+		}
+	}
 	if len(all.lines) == 0 && !all.ret.taint && len(all.checks) == 0 && len(all.pcall) == 0 {
 		return
 	}
@@ -1607,8 +1630,11 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 			if r.ret.weak {
 				s.retWeak |= 1 << i
 			}
-			if r.ret.emb {
-				s.retEmb |= 1 << i
+			if lib && !composed[fi.params[i]] && flat[fi.params[i]] {
+				s.retFlat |= 1 << i // only looked up with (libFlat): see callVal
+			}
+			if r.ret.emb && (!lib || composed[fi.params[i]]) {
+				s.retEmb |= 1 << i // library mode: only a return that builds it into a string (libemb.go)
 			}
 		}
 	}
@@ -1759,7 +1785,7 @@ func (a *analysis) keyedSinks(t []Token, i int, key string, p int, sub map[strin
 		}
 		id := x.file + "\x00keyed\x00" + ck
 		if x.proj != nil {
-			cost = x.proj.firstCost(x.r.rule.ID, id, cost)
+			cost = x.proj.firstCost(x.r.rule.ID, id, sc.lib, cost)
 		}
 		s = &summary{capped: capped, capCut: x.sumCut, height: height, cost: cost, id: id}
 		for l := range got {
@@ -1935,6 +1961,16 @@ func (a *analysis) callVal(st state, s *summary, args [][]Token) val {
 		if i >= 0 {
 			weak = weak || s.retWeak&(1<<i) != 0
 			emb = emb || s.retEmb&(1<<i) != 0
+			if s.retFlat&(1<<i) != 0 {
+				// Library mode: the helper only looks something up with the argument
+				// (libFlat). What it returns is not the argument's text, so
+				// a string the caller built the argument from does not make it embedded;
+				// and in a parameter run it holds the input as the default for a function
+				// without a summary does. A sources run keeps it: a request accessor's
+				// input (retSrc) goes through such helpers as before.
+				emb = s.retEmb&(1<<i) != 0
+				weak = weak || a.summ != nil && a.noSrc
+			}
 		}
 		v.weak = weakOf(v.taint, v.weak, true, weak)
 		v.taint, v.emb = true, v.emb || emb
