@@ -1,0 +1,5 @@
+wg0: flags=10080c1<UP,RUNNING,NOARP,MULTICAST,LOWER_UP> metric 0 mtu 1420
+	options=80000<LINKSTATE>
+	inet 10.9.0.2 netmask 0xffffff00
+	groups: wg
+	nd6 options=109<PERFORMNUD,IFDISABLED,NO_DAD>

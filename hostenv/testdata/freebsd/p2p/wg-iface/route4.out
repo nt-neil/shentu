@@ -1,0 +1,8 @@
+   route to: 0.0.0.0
+destination: 0.0.0.0
+       mask: 0.0.0.0
+        fib: 0
+  interface: wg0
+      flags: <UP,DONE,STATIC>
+ recvpipe  sendpipe  ssthresh  rtt,msec    mtu        weight    expire
+       0         0         0         0      1420         1         0 
