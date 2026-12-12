@@ -11,7 +11,11 @@ sources = ["ctx.query", "ctx.request.query", "ctx.request.body", "ctx.params", "
            "ctx.get('Referer'", "ctx.get('Referrer'", "ctx.get(\"Referer\"", "ctx.get(\"Referrer\"",
            "ctx.request.get('referer'", "ctx.request.get('referrer'", "ctx.request.get(\"referer\"", "ctx.request.get(\"referrer\"",
            "ctx.request.get('Referer'", "ctx.request.get('Referrer'", "ctx.request.get(\"Referer\"", "ctx.request.get(\"Referrer\"",
-           "ctx.request.header.referer", "ctx.request.header.referrer"]
+           "ctx.request.header.referer", "ctx.request.header.referrer",
+           # Koa's header aliases: ctx.header and ctx.headers are ctx.request.header(s)
+           "ctx.header.referer", "ctx.header.referrer", "ctx.headers.referer", "ctx.headers.referrer",
+           "ctx.request.headers.referer", "ctx.request.headers.referrer",
+           "ctx.header[", "ctx.headers[", "ctx.request.header[", "ctx.request.headers["]
 sinks = ["ctx.redirect(", "ctx.response.redirect(", "this.redirect(", "reply.redirect(", "h.redirect("]
 sanitizers = ["encodeURIComponent("]
 fix = "Redirect to a fixed path on this site with the value only after it ('/account/' + encodeURIComponent(id)), or to a URL from an allowlist; a value that starts the URL can be //evil.example."
@@ -19,6 +23,13 @@ refs = ["CVE-2021-23384", "CVE-2018-3743", "CVE-2025-62595"]
 
 [[args]]
 leading = true
+
+# an index into a headers object is the referrer only under that name (any case);
+# another header, or a name in a variable, is not input of this rule
+[[source_args]]
+sources = ["ctx.header[", "ctx.headers[", "ctx.request.header[", "ctx.request.headers["]
+arg = 1
+values = ["referer", "referrer"]
 
 [[samples]]
 kind = "vulnerable"
@@ -104,4 +115,59 @@ router.get("/back", async (ctx) => {
   const fromOrders = (ctx.get("Referer") || "").includes("/orders");
   ctx.redirect(fromOrders ? "/orders" : "/");
 });
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "Koa: ctx.header is ctx.request.header"
+code = '''
+async function back(ctx) {
+  ctx.redirect(ctx.header.referer || '/');
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "Koa: ctx.headers, indexed by name"
+code = '''
+async function back(ctx) {
+  ctx.redirect(ctx.headers['referer'] || '/');
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "Koa: an index in any case"
+code = '''
+async function back(ctx) {
+  ctx.redirect(ctx.request.headers['Referer'] || '/');
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "Koa: the name as a template literal"
+code = '''
+async function back(ctx) {
+  ctx.redirect(ctx.headers[`referer`] || '/');
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "Koa: another header is not a source of this rule (outside a route handler, which takes ctx whole)"
+code = '''
+async function back(ctx) {
+  ctx.redirect(ctx.headers['user-agent'] || '/');
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "Koa: a header name in a variable is not the referrer"
+code = '''
+async function back(ctx) {
+  const name = pick();
+  ctx.redirect(ctx.headers[name] || '/');
+}
 '''
