@@ -399,13 +399,6 @@ type composer struct {
 	out      map[string]bool
 }
 
-func trimSemi(e []Token) []Token {
-	if n := len(e); n > 0 && e[n-1].op(";") {
-		return e[:n-1]
-	}
-	return e
-}
-
 // in adds the parameters that e builds into a string directly; depth 0 is a
 // return, 1 the value of a local it returns or joins.
 func (c *composer) in(e []Token, depth int) {
