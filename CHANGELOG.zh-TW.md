@@ -6,6 +6,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 ## v0.6.0 (unreleased)
 
 - `php-xss-echo-script` 的誤報更少：`sanitize_key()` 現在是它的 sanitizer，和 `php-xss-echo-html`、`php-xss-echo-attribute` 一樣。它只留下小寫英文、數字、`_` 和 `-`，在 script 裡不會留下引號、反斜線、`<` 或括號，結束不了字串，也呼叫不了任何函式。
+- Telegram bot、`shentu setup` 和通知：訊息送不出去時，錯誤只寫原因（例如連線時間到了還沒有回應、proxy 沒有回應、連線被拒絕），不再帶出 proxy 或對方的位址。`shentu setup` 會用你選的語言顯示。
 - Windows 每日報告：讀不到 CISA KEV 清單時，報告會說缺少的更新（包括 .NET Framework 的）沒有比對 KEV 清單，和 Linux 一樣。原本 Windows 不會出現這一行，正在被利用的漏洞只會寫成「攻擊程式已經公開」。
 - rpm 系統（AlmaLinux、RHEL、Rocky Linux、Amazon Linux）的 `package_vulns`：同一個原始碼 rpm 建出的多個套件（例如 `glibc-common` 和 `glibc-devel`）查到同一個公告時，`total_vulns` 和 `fix_available` 只算一次，每個套件那一筆仍然會列出這個公告。原本每個套件各算一次，所以升級後這兩個數字可能變小，這是計算方式改了，不是主機有變化。同一個套件裝了兩個版本（例如兩個 kernel）時，仍然分開計算；同一個 kernel 的多個子套件（`kernel-core`、`kernel-modules`）只算一次。
 - Debian：同一個簽章套件裝了多個架構（multiarch），dpkg 每個架構各給一行 `Built-Using`，內容不同時，這個套件會列在 `partial` 並寫明原因。原本會直接用最後一行。

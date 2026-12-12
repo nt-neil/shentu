@@ -13,13 +13,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/nt-neil/shentu/internal/netfail"
 	"github.com/nt-neil/shentu/tools"
 )
 
@@ -194,7 +194,7 @@ func (w *wiz) chooseNotify(ctx context.Context, in *bufio.Reader) (string, error
 	}
 	env := &tools.Env{NotifyURL: u, HTTP: &http.Client{Timeout: 30 * time.Second}}
 	if err := tools.Notify(ctx, env, w.t("Shentu is connected", "神荼已連線"), w.t("Reports and alerts from this server will arrive here.", "這台伺服器的報告和告警會送到這裡。"), "info"); err != nil {
-		return "", fmt.Errorf(w.t("the test message failed: %v", "測試訊息發送失敗：%v"), err)
+		return "", fmt.Errorf(w.t("the test message failed: %v", "測試訊息發送失敗：%v"), w.connErr(err, ""))
 	}
 	fmt.Println(w.t("Test message sent. Check that it arrived.", "已發送測試訊息，請確認有收到。"))
 	if err := setEnv("NOTIFY_URL", u); err != nil {
@@ -237,7 +237,7 @@ func (w *wiz) telegram(ctx context.Context, in *bufio.Reader) (string, error) {
 	tg := &telegramClient{api: setupTelegramAPI, token: token, hc: &http.Client{Timeout: 70 * time.Second}}
 	var me struct{ Username string }
 	if err := tg.call(ctx, "getMe", nil, &me); err != nil {
-		return "", err
+		return "", w.connErr(err, "Telegram")
 	}
 	code := typedCode() // 8 characters, valid 10 minutes, and root still confirms the user
 	fmt.Printf(w.t("\nIn Telegram on your phone, search for @%s, open the chat and send this code (valid 10 minutes):\n\n    %s\n\n(With Telegram on this computer you can open https://t.me/%s?start=%s instead.)\nWaiting…\n",
@@ -245,7 +245,7 @@ func (w *wiz) telegram(ctx context.Context, in *bufio.Reader) (string, error) {
 		me.Username, code[:4]+"-"+code[4:], me.Username, code)
 	chat, who, err := waitForStart(ctx, tg, code, 10*time.Minute)
 	if err != nil {
-		return "", err
+		return "", w.connErr(err, "Telegram")
 	}
 	if !w.yesNo(in, fmt.Sprintf(w.t("Telegram user %s (id %d) sent the code. Is this you?", "Telegram 使用者 %s（ID %d）傳來了正確的代碼。這是你嗎？"), who, chat), false) {
 		return "", errors.New(w.t("not confirmed; run `"+asAdmin("shentu setup")+"` again for a new link", "未確認；請重新執行 `"+asAdmin("shentu setup")+"` 取得新連結"))
@@ -339,12 +339,8 @@ func (t *telegramClient) call(ctx context.Context, method string, payload, out a
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := t.hc.Do(req)
-	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return fmt.Errorf("telegram %s: %v", method, err)
+	if err != nil { // by kind only: a proxy's host:port or Telegram's address would be in it
+		return fmt.Errorf("telegram %s: %w", method, netfail.Wrap(err))
 	}
 	defer resp.Body.Close()
 	var r struct {
@@ -360,6 +356,31 @@ func (t *telegramClient) call(ctx context.Context, method string, payload, out a
 		return json.Unmarshal(r.Result, out)
 	}
 	return nil
+}
+
+// connErr is err as the wizard shows it: a failed connection by its reason
+// alone, in the wizard's language ("cannot reach Telegram (timed out)");
+// any other error as it is.
+func (w *wiz) connErr(err error, to string) error {
+	var ne *netfail.Error
+	if !errors.As(err, &ne) {
+		return err
+	}
+	why := map[string][2]string{
+		"proxy unreachable":  {"the proxy did not answer", "proxy 沒有回應"},
+		"name lookup failed": {"the name could not be looked up", "查不到網域名稱"},
+		"connection refused": {"the connection was refused", "連線被拒絕"},
+		"timeout":            {"timed out", "逾時"},
+		"context canceled":   {"canceled", "已取消"},
+		"TLS failed":         {"the secure connection failed", "加密連線失敗"},
+	}[ne.Kind]
+	if why[0] == "" {
+		why = [2]string{"the connection failed", "連線失敗"}
+	}
+	if to == "" {
+		return fmt.Errorf(w.t("cannot connect (%s)", "連不上（%s）"), w.t(why[0], why[1]))
+	}
+	return fmt.Errorf(w.t("cannot reach %s (%s)", "連不上 %s（%s）"), to, w.t(why[0], why[1]))
 }
 
 // randomHex returns n random bytes as 2n hex characters.
