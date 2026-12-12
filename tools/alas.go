@@ -9,10 +9,12 @@ import (
 	"bufio"
 	"compress/gzip"
 	"context"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"net/http"
 	"os"
@@ -46,6 +48,7 @@ var (
 	updateinfoData   = regexp.MustCompile(`(?s)<data type="updateinfo">.*?</data>`)
 	updateinfoHref   = regexp.MustCompile(`<location href="([^"]+)"`)
 	updateinfoSHA256 = regexp.MustCompile(`<checksum type="sha256">([0-9a-fA-F]{64})</checksum>`)
+	updateinfoSHA1   = regexp.MustCompile(`<checksum type="sha1?">([0-9a-fA-F]{40})</checksum>`) // Oracle Linux 7's repomd gives sha1 only
 )
 
 // alasMirrorList is hostenv.ALASMirrorList (and alasExtrasMirrorList the
@@ -223,9 +226,14 @@ func updateinfo(ctx context.Context, hc *http.Client, mirrorList string, direct 
 	if m == nil {
 		return nil, "", errors.New("the repository lists no updateinfo")
 	}
-	want := "" // the checksum repomd gives, when it gives one
+	want, algo := "", "sha256" // the checksum repomd gives (sha256, else sha1), when it gives one
 	if c := updateinfoSHA256.FindSubmatch(d); c != nil {
 		want = strings.ToLower(string(c[1]))
+	} else if c := updateinfoSHA1.FindSubmatch(d); c != nil {
+		want, algo = strings.ToLower(string(c[1])), "sha1"
+	}
+	if want == "" && direct { // Oracle's: never read unchecked (N-496-1)
+		return nil, "", errors.New("repomd gives no sha256 or sha1 checksum for updateinfo: not read unchecked")
 	}
 	url := base + string(m[1])
 	sum := sha256.Sum256([]byte(url))
@@ -233,7 +241,7 @@ func updateinfo(ctx context.Context, hc *http.Client, mirrorList string, direct 
 	var f io.ReadCloser
 	if dir := alasCacheDir(); dir != "" {
 		cached = filepath.Join(dir, "alas-"+hex.EncodeToString(sum[:8])+path.Ext(string(m[1])))
-		if want != "" && fileSHA256(cached) != want {
+		if want != "" && fileSum(cached, algo) != want {
 			os.Remove(cached) // cut short or damaged: fetched again below
 		}
 		if c, err := os.Open(cached); err == nil {
@@ -246,12 +254,15 @@ func updateinfo(ctx context.Context, hc *http.Client, mirrorList string, direct 
 			return nil, "", err
 		}
 		f = body
+		if cached == "" && want != "" { // no cache: checked as it is read, a mismatch an error at its end
+			f = &sumReader{ReadCloser: body, h: newSum(algo), want: want}
+		}
 		if cached != "" {
 			saved, err := saveCache(cached, body)
 			if err != nil {
 				return nil, "", err
 			}
-			if want != "" && fileSHA256(cached) != want {
+			if want != "" && fileSum(cached, algo) != want {
 				saved.Close()
 				os.Remove(cached)
 				return nil, "", errors.New("updateinfo does not match the checksum repomd gives")
@@ -277,18 +288,43 @@ func updateinfo(ctx context.Context, hc *http.Client, mirrorList string, direct 
 	}{io.LimitReader(gz, 2<<30), f}, cached, nil
 }
 
-// fileSHA256 is the hex sha256 of a file, "" when it cannot be read.
-func fileSHA256(p string) string {
+// fileSum is the hex digest (algo sha256 or sha1) of a file, "" when it
+// cannot be read.
+func fileSum(p, algo string) string {
 	f, err := os.Open(p)
 	if err != nil {
 		return ""
 	}
 	defer f.Close()
-	h := sha256.New()
+	h := newSum(algo)
 	if _, err := io.Copy(h, f); err != nil {
 		return ""
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+func newSum(algo string) hash.Hash {
+	if algo == "sha1" {
+		return sha1.New()
+	}
+	return sha256.New()
+}
+
+// sumReader hashes what is read and, at its end, gives an error in place
+// of io.EOF when the digest is not want.
+type sumReader struct {
+	io.ReadCloser
+	h    hash.Hash
+	want string
+}
+
+func (r *sumReader) Read(p []byte) (int, error) {
+	n, err := r.ReadCloser.Read(p)
+	r.h.Write(p[:n])
+	if err == io.EOF && hex.EncodeToString(r.h.Sum(nil)) != r.want {
+		return n, errors.New("updateinfo does not match the checksum repomd gives")
+	}
+	return n, err
 }
 
 // saveCache writes body (at most 512 MiB) to path through a temporary file

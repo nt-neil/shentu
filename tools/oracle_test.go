@@ -4,9 +4,14 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha1"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -81,6 +86,15 @@ type olYum struct {
 	asked   *[]string
 	major   string
 	missing []string
+	sum     string // repomd's updateinfo checksum: "" sha1 (as OL7's), "sha256", "none", "bad"
+}
+
+func olGz(major string) []byte {
+	var b bytes.Buffer
+	zw := gzip.NewWriter(&b)
+	zw.Write([]byte(olUpdateinfo(major)))
+	zw.Close()
+	return b.Bytes()
 }
 
 func (o olYum) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -95,13 +109,14 @@ func (o olYum) RoundTrip(r *http.Request) (*http.Response, error) {
 	case !strings.HasSuffix(r.URL.Host, "oracle.com") || slices.ContainsFunc(o.missing, func(m string) bool { return strings.HasPrefix(repo, m) }):
 		body, code = "not found", 404
 	case strings.HasSuffix(r.URL.Path, "/repodata/repomd.xml"):
-		body = `<repomd><data type="updateinfo"><location href="repodata/abc-updateinfo.xml.gz"/></data></repomd>`
+		gz := olGz(o.major)
+		s1, s256 := sha1.Sum(gz), sha256.Sum256(gz)
+		ck := map[string]string{"": `<checksum type="sha1">` + hex.EncodeToString(s1[:]) + `</checksum><open-checksum type="sha1">0000000000000000000000000000000000000000</open-checksum>`,
+			"sha256": `<checksum type="sha256">` + hex.EncodeToString(s256[:]) + `</checksum>`, "none": "",
+			"bad": `<checksum type="sha1">` + strings.Repeat("ab", 20) + `</checksum>`}[o.sum]
+		body = `<repomd><data type="updateinfo">` + ck + `<location href="repodata/abc-updateinfo.xml.gz"/></data></repomd>`
 	case strings.HasSuffix(r.URL.Path, "/repodata/abc-updateinfo.xml.gz"):
-		var b bytes.Buffer
-		zw := gzip.NewWriter(&b)
-		zw.Write([]byte(olUpdateinfo(o.major)))
-		zw.Close()
-		body = b.String()
+		body = string(olGz(o.major))
 	default:
 		body, code = "not found", 404
 	}
@@ -110,15 +125,65 @@ func (o olYum) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func olRun(t *testing.T, h dirHost, major string, missing ...string) (map[string]any, []string, error) {
 	t.Helper()
+	cache := t.TempDir()
+	return olRunAt(t, h, olYum{major: major, missing: missing}, cache)
+}
+
+// olRunAt runs PackageVulns against yum (cache "": no cache directory).
+func olRunAt(t *testing.T, h dirHost, yum olYum, cache string) (map[string]any, []string, error) {
+	t.Helper()
 	oldK, oldC := kevURL, alasCacheDir
 	kevURL = "https://kev.example.test/kev.json"
-	cache := t.TempDir()
 	alasCacheDir = func() string { return cache }
 	t.Cleanup(func() { kevURL, alasCacheDir = oldK, oldC })
 	var asked []string
+	yum.mu, yum.asked = &sync.Mutex{}, &asked
 	withHost(t, h)
-	out, err := PackageVulns(context.Background(), &http.Client{Transport: olYum{mu: &sync.Mutex{}, asked: &asked, major: major, missing: missing}}, "")
+	out, err := PackageVulns(context.Background(), &http.Client{Transport: yum}, "")
 	return out, asked, err
+}
+
+// N-496-1: Oracle Linux 7's repomd gives sha1 only. The cached updateinfo
+// is checked against it on every use: one swapped for an empty one is
+// fetched again, never read as "nothing found". A file not matching, or a
+// repomd with no checksum, is an error, with a cache or without.
+func TestOracleLinuxUpdateinfoChecksum(t *testing.T) {
+	h := olHost("7.9", map[string]string{"oracle-linux.repo": olRepoFile("7")})
+	cache := t.TempDir()
+	first, _, err := olRunAt(t, h, olYum{major: "7"}, cache)
+	if err != nil || first["total_vulns"] != 2 { // openssl's, and nodejs's plain build's (no streams on OL7)
+		t.Fatalf("first run: %v %v", err, first["total_vulns"])
+	}
+	files, _ := filepath.Glob(filepath.Join(cache, "alas-*"))
+	if len(files) == 0 {
+		t.Fatal("nothing cached")
+	}
+	var empty bytes.Buffer
+	zw := gzip.NewWriter(&empty)
+	zw.Write([]byte(`<?xml version="1.0" ?><updates></updates>`))
+	zw.Close()
+	for _, f := range files {
+		os.WriteFile(f, empty.Bytes(), 0o600)
+	}
+	out, asked, err := olRunAt(t, h, olYum{major: "7"}, cache)
+	if err != nil || out["total_vulns"] != 2 || !slices.ContainsFunc(asked, func(u string) bool { return strings.HasSuffix(u, "abc-updateinfo.xml.gz") }) {
+		t.Errorf("swapped cache: %v %v, fetched again %v", err, out["total_vulns"], asked)
+	}
+	for _, c := range []struct {
+		sum, cache string
+	}{{"bad", cache}, {"bad", ""}, {"none", cache}, {"none", ""}} {
+		dir := c.cache
+		if dir != "" {
+			dir = t.TempDir()
+		}
+		out, _, err := olRunAt(t, h, olYum{major: "7", sum: c.sum}, dir)
+		if err == nil || !strings.Contains(err.Error(), "Oracle Linux security advisories (ELSA)") {
+			t.Errorf("checksum %s, cache %q: %v %v", c.sum, dir, err, out)
+		}
+	}
+	if out, _, err := olRunAt(t, h, olYum{major: "7", sum: "sha256"}, ""); err != nil || out["total_vulns"] != 2 {
+		t.Errorf("sha256, no cache: %v %v", err, out)
+	}
 }
 
 // Oracle Linux 9: its enabled repositories on Oracle's yum are read (the
