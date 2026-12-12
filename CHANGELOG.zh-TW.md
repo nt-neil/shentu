@@ -186,6 +186,12 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - 工具本來就是要讀寫模型指定的檔案和網址的 MCP server（例如檔案管理、抓取網址的工具），這些讀寫也會被報出來；這些報告屬於設計如此，不是 server 的漏洞。
 - 放在表或類別裡宣告的 JavaScript MCP 工具，handler 參數叫 `request` 或 `req` 時，仍然也被當成 HTTP 請求：工具參數對所有規則都算輸入，包括路徑和抓取網址的規則。HTTP 路由也能用同樣的寫法宣告（Fastify 的 `route({ name, url, schema, handler })`），它的請求必須照樣算輸入。
 - Windows：經由同一台主機上的 RDP 閘道或轉送程式連進來的 RDP，登入失敗可能記成 loopback 位址。這些會算進報告的次數，但不會依來源告警，因為事件裡沒有真正的位址。
+- PHP（WordPress）：從請求存進 option、transient 或 user、post、term、comment meta 的值
+  （`update_option('k', $_POST['k'])`），在專案任何檔案用同一個字面 key 讀回時（`get_option('k')`）再次算作輸入；
+  這類 finding 會列出值是從哪裡寫入的。寫入時如果值已經過該規則的 sanitizer、轉型或數字函式，或經過字元白名單
+  （`preg_replace('/[^#0-9A-F]/', '', ...)`）而且白名單排除了該規則 sink 需要的字元，就不算存入輸入。讀取的檔案
+  如果能把留下的字元解碼成其他字元（`hex2bin`、`html_entity_decode` 等），白名單就不算數。執行時才決定的 key、
+  自訂資料表或 SQL 欄位不配對。
 
 ## v0.5.9 — 2026-11-30
 
