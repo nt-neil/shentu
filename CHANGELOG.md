@@ -698,7 +698,9 @@ Chinese for the zh-TW pages; keep the two in step.
   (`redirect(status: 302, to: $url)`) has every argument read, as before. A CakePHP route array
   whose `_host` comes from the request is still reported.
 - `js-open-redirect-framework` reads the Referer header as input when read through Koa's getters
-  (`ctx.get('Referer')`, `ctx.request.get('Referrer')`, either spelling) or `ctx.request.header.referer`.
+  (`ctx.get('Referer')`, `ctx.request.get('Referrer')`, either spelling), `ctx.request.header.referer`
+  or Koa's aliases `ctx.header`, `ctx.headers` and `ctx.request.headers` (`.referer`, or an index
+  `['referer']` in any case, also as a template literal; a name in a variable is not the Referer).
   CVE-2025-62595 (koa: `ctx.back()` redirected to a Referer starting with `/`, as `//other.example`
   does) is now reported at that line. Known issue: the fixed release is still reported, since a
   comparison of the parsed URL's host with the request's host is not read as a check.
