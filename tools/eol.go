@@ -33,7 +33,7 @@ var endOfSupport = map[[2]string]EndOfSupport{
 	{"rhel", "7"}: {"Red Hat Enterprise Linux 7", "2024-06-30", "maintenance support",
 		"https://access.redhat.com/support/policy/updates/errata", "Red Hat's Extended Life Cycle Support (ELS)"},
 	{"centos", "7"}: {"CentOS Linux 7", "2024-06-30", "all support",
-		"https://www.centos.org/centos-linux-eol/", ""},
+		"https://blog.centos.org/2023/04/end-dates-are-coming-for-centos-stream-8-and-centos-linux-7/", ""},
 }
 
 // eolNow is the clock endOfSupportFor reads (the tests set it).

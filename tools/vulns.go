@@ -307,11 +307,20 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				}
 			}
 			slices.Sort(elsOnly)
-			if over > 0 {
-				partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("%d Red Hat advisories kept without their record read (more than %d to read): their module stream not told, they may be another stream's", over, maxRHELRecords), "; ")
-			}
-			if unsure > 0 {
-				partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("%d Red Hat advisories kept without telling whether they are of the package's module stream (record unread, or it names none): they may be another stream's", unsure), "; ")
+			if slices.Contains(feed.Ecosystems, hostenv.RHELELS7) { // RHEL 7 has no module streams
+				if over > 0 {
+					partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("%d Red Hat advisories kept without their record read (more than %d to read): not told whether they apply to the installed package", over, maxRHELRecords), "; ")
+				}
+				if unsure > 0 {
+					partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("%d Red Hat advisories kept without telling whether they apply to the installed package (record unread, or it names no fixed version)", unsure), "; ")
+				}
+			} else {
+				if over > 0 {
+					partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("%d Red Hat advisories kept without their record read (more than %d to read): their module stream not told, they may be another stream's", over, maxRHELRecords), "; ")
+				}
+				if unsure > 0 {
+					partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("%d Red Hat advisories kept without telling whether they are of the package's module stream (record unread, or it names none): they may be another stream's", unsure), "; ")
+				}
 			}
 		}
 	}

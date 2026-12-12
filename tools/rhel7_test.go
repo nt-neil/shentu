@@ -211,3 +211,19 @@ func TestEndOfSupportMajor(t *testing.T) {
 		}
 	}
 }
+
+// An advisory whose record is not read is kept and said, without module
+// streams named: RHEL 7 has none.
+func TestPackageVulnsRHEL7RecordUnread(t *testing.T) {
+	f := rhel7Fixed["RHSA-2098:0101"]
+	delete(rhel7Fixed, "RHSA-2098:0101")
+	t.Cleanup(func() { rhel7Fixed["RHSA-2098:0101"] = f })
+	out, _, err := rhel7Run(t, rhel7Host("server"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := out["partial"].(string)
+	if !strings.Contains(p, "1 Red Hat advisories kept without telling whether they apply to the installed package") || strings.Contains(p, "module") {
+		t.Errorf("partial = %q, want the unread record said without module streams", p)
+	}
+}
