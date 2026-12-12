@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/nt-neil/shentu/internal/netfail"
 )
 
 var notifyTool = Tool{
@@ -87,7 +89,7 @@ func deliver(ctx context.Context, hc *http.Client, kind string, u *url.URL, titl
 			for _, part := range Chunks(text, 4000) {
 				b, _ := json.Marshal(map[string]any{"chat_id": strings.TrimSpace(chat), "text": part, "disable_web_page_preview": true})
 				if err := post(ctx, hc, telegramAPI+"/bot"+token+"/sendMessage", b, nil); err != nil {
-					return errors.New(strings.ReplaceAll(err.Error(), token, "***"))
+					return tokenMasked(err, token)
 				}
 			}
 		}
@@ -133,6 +135,27 @@ func deliver(ctx context.Context, hc *http.Client, kind string, u *url.URL, titl
 	return errors.New("unsupported notify url scheme: " + kind)
 }
 
+// tokenMasked is err with token masked in its text. A failed connection
+// stays one (errors.As finds its *netfail.Error, whose text never has the
+// token), so `shentu setup` can say why in its language; no other error is
+// unwrappable, so its unmasked text is never reached.
+func tokenMasked(err error, token string) error {
+	m := strings.ReplaceAll(err.Error(), token, "***")
+	var ne *netfail.Error
+	if errors.As(err, &ne) {
+		return &maskedConnErr{m, ne}
+	}
+	return errors.New(m)
+}
+
+type maskedConnErr struct {
+	msg   string
+	cause *netfail.Error
+}
+
+func (e *maskedConnErr) Error() string { return e.msg }
+func (e *maskedConnErr) Unwrap() error { return e.cause }
+
 // post sends body (JSON unless hdr sets Content-Type). On HTTP 429 it waits for
 // Retry-After (at most 30s) and tries once more; nothing else is retried, because
 // a repeated send would duplicate the message. Errors never include the URL path,
@@ -152,12 +175,8 @@ func post(ctx context.Context, hc *http.Client, target string, body []byte, hdr 
 			req.Header.Set(k, v)
 		}
 		resp, err := hc.Do(req)
-		if err != nil {
-			var ue *url.Error
-			if errors.As(err, &ue) {
-				err = ue.Err
-			}
-			return fmt.Errorf("%s: %v", host, err)
+		if err != nil { // by kind only: a proxy's host:port or the far end's address would be in it
+			return fmt.Errorf("%s: %w", host, netfail.Wrap(err))
 		}
 		io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 		resp.Body.Close()
