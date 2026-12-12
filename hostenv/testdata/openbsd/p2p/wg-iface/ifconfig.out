@@ -1,0 +1,5 @@
+wg0: flags=80c3<UP,BROADCAST,RUNNING,NOARP,MULTICAST> mtu 1420
+	index 5 priority 0 llprio 3
+	wgport 31864
+	groups: wg egress
+	inet 10.9.0.2 netmask 0xffffff00 broadcast 10.9.0.255

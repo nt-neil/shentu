@@ -3,3 +3,5 @@
 hostenv/testdata/** -text
 # The IIS logs a GitHub Windows runner wrote (iislog-probe.yml), kept byte for byte (CRLF).
 detect/testdata/iis-*.log -text
+# route's own column padding (bsd-p2p records), kept byte for byte.
+hostenv/testdata/*/p2p/*/route4.out -whitespace

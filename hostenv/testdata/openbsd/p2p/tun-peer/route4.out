@@ -1,0 +1,10 @@
+   route to: 0.0.0.0
+destination: 0.0.0.0
+       mask: 0.0.0.0
+    gateway: 10.8.0.1
+  interface: tun0
+ if address: 10.8.0.2
+   priority: 8 (static)
+      flags: <GATEWAY,DONE,STATIC>
+     use       mtu    expire
+       0         0         0 
