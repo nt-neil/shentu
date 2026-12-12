@@ -6,15 +6,18 @@ severity = "medium"
 tier = "info"
 title = "Redirect to a URL taken from the request"
 frameworks = ["wordpress", "laravel"]
-sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "get_query_var(", "->get_param(", "$request->input(", "$request->query(", "$request->get(", "->input->get(", "->input->getString(", "filter_input(", "->filterInput(", "->filter_input("]
-sinks = ["wp_redirect(", "Location:", "redirect(", "redirect()->to(", "redirect()->away(", "Redirect::to(", "Redirect::away(", "->redirect("]
+sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "get_query_var(", "->get_param(", "$request->input(", "$request->query(", "$request->get(", "->input->get(", "->input->getString(", "filter_input(", "->filterInput(", "->filter_input(",
+           # Laminas MVC / Zend Framework controller Params plugin (fromHeader() returns a header object:
+           # toUrl() of it writes "Referer: ..." into Location, a path on this site)
+           "->params()->fromQuery(", "->params()->fromPost(", "->params()->fromRoute(", "$this->params("]
+sinks = ["wp_redirect(", "Location:", "redirect(", "redirect()->to(", "redirect()->away(", "Redirect::to(", "Redirect::away(", "->redirect(", "->redirect()->toUrl("]
 sanitizers = ["Uri::isInternal(", "JUri::isInternal(", "wp_validate_redirect", "absint", "intval", "str_starts_with(", "check_admin_referer", "check_ajax_referer", "wp_verify_nonce", "current_user_can"]
 text = ["Location:"]
 fix = "Redirect with wp_safe_redirect(), or check the target with wp_validate_redirect() (Joomla: Uri::isInternal()) before redirecting; a prefix check (starts with \"/\" but not \"//\" or \"/\\\\\") can be bypassed with a tab or newline (\"/\\t/evil.example\"), so it does not make the target safe."
 refs = ["CVE-2018-19790"]
 
 [[args]]
-sinks = ["wp_redirect(", "Location:", "redirect()->to(", "redirect()->away(", "Redirect::to(", "Redirect::away("]
+sinks = ["wp_redirect(", "Location:", "redirect()->to(", "redirect()->away(", "Redirect::to(", "Redirect::away(", "->redirect()->toUrl("]
 leading = true
 
 # redirect($url, ...): the URL is the first argument in every framework
@@ -33,6 +36,12 @@ named_all = true
 leading = true
 host_keys = ["_host", "_port", "_base", "_full", "_scheme"]
 
+# Laminas route parameters: 'controller' and 'action' come from the route's defaults;
+# every other name (a segment such as :id or :slug) is the client's
+[[source_args]]
+sources = ["->params()->fromRoute(", "$this->params("]
+arg = 1
+values = ["*", "?", "!controller", "!action"]
 [[samples]]
 kind = "vulnerable"
 code = '''
@@ -250,5 +259,72 @@ code = '''
 public function go()
 {
     return $this->redirect(['action' => 'edit', '1' => $_GET['r']]);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "Laminas: toUrl() of a query parameter"
+code = '''
+<?php
+public function nextAction()
+{
+    return $this->redirect()->toUrl($this->params()->fromQuery('next'));
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "Laminas: toUrl() of a posted value"
+code = '''
+<?php
+public function nextAction()
+{
+    $url = $this->params()->fromPost('return_url', '/');
+    return $this->redirect()->toUrl($url);
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "Laminas: a route segment, by the params() shortcut"
+code = '''
+<?php
+public function nextAction()
+{
+    return $this->redirect()->toUrl($this->params('target'));
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "Laminas: the value only after a fixed path"
+code = '''
+<?php
+public function nextAction()
+{
+    return $this->redirect()->toUrl('/account/' . urlencode($this->params()->fromQuery('id')));
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "Laminas: toRoute() builds a URL on this site from a route name"
+code = '''
+<?php
+public function nextAction()
+{
+    return $this->redirect()->toRoute('album', ['action' => 'edit', 'id' => $this->params()->fromQuery('id')]);
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "Laminas: the action routed to comes from the route"
+code = '''
+<?php
+public function nextAction()
+{
+    return $this->redirect()->toUrl($this->params()->fromRoute('action'));
 }
 '''

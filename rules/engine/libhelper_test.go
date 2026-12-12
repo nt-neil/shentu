@@ -1,0 +1,172 @@
+package engine
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// Library mode reports input embedded in a larger string. A helper with no
+// source, sink or sanitizer of the rule used to be left without a summary, and
+// its result was taken as the argument as is: SQL built from a parameter by a
+// helper and handed to the sink was never reported.
+func TestLibraryHelperEmbeds(t *testing.T) {
+	lib := engineForTest(t)
+	lib.Library = true
+	P := "<?php\nclass Q {\n  public function find($id) { return $this->db->query($this->buildWhere($id)); }\n"
+	B := "<?php\nclass Q {\n  public function find($id) { return $this->db->query($this->h(\"SELECT * FROM t WHERE id = \" . $id)); }\n"
+	cases := []struct {
+		name, src string
+		want      int
+	}{
+		{"helper interpolates", P + "  private function buildWhere($id) { return \"SELECT * FROM t WHERE id = $id\"; }\n}\n", 3},
+		{"helper concatenates", P + "  private function buildWhere($id) { return 'SELECT * FROM t WHERE id = ' . $id; }\n}\n", 3},
+		{"helper sprintf", P + "  private function buildWhere($id) { return sprintf('SELECT * FROM t WHERE id = %s', $id); }\n}\n", 3},
+		{"helper implode", P + "  private function buildWhere($id) { return 'SELECT * FROM t WHERE ' . implode(' AND ', [$id, 'a = 1']); }\n}\n", 3},
+		{"helper array then string", P + "  private function buildWhere($id) { $p = ['SELECT * FROM t WHERE id =', $id]; return implode(' ', $p); }\n}\n", 3},
+		{"two helpers", P + "  private function buildWhere($id) { return 'SELECT * FROM t WHERE ' . $this->cond($id); }\n  private function cond($id) { return \"id = $id\"; }\n}\n", 3},
+		{"helper reassigns, then returns", P + "  private function buildWhere($id) { $s = 'SELECT * FROM t'; $s .= \" WHERE id = $id\"; return $s; }\n}\n", 3},
+		{"helper with an unrelated call", P + "  private function buildWhere($id) { intval(0); return \"SELECT * FROM t WHERE id = $id\"; }\n}\n", 3},
+		{"helper returns a count", P + "  private function buildWhere($id) { return count($id); }\n}\n", 0},
+		{"helper returns a constant", P + "  private function buildWhere($id) { return 'SELECT * FROM t'; }\n}\n", 0},
+		{"helper casts", P + "  private function buildWhere($id) { return (int) $id; }\n}\n", 0},
+		{"helper returns the argument as is", P + "  private function buildWhere($id) { return $id; }\n}\n", 0},
+		// Only a parameter built into the string as it is counts: a call around it is the helper's business.
+		{"helper quotes an escaped argument", P + "  private function buildWhere($id) { return \"'\" . addslashes($id) . \"'\"; }\n}\n", 0},
+		{"helper uses the argument as the format", P + "  private function buildWhere($id) { return sprintf($id, 1); }\n}\n", 0},
+		{"helper returns an element of the argument", P + "  private function buildWhere($id) { return 'SELECT * FROM t WHERE id = ' . $id['v']; }\n}\n", 3},
+		{"helper copies the argument, then builds", P + "  private function buildWhere($id) { $v = $id; return \"SELECT * FROM t WHERE id = $v\"; }\n}\n", 3},
+		// The caller builds the string; a helper that tidies it gives it back (N-480-1).
+		{"caller builds, helper trims", B + "  private function h($s) { return trim($s); }\n}\n", 3},
+		{"caller builds, helper trims a trailing semicolon", B + "  private function h($s) { return rtrim($s, ';'); }\n}\n", 3},
+		{"caller builds, helper squeezes spaces", B + "  private function h($s) { return preg_replace('/ +/', ' ', $s); }\n}\n", 3},
+		{"caller builds, helper replaces a prefix", B + "  private function h($s) { return str_replace('#__', $this->prefix, $s); }\n}\n", 3},
+		{"caller builds, helper casts to string", B + "  private function h($s) { return (string) $s; }\n}\n", 3},
+		{"caller builds, helper defaults with ??", B + "  private function h($s) { return $s ?? ''; }\n}\n", 3},
+		{"caller builds, helper defaults with ?:", B + "  private function h($s) { return $s ?: ''; }\n}\n", 3},
+		{"caller builds, helper returns it in a branch", B + "  private function h($s) { return is_string($s) ? $s : ''; }\n}\n", 3},
+		{"caller builds, helper returns another helper's argument as is", B + "  private function h($s) { return $this->g($s); }\n  private function g($s) { return $s; }\n}\n", 3},
+		{"caller builds, helper trims into a local", B + "  private function h($s) { $s = trim($s); return $s; }\n}\n", 3},
+		// An argument by name is looked up only if the callee says so; a nested function that names it may give it back (N-480-2, N-480-3).
+		{"caller builds, helper trims by name", B + "  private function h($s) { return trim(string: $s); }\n}\n", 3},
+		{"caller builds, helper replaces a prefix by name", B + "  private function h($s) { return str_replace(search: '#__', replace: 'p_', subject: $s); }\n}\n", 3},
+		{"caller builds, helper returns it from a closure", B + "  private function h($s) { $f = function() use ($s) { return $s; }; return $f(); }\n}\n", 3},
+		{"caller builds, helper returns it from an arrow function", B + "  private function h($s) { return (fn() => $s)(); }\n}\n", 3},
+		{"caller builds, helper looks it up", B + "  private function h($s) { return $this->map[$s]; }\n}\n", 0},
+		// A parameter the helper assigns to or iterates over is built into the result as far as the summary knows (N-480-4, fail closed).
+		{"helper reassigns the parameter with itself", P + "  private function buildWhere($id) { $id = sprintf('SELECT * FROM t WHERE id = %s', $id); return $id; }\n}\n", 3},
+		{"helper appends to the parameter", P + "  private function buildWhere($id) { $id .= ' LIMIT 1'; return $id; }\n}\n", 3},
+		{"helper appends each element", P + "  private function buildWhere($ids) { $b = 'SELECT * FROM t WHERE 1'; foreach ($ids as $v) { $b .= ' OR id = ' . $v; } return $b; }\n}\n", 3},
+		{"helper appends each key", P + "  private function buildWhere($ids) { $b = 'SELECT * FROM t WHERE 1'; foreach ($ids as $k => $v) { $b .= ' OR ' . $k; } return $b; }\n}\n", 3},
+		{"helper destructures into the parameter", P + "  private function buildWhere($id) { list($a, $id) = [1, 'SELECT * FROM t WHERE id = ' . $id]; return $id; }\n}\n", 3},
+	}
+	other := []struct {
+		name, lang, src string
+		want            int
+	}{
+		{"python helper formats", "python", "def find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    return \"SELECT * FROM t WHERE k = '%s'\" % kind\n", 2},
+		{"python helper returns a length", "python", "def find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    return len(kind)\n", 0},
+		{"js helper builds code", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  return 'with (' + v + ') { return 1 }'\n}\n", 2},
+		{"python helper uses the argument as the format", "python", "def find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    return kind % ('a',)\n", 0},
+		{"python helper looks up from a string it builds", "python", "def find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    return registry.lookup('k_' + kind)\n", 0},
+		{"python helper returns a tuple", "python", "def find(kind):\n    sql, p = build(kind)\n    cursor.execute(sql, p)\n\ndef build(kind):\n    return ('SELECT * FROM t WHERE k = %s', kind)\n", 0},
+		// A call on the argument is not shown to be a lookup: the quoted name counts (fail closed).
+		{"python helper quotes a replaced argument", "python", "def find(kind):\n    _run(kind)\n\ndef _run(kind):\n    cursor.execute('SELECT * FROM ' + quote(kind))\n\ndef quote(s):\n    return '\"' + s.replace('\"', '\"\"') + '\"'\n", 5},
+		{"python helper joins the argument", "python", "def find(cols):\n    cursor.execute(build(cols))\n\ndef build(cols):\n    return 'SELECT ' + ', '.join(cols) + ' FROM t'\n", 2},
+		{"js helper joins a mapped argument", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  return 'return [' + v.map((c) => '\"' + c + '\"').join(', ') + ']'\n}\n", 2},
+		{"js helper joins a mapped argument in a template", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  return `return [${v === undefined ? '' : v.map((c) => `\"${c}\"`).join(', ')}]`\n}\n", 2},
+		{"python caller builds, helper strips", "python", "def find(kind):\n    cursor.execute(h('SELECT * FROM t WHERE k = ' + kind))\n\ndef h(s):\n    return s.strip()\n", 2},
+		{"python caller builds, helper casts to str", "python", "def find(kind):\n    cursor.execute(h('SELECT * FROM t WHERE k = ' + kind))\n\ndef h(s):\n    return str(s)\n", 2},
+		{"js caller builds, helper trims", "js", "function template(v) {\n  return Function('obj', h('return ' + v))\n}\nfunction h(s) {\n  return s.trim()\n}\n", 2},
+		{"js caller builds, helper casts to String", "js", "function template(v) {\n  return Function('obj', h('return ' + v))\n}\nfunction h(s) {\n  return String(s)\n}\n", 2},
+		{"python caller builds, helper substitutes by name", "python", "import re\n\ndef find(kind):\n    cursor.execute(h('SELECT * FROM t WHERE k = ' + kind))\n\ndef h(s):\n    return re.sub(r'\\s+', ' ', string=s)\n", 4},
+		{"python caller builds, helper returns it from a nested def", "python", "def find(kind):\n    cursor.execute(h('SELECT * FROM t WHERE k = ' + kind))\n\ndef h(s):\n    def inner():\n        return s\n    return inner()\n", 2},
+		{"js caller builds, helper returns it from a nested function", "js", "function template(v) {\n  return Function('obj', h('return ' + v))\n}\nfunction h(s) {\n  function inner() { return s }\n  return inner()\n}\n", 2},
+		{"python helper appends each element", "python", "def find(kind):\n    cursor.execute(build(kind))\n\ndef build(kinds):\n    s = 'SELECT * FROM t WHERE 1'\n    for k in kinds:\n        s += ' OR k = ' + k\n    return s\n", 2},
+		{"python helper joins a comprehension over it", "python", "def find(kind):\n    cursor.execute(build(kind))\n\ndef build(kinds):\n    return 'SELECT * FROM t WHERE ' + ' OR '.join(['k = ' + k for k in kinds])\n", 2},
+		{"js helper maps over it", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  const parts = v.map((c) => c + ',')\n  return 'return [' + parts + ']'\n}\n", 2},
+		{"php helper references the parameter", "php", "<?php\nclass Q {\n  public function find($id) { return $this->db->query($this->buildWhere($id)); }\n  private function buildWhere($id) { $r = &$id; $r = 'SELECT * FROM t WHERE id = ' . $r; return $id; }\n}\n", 3},
+		{"js helper appends each element", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  let s = 'return ['\n  for (const c of v) { s += c + ',' }\n  return s\n}\n", 2},
+		{"js helper calls a method on the argument", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  return 'return ' + v.trim()\n}\n", 0},
+	}
+	for _, c := range other {
+		fs, _ := lib.Scan(c.lang, "f", []byte(c.src))
+		got := 0
+		if len(fs) > 0 {
+			got = fs[0].Line
+		}
+		if got != c.want {
+			t.Errorf("%s: reported line %d, want %d (%+v)", c.name, got, c.want, fs)
+		}
+	}
+	for _, c := range cases {
+		fs, err := lib.Scan("php", "f", []byte(c.src))
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		got := 0
+		for _, f := range fs {
+			if f.RuleID == "php-sqli-string-concat" || got == 0 {
+				got = f.Line
+			}
+		}
+		if got != c.want {
+			t.Errorf("%s: reported line %d, want %d (%+v)", c.name, got, c.want, fs)
+		}
+	}
+}
+
+// A project scanned in library mode and in the usual mode (either order) gives
+// the usual mode the findings it gives on its own: library mode works out
+// summaries the usual mode leaves to the default, and they are kept apart.
+func TestLibraryModeKeepsProjectModes(t *testing.T) {
+	files := map[string]string{
+		// pick returns its second argument: its summary makes $_GET['x'] drop out, the
+		// default (no summary, as the usual mode leaves it) keeps it.
+		"app/c.php": "<?php\nfunction show($db) {\n    $db->query('SELECT * FROM t WHERE c = ' . pick($_GET['x'], 'id'));\n}\n",
+		"app/h.php": "<?php\nfunction pick($a, $b) {\n    return $b;\n}\n",
+	}
+	read := func(p string) ([]byte, error) { return []byte(files[p]), nil }
+	paths := []string{"app/c.php", "app/h.php"}
+	scan := func(e *Engine, pr *Project) string {
+		var out []string
+		for _, p := range paths {
+			// the pass that follows calls through the project, where its summaries are kept
+			part, err := pr.ScanCallsPart(p, []byte(files[p]), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range part.Found {
+				out = append(out, fmt.Sprintf("%s %s:%d", f.RuleID, f.Path, f.Line))
+			}
+		}
+		sort.Strings(out)
+		return strings.Join(out, "\n")
+	}
+	e := engineForTest(t)
+	alone := scan(e, e.NewProject(paths, read, ProjectOptions{}))
+	if alone == "" {
+		t.Fatal("the usual mode reports nothing: the fixture no longer tells the modes apart")
+	}
+	pr := e.NewProject(paths, read, ProjectOptions{})
+	e.Library = true
+	scan(e, pr)
+	e.Library = false
+	if got := scan(e, pr); got != alone {
+		t.Errorf("usual mode after library mode on the same project:\n%s\nwant:\n%s", got, alone)
+	}
+	pr = e.NewProject(paths, read, ProjectOptions{})
+	scan(e, pr)
+	e.Library = true
+	lib := scan(e, pr)
+	e.Library = false
+	if got := scan(e, pr); got != alone {
+		t.Errorf("usual mode after usual then library mode:\n%s\nwant:\n%s", got, alone)
+	}
+	e2 := engineForTest(t)
+	e2.Library = true
+	if want := scan(e2, e2.NewProject(paths, read, ProjectOptions{})); lib != want {
+		t.Errorf("library mode after the usual mode on the same project:\n%s\nwant:\n%s", lib, want)
+	}
+}

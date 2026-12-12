@@ -777,7 +777,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 				// Summaries are worked out the same whoever asks (own): those the
 				// project has of this file already (as another file's callee, or a
 				// cycle settled through it) are the ones this scan would work out.
-				key := ruleFile{r.rule.ID, path}
+				key := ruleFile{r.rule.ID, path, e.Library}
 				if old := proj.sums[key]; old != nil {
 					sc.done, sc.rel, sc.direct, sc.cross, sc.keyed, sc.srcMay, sc.srcRel, sc.retUnk = old.done, old.rel, old.direct, old.cross, old.keyed, old.srcMay, old.srcRel, old.retUnk
 				} else if kept := proj.kept[key]; kept != nil {
@@ -785,6 +785,9 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 					delete(proj.kept, key)
 				}
 				proj.sums[key] = sc
+			}
+			if sc != nil {
+				sc.lib = e.Library // relevance.go: helpers returning from a parameter get summaries
 			}
 			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b2, kw: keywords[base], seen: map[loc]bool{}, sc: sc,
 				defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, hooks: hooks, mws: mws, sinkSpans: spansOf(r), via: viasOf(r), retCls: retCls, props: props}
