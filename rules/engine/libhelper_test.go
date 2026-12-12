@@ -91,6 +91,7 @@ func TestLibraryHelperEmbeds(t *testing.T) {
 		{"js helper calls a method on the argument", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  return 'return ' + v.trim()\n}\n", 0},
 	}
 	other = append(other, libIterRows...)
+	other = append(other, libCopyRows...)
 	for _, c := range other {
 		fs, _ := lib.Scan(c.lang, "f", []byte(c.src))
 		got := 0
@@ -132,6 +133,29 @@ var libIterRows = []struct {
 	{"python helper reduces it", "python", "import functools\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kinds):\n    return functools.reduce(lambda s, k: s + ' OR k = ' + k, kinds, 'SELECT * FROM t WHERE 1')\n", 4},
 	{"python helper reduces it (imported)", "python", "from functools import reduce\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kinds):\n    return reduce(lambda s, k: s + ' OR k = ' + k, kinds, 'SELECT * FROM t WHERE 1')\n", 4},
 	{"python helper chains it", "python", "import itertools\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kinds):\n    return 'SELECT * FROM t WHERE k IN (' + ', '.join(itertools.chain(['0'], kinds)) + ')'\n", 4},
+}
+
+// libCopyRows: a helper that only copies its parameter (p = cloneDeep(p)) gives
+// it back; anything more than a copy of the parameter itself still counts as
+// built in (library mode only; TestLibraryIterUsualMode keeps the usual mode).
+var libCopyRows = []struct {
+	name, lang, src string
+	want            int
+}{
+	{"js helper deep-copies it", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = Utils.cloneDeep(v)\n  return v\n}\n", 0},
+	{"js helper copies it with lodash clone", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = _.clone(v)\n  return v\n}\n", 0},
+	{"js helper structured-clones it", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = structuredClone(v)\n  return v\n}\n", 0},
+	{"js helper assigns it into an empty object", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = Object.assign({}, v)\n  return v\n}\n", 0},
+	{"js helper spreads it into an object", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = { ...v }\n  return v\n}\n", 0},
+	{"js helper spreads it into an array", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = [...v]\n  return v\n}\n", 0},
+	{"python helper deep-copies it", "python", "import copy\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    kind = copy.deepcopy(kind)\n    return kind\n", 0},
+	{"python helper copies it", "python", "import copy\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    kind = copy.copy(kind)\n    return kind\n", 0},
+	{"python helper copies it into a dict", "python", "import copy\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    kind = dict(kind)\n    return kind\n", 0},
+	{"js helper clones it with its own clone", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = this.clone(v)\n  return v\n}\n", 2},
+	{"js helper deep-copies a part of it", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = Utils.cloneDeep(v.where)\n  return v\n}\n", 2},
+	{"js helper assigns more into a copy", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = Object.assign({}, v, extra)\n  return v\n}\n", 2},
+	{"js helper spreads it with more", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = { ...v, raw: true }\n  return v\n}\n", 2},
+	{"python helper copies it with more", "python", "import copy\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    kind = dict(kind, raw=True)\n    return kind\n", 4},
 }
 
 // A project scanned in library mode and in the usual mode (either order) gives
@@ -188,11 +212,12 @@ func TestLibraryModeKeepsProjectModes(t *testing.T) {
 	}
 }
 
-// The usual mode reports libIterRows as before library mode counted them.
+// The usual mode reports libIterRows and libCopyRows as before library mode
+// counted them.
 func TestLibraryIterUsualMode(t *testing.T) {
 	e := engineForTest(t)
 	want := map[string]int{}
-	for _, c := range libIterRows {
+	for _, c := range append(libIterRows, libCopyRows...) {
 		fs, _ := e.Scan(c.lang, "f", []byte(c.src))
 		got := 0
 		if len(fs) > 0 {

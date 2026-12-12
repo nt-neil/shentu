@@ -98,6 +98,9 @@ func (a *analysis) libMoved(fi *fnInfo, of map[string]string) map[string]bool {
 		if len(r) == 3 && r[1].op("=") && of[r[0].Text] != "" && of[r[0].Text] == of[r[2].Text] {
 			return // $x = $p: x is p (of)
 		}
+		if a.copiedTo(r, of) {
+			return // p = cloneDeep(p): p is still p, only copied
+		}
 		for k := range r {
 			if a.isParam(r, k, of) && (a.assignedAt(r, k) || a.iteratedAt(r, k)) {
 				out[of[r[k].Text]] = true
@@ -105,6 +108,38 @@ func (a *analysis) libMoved(fi *fnInfo, of map[string]string) map[string]bool {
 		}
 	})
 	return out
+}
+
+// copiedTo reports whether r reassigns a parameter (or a name that is it) to a
+// plain copy of itself: p = Utils.cloneDeep(p), p = structuredClone(p),
+// p = Object.assign({}, p), p = {...p}, p = [...p]; p = copy.deepcopy(p),
+// p = copy.copy(p), p = dict(p), p = list(p). The copy holds what p held, so
+// p is still p. Anything more (another argument, a field, part of p) is not
+// a copy (fail closed).
+func (a *analysis) copiedTo(r []Token, of map[string]string) bool {
+	if len(r) < 5 || !r[1].op("=") || of[r[0].Text] == "" || a.php {
+		return false
+	}
+	t, v := r[2:], ""
+	js := !a.py
+	switch {
+	case len(t) == 4 && t[1].op("(") && t[3].op(")") && t[0].Kind == Ident:
+		// cloneDeep(p), structuredClone(p); deepcopy(p), dict(p), list(p)
+		if n := t[0].Text; n == "cloneDeep" || n == "deepcopy" || js && n == "structuredClone" || a.py && (n == "dict" || n == "list") {
+			v = t[2].Text
+		}
+	case len(t) == 6 && t[0].Kind == Ident && t[1].op(".") && t[3].op("(") && t[5].op(")"):
+		// X.cloneDeep(p), X.deepcopy(p); _.clone(p), lodash.clone(p), Utils.clone(p); copy.copy(p)
+		x, n := t[0].Text, t[2].Text
+		if n == "cloneDeep" || n == "deepcopy" || js && n == "clone" && (x == "_" || x == "lodash" || x == "Utils") || a.py && x == "copy" && n == "copy" {
+			v = t[4].Text
+		}
+	case js && len(t) == 9 && t[0].Text == "Object" && t[1].op(".") && t[2].Text == "assign" && t[3].op("(") && t[4].op("{") && t[5].op("}") && t[6].op(",") && t[8].op(")"):
+		v = t[7].Text // Object.assign({}, p)
+	case js && len(t) == 4 && t[1].op("...") && (t[0].op("{") && t[3].op("}") || t[0].op("[") && t[3].op("]")):
+		v = t[2].Text // {...p}, [...p]
+	}
+	return v != "" && of[v] == of[r[0].Text]
 }
 
 // assignOp reports whether x assigns (=, .=, +=, ??=, :=, ...), not compares.
@@ -250,6 +285,9 @@ func (a *analysis) libFlat(fi *fnInfo, of map[string]string) (flat, nested map[s
 		}
 		if r := trimSemi(t); len(r) == 3 && r[1].op("=") && of[r[0].Text] != "" && of[r[0].Text] == of[r[2].Text] {
 			return // $x = $p: x is p (of)
+		}
+		if a.copiedTo(trimSemi(t), of) {
+			return // p = cloneDeep(p)
 		}
 		a.flatScan(t, of, flat)
 	})
