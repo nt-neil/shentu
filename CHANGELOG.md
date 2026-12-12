@@ -8,6 +8,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Windows daily report: when the CISA KEV list could not be read, the report now says the missing
+  fixes were not checked against it, as on Linux. Before, the line was left out on Windows and an
+  exploited fix could read only as "exploit code is public".
 - `package_vulns` on rpm hosts (AlmaLinux, RHEL, Rocky Linux, Amazon Linux): an advisory found for
   several packages built from one source rpm (`glibc-common` and `glibc-devel`) counts once in
   `total_vulns` and `fix_available`; each package's entry still lists it. Before, it counted once per

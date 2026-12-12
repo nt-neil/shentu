@@ -232,6 +232,22 @@ func TestUncheckedVulnsBounded(t *testing.T) {
 	}
 }
 
+// Windows (MSRC) has missing fixes, not total_vulns: the CISA KEV list
+// unread is said all the same, and not with none missing.
+func TestPatrolKEVUnavailableWindows(t *testing.T) {
+	for _, zh := range []bool{false, true} {
+		want := map[bool]string{false: "not checked against the CISA KEV list", true: "沒有比對 CISA KEV 清單"}[zh]
+		r := map[string]any{"missing_fixes": 2, "months_checked": 3, "kev": "CISA KEV list unavailable: timeout"}
+		if s := uncheckedVulns(dt(zh, "vuln_os"), r, nil, zh); !strings.Contains(s, want) || !strings.Contains(s, "timeout") {
+			t.Errorf("zh %t, 2 missing fixes: %q, want the KEV line", zh, s)
+		}
+		r["missing_fixes"] = 0
+		if s := uncheckedVulns(dt(zh, "vuln_os"), r, nil, zh); strings.Contains(s, want) {
+			t.Errorf("zh %t, none missing: %q, want no KEV line", zh, s)
+		}
+	}
+}
+
 // Distinct errors are merged as shown (cut), and at most 10 error lines
 // are listed; the rest are counted.
 func TestUncheckedVulnsErrorLines(t *testing.T) {
