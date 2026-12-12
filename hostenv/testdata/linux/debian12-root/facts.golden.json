@@ -326,7 +326,7 @@
         },
         {
           "name": "grub-efi-arm64-signed",
-          "built_using_why": "dpkg-query: hostenv: not in fixture: cmd /usr/bin/dpkg-query -W -f ${Package}\t${Built-Using}\n grub-efi-arm64-signed shim-helpers-arm64-signed shim-signed shim-signed-common",
+          "built_using_why": "dpkg-query: hostenv: not in fixture: cmd /usr/bin/dpkg-query -W -f ${Package}\\t${Built-Using}\\n grub-efi-arm64-signed shim-helpers-arm64-signed shim-signed shim-signed-common",
           "version": "1+2.06+13+deb12u2",
           "arch": "arm64"
         },
@@ -1768,20 +1768,20 @@
         },
         {
           "name": "shim-helpers-arm64-signed",
-          "built_using_why": "dpkg-query: hostenv: not in fixture: cmd /usr/bin/dpkg-query -W -f ${Package}\t${Built-Using}\n grub-efi-arm64-signed shim-helpers-arm64-signed shim-signed shim-signed-common",
+          "built_using_why": "dpkg-query: hostenv: not in fixture: cmd /usr/bin/dpkg-query -W -f ${Package}\\t${Built-Using}\\n grub-efi-arm64-signed shim-helpers-arm64-signed shim-signed shim-signed-common",
           "version": "1+16.1+2~deb12u1",
           "arch": "arm64"
         },
         {
           "name": "shim-signed",
-          "built_using_why": "dpkg-query: hostenv: not in fixture: cmd /usr/bin/dpkg-query -W -f ${Package}\t${Built-Using}\n grub-efi-arm64-signed shim-helpers-arm64-signed shim-signed shim-signed-common",
+          "built_using_why": "dpkg-query: hostenv: not in fixture: cmd /usr/bin/dpkg-query -W -f ${Package}\\t${Built-Using}\\n grub-efi-arm64-signed shim-helpers-arm64-signed shim-signed shim-signed-common",
           "version": "1.51~1+deb12u1+16.1-2~deb12u1",
           "arch": "arm64"
         },
         {
           "name": "shim-signed-common",
           "source": "shim-signed",
-          "built_using_why": "dpkg-query: hostenv: not in fixture: cmd /usr/bin/dpkg-query -W -f ${Package}\t${Built-Using}\n grub-efi-arm64-signed shim-helpers-arm64-signed shim-signed shim-signed-common",
+          "built_using_why": "dpkg-query: hostenv: not in fixture: cmd /usr/bin/dpkg-query -W -f ${Package}\\t${Built-Using}\\n grub-efi-arm64-signed shim-helpers-arm64-signed shim-signed shim-signed-common",
           "version": "1.51~1+deb12u1+16.1-2~deb12u1",
           "arch": "all"
         },
@@ -1956,7 +1956,7 @@
           "arch": "arm64"
         }
       ],
-      "built_using_unread": "dpkg-query: hostenv: not in fixture: cmd /usr/bin/dpkg-query -W -f ${Package}\t${Built-Using}\n grub-efi-arm64-signed shim-helpers-arm64-signed shim-signed shim-signed-common"
+      "built_using_unread": "dpkg-query: hostenv: not in fixture: cmd /usr/bin/dpkg-query -W -f ${Package}\\t${Built-Using}\\n grub-efi-arm64-signed shim-helpers-arm64-signed shim-signed shim-signed-common"
     }
   },
   "patches": {

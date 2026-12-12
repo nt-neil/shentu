@@ -181,13 +181,14 @@ func TestPackageVulnsRHEL(t *testing.T) {
 			t.Errorf("%s: %q, want %q", p, got[p], ids)
 		}
 	}
-	if len(got) != len(want) || out["total_vulns"] != 5 || out["affected_packages"] != 4 {
-		t.Errorf("affected %q, total_vulns %v, affected_packages %v; want 4 packages, 5", got, out["total_vulns"], out["affected_packages"])
+	// nodejs and npm are of one source rpm: RHSA-2099:0018 counts once
+	if len(got) != len(want) || out["total_vulns"] != 4 || out["affected_packages"] != 4 {
+		t.Errorf("affected %q, total_vulns %v, affected_packages %v; want 4 packages, 4", got, out["total_vulns"], out["affected_packages"])
 	}
 	if p, _ := out["partial"].(string); !strings.Contains(p, "1 Red Hat advisories kept without telling") {
 		t.Errorf("partial %q, want RHSA-2099:0009 said", p)
 	}
-	if out["fix_available"] != 5 || out["upgrade_command"] != "dnf upgrade --security" {
+	if out["fix_available"] != 4 || out["upgrade_command"] != "dnf upgrade --security" {
 		t.Errorf("fix_available %v, upgrade_command %v", out["fix_available"], out["upgrade_command"])
 	}
 	// The KEV check reuses the records: RHSA-2099:0018 read once.

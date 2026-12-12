@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
 )
 
 // FixtureFormat names the on-disk layout written by Recorder.Save:
@@ -462,7 +463,7 @@ func (rp *Replay) find(op, path string, argv []string) (*entry, error) {
 			rp.miss = append(rp.miss, k)
 		}
 		rp.mu.Unlock()
-		return nil, fmt.Errorf("%w: %s", ErrNotRecorded, k)
+		return nil, fmt.Errorf("%w: %s", ErrNotRecorded, oneLine(k))
 	}
 	return e, nil
 }
@@ -522,4 +523,28 @@ func (rp *Replay) Run(_ context.Context, argv []string) (CmdResult, error) {
 		return CmdResult{}, err
 	}
 	return CmdResult{Stdout: e.data, Stderr: e.Stderr, ExitCode: e.ExitCode, Truncated: e.Truncated}, codeErr(e.Err, argv[0])
+}
+
+// oneLine is s with its control characters escaped (\t, \n, \xNN), so a
+// request's argv (dpkg-query's -f format) reads on one line (S-483-2).
+func oneLine(s string) string {
+	if !strings.ContainsFunc(s, unicode.IsControl) {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '\t':
+			b.WriteString(`\t`)
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case unicode.IsControl(r):
+			fmt.Fprintf(&b, `\x%02x`, r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }

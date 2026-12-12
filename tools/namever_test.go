@@ -119,7 +119,7 @@ func TestPackageVulnsNameVersionSameKEV(t *testing.T) {
 	if len(rows) != 2 || rows[0].Exploit != 1 || rows[1].Exploit != 1 || out["total_vulns"] != 2 || out["affected_packages"] != 1 {
 		t.Errorf("rows %+v, total_vulns %v, affected_packages %v; want each version marked, 2, 1", rows, out["total_vulns"], out["affected_packages"])
 	}
-	if l, _ := out["actively_exploited"].([]Exploit); len(l) != 1 || l[0].Package != "linux" || l[0].CVE != "CVE-2099-0002" {
-		t.Errorf("actively_exploited %+v, want linux CVE-2099-0002 once", out["actively_exploited"])
+	if l, _ := out["actively_exploited"].([]Exploit); len(l) != 1 || l[0].Package != "linux" || l[0].CVE != "CVE-2099-0002" || l[0].Version != "6.1.190-1" {
+		t.Errorf("actively_exploited %+v, want linux CVE-2099-0002 once, at the version found first (6.1.190-1)", out["actively_exploited"])
 	}
 }

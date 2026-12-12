@@ -5,6 +5,10 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- `php-xss-echo-script` 的誤報更少：`sanitize_key()` 現在是它的 sanitizer，和 `php-xss-echo-html`、`php-xss-echo-attribute` 一樣。它只留下小寫英文、數字、`_` 和 `-`，在 script 裡不會留下引號、反斜線、`<` 或括號，結束不了字串，也呼叫不了任何函式。
+- Telegram bot、`shentu setup` 和通知：訊息送不出去時，錯誤只寫原因（例如連線時間到了還沒有回應、proxy 沒有回應、連線被拒絕），不再帶出 proxy 或對方的位址。`shentu setup` 會用你選的語言顯示。
+- Windows 每日報告：讀不到 CISA KEV 清單時，報告會說缺少的更新（包括 .NET Framework 的）沒有比對 KEV 清單，和 Linux 一樣。原本 Windows 不會出現這一行，正在被利用的漏洞只會寫成「攻擊程式已經公開」。
+- rpm 系統（AlmaLinux、RHEL、Rocky Linux、Amazon Linux）的 `package_vulns`：同一個原始碼 rpm 建出的多個套件（例如 `glibc-common` 和 `glibc-devel`）查到同一個公告時，`total_vulns` 和 `fix_available` 只算一次，每個套件那一筆仍然會列出這個公告。原本每個套件各算一次，所以升級後這兩個數字可能變小，這是計算方式改了，不是主機有變化。同一個套件裝了兩個版本（例如兩個 kernel）時，仍然分開計算；同一個 kernel 的多個子套件（`kernel-core`、`kernel-modules`）只算一次。
 - Debian：同一個簽章套件裝了多個架構（multiarch），dpkg 每個架構各給一行 `Built-Using`，內容不同時，這個套件會列在 `partial` 並寫明原因。原本會直接用最後一行。
 - `package_vulns`：同一個套件裝了兩個版本時（例如兩個 kernel），會分成兩筆，每筆只列出它自己的版本查到的公告。原本會合成一筆，版本寫的是第一個，兩個版本都查到的公告只算一次。每筆的 `actively_exploited` 只計算它自己的版本查到的公告；原本同名的每一筆都顯示同樣的數字。`affected_packages` 改成受影響的套件名稱數：同一個套件的多個版本，或用其他套件的建置版本查詢的原始碼套件，都只算一個。
 - Debian：`package_vulns` 會檢查開機用的簽章套件了。`grub-efi-amd64-signed`、`shim-signed`、`shim-helpers-amd64-signed`、`fwupd-amd64-signed` 會改用 `Built-Using` 寫的原始碼套件和版本查詢（例如 `grub2` 2.06-13+deb12u2、`shim` 16.1-2~deb12u1、`fwupd-efi` 1:1.4-1），這就是實際被簽章的版本；簽章套件自己的版本（1+2.06+13+deb12u2）不是原始碼的版本。原本每台有 EFI 的 Debian 主機都會把這些套件列在 `partial`。簽章用的原始碼版本和主機上安裝的未簽章套件不同時，兩個都會查，簽章套件查到的那一筆會在 `via` 註明。`Built-Using` 是空的套件（例如只有腳本的 `shim-signed-common`）用它自己的原始碼查詢。`Built-Using` 讀不到或寫了多個原始碼的套件，仍然列在 `partial`。
@@ -98,7 +102,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - Python 規則的請求來源統一：16 條原本讀其他請求值但不讀 cookie 的規則，現在把 `request.cookies`（和 Django 的 `request.COOKIES`）當來源；四條 SQL 注入規則、兩條 SSRF 規則和 `python-open-redirect-redirect` 加上 `request.headers`；`python-open-redirect-redirect`、`python-path-traversal-send-file` 和 `python-xss-response` 加上 JSON 內容（`request.json`、`request.get_json(`、`request.json(`）。這幾種請求值一路傳到規則的 sink，現在也會報，和其他請求值原本就會報一樣。
 - `php-open-redirect-redirect` 少了誤報：`redirect(` 和 `->redirect(` 只把第一個參數當成網址，後面的參數是狀態或訊息（`$this->redirect($url, 'success', $message)`）。用具名方式傳參數的呼叫（`redirect(status: 302, to: $url)`）照舊每個參數都看。CakePHP 路由的 `_host` 來自請求時，照樣會報。
 - `php-open-redirect-redirect` 支援 Laminas MVC（Zend Framework）的轉址：`$this->redirect()->toUrl($url)` 是 sink，controller 的 Params plugin 讀到的值是輸入（`$this->params()->fromQuery()`、`fromPost()`、`fromRoute()`，以及等同 fromRoute 的 `$this->params('name')`；路由參數裡的 `controller`、`action` 由路由決定，不算輸入）。`toRoute()` 不當成 sink；已知問題：使用 Hostname 路由、主機參數來自請求時不會報。
-- `js-open-redirect-framework` 把 Referer header 當成輸入：透過 Koa 的 `ctx.get('Referer')`、`ctx.request.get('Referrer')`（兩種寫法都算）或 `ctx.request.header.referer` 讀到的值。CVE-2025-62595（koa 的 `ctx.back()` 會轉到第一個字是 `/` 的 Referer，`//other.example` 也是）現在會在那一行報出。已知問題：修正後的版本照樣會報，因為把解析後網址的 host 和請求的 host 比對，不會被當成檢查。
+- `js-open-redirect-framework` 把 Referer header 當成輸入：透過 Koa 的 `ctx.get('Referer')`、`ctx.request.get('Referrer')`（兩種寫法都算）、`ctx.request.header.referer`，或 Koa 的別名 `ctx.header`、`ctx.headers`、`ctx.request.headers`（`.referer`，或用 `['referer']` 取值，大小寫都算，寫成反引號字串也算；名稱放在變數裡的不算）讀到的值。CVE-2025-62595（koa 的 `ctx.back()` 會轉到第一個字是 `/` 的 Referer，`//other.example` 也是）現在會在那一行報出。已知問題：修正後的版本照樣會報，因為把解析後網址的 host 和請求的 host 比對，不會被當成檢查。
 - 6 條 PHP 規則的誤報更少：`sanitize_key()` 現在是 `php-path-traversal-file-include`、`-file-read`、`-file-write`、`-wp-filesystem`、`php-deserialization-phar-wrapper` 和 `php-deserialization-wp-maybe-unserialize` 的 sanitizer。它只留下小寫英文、數字、`_` 和 `-`，不會留下 `/`、`.`、`:` 或序列化資料。SSRF 規則不加：`localhost` 這種名稱經過它不會改變。
 - `php-open-redirect-redirect` 和 `php-open-redirect-redirect-response` 少了誤報：傳給 `redirect(` 或 `$this->redirect(` 的 array 形式路由（CakePHP、Yii）只看 `_host`、`_port`、`_base`、`_full`、`_scheme` 的值，以及 Yii 的路由（`$route[0]`：第一個沒有 key 的值，或 key 為 `0` 的值），所以 `$this->redirect(['action' => 'edit', 5, $id])` 這種站內網址不再報。array 裡有 spread、key 不是寫死的字串，或 key 看起來是 0 以外的數字時，照舊整個看。
 - 28 條 PHP 規則把 CakePHP 4 和 5 的請求值當成輸入：在 `$this->request` 或 `$this->getRequest()` 上呼叫的 `getQuery()`、`getData()`、`getParsedBody()`、`getCookie()`、`getHeaderLine()`、`getUploadedFile()`、`getParam()`、`getBody()` 等 `ServerRequest` 讀取方法。`php-weak-crypto-password-hash` 只看密碼欄位（`getData('password')`），和 `$_POST` 一樣。`h()` 現在是 `php-xss-echo-html` 和 `php-xss-echo-attribute` 的 sanitizer。兩條 open-redirect 規則暫時不加這些來源。CVE-2026-62955（baserCMS 的 theme 檔案寫入，原本列為抓不到）現在由 `php-path-traversal-file-write` 報出。
@@ -187,6 +191,12 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - 工具本來就是要讀寫模型指定的檔案和網址的 MCP server（例如檔案管理、抓取網址的工具），這些讀寫也會被報出來；這些報告屬於設計如此，不是 server 的漏洞。
 - 放在表或類別裡宣告的 JavaScript MCP 工具，handler 參數叫 `request` 或 `req` 時，仍然也被當成 HTTP 請求：工具參數對所有規則都算輸入，包括路徑和抓取網址的規則。HTTP 路由也能用同樣的寫法宣告（Fastify 的 `route({ name, url, schema, handler })`），它的請求必須照樣算輸入。
 - Windows：經由同一台主機上的 RDP 閘道或轉送程式連進來的 RDP，登入失敗可能記成 loopback 位址。這些會算進報告的次數，但不會依來源告警，因為事件裡沒有真正的位址。
+- PHP（WordPress）：從請求存進 option、transient 或 user、post、term、comment meta 的值
+  （`update_option('k', $_POST['k'])`），在專案任何檔案用同一個字面 key 讀回時（`get_option('k')`）再次算作輸入；
+  這類 finding 會列出值是從哪裡寫入的。寫入時如果值已經過該規則的 sanitizer、轉型或數字函式，或經過字元白名單
+  （`preg_replace('/[^#0-9A-F]/', '', ...)`）而且白名單排除了該規則 sink 需要的字元，就不算存入輸入。讀取的檔案
+  如果能把留下的字元解碼成其他字元（`hex2bin`、`html_entity_decode` 等），白名單就不算數。執行時才決定的 key、
+  自訂資料表或 SQL 欄位不配對。
 
 ## v0.5.9 — 2026-11-30
 
