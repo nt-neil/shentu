@@ -91,6 +91,7 @@ func TestLibraryHelperEmbeds(t *testing.T) {
 		{"js helper calls a method on the argument", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  return 'return ' + v.trim()\n}\n", 0},
 	}
 	other = append(other, libIterRows...)
+	other = append(other, libCopyRows...)
 	for _, c := range other {
 		fs, _ := lib.Scan(c.lang, "f", []byte(c.src))
 		got := 0
@@ -132,6 +133,29 @@ var libIterRows = []struct {
 	{"python helper reduces it", "python", "import functools\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kinds):\n    return functools.reduce(lambda s, k: s + ' OR k = ' + k, kinds, 'SELECT * FROM t WHERE 1')\n", 4},
 	{"python helper reduces it (imported)", "python", "from functools import reduce\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kinds):\n    return reduce(lambda s, k: s + ' OR k = ' + k, kinds, 'SELECT * FROM t WHERE 1')\n", 4},
 	{"python helper chains it", "python", "import itertools\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kinds):\n    return 'SELECT * FROM t WHERE k IN (' + ', '.join(itertools.chain(['0'], kinds)) + ')'\n", 4},
+}
+
+// libCopyRows: a JS helper that only defaults its parameter (p = p || {})
+// gives it back; anything more, or a copy by name, still counts as built in
+// (library mode only; TestLibraryIterUsualMode keeps the usual mode).
+var libCopyRows = []struct {
+	name, lang, src string
+	want            int
+}{
+	{"js helper defaults it to an empty object", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = v || {}\n  return v\n}\n", 0},
+	{"js helper defaults it to an empty array", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = v || []\n  return v\n}\n", 0},
+	{"js helper spreads it with a bundler helper by name", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = __spreadValues({}, v)\n  return v\n}\n", 2},
+	{"js helper defaults it, then lodash deep-copies it", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = v || {}\n  return _.cloneDeepWith(v, (e) => {\n    if (typeof e === \"object\") {\n      return e\n    }\n  })\n}\n", 0},
+	{"js helper defaults it to a name", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = v || defaults\n  return v\n}\n", 2},
+	{"js helper defaults it to an object with fields", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = v || { raw: true }\n  return v\n}\n", 2},
+	{"js helper sets it from another name", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = other || {}\n  return v\n}\n", 2},
+	{"js helper spreads it with fields", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = __spreadValues({ raw: true }, v)\n  return v\n}\n", 2},
+	{"js helper spreads it with another argument", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = __spreadValues({}, v, extra)\n  return v\n}\n", 2},
+	{"js helper spreads a field of it", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = __spreadValues({}, v.where)\n  return v\n}\n", 2},
+	{"js helper deep-copies it by name", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = Utils.cloneDeep(v)\n  return v\n}\n", 2},
+	{"js helper spreads it into an object", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = { ...v }\n  return v\n}\n", 2},
+	{"python helper defaults it", "python", "import copy\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    kind = kind or {}\n    return kind\n", 4},
+	{"python helper copies it", "python", "import copy\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    kind = copy.deepcopy(kind)\n    return kind\n", 4},
 }
 
 // A project scanned in library mode and in the usual mode (either order) gives
@@ -188,11 +212,12 @@ func TestLibraryModeKeepsProjectModes(t *testing.T) {
 	}
 }
 
-// The usual mode reports libIterRows as before library mode counted them.
+// The usual mode reports libIterRows and libCopyRows as before library mode
+// counted them.
 func TestLibraryIterUsualMode(t *testing.T) {
 	e := engineForTest(t)
 	want := map[string]int{}
-	for _, c := range libIterRows {
+	for _, c := range append(libIterRows, libCopyRows...) {
 		fs, _ := e.Scan(c.lang, "f", []byte(c.src))
 		got := 0
 		if len(fs) > 0 {
