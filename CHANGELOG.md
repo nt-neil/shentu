@@ -714,10 +714,13 @@ Chinese for the zh-TW pages; keep the two in step.
   `action` come from the route, not the client). `toRoute()` is not taken as a sink; known issue: a
   Hostname route whose host parameter comes from the request is not reported.
 - Fewer false positives from `php-sqli-string-concat`: `->query(` on a PEAR `Net_DNS2_Resolver` or
-  `Net_DNS_Resolver` is not a SQL sink. Its argument is a host name to look up in DNS.
+  `Net_DNS_Resolver` is not a SQL sink. Its argument is a host name to look up in DNS. In cvebench's
+  library mode, Serendipity's bundled `Net/DNSBL.php` is no longer reported at its three lookups.
 - cvebench library mode, Python: a method that only hands its arguments to the parent's method of the
-  same name (`def raw(self, ...): return super().raw(...)`, as nltk's corpus readers do) is no longer
-  reported at that call. A call of the method with request input elsewhere is still reported.
+  same name (Django's `SQLiteCursorWrapper.execute(self, query, params)`, which ends in
+  `return super().execute(query, params)`) is no longer reported at that call. When a caller passes
+  its own parameters or request input into the method, the flow is still reported where it was.
+  Outside library mode nothing changes.
 - Fewer false positives from six PHP rules: `sanitize_key()` is now a sanitizer of
   `php-path-traversal-file-include`, `-file-read`, `-file-write`, `-wp-filesystem`,
   `php-deserialization-phar-wrapper` and `php-deserialization-wp-maybe-unserialize`. It keeps only
