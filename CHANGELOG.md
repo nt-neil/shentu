@@ -12,6 +12,15 @@ Chinese for the zh-TW pages; keep the two in step.
   it already is of `php-xss-echo-html` and `php-xss-echo-attribute`. It keeps only lowercase letters,
   digits, `_` and `-`, so no quote, backslash, `<` or bracket is left to end a string or call anything
   in a script.
+- Windows daily report: when the CISA KEV list could not be read, the report now says the missing
+  fixes (the .NET Framework's included) were not checked against it, as on Linux. Before, the line was left out on Windows and an
+  exploited fix could read only as "exploit code is public".
+- `package_vulns` on rpm hosts (AlmaLinux, RHEL, Rocky Linux, Amazon Linux): an advisory found for
+  several packages built from one source rpm (`glibc-common` and `glibc-devel`) counts once in
+  `total_vulns` and `fix_available`; each package's entry still lists it. Before, it counted once per
+  package, so these numbers may be smaller after upgrading: the counting changed, not the host. Two
+  installed versions of a package (two kernels) still count separately; the subpackages of one kernel
+  (`kernel-core`, `kernel-modules`) count once.
 - Debian: when dpkg gives a signed package's `Built-Using` once per architecture (multiarch) and the
   lines differ, the package is named in `partial` with why. Before, the last line was taken.
 - `package_vulns`: a package installed at two versions (two kernels) is two entries, each with the

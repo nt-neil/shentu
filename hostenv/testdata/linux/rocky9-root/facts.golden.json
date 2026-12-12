@@ -2162,7 +2162,7 @@
           "arch": "aarch64"
         }
       ],
-      "src_rpm_unread": "rpm: hostenv: not in fixture: cmd /usr/bin/rpm -qa --qf %{NAME}\t%{ARCH}\t%{SOURCERPM}\n"
+      "src_rpm_unread": "rpm: hostenv: not in fixture: cmd /usr/bin/rpm -qa --qf %{NAME}\\t%{ARCH}\\t%{SOURCERPM}\\n"
     }
   },
   "patches": {

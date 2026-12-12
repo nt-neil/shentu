@@ -2,7 +2,8 @@
 # server with IIS and its ASP.NET 4.x role service (the workflow installs Web-Asp-Net45; runner only, a throwaway machine),
 # or, with ACC_NEM=35, its ASP.NET 3.5 role service alone (Web-Asp-Net): MSRC lists 3.5 with the 4.x installed, one KB.
 #   N1 the patrol alerts for CVE-2026-142748 exactly when this host lacks the fix (the KB for its .NET Framework version
-#      not installed), critical, saying exploit code is public and the KB to install
+#      not installed), critical, saying it is exploited (on CISA's KEV list) or, with the list not read, that exploit
+#      code is public, and the KB to install
 #   N2 the vulnerability check ran: the daily report is there (its heading, so an empty output is not a pass), no
 #      "Not checked for vulnerabilities", no not-checked line for CVE-2026-142748
 # The KBs are MSRC's (api.msrc.microsoft.com affectedProduct and the 2026-Dec CVRF, read 12-09), written here by hand
@@ -65,10 +66,21 @@ $po = (& $B patrol -daily -dry-run 2>&1 | Out-String)
 $pc = $LASTEXITCODE; $ps = [int]((Get-Date) - $t0).TotalSeconds
 wr "$O\ev\patrol.out" $po
 $alert = $po -match 'lacks the fix for CVE-2026-142748'
-# the words: exploited, once CISA's KEV list has it (since 2026-12-09); exploit code public before
-$words = $po -match [regex]::Escape("CISA lists it as actively exploited. Install KB$fix now.") -or $po -match [regex]::Escape("exploit code for it is public. Install KB$fix as soon as possible.")
+# the words: exploited, once CISA's KEV list has it (since 2026-12-09); exploit code public before. The kit reads
+# the list itself: with CVE-2026-142748 on it, the exploit-code words fail N1 (the mark did not take), unless the
+# patrol said it could not read the list. With the list unread here, either words pass.
+$kevW = $po -match [regex]::Escape("CISA lists it as actively exploited. Install KB$fix now.")
+$pocW = $po -match [regex]::Escape("exploit code for it is public. Install KB$fix as soon as possible.")
+try {
+  $kl = Invoke-RestMethod 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json' -TimeoutSec 60
+  $listed = [bool]($kl.vulnerabilities | Where-Object { $_.cveID -eq 'CVE-2026-142748' })
+  $kevRead = "read, CVE-2026-142748 listed: $listed"
+} catch { $listed = $false; $kevRead = "unread ($($_.Exception.Message))" }
+$patrolNoKEV = $po -match 'CISA KEV list unavailable'
+$words = $kevW -or ($pocW -and (-not $listed -or $patrolNoKEV))
+$said = if ($kevW) { 'exploited (KEV)' } elseif ($pocW) { 'exploit code public' } else { 'neither' }
 $ok = $svc -and $role -and $fix -and $(if ($has) { -not $alert } else { $alert -and $words })
-res 'N1' $ok "alert for CVE-2026-142748: $alert (want $(-not $has)); KB$fix"
+res 'N1' $ok "alert for CVE-2026-142748: $alert (want $(-not $has)); KB$fix; words: $said; CISA KEV list by the kit: $kevRead; patrol says KEV unavailable: $patrolNoKEV"
 # N2 failed: why goes into the summary (the patrol's exit code, its seconds, and its own not-checked lines, which
 # name the feed and its error: an HTTP status, a timeout, DNS), so a runner's network is told from Shentu's bug. No retry.
 function why($id, $po, $pc, $ps, $pat) {

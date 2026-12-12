@@ -6,6 +6,8 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 ## v0.6.0 (unreleased)
 
 - `php-xss-echo-script` 的誤報更少：`sanitize_key()` 現在是它的 sanitizer，和 `php-xss-echo-html`、`php-xss-echo-attribute` 一樣。它只留下小寫英文、數字、`_` 和 `-`，在 script 裡不會留下引號、反斜線、`<` 或括號，結束不了字串，也呼叫不了任何函式。
+- Windows 每日報告：讀不到 CISA KEV 清單時，報告會說缺少的更新（包括 .NET Framework 的）沒有比對 KEV 清單，和 Linux 一樣。原本 Windows 不會出現這一行，正在被利用的漏洞只會寫成「攻擊程式已經公開」。
+- rpm 系統（AlmaLinux、RHEL、Rocky Linux、Amazon Linux）的 `package_vulns`：同一個原始碼 rpm 建出的多個套件（例如 `glibc-common` 和 `glibc-devel`）查到同一個公告時，`total_vulns` 和 `fix_available` 只算一次，每個套件那一筆仍然會列出這個公告。原本每個套件各算一次，所以升級後這兩個數字可能變小，這是計算方式改了，不是主機有變化。同一個套件裝了兩個版本（例如兩個 kernel）時，仍然分開計算；同一個 kernel 的多個子套件（`kernel-core`、`kernel-modules`）只算一次。
 - Debian：同一個簽章套件裝了多個架構（multiarch），dpkg 每個架構各給一行 `Built-Using`，內容不同時，這個套件會列在 `partial` 並寫明原因。原本會直接用最後一行。
 - `package_vulns`：同一個套件裝了兩個版本時（例如兩個 kernel），會分成兩筆，每筆只列出它自己的版本查到的公告。原本會合成一筆，版本寫的是第一個，兩個版本都查到的公告只算一次。每筆的 `actively_exploited` 只計算它自己的版本查到的公告；原本同名的每一筆都顯示同樣的數字。`affected_packages` 改成受影響的套件名稱數：同一個套件的多個版本，或用其他套件的建置版本查詢的原始碼套件，都只算一個。
 - Debian：`package_vulns` 會檢查開機用的簽章套件了。`grub-efi-amd64-signed`、`shim-signed`、`shim-helpers-amd64-signed`、`fwupd-amd64-signed` 會改用 `Built-Using` 寫的原始碼套件和版本查詢（例如 `grub2` 2.06-13+deb12u2、`shim` 16.1-2~deb12u1、`fwupd-efi` 1:1.4-1），這就是實際被簽章的版本；簽章套件自己的版本（1+2.06+13+deb12u2）不是原始碼的版本。原本每台有 EFI 的 Debian 主機都會把這些套件列在 `partial`。簽章用的原始碼版本和主機上安裝的未簽章套件不同時，兩個都會查，簽章套件查到的那一筆會在 `via` 註明。`Built-Using` 是空的套件（例如只有腳本的 `shim-signed-common`）用它自己的原始碼查詢。`Built-Using` 讀不到或寫了多個原始碼的套件，仍然列在 `partial`。
