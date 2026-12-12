@@ -8,6 +8,15 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Red Hat Enterprise Linux 7: `package_vulns` now checks installed packages, against Red Hat's
+  advisories for the host's product (Server, Workstation, Client or Compute Node, from os-release) and
+  those of Red Hat's Extended Life Cycle Support (ELS). Before, RHEL 7 said "cannot tell" and checked
+  nothing. RHEL 7's maintenance support ended on 2024-06-30: the advisories since are ELS's, so an
+  advisory found only there is listed in `fix_only_extended_support` (its fix comes with that
+  subscription; whether the host has it is not read), and the daily report says the host is past its
+  maintenance support and how many fixes are only in extended support. If either query fails, the
+  check fails and says so. CentOS Linux 7 is still not checked; its "cannot tell" now also says that
+  its support ended on 2024-06-30.
 - Fewer false positives from `php-xss-echo-script`: `sanitize_key()` is now one of its sanitizers, as
   it already is of `php-xss-echo-html` and `php-xss-echo-attribute`. It keeps only lowercase letters,
   digits, `_` and `-`, so no quote, backslash, `<` or bracket is left to end a string or call anything

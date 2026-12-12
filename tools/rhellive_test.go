@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nt-neil/shentu/hostenv"
 )
 
 // TestPackageVulnsLiveRHEL runs package_vulns on the host it runs on, a
@@ -90,5 +92,36 @@ func TestPackageVulnsLiveRHEL(t *testing.T) {
 				t.Errorf("%s (%q) listed for nodejs of %s: keep %v unsure %v", id, rec.Summary, module, keep, unsure)
 			}
 		}
+	}
+}
+
+// RHEL 7 for real (ubi7 on a GitHub runner, oldlinux.yml): the product's
+// advisories and ELS's asked, no module query, the end of maintenance said.
+func TestPackageVulnsLiveRHEL7(t *testing.T) {
+	if os.Getenv("SHENTU_LIVE_OSV") != "1" {
+		t.Skip("SHENTU_LIVE_OSV=1 runs it (a RHEL 7 host, OSV reached)")
+	}
+	ctx := context.Background()
+	_, feed, set, _, err := installedSet(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(feed.Ecosystems) != 2 || !strings.HasPrefix(feed.Ecosystems[0], "Red Hat:enterprise_linux:7::") || feed.Ecosystems[1] != hostenv.RHELELS7 {
+		t.Fatalf("feed %+v, want RHEL 7's product and ELS", feed)
+	}
+	if len(set.Items) == 0 || set.ModulesUnread != "" {
+		t.Fatalf("%d packages, modules unread %q", len(set.Items), set.ModulesUnread)
+	}
+	out, err := PackageVulns(ctx, &http.Client{Timeout: 2 * time.Minute}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.MarshalIndent(out, "", "  ")
+	t.Logf("%s", b)
+	if e, ok := out["end_of_support"].(EndOfSupport); !ok || e.Extended == "" {
+		t.Errorf("end_of_support %v, want RHEL 7's with ELS", out["end_of_support"])
+	}
+	if p, _ := out["partial"].(string); strings.Contains(p, "module") || strings.Contains(p, "source package names not read") {
+		t.Errorf("partial %q", p)
 	}
 }

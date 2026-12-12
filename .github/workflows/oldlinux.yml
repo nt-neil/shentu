@@ -1,7 +1,7 @@
 name: oldlinux
 
 # Debian 11, Ubuntu 20.04, Rocky Linux 8 and AlmaLinux 8 (and RHEL 8, 9: the
-# rhel job) in containers on
+# rhel job; RHEL 7: the rhel7 job) in containers on
 # GitHub's runners (official images, pinned by digest): the release
 # packages install, the units pass systemd-analyze, block_ip's nft commands
 # work with that nft, and hostfacts records a fixture of each (uploaded for
@@ -272,6 +272,40 @@ jobs:
             fixture/
             replayed.json
           retention-days: 1
+
+  # Red Hat Enterprise Linux 7 (UBI 7): its product's advisories and ELS's,
+  # for real, and a hostfacts fixture (uploaded for review, not committed
+  # automatically). Run with docker on the runner, not as a container job:
+  # the actions' node needs a newer glibc than UBI 7's 2.17.
+  rhel7:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: package_vulns against OSV, hostfacts fixture and the feed (in UBI 7)
+        run: |
+          chmod +x bin/tools.test bin/hostfacts
+          docker run --rm -e SHENTU_LIVE_OSV=1 -v "$PWD:/w" -w /w \
+            registry.access.redhat.com/ubi7/ubi@sha256:046e525722f14702c360dc6092324af7c21656e76b0c254b067871f1d4d3df68 bash -c '
+            set -e
+            cat /etc/os-release /etc/redhat-release; rpm --version
+            ./bin/tools.test -test.v -test.count=1 -test.run "^TestPackageVulnsLiveRHEL7$"
+            ./bin/hostfacts -record fixture > /dev/null
+            ./bin/hostfacts -replay fixture > replayed.json'
+          grep -qF '"Red Hat:enterprise_linux:7::server"' replayed.json || { echo "FAIL: feed is not RHEL 7 Server's"; grep -n '"feed"' -A6 replayed.json; exit 1; }
+          grep -qF '"Red Hat:rhel_els:7"' replayed.json || { echo "FAIL: ELS not in the feed"; exit 1; }
+          if grep -n '"modules_unread"' replayed.json; then echo "FAIL: a module query on RHEL 7"; exit 1; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: hostfacts-fixture-ubi7
+          path: |
+            fixture/
+            replayed.json
+          retention-days: 3
 
   # openSUSE Leap 15.6's rpm is 4.14.3, without tags newer rpms have (an
   # unknown one prints nothing and exits 0): the source query read for real.
