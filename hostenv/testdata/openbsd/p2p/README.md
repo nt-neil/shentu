@@ -1,7 +1,7 @@
 # Default route over a point-to-point link (openbsd)
 
 Recorded by `.github/bsdp2p/record.sh` (workflow `bsd-p2p`) in a throwaway
-OpenBSD 7.9 (7.8 printed the same lines) VM on a GitHub runner (S-447-2). Each case
+OpenBSD 7.9 (7.8 printed the same lines, but for netstat's counters and wg0's wgport, random each time) VM on a GitHub runner (S-447-2). Each case
 is `route -n get default` (`route4.out`), `route -n get -inet6 default`
 (`route6.out`, `route6.err`, `route6.exit`: no IPv6 default route) and `ifconfig` of the
 interface:
