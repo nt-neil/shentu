@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/nt-neil/shentu/internal/netfail"
 )
 
 var notifyTool = Tool{
@@ -152,12 +154,8 @@ func post(ctx context.Context, hc *http.Client, target string, body []byte, hdr 
 			req.Header.Set(k, v)
 		}
 		resp, err := hc.Do(req)
-		if err != nil {
-			var ue *url.Error
-			if errors.As(err, &ue) {
-				err = ue.Err
-			}
-			return fmt.Errorf("%s: %v", host, err)
+		if err != nil { // by kind only: a proxy's host:port or the far end's address would be in it
+			return fmt.Errorf("%s: %w", host, netfail.Wrap(err))
 		}
 		io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 		resp.Body.Close()
