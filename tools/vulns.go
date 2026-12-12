@@ -132,6 +132,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	var found []affected
 	var advisories map[string]hostenv.Advisory // ALAS id -> advisory (Amazon Linux)
 	var rhelRecs sync.Map                      // Red Hat: OSV records read for the module streams, by id
+	var elsOnly []string                       // RHEL 7: advisories found in ELS's ecosystem only (their fix only with it)
 	partial := ""                              // what could not be checked
 	total := 0
 	switch feed.Kind {
@@ -168,6 +169,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			id string
 		}
 		var srcHits []srcHit // the source lookups' advisories, in order
+		inELS, inMain := map[string]bool{}, map[string]bool{}
 		for _, e := range feed.Ecosystems {
 			for start := 0; start < len(pkgs); start += 500 {
 				chunk := pkgs[start:min(start+500, len(pkgs))]
@@ -212,6 +214,13 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 						}
 						if len(r.Vulns) == 0 {
 							continue
+						}
+						for _, v := range r.Vulns {
+							if e == hostenv.RHELELS7 {
+								inELS[v.ID] = true
+							} else {
+								inMain[v.ID] = true
+							}
 						}
 						if _, ok := srcQ[c]; ok { // a source's: counted after, less what installed packages found
 							for _, v := range r.Vulns {
@@ -290,6 +299,14 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				}
 			}
 			found = kept
+			for _, a := range found {
+				for _, id := range a.IDs {
+					if inELS[id] && !inMain[id] && !slices.Contains(elsOnly, id) {
+						elsOnly = append(elsOnly, id)
+					}
+				}
+			}
+			slices.Sort(elsOnly)
 			if over > 0 {
 				partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("%d Red Hat advisories kept without their record read (more than %d to read): their module stream not told, they may be another stream's", over, maxRHELRecords), "; ")
 			}
@@ -380,6 +397,10 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	if len(feed.Ecosystems) > 1 { // SUSE: one per module; ecosystem shows the first only
 		out["ecosystems"] = feed.Ecosystems
 	}
+	if len(elsOnly) > 0 { // RHEL 7: found in ELS's advisories only
+		out["fix_only_extended_support"] = elsOnly
+		out["fix_only_extended_support_note"] = "these advisories are in Red Hat's Extended Life Cycle Support (ELS) for RHEL 7 only: their fixed packages come with that subscription (whether this host has it is not read); the vulnerability is there either way"
+	}
 	hint := feed.Upgrade
 	if hint == "" {
 		hint = upgradeHint(eco)
@@ -456,6 +477,9 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			note = "more may be missing: "
 		}
 		out["end_of_support_note"] = note + e.Release + " ended " + e.What + " on " + e.Ended + " (" + e.Source + "), so advisories published since may be missing or have no fix data"
+		if e.Extended != "" { // RHEL 7: ELS's advisories were asked too
+			out["end_of_support_note"] = note + e.Release + " ended " + e.What + " on " + e.Ended + " (" + e.Source + "); the advisories since are " + e.Extended + "'s, asked too: their fixes come with that subscription"
+		}
 	}
 	// Of them, those a fix is known to be out for, told without reading each
 	// advisory (I-8): the rest are not known either way, never "no fix".
@@ -1156,7 +1180,11 @@ func installedSet(ctx context.Context) (string, hostenv.PatchFeed, hostenv.Packa
 		}
 		if id == "rhel" || id == "centos" || id == "ol" {
 			// No advisories read for them here: say so, never "nothing found".
-			return "", feed, hostenv.PackageSet{}, "", errors.New("cannot tell: " + id + " " + ver + " has no security data source here, so its packages are not checked (Red Hat Enterprise Linux 8 and 9, Rocky Linux and AlmaLinux are)")
+			eol := ""
+			if e := endOfSupportFor(osr); e != nil {
+				eol = fmt.Sprintf("; %s ended %s on %s (%s)", e.Release, e.What, e.Ended, e.Source)
+			}
+			return "", feed, hostenv.PackageSet{}, "", errors.New("cannot tell: " + id + " " + ver + " has no security data source here, so its packages are not checked (Red Hat Enterprise Linux 7, 8 and 9, Rocky Linux and AlmaLinux are)" + eol)
 		}
 		return "", feed, hostenv.PackageSet{}, "", errors.New("unsupported distribution for package_vulns: " + id + " " + ver)
 	}

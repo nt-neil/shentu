@@ -8,8 +8,10 @@ package hostenv
 import (
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -88,6 +90,30 @@ var sledModules = []string{
 	"Linux Enterprise Workstation Extension", "Package Hub",
 }
 
+// RHELELS7 is Red Hat's Extended Life Cycle Support for RHEL 7: the
+// advisories published after its maintenance support ended (2024-06-30),
+// under the same package names. Whether the host has that subscription is
+// not read: its advisories are asked always, and those found only there
+// are said to have their fix only with it.
+const RHELELS7 = "Red Hat:rhel_els:7"
+
+// rhel7Products are RHEL 7's products, by os-release VARIANT_ID, each its
+// own set of advisories (checked 2026-12-12: openssl in each).
+var rhel7Products = []string{"server", "workstation", "client", "computenode"}
+
+// rhel7Feed is RHEL 7's: its product's advisories (Server's when the
+// product is not read, said in Note) and ELS's.
+func rhel7Feed(osr map[string]string) PatchFeed {
+	f := PatchFeed{Kind: "osv", Upgrade: "yum update --security", VersionFmt: "evr"}
+	p := strings.ToLower(osr["VARIANT_ID"])
+	if !slices.Contains(rhel7Products, p) {
+		f.Note = fmt.Sprintf("the RHEL 7 product (os-release VARIANT_ID %.40q) is not one of %s: Server's advisories were asked", osr["VARIANT_ID"], strings.Join(rhel7Products, ", "))
+		p = "server"
+	}
+	f.Ecosystems = []string{"Red Hat:enterprise_linux:7::" + p, RHELELS7}
+	return f
+}
+
 // PatchFeedFor names the feed for a parsed os-release.
 func PatchFeedFor(osr map[string]string) PatchFeed {
 	id, ver := osr["ID"], osr["VERSION_ID"]
@@ -102,7 +128,10 @@ func PatchFeedFor(osr map[string]string) PatchFeed {
 	case "rhel":
 		// OSV has Red Hat's advisories by repository: a package is asked in
 		// each and the answers joined (which repository it came from is not
-		// read). Not RHEL 7 (extended support) or 10, nor EUS's streams.
+		// read). Not RHEL 10, nor EUS's streams.
+		if major == "7" {
+			return rhel7Feed(osr)
+		}
 		if major != "8" && major != "9" {
 			return PatchFeed{}
 		}
