@@ -2,11 +2,15 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/nt-neil/shentu/internal/netfail"
 )
 
 // A webhook that cannot be reached is said by its host (the user's own) and
@@ -49,5 +53,32 @@ func TestNotifyPostErrorKinds(t *testing.T) {
 				t.Errorf("%s: %q shows %q", c.name, err, l)
 			}
 		}
+	}
+}
+
+// Telegram: a failed connection stays a *netfail.Error under the token mask;
+// any other error has the token masked and nothing to unwrap. The token here
+// is the test server's own host:port, so the HTTP error names it.
+func TestNotifyTelegramMasked(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
+	defer srv.Close()
+	old := telegramAPI
+	t.Cleanup(func() { telegramAPI = old })
+	u, _ := url.Parse(srv.URL)
+	telegramAPI = srv.URL
+	err := Notify(context.Background(), &Env{NotifyURL: "telegram://" + u.Host + "@telegram?chats=1", HTTP: srv.Client()}, "t", "m", "info")
+	if err == nil || strings.Contains(err.Error(), u.Host) || !strings.Contains(err.Error(), "***: HTTP 401") || errors.Unwrap(err) != nil {
+		t.Errorf("HTTP error: %v (unwraps to %v), want the token masked and nothing under it", err, errors.Unwrap(err))
+	}
+
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	proxy := ln.Addr().String()
+	ln.Close()
+	telegramAPI = "http://api.example.test"
+	hc := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(&url.URL{Scheme: "http", Host: proxy})}}
+	err = Notify(context.Background(), &Env{NotifyURL: "telegram://1:T@telegram?chats=1", HTTP: hc}, "t", "m", "info")
+	var ne *netfail.Error
+	if !errors.As(err, &ne) || ne.Kind != "proxy unreachable" || strings.Contains(err.Error(), proxy) || strings.Contains(err.Error(), "1:T") {
+		t.Errorf("proxy: %v, want a *netfail.Error (proxy unreachable), no address, no token", err)
 	}
 }

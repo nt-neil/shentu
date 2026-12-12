@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/nt-neil/shentu/tools"
 )
 
 // failingTargets are requests that fail to connect, each its own way, with
@@ -100,3 +102,16 @@ func TestWizardConnErr(t *testing.T) {
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+// The setup wizard in Chinese, Telegram chosen (the default), the proxy not
+// answering: the test message's failure says the reason in Chinese.
+func TestWizardTelegramTestMessageZh(t *testing.T) {
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	proxy := ln.Addr().String()
+	ln.Close()
+	hc := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(&url.URL{Scheme: "http", Host: proxy})}}
+	err := tools.Notify(context.Background(), &tools.Env{NotifyURL: "telegram://1:T@telegram?chats=1", HTTP: hc}, "t", "m", "info")
+	if got := (&wiz{zh: true}).connErr(err, "").Error(); got != "連不上（proxy 沒有回應）" {
+		t.Errorf("%q, want 連不上（proxy 沒有回應）", got)
+	}
+}
