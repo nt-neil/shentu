@@ -112,19 +112,15 @@ func (a *analysis) libMoved(fi *fnInfo, of map[string]string) map[string]bool {
 
 // copiedTo reports whether r (JS) reassigns a parameter (or a name that is it)
 // to what it already holds: p = p || {}, p = p || [] (p, or an empty object or
-// array), or p = __spreadValues({}, p) (a bundler's {...p}). Anything more (a
-// default with fields or from a name, another name, another argument) is not
-// (fail closed).
+// array). Anything more (a default with fields or from a name, another name)
+// is not (fail closed).
 func (a *analysis) copiedTo(r []Token, of map[string]string) bool {
 	if len(r) < 6 || !r[1].op("=") || of[r[0].Text] == "" || a.php || a.py {
 		return false
 	}
 	t, v := r[2:], ""
-	switch {
-	case len(t) == 4 && t[0].Kind == Ident && t[1].op("||") && (t[2].op("{") && t[3].op("}") || t[2].op("[") && t[3].op("]")):
+	if len(t) == 4 && t[0].Kind == Ident && t[1].op("||") && (t[2].op("{") && t[3].op("}") || t[2].op("[") && t[3].op("]")) {
 		v = t[0].Text // p || {}, p || []
-	case len(t) == 7 && t[0].Kind == Ident && t[0].Text == "__spreadValues" && t[1].op("(") && t[2].op("{") && t[3].op("}") && t[4].op(",") && t[5].Kind == Ident && t[6].op(")"):
-		v = t[5].Text // __spreadValues({}, p)
 	}
 	return v != "" && of[v] == of[r[0].Text]
 }

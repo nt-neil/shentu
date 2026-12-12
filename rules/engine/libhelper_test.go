@@ -135,9 +135,8 @@ var libIterRows = []struct {
 	{"python helper chains it", "python", "import itertools\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kinds):\n    return 'SELECT * FROM t WHERE k IN (' + ', '.join(itertools.chain(['0'], kinds)) + ')'\n", 4},
 }
 
-// libCopyRows: a JS helper that only defaults its parameter (p = p || {}) or
-// spreads it alone with a bundler helper (p = __spreadValues({}, p)) gives it
-// back; anything more, or another copy by name, still counts as built in
+// libCopyRows: a JS helper that only defaults its parameter (p = p || {})
+// gives it back; anything more, or a copy by name, still counts as built in
 // (library mode only; TestLibraryIterUsualMode keeps the usual mode).
 var libCopyRows = []struct {
 	name, lang, src string
@@ -145,7 +144,7 @@ var libCopyRows = []struct {
 }{
 	{"js helper defaults it to an empty object", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = v || {}\n  return v\n}\n", 0},
 	{"js helper defaults it to an empty array", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = v || []\n  return v\n}\n", 0},
-	{"js helper spreads it with a bundler helper", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = __spreadValues({}, v)\n  return v\n}\n", 0},
+	{"js helper spreads it with a bundler helper by name", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = __spreadValues({}, v)\n  return v\n}\n", 2},
 	{"js helper defaults it, then lodash deep-copies it", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = v || {}\n  return _.cloneDeepWith(v, (e) => {\n    if (typeof e === \"object\") {\n      return e\n    }\n  })\n}\n", 0},
 	{"js helper defaults it to a name", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = v || defaults\n  return v\n}\n", 2},
 	{"js helper defaults it to an object with fields", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = v || { raw: true }\n  return v\n}\n", 2},
