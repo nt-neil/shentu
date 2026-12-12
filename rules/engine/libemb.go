@@ -84,9 +84,10 @@ func (a *analysis) libMoved(fi *fnInfo, of map[string]string) map[string]bool {
 	}
 	ownStmtList(fi.f.body, 0, func(s *stmt) {
 		r := trimSemi(s.toks)
-		if s.loop == "each" || s.loop == "in" {
-			// foreach ($a as $k => $v), for k in a, for (const k of a): the header
-			// without its keyword; the list is gone over, the names are assigned
+		if s.loop == "each" || s.loop == "in" || s.loop == "for" {
+			// foreach ($a as $k => $v), for k in a, for (const k of a), for (i = 0;
+			// i < p.length; i++): the header without its keyword; the list is gone
+			// over (by index too), the names are assigned
 			for k := range r {
 				if a.isParam(r, k, of) {
 					out[of[r[k].Text]] = true
@@ -185,6 +186,10 @@ func (a *analysis) assignedAt(e []Token, k int) bool {
 var iterMethod = map[string]bool{"forEach": true, "map": true, "flatMap": true, "reduce": true, "reduceRight": true, "filter": true}
 var iterFunc = map[string]bool{"array_map": true, "array_walk": true, "array_walk_recursive": true, "array_filter": true, "array_reduce": true, "map": true, "filter": true}
 
+// iterOf lists the JS calls whose result lists what they are given:
+// Object.keys(p).forEach(...), Array.from(p).map(...).
+var iterOf = map[string]string{"keys": "Object", "values": "Object", "entries": "Object", "from": "Array"}
+
 // iteratedAt reports whether the parameter at e[k] is what a loop, a
 // comprehension or a callback method goes over.
 func (a *analysis) iteratedAt(e []Token, k int) bool {
@@ -195,8 +200,14 @@ func (a *analysis) iteratedAt(e []Token, k int) bool {
 			return true
 		}
 	}
-	// p.map(...), p.forEach(...): the chain from the parameter up to the method
-	for j := k + 1; !a.php && j+2 < len(e) && (e[j].op(".") || e[j].op("?.")); j += 2 {
+	o := openAround(e, k)
+	// p.map(...), p.forEach(...): the chain from the parameter up to the method;
+	// Object.keys(p).forEach(...): from the call that lists it
+	from := k + 1
+	if !a.php && o >= 3 && e[o].op("(") && e[o-2].op(".") && iterOf[e[o-1].Text] != "" && e[o-3].Text == iterOf[e[o-1].Text] && argPos(e, o, k) == 0 {
+		from = closeOf(e, o) + 1
+	}
+	for j := from; !a.php && j+2 < len(e) && (e[j].op(".") || e[j].op("?.")); j += 2 {
 		if iterMethod[e[j+1].Text] && e[j+2].op("(") {
 			return true
 		}
@@ -204,8 +215,14 @@ func (a *analysis) iteratedAt(e []Token, k int) bool {
 			break
 		}
 	}
-	o := openAround(e, k)
-	return o >= 1 && e[o].op("(") && e[o-1].Kind == Ident && iterFunc[strings.ToLower(e[o-1].Text)] // array_map(f, $p), map(f, p)
+	if o < 1 || !e[o].op("(") || e[o-1].Kind != Ident {
+		return false
+	}
+	if iterFunc[strings.ToLower(e[o-1].Text)] {
+		return true // array_map(f, $p), map(f, p)
+	}
+	// Python: reduce(f, p), functools.reduce(f, p), itertools.chain(p, ...)
+	return a.py && (e[o-1].Text == "reduce" || o >= 3 && e[o-2].op(".") && e[o-3].Text == "itertools")
 }
 
 // libFlat returns the parameters that the body uses only to look something up:
