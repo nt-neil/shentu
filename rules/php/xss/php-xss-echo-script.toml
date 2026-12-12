@@ -10,7 +10,7 @@ sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "$_SERVER['PHP_SELF']", "
            # CakePHP 4/5 ServerRequest readers, through $this->request or $this->getRequest()
            "->request->getQuery(", "->getRequest()->getQuery(", "->request->getQueryParams(", "->getRequest()->getQueryParams(", "->request->getData(", "->getRequest()->getData(", "->request->getParsedBody(", "->getRequest()->getParsedBody(", "->request->getCookie(", "->getRequest()->getCookie(", "->request->getCookieParams(", "->getRequest()->getCookieParams(", "->request->getHeader(", "->getRequest()->getHeader(", "->request->getHeaderLine(", "->getRequest()->getHeaderLine(", "->request->getHeaders(", "->getRequest()->getHeaders(", "->request->getUploadedFile(", "->getRequest()->getUploadedFile(", "->request->getUploadedFiles(", "->getRequest()->getUploadedFiles(", "->request->getParam(", "->getRequest()->getParam(", "->request->getBody(", "->getRequest()->getBody(", "->request->input(", "->getRequest()->input("]
 sinks = ["echo", "print"]
-sanitizers = ["check_admin_referer", "check_ajax_referer", "wp_verify_nonce", "current_user_can", "esc_js", "wp_json_encode", "json_encode", "absint", "number_format", "wp_send_json", "wp_send_json_success", "wp_send_json_error"]
+sanitizers = ["check_admin_referer", "check_ajax_referer", "wp_verify_nonce", "current_user_can", "esc_js", "wp_json_encode", "json_encode", "absint", "number_format", "wp_send_json", "wp_send_json_success", "wp_send_json_error", "sanitize_key"]
 fix = "Inside <script> or an on* attribute, encode values with wp_json_encode() or json_encode() (esc_js() for a quoted string in a handler); HTML escaping is undone before the script runs."
 refs = ["CVE-2026-43878"]
 
@@ -59,6 +59,16 @@ note = "a <script> body decodes no entity: with both quotes and < encoded, the v
 code = '''
 <script>
 var tab = '<?php echo esc_attr($_GET['tab']); ?>';
+</script>
+'''
+
+[[samples]]
+kind = "safe"
+note = "sanitize_key keeps only a-z, 0-9, _ and -: no quote, backslash, < or bracket is left to close the string or call anything (its result then passes apply_filters('sanitize_key'); a site filter that puts such characters back is not read)"
+code = '''
+<?php $tab = sanitize_key($_GET['tab']); ?>
+<script>
+var tab = '<?php echo $tab; ?>';
 </script>
 '''
 
