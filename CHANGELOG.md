@@ -8,6 +8,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Fewer false positives from `php-xss-echo-script`: `sanitize_key()` is now one of its sanitizers, as
+  it already is of `php-xss-echo-html` and `php-xss-echo-attribute`. It keeps only lowercase letters,
+  digits, `_` and `-`, so no quote, backslash, `<` or bracket is left to end a string or call anything
+  in a script.
 - The Telegram bot, `shentu setup` and notifications: when a message cannot be sent, the error says
   only why (for example timed out, the proxy did not answer, the connection was refused), no longer the proxy's or the far end's address. `shentu setup` says it in your language.
 - Windows daily report: when the CISA KEV list could not be read, the report now says the missing
