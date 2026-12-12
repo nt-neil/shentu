@@ -23,7 +23,7 @@ import (
 var packageVulns = Tool{
 	Name: "package_vulns",
 	Description: "Checks installed OS packages against the OSV vulnerability database (online, api.osv.dev) and marks vulnerabilities that CISA lists as actively exploited (KEV); fix those first. Without arguments returns affected packages, vulnerability IDs and the exploited ones; with package set, returns the summary, severity and fixed version of that package's vulnerabilities. " +
-		"affected_packages is the number of package names affected: a package at several versions counts once; each version is its own entry, and total_vulns counts each version separately. An entry with via is a source package looked up at the version the installed packages via names were built from (Rocky Linux, SUSE), or that Debian signed packages via names were signed from (their Built-Using): upgrade those packages. " +
+		"affected_packages is the number of package names affected: a package at several versions counts once; each version is its own entry. total_vulns counts each advisory once per source build: one found for several packages built from one source rpm (glibc-common, glibc-devel) is one, while each version of a package (two kernels) counts separately. An entry with via is a source package looked up at the version the installed packages via names were built from (Rocky Linux, SUSE), or that Debian signed packages via names were signed from (their Built-Using): upgrade those packages. " +
 		"Without package set, fix_available counts the vulnerabilities a fix is known to be out for; fix_unconfirmed the rest, not known either way (unconfirmed is not \"no fix\"; fix_note says how each is told). " +
 		"partial says what could not be checked (an advisory feed or topic that failed): those packages may have fixes pending. ecosystems_not_queried lists ecosystems the host may have that OSV does not carry; ecosystems lists every one queried when there are several (SUSE). kev_unchecked counts vulnerabilities not checked against KEV (lookups failed, or over 300 for one package): exploited ones among them are not marked. " +
 		"packages_not_checked lists packages the package manager knows but that were not checked, with their state: half-installed or a state not read (no version known to be on the disk), then config-files (only their configuration left); the first 20, packages_not_checked_more counts the rest. Packages not fully installed (unpacked, half-configured...) are checked at the version recorded, and named in partial.",
@@ -103,7 +103,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	var signedUnread []string
 	var signedVia map[pkg]string
 	if feed.Kind == "osv" && slices.ContainsFunc(feed.Ecosystems, func(e string) bool { return strings.HasPrefix(e, "Debian:") }) {
-		items, signedVia, signedUnread = debianSigned(items, set.BuiltUsingUnread)
+		items, signedVia, signedUnread = debianSigned(items)
 	}
 	pkgs, installedN, srcQ, srcUnsure := pkgsOf(items, feed.Kind == "osv" && bySourceRPM(feed.Ecosystems))
 	maps.Copy(srcQ, signedVia) // looked up for signed packages only: their own entries
@@ -298,6 +298,52 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			}
 		}
 	}
+	// An advisory found for two packages of one source build (rpm's
+	// glibc-common and glibc-devel, both of glibc-2.34-60.el9) is one
+	// vulnerability: counted once in total_vulns and fix_available, still
+	// listed in each package's entry. Two kernels are two builds, two.
+	build := map[pkg]string{} // an installed package -> its source rpm build
+	installs := map[string]int{}
+	for _, p := range items {
+		installs[p.Name+"\t"+p.Arch]++
+	}
+	for _, p := range items {
+		if p.SrcRPMVR == "" {
+			continue
+		}
+		n := p.SrcRPM
+		if n == "" {
+			n = p.Name
+		}
+		if installs[p.Name+"\t"+p.Arch] == 1 {
+			build[pkg{sourceOf(p), p.Version}] = "srpm\x00" + n + "\x00" + p.SrcRPMVR
+			continue
+		}
+		// rpm's source query is read by name and architecture: for a name
+		// installed more than once there (kernels) it tells one version-release
+		// for all, so the package's own version stands in for its build's. The
+		// source name is still right. kernel-core and kernel-modules of one
+		// kernel share their version and so their build. A subpackage whose
+		// version differs from its source rpm's (perl's modules) only ever
+		// splits a build here, counting more, never less.
+		build[pkg{sourceOf(p), p.Version}] = "srpmv\x00" + n + "\x00" + p.Version
+	}
+	firstIDs := make([][]string, len(found)) // each entry's IDs not counted for its build already
+	counted := map[string]bool{}
+	for i, a := range found {
+		b, ok := build[pkg{a.Package, a.Version}]
+		if !ok { // no source rpm read (or not rpm): the entry is its own build
+			b = "pkg\x00" + a.Package + "\x00" + a.Version
+		}
+		for _, id := range a.IDs {
+			if counted[b+"\x00"+id] {
+				total--
+				continue
+			}
+			counted[b+"\x00"+id] = true
+			firstIDs[i] = append(firstIDs[i], id)
+		}
+	}
 	out := map[string]any{"ecosystem": eco, "packages_checked": installedN, "affected_packages": packageNames(found, nil), "total_vulns": total}
 	if len(srcUnsure) > 0 {
 		listed, more := srcUnsure, ""
@@ -414,8 +460,8 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	// Of them, those a fix is known to be out for, told without reading each
 	// advisory (I-8): the rest are not known either way, never "no fix".
 	fixed := 0
-	for _, a := range found {
-		fixed += fixKnownCount(a.IDs, advisories)
+	for _, ids := range firstIDs { // once per build, as total_vulns
+		fixed += fixKnownCount(ids, advisories)
 	}
 	upFixed := map[srcCVE]bool{}
 	for _, h := range up {
@@ -790,10 +836,14 @@ func loadKEV(ctx context.Context, hc *http.Client) (map[string]kevEntry, error) 
 	}
 	m := make(map[string]kevEntry, len(feed.Vulnerabilities))
 	for _, v := range feed.Vulnerabilities {
-		m[v.CVE] = v.kevEntry
+		m[kevKey(v.CVE)] = v.kevEntry
 	}
 	return m, nil
 }
+
+// kevKey is a CVE ID as loadKEV's map has it: upper case, no spaces around.
+// CISA writes them so; a list that one day did not would otherwise miss.
+func kevKey(id string) string { return strings.ToUpper(strings.TrimSpace(id)) }
 
 var cveRe = regexp.MustCompile(`CVE-\d{4}-\d{4,}`)
 
@@ -961,18 +1011,26 @@ var builtUsingRe = regexp.MustCompile(`^([a-z0-9][a-z0-9.+-]+) \(= ([0-9][A-Za-z
 // Built-Using was read and is empty has no other source built in
 // (shim-signed-common): looked up by its own source, as any package.
 // unread names the signed packages not looked up, and why: a kernel image
-// whose version is not of linux's form, a Built-Using not read (buUnread,
-// why; or no line for it), or not one source and version.
-func debianSigned(items []hostenv.Package, buUnread string) (out []hostenv.Package, via map[pkg]string, unread []string) {
+// whose version is not of linux's form, a Built-Using not read (with the
+// package's own why), or not one source and version; each name and
+// version once (a package of several architectures).
+func debianSigned(items []hostenv.Package) (out []hostenv.Package, via map[pkg]string, unread []string) {
 	out = make([]hostenv.Package, len(items))
 	copy(out, items)
 	fromBU := map[int]bool{}
+	said := map[pkg]bool{} // S-483-1: a package of several architectures said once
+	say := func(p hostenv.Package, s string) {
+		if k := (pkg{p.Name, p.Version}); !said[k] {
+			said[k] = true
+			unread = append(unread, s)
+		}
+	}
 	for i, p := range out {
 		switch {
 		case strings.HasPrefix(p.Source, "linux-signed-") && debianKernelVersion.MatchString(p.Version):
 			out[i].Source = "linux"
 		case strings.HasPrefix(p.Source, "linux-signed-"):
-			unread = append(unread, p.Name+" "+p.Version+" (source "+p.Source+")")
+			say(p, p.Name+" "+p.Version+" (source "+p.Source+")")
 		case hostenv.SignedSource(sourceOf(p)): // its own name when the source is (grub-efi-amd64-signed)
 			src := sourceOf(p)
 			m := builtUsingRe.FindStringSubmatch(p.BuiltUsing)
@@ -981,14 +1039,14 @@ func debianSigned(items []hostenv.Package, buUnread string) (out []hostenv.Packa
 				out[i].Source, out[i].Version = m[1], m[2]
 				fromBU[i] = true
 			case p.BuiltUsing != "":
-				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using %q is not one source and version)", p.Name, p.Version, src, p.BuiltUsing))
+				say(p, fmt.Sprintf("%s %s (source %s; Built-Using %q is not one source and version)", p.Name, p.Version, src, p.BuiltUsing))
 			case p.BuiltUsingRead:
 				// none: no other source built in (shim-signed-common, its
 				// scripts): looked up by its own source, as any package
-			case buUnread != "":
-				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using not read: %s)", p.Name, p.Version, src, buUnread))
-			default:
-				unread = append(unread, fmt.Sprintf("%s %s (source %s; Built-Using not read: dpkg gave no line for it)", p.Name, p.Version, src))
+			case p.BuiltUsingWhy != "": // its own (N-483-1): its query's failure, no line, lines that differ
+				say(p, fmt.Sprintf("%s %s (source %s; Built-Using not read: %s)", p.Name, p.Version, src, p.BuiltUsingWhy))
+			default: // nothing said why (facts collected before it was)
+				say(p, fmt.Sprintf("%s %s (source %s; Built-Using not read)", p.Name, p.Version, src))
 			}
 		}
 	}

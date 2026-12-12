@@ -107,14 +107,14 @@ func msrcVulns(ctx context.Context, hc *http.Client, cacheDir string, src hosten
 		if r == 0 {
 			r = 5
 		}
-		if _, ok := kev[m.CVE]; ok {
+		if _, ok := kev[kevKey(m.CVE)]; ok {
 			r = 0
 		}
 		return r
 	}
 	sort.SliceStable(res.Missing, func(i, j int) bool { return rank(res.Missing[i]) < rank(res.Missing[j]) })
 	for _, m := range res.Missing {
-		if e, ok := kev[m.CVE]; ok {
+		if e, ok := kev[kevKey(m.CVE)]; ok {
 			exploited = append(exploited, Exploit{Package: product, Version: res.HostBuild, ID: m.CVE, CVE: m.CVE, Name: e.Name, Added: e.Added,
 				Ransomware: e.Ransomware == "Known"})
 		}

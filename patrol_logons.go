@@ -175,7 +175,10 @@ func dailyBruteforceCooling(summary string) string {
 	return strings.Join(slices.Compact(src), ",")
 }
 
-// maxSourceMarks caps the 24-hour alert's per-source keys in alerted.
+// maxSourceMarks caps the 24-hour alert's per-source keys in alerted. The
+// cap's trade-off (S-456-2): with more than this many sources within the
+// cooldown, the oldest marks are dropped, and a source whose mark was
+// dropped is pushed again if it comes back within the cooldown.
 const maxSourceMarks = 4096
 
 // pruneSourceMarks drops the 24-hour alert's per-source keys (Key#source)

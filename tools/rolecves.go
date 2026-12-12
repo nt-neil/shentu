@@ -132,7 +132,7 @@ func roleCVEsOf(ws hostenv.WinSource, missing, cannotTell []msrc.Missing, kev ma
 				continue
 			}
 			h := roleHit(r, ws, res.Fix, svc, detail+"; .NET Framework "+ver+" ("+res.Product+")")
-			if e, ok := catalog[r.CVE]; ok {
+			if e, ok := catalog[kevKey(r.CVE)]; ok {
 				h.Exploited, h.Ransomware = true, e.Ransomware == "Known"
 				h.Text = "f_role_cve_kev"
 			}

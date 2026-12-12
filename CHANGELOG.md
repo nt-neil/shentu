@@ -8,6 +8,17 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Windows daily report: when the CISA KEV list could not be read, the report now says the missing
+  fixes (the .NET Framework's included) were not checked against it, as on Linux. Before, the line was left out on Windows and an
+  exploited fix could read only as "exploit code is public".
+- `package_vulns` on rpm hosts (AlmaLinux, RHEL, Rocky Linux, Amazon Linux): an advisory found for
+  several packages built from one source rpm (`glibc-common` and `glibc-devel`) counts once in
+  `total_vulns` and `fix_available`; each package's entry still lists it. Before, it counted once per
+  package, so these numbers may be smaller after upgrading: the counting changed, not the host. Two
+  installed versions of a package (two kernels) still count separately; the subpackages of one kernel
+  (`kernel-core`, `kernel-modules`) count once.
+- Debian: when dpkg gives a signed package's `Built-Using` once per architecture (multiarch) and the
+  lines differ, the package is named in `partial` with why. Before, the last line was taken.
 - `package_vulns`: a package installed at two versions (two kernels) is two entries, each with the
   advisories found for its own version. Before, they were one entry named with the first version, and
   an advisory found for both versions was counted once. `actively_exploited` in each entry counts the
@@ -1003,6 +1014,14 @@ Chinese for the zh-TW pages; keep the two in step.
 - Windows: RDP that reaches the host through an RDP gateway or a reverse proxy on the same host can
   log its failed logons with a loopback address. Those are counted in the report, not alerted per
   source: the real address is not in the event.
+- PHP (WordPress): a value stored from the request under a literal key, in an option, a transient or a
+  user, post, term or comment meta (`update_option('k', $_POST['k'])`), is input again where the same key
+  is read (`get_option('k')`), in any file of the project; such a finding names the writes it comes from.
+  A write stores no input for a rule when the value passed one of the rule's sanitizers, a cast or a
+  numeric call, or a character whitelist (`preg_replace('/[^#0-9A-F]/', '', ...)`) that keeps out the
+  characters the rule's sink needs. A whitelist does not count where the file reading the value can
+  decode the characters kept into others (`hex2bin`, `html_entity_decode` and the like). A key made at
+  run time, a custom table or an SQL column does not pair.
 
 ## v0.5.9 — 2026-11-30
 
