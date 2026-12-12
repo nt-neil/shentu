@@ -22,9 +22,9 @@ import "strings"
 // The whole body must have this shape, every name it relies on resolved in
 // the file by what it holds, not by its name (fileConst, defProp); anything
 // else and nothing is returned (fail closed: libMoved counts the loops).
-func (a *analysis) libCopied(fi *fnInfo, of map[string]string) (copied map[string]bool, into string) {
+func (a *analysis) libCopied(fi *fnInfo, of map[string]string) map[string]bool {
 	if a.php || a.py || a.sc == nil {
-		return nil, ""
+		return nil
 	}
 	out, target := map[string]bool{}, ""
 	// keep reports whether s is a loop that copies a parameter into target
@@ -43,13 +43,13 @@ func (a *analysis) libCopied(fi *fnInfo, of map[string]string) (copied map[strin
 		t := trimSemi(s.toks)
 		switch {
 		case len(s.funcs) > 0:
-			return nil, ""
+			return nil
 		case s.kind == sLoop && keep(s):
 		case s.kind == sIf && len(s.els) == 0 && len(t) == 1 && t[0].Kind == Ident && of[t[0].Text] == "" && len(s.body) > 0:
 			// if (__getOwnPropSymbols) for (...): a guard on a name of the file
 			for _, b := range s.body {
 				if b.kind != sLoop || len(b.funcs) > 0 || !keep(b) {
-					return nil, ""
+					return nil
 				}
 			}
 		case s.kind == sSimple && len(t) == 5 && (t[0].word("var") || t[0].word("let") || t[0].word("const")) &&
@@ -58,16 +58,16 @@ func (a *analysis) libCopied(fi *fnInfo, of map[string]string) (copied map[strin
 		case s.kind == sSimple && len(t) == 2 && t[0].word("return") && t[1].Kind == Ident:
 			rets++
 			if target == "" || t[1].Text != target {
-				return nil, ""
+				return nil
 			}
 		default:
-			return nil, ""
+			return nil
 		}
 	}
 	if rets != 1 || len(out) == 0 || of[target] == "" && !local[target] || out[of[target]] {
-		return nil, ""
+		return nil
 	}
-	return out, target
+	return out
 }
 
 // keyCopy reports the parameter p that loop s goes over and the name o it
@@ -158,23 +158,6 @@ func (a *analysis) copyInto(name, p, k string, o *string) bool {
 	}
 	*o = name
 	return true
-}
-
-// copyCall reports whether f is the one function of the file of that name, and
-// f(o, p) copies p key by key into o and returns o (libCopied): f({}, p) is a
-// copy of p.
-func (a *analysis) copyCall(f string) bool {
-	if a.sc == nil {
-		return false
-	}
-	infos := a.sc.funcs[f]
-	if len(infos) != 1 || len(infos[0].params) != 2 || infos[0].params[0] == "" || infos[0].params[1] == "" {
-		return false
-	}
-	fi := infos[0]
-	of := map[string]string{fi.params[0]: fi.params[0], fi.params[1]: fi.params[1]}
-	copied, into := a.libCopied(fi, of)
-	return copied[fi.params[1]] && into == fi.params[0] && len(copied) == 1
 }
 
 // keysOf lists the calls whose result lists an object's own keys.
