@@ -336,7 +336,13 @@ func uncheckedVulns(what string, r map[string]any, err error, zh bool) string {
 		if n, _ := r["total_vulns"].(int); n > 0 {
 			key = "vuln_eol_some"
 		}
+		if e.Extended != "" { // RHEL 7: past maintenance, ELS's advisories asked too
+			key = "vuln_eol_ext"
+		}
 		lines = append(lines, fmt.Sprintf(dt(zh, key), e.Release, e.Ended, e.Source))
+	}
+	if ids, _ := r["fix_only_extended_support"].([]string); len(ids) > 0 {
+		lines = append(lines, fmt.Sprintf(dt(zh, "vuln_els"), len(ids)))
 	}
 	if p, ok := r["partial"]; ok {
 		// The images' lines are each their own, never cut away behind the
