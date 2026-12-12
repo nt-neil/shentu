@@ -90,6 +90,7 @@ func TestLibraryHelperEmbeds(t *testing.T) {
 		{"js helper appends each element", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  let s = 'return ['\n  for (const c of v) { s += c + ',' }\n  return s\n}\n", 2},
 		{"js helper calls a method on the argument", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  return 'return ' + v.trim()\n}\n", 0},
 	}
+	other = append(other, libIterRows...)
 	for _, c := range other {
 		fs, _ := lib.Scan(c.lang, "f", []byte(c.src))
 		got := 0
@@ -115,6 +116,22 @@ func TestLibraryHelperEmbeds(t *testing.T) {
 			t.Errorf("%s: reported line %d, want %d (%+v)", c.name, got, c.want, fs)
 		}
 	}
+}
+
+// libIterRows: a helper going over its parameter by a chained call (Object.keys,
+// Array.from), by index, or with reduce / itertools: the caller's string stays
+// built in (library mode only; TestLibraryIterUsualMode keeps the usual mode).
+var libIterRows = []struct {
+	name, lang, src string
+	want            int
+}{
+	{"js helper appends its keys", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  let s = 'return ['\n  Object.keys(v).forEach((c) => { s += c + ',' })\n  return s\n}\n", 2},
+	{"js helper maps over a copy", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  const parts = Array.from(v).map((c) => c + ',')\n  return 'return [' + parts + ']'\n}\n", 2},
+	{"js helper appends by index", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  let s = 'return ['\n  for (let i = 0; i < v.length; i++) { s += v[i] + ',' }\n  return s\n}\n", 2},
+	{"php helper appends by index", "php", "<?php\nclass Q {\n  public function find($id) { return $this->db->query($this->buildWhere($id)); }\n  private function buildWhere($ids) { $s = 'SELECT * FROM t WHERE 1'; for ($i = 0; isset($ids[$i]); $i++) { $s .= ' OR id = ' . $ids[$i]; } return $s; }\n}\n", 3},
+	{"python helper reduces it", "python", "import functools\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kinds):\n    return functools.reduce(lambda s, k: s + ' OR k = ' + k, kinds, 'SELECT * FROM t WHERE 1')\n", 4},
+	{"python helper reduces it (imported)", "python", "from functools import reduce\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kinds):\n    return reduce(lambda s, k: s + ' OR k = ' + k, kinds, 'SELECT * FROM t WHERE 1')\n", 4},
+	{"python helper chains it", "python", "import itertools\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kinds):\n    return 'SELECT * FROM t WHERE k IN (' + ', '.join(itertools.chain(['0'], kinds)) + ')'\n", 4},
 }
 
 // A project scanned in library mode and in the usual mode (either order) gives
@@ -168,5 +185,21 @@ func TestLibraryModeKeepsProjectModes(t *testing.T) {
 	e2.Library = true
 	if want := scan(e2, e2.NewProject(paths, read, ProjectOptions{})); lib != want {
 		t.Errorf("library mode after the usual mode on the same project:\n%s\nwant:\n%s", lib, want)
+	}
+}
+
+// The usual mode reports libIterRows as before library mode counted them.
+func TestLibraryIterUsualMode(t *testing.T) {
+	e := engineForTest(t)
+	want := map[string]int{}
+	for _, c := range libIterRows {
+		fs, _ := e.Scan(c.lang, "f", []byte(c.src))
+		got := 0
+		if len(fs) > 0 {
+			got = fs[0].Line
+		}
+		if got != want[c.name] {
+			t.Errorf("%s: usual mode reported line %d, want %d (%+v)", c.name, got, want[c.name], fs)
+		}
 	}
 }
