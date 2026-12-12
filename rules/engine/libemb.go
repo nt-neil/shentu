@@ -98,6 +98,9 @@ func (a *analysis) libMoved(fi *fnInfo, of map[string]string) map[string]bool {
 		if len(r) == 3 && r[1].op("=") && of[r[0].Text] != "" && of[r[0].Text] == of[r[2].Text] {
 			return // $x = $p: x is p (of)
 		}
+		if a.copiedTo(r, of) {
+			return // p = p || {}: p is still p
+		}
 		for k := range r {
 			if a.isParam(r, k, of) && (a.assignedAt(r, k) || a.iteratedAt(r, k)) {
 				out[of[r[k].Text]] = true
@@ -105,6 +108,21 @@ func (a *analysis) libMoved(fi *fnInfo, of map[string]string) map[string]bool {
 		}
 	})
 	return out
+}
+
+// copiedTo reports whether r (JS) reassigns a parameter (or a name that is it)
+// to what it already holds: p = p || {}, p = p || [] (p, or an empty object or
+// array). Anything more (a default with fields or from a name, another name)
+// is not (fail closed).
+func (a *analysis) copiedTo(r []Token, of map[string]string) bool {
+	if len(r) < 6 || !r[1].op("=") || of[r[0].Text] == "" || a.php || a.py {
+		return false
+	}
+	t, v := r[2:], ""
+	if len(t) == 4 && t[0].Kind == Ident && t[1].op("||") && (t[2].op("{") && t[3].op("}") || t[2].op("[") && t[3].op("]")) {
+		v = t[0].Text // p || {}, p || []
+	}
+	return v != "" && of[v] == of[r[0].Text]
 }
 
 // assignOp reports whether x assigns (=, .=, +=, ??=, :=, ...), not compares.
@@ -250,6 +268,9 @@ func (a *analysis) libFlat(fi *fnInfo, of map[string]string) (flat, nested map[s
 		}
 		if r := trimSemi(t); len(r) == 3 && r[1].op("=") && of[r[0].Text] != "" && of[r[0].Text] == of[r[2].Text] {
 			return // $x = $p: x is p (of)
+		}
+		if a.copiedTo(trimSemi(t), of) {
+			return // p = p || {}
 		}
 		a.flatScan(t, of, flat)
 	})
