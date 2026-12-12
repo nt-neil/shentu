@@ -187,13 +187,17 @@ func legacyListeningPorts(src hostenv.Source) []Port {
 	return ports
 }
 
+// noListenerFixture: recorded under a plain `docker run` (default bridge, no
+// embedded DNS on 127.0.0.11), so the host truly listened on nothing.
+var noListenerFixture = map[string]bool{"ubi7-root": true}
+
 func TestLegacyListeners(t *testing.T) {
 	for name, rp := range fixtures(t) {
 		src := commOverlay{rp}
 		withHost(t, src)
 		got, _ := ListeningPorts()
 		want := legacyListeningPorts(src)
-		if len(want) == 0 {
+		if len(want) == 0 && !noListenerFixture[name] {
 			t.Fatalf("%s: legacy found no ports", name)
 		}
 		if !reflect.DeepEqual(got, want) {
@@ -296,7 +300,7 @@ func legacyProcesses(src hostenv.Source, all bool) []Proc {
 
 // containerFixture: recorded in a container (the oldlinux workflow), which
 // runs a few processes only; the comparison still holds for them.
-var containerFixture = map[string]bool{"debian11-root": true, "ubuntu2004-root": true, "rocky8-root": true, "alma8-root": true, "ubi9-root": true, "ubi8-root": true,
+var containerFixture = map[string]bool{"debian11-root": true, "ubuntu2004-root": true, "rocky8-root": true, "alma8-root": true, "ubi9-root": true, "ubi8-root": true, "ubi7-root": true,
 	"debian12-kernel-root": true, "debian13-kernel-root": true, "debian12-signed-root": true, "debian13-signed-root": true}
 
 func TestLegacyProcesses(t *testing.T) {
