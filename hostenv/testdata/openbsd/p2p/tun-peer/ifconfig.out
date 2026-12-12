@@ -1,0 +1,5 @@
+tun0: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1500
+	index 6 priority 0 llprio 3
+	groups: tun egress
+	status: down
+	inet 10.8.0.2 --> 10.8.0.1 netmask 0xff000000
