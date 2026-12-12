@@ -8,6 +8,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Fewer false positives from `php-xss-echo-script`: `sanitize_key()` is now one of its sanitizers, as
+  it already is of `php-xss-echo-html` and `php-xss-echo-attribute`. It keeps only lowercase letters,
+  digits, `_` and `-`, so no quote, backslash, `<` or bracket is left to end a string or call anything
+  in a script.
 - Debian: when dpkg gives a signed package's `Built-Using` once per architecture (multiarch) and the
   lines differ, the package is named in `partial` with why. Before, the last line was taken.
 - `package_vulns`: a package installed at two versions (two kernels) is two entries, each with the
