@@ -11,3 +11,7 @@
 # recorded with Debian's signed boot packages; no secret.
 903a4ca80f0baf0c1724d0ab258dbe5991fa4863:hostenv/testdata/linux/debian12-signed-root/manifest.json:generic-api-key:1505
 903a4ca80f0baf0c1724d0ab258dbe5991fa4863:hostenv/testdata/linux/debian13-signed-root/manifest.json:generic-api-key:1447
+# The same two without a commit: gitleaks protect --staged (a merge that
+# brings these fixtures in) fingerprints by file, rule and line only.
+hostenv/testdata/linux/debian12-signed-root/manifest.json:generic-api-key:1505
+hostenv/testdata/linux/debian13-signed-root/manifest.json:generic-api-key:1447
