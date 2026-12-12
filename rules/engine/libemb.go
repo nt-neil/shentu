@@ -17,9 +17,10 @@ import (
 // still carry the input, but not as text embedded in a string.
 
 // libComposed returns the parameters of fi that a return builds into a string,
-// those the function uses only to look something up, and those a function
-// declared in it names (libFlat).
-func (a *analysis) libComposed(fi *fnInfo) (composed, flat, nested map[string]bool) {
+// those the function uses only to look something up, those a function
+// declared in it names (libFlat), and those it assigns to or iterates over
+// (libMoved: counted as built into the string too).
+func (a *analysis) libComposed(fi *fnInfo) (composed, flat, nested, moved map[string]bool) {
 	of := map[string]string{} // a parameter, or a local set to one as it is: the parameter
 	for _, p := range fi.params {
 		if p != "" {
@@ -57,7 +58,154 @@ func (a *analysis) libComposed(fi *fnInfo) (composed, flat, nested map[string]bo
 		c.in(e, 0)
 	}
 	flat, nested = a.libFlat(fi, of)
-	return c.out, flat, nested
+	moved = a.libMoved(fi, of)
+	for _, p := range fi.params {
+		if moved[p] {
+			c.out[p] = true
+			flat[p] = false
+		}
+	}
+	return c.out, flat, nested, moved
+}
+
+// libMoved returns the parameters the body assigns to or iterates over: on the
+// left of an assignment (=, .=, +=, ++, an element of it, list() or [...] or a
+// tuple), a loop variable or the name after as, after & (a reference, or a
+// parameter declared by reference), an argument a PHP built-in writes to; or
+// what foreach, for ... in/of, a comprehension or a callback method (map,
+// forEach, array_map, ...) goes over. What they hold at the return is not
+// followed, so they count as built into it (fail closed).
+func (a *analysis) libMoved(fi *fnInfo, of map[string]string) map[string]bool {
+	out := map[string]bool{}
+	for k, x := range fi.f.params {
+		if a.php && x.op("&") && k+1 < len(fi.f.params) && of[fi.f.params[k+1].Text] != "" {
+			out[of[fi.f.params[k+1].Text]] = true // function f(&$p)
+		}
+	}
+	ownStmtList(fi.f.body, 0, func(s *stmt) {
+		r := trimSemi(s.toks)
+		if s.loop == "each" || s.loop == "in" {
+			// foreach ($a as $k => $v), for k in a, for (const k of a): the header
+			// without its keyword; the list is gone over, the names are assigned
+			for k := range r {
+				if a.isParam(r, k, of) {
+					out[of[r[k].Text]] = true
+				}
+			}
+			return
+		}
+		if len(r) == 3 && r[1].op("=") && of[r[0].Text] != "" && of[r[0].Text] == of[r[2].Text] {
+			return // $x = $p: x is p (of)
+		}
+		for k := range r {
+			if a.isParam(r, k, of) && (a.assignedAt(r, k) || a.iteratedAt(r, k)) {
+				out[of[r[k].Text]] = true
+			}
+		}
+	})
+	return out
+}
+
+// assignOp reports whether x assigns (=, .=, +=, ??=, :=, ...), not compares.
+func assignOp(x Token) bool {
+	if x.Kind != Op || !strings.HasSuffix(x.Text, "=") {
+		return false
+	}
+	switch x.Text {
+	case "==", "===", "!=", "!==", "<=", ">=", "<>":
+		return false
+	}
+	return true
+}
+
+// byRefArg lists PHP built-ins that write to an argument (0-based position).
+var byRefArg = map[string]int{
+	"preg_match": 2, "preg_match_all": 2, "parse_str": 1, "mb_parse_str": 1, "settype": 0,
+	"array_push": 0, "array_unshift": 0, "array_splice": 0, "array_shift": 0, "array_pop": 0, "array_walk": 0,
+	"sort": 0, "rsort": 0, "usort": 0, "uasort": 0, "uksort": 0, "ksort": 0, "krsort": 0, "asort": 0, "arsort": 0, "shuffle": 0,
+}
+
+// assignedAt reports whether the parameter at e[k] (or an element of it) is
+// assigned to there.
+func (a *analysis) assignedAt(e []Token, k int) bool {
+	if k > 0 && (e[k-1].op("++") || e[k-1].op("--")) {
+		return true
+	}
+	if a.php && k > 0 && e[k-1].op("&") && (k < 2 || !(e[k-2].Kind == Var || e[k-2].Kind == Ident || e[k-2].Kind == Num || e[k-2].Kind == Str || isClose(e[k-2]))) {
+		return true // &$p: a reference to it
+	}
+	end, ok := a.operandEnd(e, k)
+	if !ok {
+		end = k + 1
+	}
+	o := openAround(e, k)
+	if end < len(e) && (e[end].op("++") || e[end].op("--")) {
+		return true
+	}
+	if end < len(e) && assignOp(e[end]) {
+		// f(p=1) in Python names a keyword argument
+		return a.php || !(o >= 0 && e[o].op("(") && (e[k-1].op("(") || e[k-1].op(",")) && e[end].op("="))
+	}
+	// list($a, $p) = ..., [$a, $p] = ..., ({a, p} = ...), a, p = ...
+	j := end
+	for j < len(e) && (e[j].op(",") || e[j].Kind == Var || e[j].Kind == Ident && !e[j].word("in") && !e[j].word("of") && !e[j].word("as")) {
+		j++
+	}
+	if o < 0 && j > end && j < len(e) && assignOp(e[j]) {
+		return true // a, p = ... (Python, at the top)
+	}
+	if o >= 0 && (e[o].op("[") && (o == 0 || !(e[o-1].Kind == Var || e[o-1].Kind == Ident && !listWord(e[o-1]) || isClose(e[o-1]))) ||
+		e[o].op("(") && o > 0 && e[o-1].word("list") || e[o].op("{") || e[o].op("(") && !a.php) {
+		if c := closeOf(e, o); c+1 < len(e) && assignOp(e[c+1]) {
+			return true
+		}
+	}
+	// a loop variable, or the name after as: foreach ($a as $k => &$p), for a, p in ..., for (const p of ...), with ... as p
+	for j := k - 1; j >= 0; j-- {
+		x := e[j]
+		switch {
+		case x.word("as") || x.word("for"):
+			return true
+		case x.word("const") || x.word("let") || x.word("var"):
+			return j >= 2 && e[j-1].op("(") && e[j-2].word("for")
+		case x.op(",") || x.op("=>") || x.op("&") || x.op("[") || x.op("(") || x.op("{") || x.Kind == Var || x.Kind == Ident && !x.word("in") && !x.word("of"):
+			continue
+		}
+		break
+	}
+	if a.php && o >= 1 && e[o].op("(") && e[o-1].Kind == Ident {
+		if n, ok := byRefArg[strings.ToLower(e[o-1].Text)]; ok && argPos(e, o, k) == n {
+			return true
+		}
+	}
+	return false
+}
+
+// iterMethod lists the methods and functions that go over a list they are given.
+var iterMethod = map[string]bool{"forEach": true, "map": true, "flatMap": true, "reduce": true, "reduceRight": true, "filter": true}
+var iterFunc = map[string]bool{"array_map": true, "array_walk": true, "array_walk_recursive": true, "array_filter": true, "array_reduce": true, "map": true, "filter": true}
+
+// iteratedAt reports whether the parameter at e[k] is what a loop, a
+// comprehension or a callback method goes over.
+func (a *analysis) iteratedAt(e []Token, k int) bool {
+	// a comprehension or generator (Python): [... for x in p], (... for x in p)
+	// (loop headers are their statements': libMoved)
+	for j := k - 1; j >= 1 && !a.php; j-- {
+		if e[j].word("in") && slices.ContainsFunc(e[:j], func(x Token) bool { return x.word("for") }) {
+			return true
+		}
+	}
+	// p.map(...), p.forEach(...): the chain from the parameter up to the method
+	for j := k + 1; !a.php && j+2 < len(e) && (e[j].op(".") || e[j].op("?.")); j += 2 {
+		if iterMethod[e[j+1].Text] && e[j+2].op("(") {
+			return true
+		}
+		if e[j+1].Kind != Ident {
+			break
+		}
+	}
+	o := openAround(e, k)
+	return o >= 1 && e[o].op("(") && e[o-1].Kind == Ident && iterFunc[strings.ToLower(e[o-1].Text)] // array_map(f, $p), map(f, p)
 }
 
 // libFlat returns the parameters that the body uses only to look something up:
@@ -367,19 +515,24 @@ func (c *composer) forwarded(e []Token, k, end int) bool {
 // ownStmts calls f on each statement of the body, its nested blocks included,
 // but not the bodies of the functions it declares.
 func ownStmts(ss []*stmt, depth int, f func([]Token)) {
+	ownStmtList(ss, depth, func(s *stmt) { f(s.toks) })
+}
+
+// ownStmtList is ownStmts with the statement itself.
+func ownStmtList(ss []*stmt, depth int, f func(*stmt)) {
 	if depth > maxNest {
 		return
 	}
 	for _, s := range ss {
-		f(s.toks)
-		ownStmts(s.body, depth+1, f)
-		ownStmts(s.els, depth+1, f)
-		ownStmts(s.orelse, depth+1, f)
+		f(s)
+		ownStmtList(s.body, depth+1, f)
+		ownStmtList(s.els, depth+1, f)
+		ownStmtList(s.orelse, depth+1, f)
 		for _, h := range s.handlers {
-			ownStmts(h, depth+1, f)
+			ownStmtList(h, depth+1, f)
 		}
 		for _, c := range s.cases {
-			ownStmts(c, depth+1, f)
+			ownStmtList(c, depth+1, f)
 		}
 	}
 }

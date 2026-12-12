@@ -54,6 +54,12 @@ func TestLibraryHelperEmbeds(t *testing.T) {
 		{"caller builds, helper returns it from a closure", B + "  private function h($s) { $f = function() use ($s) { return $s; }; return $f(); }\n}\n", 3},
 		{"caller builds, helper returns it from an arrow function", B + "  private function h($s) { return (fn() => $s)(); }\n}\n", 3},
 		{"caller builds, helper looks it up", B + "  private function h($s) { return $this->map[$s]; }\n}\n", 0},
+		// A parameter the helper assigns to or iterates over is built into the result as far as the summary knows (N-480-4, fail closed).
+		{"helper reassigns the parameter with itself", P + "  private function buildWhere($id) { $id = sprintf('SELECT * FROM t WHERE id = %s', $id); return $id; }\n}\n", 3},
+		{"helper appends to the parameter", P + "  private function buildWhere($id) { $id .= ' LIMIT 1'; return $id; }\n}\n", 3},
+		{"helper appends each element", P + "  private function buildWhere($ids) { $b = 'SELECT * FROM t WHERE 1'; foreach ($ids as $v) { $b .= ' OR id = ' . $v; } return $b; }\n}\n", 3},
+		{"helper appends each key", P + "  private function buildWhere($ids) { $b = 'SELECT * FROM t WHERE 1'; foreach ($ids as $k => $v) { $b .= ' OR ' . $k; } return $b; }\n}\n", 3},
+		{"helper destructures into the parameter", P + "  private function buildWhere($id) { list($a, $id) = [1, 'SELECT * FROM t WHERE id = ' . $id]; return $id; }\n}\n", 3},
 	}
 	other := []struct {
 		name, lang, src string
@@ -77,6 +83,11 @@ func TestLibraryHelperEmbeds(t *testing.T) {
 		{"python caller builds, helper substitutes by name", "python", "import re\n\ndef find(kind):\n    cursor.execute(h('SELECT * FROM t WHERE k = ' + kind))\n\ndef h(s):\n    return re.sub(r'\\s+', ' ', string=s)\n", 4},
 		{"python caller builds, helper returns it from a nested def", "python", "def find(kind):\n    cursor.execute(h('SELECT * FROM t WHERE k = ' + kind))\n\ndef h(s):\n    def inner():\n        return s\n    return inner()\n", 2},
 		{"js caller builds, helper returns it from a nested function", "js", "function template(v) {\n  return Function('obj', h('return ' + v))\n}\nfunction h(s) {\n  function inner() { return s }\n  return inner()\n}\n", 2},
+		{"python helper appends each element", "python", "def find(kind):\n    cursor.execute(build(kind))\n\ndef build(kinds):\n    s = 'SELECT * FROM t WHERE 1'\n    for k in kinds:\n        s += ' OR k = ' + k\n    return s\n", 2},
+		{"python helper joins a comprehension over it", "python", "def find(kind):\n    cursor.execute(build(kind))\n\ndef build(kinds):\n    return 'SELECT * FROM t WHERE ' + ' OR '.join(['k = ' + k for k in kinds])\n", 2},
+		{"js helper maps over it", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  const parts = v.map((c) => c + ',')\n  return 'return [' + parts + ']'\n}\n", 2},
+		{"php helper references the parameter", "php", "<?php\nclass Q {\n  public function find($id) { return $this->db->query($this->buildWhere($id)); }\n  private function buildWhere($id) { $r = &$id; $r = 'SELECT * FROM t WHERE id = ' . $r; return $id; }\n}\n", 3},
+		{"js helper appends each element", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  let s = 'return ['\n  for (const c of v) { s += c + ',' }\n  return s\n}\n", 2},
 		{"js helper calls a method on the argument", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  return 'return ' + v.trim()\n}\n", 0},
 	}
 	for _, c := range other {

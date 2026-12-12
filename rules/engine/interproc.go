@@ -1540,9 +1540,15 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 	lib := a.sc != nil && a.sc.lib
 	var composed, flat map[string]bool
 	if lib {
-		var nested map[string]bool
-		composed, flat, nested = a.libComposed(fi)
+		var nested, moved map[string]bool
+		composed, flat, nested, moved = a.libComposed(fi)
 		for i, p := range fi.params {
+			if i < maxSumParams && moved[p] {
+				// Assigned to or iterated over: what it holds at the return is
+				// not followed, so the result may build it into a string.
+				s.ret |= 1 << i
+				s.retEmb |= 1 << i
+			}
 			if i < maxSumParams && nested[p] {
 				// A function declared in it names the parameter: the runs do not
 				// follow it there, so its result is what the default for a function
