@@ -357,8 +357,17 @@ func uncheckedVulns(what string, r map[string]any, err error, zh bool) string {
 			}
 		}
 	}
-	// With no vulnerability found there is nothing to look up in KEV.
-	if n, _ := r["total_vulns"].(int); n > 0 {
+	// With no vulnerability found there is nothing to look up in KEV. Windows
+	// (MSRC) counts its vulnerabilities as missing fixes, and a role-bound fix
+	// (the .NET Framework's) is not among those.
+	n, _ := r["total_vulns"].(int)
+	if m, _ := r["missing_fixes"].(int); m > 0 {
+		n = m
+	}
+	if l, _ := r["role_cves"].([]tools.RoleCVE); n == 0 && len(l) > 0 {
+		n = len(l)
+	}
+	if n > 0 {
 		if k, _ := r["kev"].(string); strings.Contains(k, "unavailable") {
 			lines = append(lines, fmt.Sprintf(dt(zh, "vuln_nokev"), cutLine(mask(k))))
 		} else if u, _ := r["kev_unchecked"].(int); u > 0 {

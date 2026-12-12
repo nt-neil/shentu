@@ -836,10 +836,14 @@ func loadKEV(ctx context.Context, hc *http.Client) (map[string]kevEntry, error) 
 	}
 	m := make(map[string]kevEntry, len(feed.Vulnerabilities))
 	for _, v := range feed.Vulnerabilities {
-		m[v.CVE] = v.kevEntry
+		m[kevKey(v.CVE)] = v.kevEntry
 	}
 	return m, nil
 }
+
+// kevKey is a CVE ID as loadKEV's map has it: upper case, no spaces around.
+// CISA writes them so; a list that one day did not would otherwise miss.
+func kevKey(id string) string { return strings.ToUpper(strings.TrimSpace(id)) }
 
 var cveRe = regexp.MustCompile(`CVE-\d{4}-\d{4,}`)
 
