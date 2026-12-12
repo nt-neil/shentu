@@ -8,6 +8,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- macOS: `block_ip` now refuses when the default route names no gateway address (a VPN's utun
+  interface), as on FreeBSD and OpenBSD, naming the interface. Before, macOS took it as no default
+  gateway and blocked anyway: the link's far side could be blocked, cutting the host's own connection.
 - Red Hat Enterprise Linux 7: `package_vulns` now checks installed packages, against Red Hat's
   advisories for the host's product (Server, Workstation, Client or Compute Node, from os-release) and
   those of Red Hat's Extended Life Cycle Support (ELS). Before, RHEL 7 said "cannot tell" and checked

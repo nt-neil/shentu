@@ -22,8 +22,8 @@ var (
 // DarwinGatewaysDNS is the default gateways (route) and the DNS servers
 // of every resolver macOS uses, the scoped ones of a VPN and split DNS
 // included (scutil --dns; /etc/resolv.conf has only the default's, S-384-3).
-// No default route is none; a route or a resolver list that cannot be read
-// is an error.
+// No default route is none; a route or a resolver list that cannot be read,
+// or a default route with no gateway address (a VPN's utun), is an error.
 func DarwinGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, argv := range [][]string{routeDefault4Argv, routeDefault6Argv} {
@@ -37,8 +37,12 @@ func DarwinGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error)
 			}
 			return nil, fmt.Errorf("%s exited %d", strings.Join(argv, " "), r.ExitCode)
 		}
+		found, iface := false, ""
 		for _, l := range strings.Split(string(r.Stdout), "\n") {
 			k, v, ok := strings.Cut(strings.TrimSpace(l), ":")
+			if ok && k == "interface" {
+				iface = strings.TrimSpace(v)
+			}
 			if !ok || k != "gateway" {
 				continue
 			}
@@ -47,8 +51,11 @@ func DarwinGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error)
 				v = v[:z]
 			}
 			if ip := net.ParseIP(v); ip != nil {
-				out[canonIP(ip)] = true
+				out[canonIP(ip)], found = true, true
 			}
+		}
+		if !found { // as on FreeBSD and OpenBSD: a VPN's utun default route's far side is not guessed
+			return nil, noGatewayErr(argv, iface)
 		}
 	}
 	r, err := RunUnmasked(ctx, src, scutilDNSArgv)

@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- macOS：`block_ip` 在預設路由沒有 gateway 位址時（例如 VPN 的 utun interface），現在會拒絕封鎖，和 FreeBSD、OpenBSD 一樣，說明會寫出是哪個 interface。原本 macOS 會當作沒有預設閘道，照樣封鎖，可能封到連線另一端的位址，把自己的連線切斷。
 - Red Hat Enterprise Linux 7：`package_vulns` 現在會檢查已安裝的套件，比對 Red Hat 給這台這一版（依 os-release 判斷是 Server、Workstation、Client 或 Compute Node）的公告，以及 Red Hat Extended Life Cycle Support（ELS，要另外訂的支援）的公告。原本 RHEL 7 只會說「無法判斷」，什麼都沒有檢查。RHEL 7 的一般支援在 2024-06-30 結束，之後的公告都在 ELS，所以只在 ELS 查到的公告會列在 `fix_only_extended_support`（修正要訂 ELS 才拿得到；這台有沒有訂，不會去讀）。每日報告會寫明這台的一般支援已經結束，以及有幾個漏洞的修正只在 ELS 提供。兩個查詢任何一個失敗，就算這次沒有檢查，並且寫明。CentOS Linux 7 仍然不檢查，它的「無法判斷」現在也會寫明支援已在 2024-06-30 結束。
 - `php-xss-echo-script` 的誤報更少：`sanitize_key()` 現在是它的 sanitizer，和 `php-xss-echo-html`、`php-xss-echo-attribute` 一樣。它只留下小寫英文、數字、`_` 和 `-`，在 script 裡不會留下引號、反斜線、`<` 或括號，結束不了字串，也呼叫不了任何函式。
 - Telegram bot、`shentu setup` 和通知：訊息送不出去時，錯誤只寫原因（例如連線時間到了還沒有回應、proxy 沒有回應、連線被拒絕），不再帶出 proxy 或對方的位址。`shentu setup` 會用你選的語言顯示。

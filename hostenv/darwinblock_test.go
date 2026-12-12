@@ -68,6 +68,33 @@ func TestDarwinGatewaysDNS(t *testing.T) {
 	}
 }
 
+// A default route with no gateway address (a VPN's utun, as BSD's tun and
+// wg) is refused as on FreeBSD and OpenBSD: its far side is not guessed,
+// nothing is blocked. With a gateway, as before.
+func TestDarwinGatewaysDNSNoGateway(t *testing.T) {
+	gw4 := "   route to: default\ndestination: default\n       mask: default\n    gateway: 192.0.2.1\n  interface: en0\n"
+	utun4 := "   route to: default\ndestination: default\n       mask: default\n  interface: utun3\n      flags: <UP,DONE,STATIC,PRCLONING>\n"
+	utun6 := "   route to: default\ndestination: default\n  interface: utun0\n      flags: <UP,DONE,STATIC>\n"
+	link4 := "   route to: default\ndestination: default\n    gateway: link#12\n  interface: utun3\n"
+	dns := "resolver #1\n  nameserver[0] : 192.0.2.53\n"
+	gw6 := "   route to: default\ndestination: default\n    gateway: fe80::1%en0\n  interface: en0\n"
+	for _, c := range []struct{ name, r4, r6, iface string }{
+		{"utun IPv4", utun4, gw6, "utun3"},
+		{"utun IPv6", gw4, utun6, "utun0"},
+		{"link gateway", link4, gw6, "utun3"},
+	} {
+		src := fakeMac{cmds: map[string]string{key(routeDefault4Argv): c.r4, key(routeDefault6Argv): c.r6, key(scutilDNSArgv): dns}}
+		got, err := DarwinGatewaysDNS(context.Background(), src)
+		if err == nil || !strings.Contains(err.Error(), `(interface "`+c.iface+`")`) || !strings.Contains(err.Error(), "point-to-point link") {
+			t.Errorf("%s: %v %v, want refused naming %s", c.name, got, err, c.iface)
+		}
+	}
+	src := fakeMac{cmds: map[string]string{key(routeDefault4Argv): gw4, key(routeDefault6Argv): gw6, key(scutilDNSArgv): dns}}
+	if got, err := DarwinGatewaysDNS(context.Background(), src); err != nil || !reflect.DeepEqual(got, map[string]bool{"192.0.2.1": true, "fe80::1": true, "192.0.2.53": true}) {
+		t.Errorf("with gateways: %v %v", got, err)
+	}
+}
+
 // The addresses with an established connection to SSH, Screen Sharing or
 // Remote Management on this Mac, from netstat in both layouts (named
 // process, macOS 15's pid columns); not those this Mac connected out to.
