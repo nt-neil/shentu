@@ -109,6 +109,8 @@ func TestRoleCVEsDotNet(t *testing.T) {
 			fmt.Fprint(w, `{"vulnerabilities":[]}`)
 		case "/kev-listed":
 			fmt.Fprint(w, `{"vulnerabilities":[{"cveID":"CVE-2026-142748","vulnerabilityName":"NET RCE","dateAdded":"2026-12-09","knownRansomwareCampaignUse":"Known"}]}`)
+		case "/kev-loose": // the ID as CISA might one day write it: lower case, spaces around
+			fmt.Fprint(w, `{"vulnerabilities":[{"cveID":" cve-2026-142748 ","vulnerabilityName":"NET RCE","dateAdded":"2026-12-09","knownRansomwareCampaignUse":"Known"}]}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -134,6 +136,7 @@ func TestRoleCVEsDotNet(t *testing.T) {
 		release          uint64
 		kbs              []string
 		later, kev       bool
+		kevLoose         bool // with kev: the list's ID in lower case, spaced
 		regErr           map[string]error
 		kbsErr           error
 		kb               string // the finding's KB, "" for none
@@ -173,6 +176,7 @@ func TestRoleCVEsDotNet(t *testing.T) {
 		{name: ".NET 4.5", build: "20348", ubr: "5870", svcs: iis, comp: asp, release: v45, unchecked: "older than 4.6.2"},
 		// the KEV alert covers the OS's missing fixes only: a .NET Framework one on the list alerts here, said exploited
 		{name: "on the KEV list", build: "20348", ubr: "5870", svcs: iis, comp: asp, release: v481, kev: true, kb: "KB5137284"},
+		{name: "on the KEV list, its ID lower case", build: "20348", ubr: "5870", svcs: iis, comp: asp, release: v481, kev: true, kevLoose: true, kb: "KB5137284"},
 		{name: "2012 R2 with the role", build: "9600", ubr: "21000", svcs: iis, comp: asp, release: v481,
 			err: "CVE-2026-142748: this server runs IIS with ASP.NET, and Microsoft no longer provides fix data for this Windows version"},
 		{name: "2012 R2 without it", build: "9600", ubr: "21000", svcs: iis, comp: noAsp, release: v481, err: "cannot tell"},
@@ -183,6 +187,9 @@ func TestRoleCVEsDotNet(t *testing.T) {
 			kevURL = srv.URL + "/kev"
 			if c.kev {
 				kevURL = srv.URL + "/kev-listed"
+				if c.kevLoose {
+					kevURL = srv.URL + "/kev-loose"
+				}
 			}
 			reg := map[string]map[string]hostenv.RegValue{}
 			if c.comp != nil {

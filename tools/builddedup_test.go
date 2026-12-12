@@ -127,3 +127,30 @@ func TestPackageVulnsSourceBuildALAS(t *testing.T) {
 		}
 	}
 }
+
+// Two kernels, each with kernel-core and kernel-modules. rpm's source query
+// tells one version-release per name and architecture, so each package's own
+// version stands in for its build's: the subpackages of one kernel are one
+// build, the two kernels two.
+const almaKernelsRpm = "kernel-core\t0:5.14.0-427.13.1.el9_4\tx86_64\nkernel-core\t0:5.14.0-503.11.1.el9_5\tx86_64\n" +
+	"kernel-modules\t0:5.14.0-427.13.1.el9_4\tx86_64\nkernel-modules\t0:5.14.0-503.11.1.el9_5\tx86_64\n"
+const almaKernelsSrc = "kernel-core\tx86_64\tkernel-5.14.0-503.11.1.el9_5.src.rpm\n" +
+	"kernel-modules\tx86_64\tkernel-5.14.0-503.11.1.el9_5.src.rpm\n"
+
+func TestPackageVulnsSourceBuildKernels(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		src  string
+		hits map[string][]string
+		want int
+	}{
+		{"one advisory", almaKernelsSrc, map[string][]string{"kernel-core": {"ALSA-2099:0003"}, "kernel-modules": {"ALSA-2099:0003"}}, 2},
+		{"two advisories", almaKernelsSrc, map[string][]string{"kernel-core": {"ALSA-2099:0003"}, "kernel-modules": {"ALSA-2099:0004"}}, 4},
+		{"source rpms not read", "", map[string][]string{"kernel-core": {"ALSA-2099:0003"}, "kernel-modules": {"ALSA-2099:0003"}}, 4},
+	} {
+		out, _ := srcRunHits(t, rpmHost("almalinux", almaKernelsRpm, c.src), c.hits)
+		if out["total_vulns"] != c.want || out["fix_available"] != c.want || len(entryCounts(t, out)) != 4 {
+			t.Errorf("%s: total_vulns %v, fix_available %v, entries %v; want %d, %d, 4", c.name, out["total_vulns"], out["fix_available"], entryCounts(t, out), c.want, c.want)
+		}
+	}
+}

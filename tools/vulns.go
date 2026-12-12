@@ -308,15 +308,25 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		installs[p.Name+"\t"+p.Arch]++
 	}
 	for _, p := range items {
-		// rpm's source query is read by name and architecture: for a name
-		// installed more than once there (kernels) it tells one, not each's.
-		if p.SrcRPMVR != "" && installs[p.Name+"\t"+p.Arch] == 1 {
-			n := p.SrcRPM
-			if n == "" {
-				n = p.Name
-			}
-			build[pkg{sourceOf(p), p.Version}] = "srpm\x00" + n + "\x00" + p.SrcRPMVR
+		if p.SrcRPMVR == "" {
+			continue
 		}
+		n := p.SrcRPM
+		if n == "" {
+			n = p.Name
+		}
+		if installs[p.Name+"\t"+p.Arch] == 1 {
+			build[pkg{sourceOf(p), p.Version}] = "srpm\x00" + n + "\x00" + p.SrcRPMVR
+			continue
+		}
+		// rpm's source query is read by name and architecture: for a name
+		// installed more than once there (kernels) it tells one version-release
+		// for all, so the package's own version stands in for its build's. The
+		// source name is still right. kernel-core and kernel-modules of one
+		// kernel share their version and so their build. A subpackage whose
+		// version differs from its source rpm's (perl's modules) only ever
+		// splits a build here, counting more, never less.
+		build[pkg{sourceOf(p), p.Version}] = "srpmv\x00" + n + "\x00" + p.Version
 	}
 	firstIDs := make([][]string, len(found)) // each entry's IDs not counted for its build already
 	counted := map[string]bool{}
@@ -826,10 +836,14 @@ func loadKEV(ctx context.Context, hc *http.Client) (map[string]kevEntry, error) 
 	}
 	m := make(map[string]kevEntry, len(feed.Vulnerabilities))
 	for _, v := range feed.Vulnerabilities {
-		m[v.CVE] = v.kevEntry
+		m[kevKey(v.CVE)] = v.kevEntry
 	}
 	return m, nil
 }
+
+// kevKey is a CVE ID as loadKEV's map has it: upper case, no spaces around.
+// CISA writes them so; a list that one day did not would otherwise miss.
+func kevKey(id string) string { return strings.ToUpper(strings.TrimSpace(id)) }
 
 var cveRe = regexp.MustCompile(`CVE-\d{4}-\d{4,}`)
 

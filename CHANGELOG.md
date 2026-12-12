@@ -8,11 +8,17 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- The Telegram bot, `shentu setup` and notifications: when a message cannot be sent, the error says
+  only why (for example timed out, the proxy did not answer, the connection was refused), no longer the proxy's or the far end's address. `shentu setup` says it in your language.
+- Windows daily report: when the CISA KEV list could not be read, the report now says the missing
+  fixes (the .NET Framework's included) were not checked against it, as on Linux. Before, the line was left out on Windows and an
+  exploited fix could read only as "exploit code is public".
 - `package_vulns` on rpm hosts (AlmaLinux, RHEL, Rocky Linux, Amazon Linux): an advisory found for
   several packages built from one source rpm (`glibc-common` and `glibc-devel`) counts once in
   `total_vulns` and `fix_available`; each package's entry still lists it. Before, it counted once per
   package, so these numbers may be smaller after upgrading: the counting changed, not the host. Two
-  installed versions of a package (two kernels) still count separately.
+  installed versions of a package (two kernels) still count separately; the subpackages of one kernel
+  (`kernel-core`, `kernel-modules`) count once.
 - Debian: when dpkg gives a signed package's `Built-Using` once per architecture (multiarch) and the
   lines differ, the package is named in `partial` with why. Before, the last line was taken.
 - `package_vulns`: a package installed at two versions (two kernels) is two entries, each with the
@@ -692,7 +698,9 @@ Chinese for the zh-TW pages; keep the two in step.
   (`redirect(status: 302, to: $url)`) has every argument read, as before. A CakePHP route array
   whose `_host` comes from the request is still reported.
 - `js-open-redirect-framework` reads the Referer header as input when read through Koa's getters
-  (`ctx.get('Referer')`, `ctx.request.get('Referrer')`, either spelling) or `ctx.request.header.referer`.
+  (`ctx.get('Referer')`, `ctx.request.get('Referrer')`, either spelling), `ctx.request.header.referer`
+  or Koa's aliases `ctx.header`, `ctx.headers` and `ctx.request.headers` (`.referer`, or an index
+  `['referer']` in any case, also as a template literal; a name in a variable is not the Referer).
   CVE-2025-62595 (koa: `ctx.back()` redirected to a Referer starting with `/`, as `//other.example`
   does) is now reported at that line. Known issue: the fixed release is still reported, since a
   comparison of the parsed URL's host with the request's host is not read as a check.

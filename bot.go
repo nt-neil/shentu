@@ -35,6 +35,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nt-neil/shentu/internal/netfail"
 	"github.com/nt-neil/shentu/internal/osutil"
 	"github.com/nt-neil/shentu/tools"
 )
@@ -348,12 +349,8 @@ func (b *bot) call(ctx context.Context, method string, payload, out any) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := b.hc.Do(req)
-	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return fmt.Errorf("telegram %s: %v", method, err)
+	if err != nil { // by kind only: a proxy's host:port or Telegram's address would be in it
+		return fmt.Errorf("telegram %s: %w", method, netfail.Wrap(err))
 	}
 	defer resp.Body.Close()
 	var r struct {
