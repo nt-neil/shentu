@@ -1,0 +1,62 @@
+name: bsd-p2p
+
+# S-447-2: route -n get default when the default route goes out of a
+# point-to-point link (WireGuard, a tun link standing in for PPP), recorded
+# in throwaway FreeBSD and OpenBSD VMs (QEMU on a free Ubuntu runner; the
+# script changes routes, so it runs nowhere else). Uploaded for review; the
+# fixtures under hostenv/testdata/*/p2p are copied from it by hand.
+# vmactions is third-party: pinned to a full commit, no secrets reach it.
+on:
+  pull_request:
+    branches: [integ]
+    paths:
+      - ".github/bsdp2p/**"
+      - ".github/workflows/bsdp2p.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  freebsd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: record in FreeBSD 14.5
+        timeout-minutes: 12
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        with:
+          release: "14.5"
+          usesh: true
+          sync: rsync
+          run: sh .github/bsdp2p/record.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: freebsd-p2p
+          path: p2p/
+          retention-days: 3
+  openbsd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["7.9", "7.8"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: record in OpenBSD ${{ matrix.release }}
+        timeout-minutes: 12
+        uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
+        with:
+          release: ${{ matrix.release }}
+          usesh: true
+          sync: rsync
+          run: sh .github/bsdp2p/record.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: openbsd${{ matrix.release }}-p2p
+          path: p2p/
+          retention-days: 3
