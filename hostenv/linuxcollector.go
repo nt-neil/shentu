@@ -313,7 +313,8 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 			}
 			items = ParseRpmQA(res.Stdout)
 			set.SrcRPMUnread = rpmSources(ctx, src, items)
-			if osr["ID"] == "rhel" {
+			// RHEL 7 has no module streams (its rpm 4.11 no MODULARITYLABEL tag).
+			if osr["ID"] == "rhel" && !strings.HasPrefix(osr["VERSION_ID"], "7") {
 				set.ModulesUnread = rpmModules(ctx, src, items)
 			}
 		}

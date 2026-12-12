@@ -51,6 +51,8 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"vuln_dns":          {"; the name lookup failed: check this host's DNS (the resolver in /etc/resolv.conf)", "；網域名稱查詢失敗：請檢查這台主機的 DNS（/etc/resolv.conf 裡的解析器）"},
 	"vuln_eol":          {"- no known vulnerability found, but %s is past its support (ended %s, %s): vulnerabilities found since may have no fix data", "- 沒查到已知漏洞，但 %s 已經停止支援（%s 結束，%s），之後的漏洞可能沒有修補資料"},
 	"vuln_eol_some":     {"- %s is past its support (ended %s, %s): vulnerabilities found since may be missing or have no fix data", "- %s 已經停止支援（%s 結束，%s）：之後的漏洞可能查不到，也可能沒有修補資料"},
+	"vuln_eol_ext":      {"- %s is past its maintenance support (ended %s, %s): some fixes since come only with Red Hat's extended support", "- %s 已過一般維護期（%s 結束，%s）：之後的部分修正只在 Red Hat 延伸支援提供"},
+	"vuln_els":          {"- %d of these vulnerabilities have their fix only in Red Hat's extended support", "- 其中 %d 個漏洞的修正只在 Red Hat 延伸支援提供"},
 	"vuln_partly":       {"- partly checked: %q", "- 只查了一部分：%q"},
 	"vuln_nokev":        {"- not checked against the CISA KEV list, so exploited ones are not marked: %q", "- 沒有比對 CISA KEV 清單，所以正在被利用的漏洞沒有標出來：%q"},
 	"vuln_kevleft":      {"- %d vulnerabilities not checked against the CISA KEV list (lookups failed or over the cap)", "- 有 %d 個漏洞沒有比對 CISA KEV 清單（查詢失敗或超過上限）"},
