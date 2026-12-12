@@ -8,6 +8,11 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- `package_vulns` on rpm hosts (AlmaLinux, RHEL, Rocky Linux, Amazon Linux): an advisory found for
+  several packages built from one source rpm (`glibc-common` and `glibc-devel`) counts once in
+  `total_vulns` and `fix_available`; each package's entry still lists it. Before, it counted once per
+  package, so these numbers may be smaller after upgrading: the counting changed, not the host. Two
+  installed versions of a package (two kernels) still count separately.
 - Debian: when dpkg gives a signed package's `Built-Using` once per architecture (multiarch) and the
   lines differ, the package is named in `partial` with why. Before, the last line was taken.
 - `package_vulns`: a package installed at two versions (two kernels) is two entries, each with the
