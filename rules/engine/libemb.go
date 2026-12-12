@@ -20,7 +20,7 @@ import (
 // those the function uses only to look something up, those a function
 // declared in it names (libFlat), and those it assigns to or iterates over
 // (libMoved: counted as built into the string too).
-func (a *analysis) libComposed(fi *fnInfo) (composed, flat, nested, moved map[string]bool) {
+func (a *analysis) libComposed(fi *fnInfo) (composed, flat, nested, moved, copied map[string]bool) {
 	of := map[string]string{} // a parameter, or a local set to one as it is: the parameter
 	for _, p := range fi.params {
 		if p != "" {
@@ -58,14 +58,18 @@ func (a *analysis) libComposed(fi *fnInfo) (composed, flat, nested, moved map[st
 		c.in(e, 0)
 	}
 	flat, nested = a.libFlat(fi, of)
-	moved = a.libMoved(fi, of)
+	copied, _ = a.libCopied(fi, of)
+	moved = a.libMoved(fi, of, copied)
 	for _, p := range fi.params {
 		if moved[p] {
 			c.out[p] = true
 			flat[p] = false
 		}
+		if copied[p] {
+			flat[p] = false // the result is a copy of it (libCopied)
+		}
 	}
-	return c.out, flat, nested, moved
+	return c.out, flat, nested, moved, copied
 }
 
 // libMoved returns the parameters the body assigns to or iterates over: on the
@@ -75,7 +79,7 @@ func (a *analysis) libComposed(fi *fnInfo) (composed, flat, nested, moved map[st
 // what foreach, for ... in/of, a comprehension or a callback method (map,
 // forEach, array_map, ...) goes over. What they hold at the return is not
 // followed, so they count as built into it (fail closed).
-func (a *analysis) libMoved(fi *fnInfo, of map[string]string) map[string]bool {
+func (a *analysis) libMoved(fi *fnInfo, of map[string]string, copied map[string]bool) map[string]bool {
 	out := map[string]bool{}
 	for k, x := range fi.f.params {
 		if a.php && x.op("&") && k+1 < len(fi.f.params) && of[fi.f.params[k+1].Text] != "" {
@@ -84,6 +88,9 @@ func (a *analysis) libMoved(fi *fnInfo, of map[string]string) map[string]bool {
 	}
 	ownStmtList(fi.f.body, 0, func(s *stmt) {
 		r := trimSemi(s.toks)
+		if p, _ := a.keyCopy(s, of); p != "" && copied[p] {
+			return // copied key by key into what the function returns (libCopied)
+		}
 		if s.loop == "each" || s.loop == "in" || s.loop == "for" {
 			// foreach ($a as $k => $v), for k in a, for (const k of a), for (i = 0;
 			// i < p.length; i++): the header without its keyword; the list is gone
@@ -112,15 +119,20 @@ func (a *analysis) libMoved(fi *fnInfo, of map[string]string) map[string]bool {
 
 // copiedTo reports whether r (JS) reassigns a parameter (or a name that is it)
 // to what it already holds: p = p || {}, p = p || [] (p, or an empty object or
-// array). Anything more (a default with fields or from a name, another name)
-// is not (fail closed).
+// array), or p = F({}, p) with F a function of the file whose body copies its
+// second parameter key by key into the first and returns it (copyCall: by
+// what it does, not its name). Anything more (a default with fields or from a
+// name, another name, another argument) is not (fail closed).
 func (a *analysis) copiedTo(r []Token, of map[string]string) bool {
 	if len(r) < 6 || !r[1].op("=") || of[r[0].Text] == "" || a.php || a.py {
 		return false
 	}
 	t, v := r[2:], ""
-	if len(t) == 4 && t[0].Kind == Ident && t[1].op("||") && (t[2].op("{") && t[3].op("}") || t[2].op("[") && t[3].op("]")) {
+	switch {
+	case len(t) == 4 && t[0].Kind == Ident && t[1].op("||") && (t[2].op("{") && t[3].op("}") || t[2].op("[") && t[3].op("]")):
 		v = t[0].Text // p || {}, p || []
+	case len(t) == 7 && t[0].Kind == Ident && t[1].op("(") && t[2].op("{") && t[3].op("}") && t[4].op(",") && t[5].Kind == Ident && t[6].op(")") && a.copyCall(t[0].Text):
+		v = t[5].Text // F({}, p), F a function of the file that copies p into {} (copyCall)
 	}
 	return v != "" && of[v] == of[r[0].Text]
 }
