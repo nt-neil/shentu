@@ -3019,9 +3019,6 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 			return false
 		}
 		recv = t[a.chainStart(t, i):i]
-		if a.superForward(t, i, recv) {
-			return false // def raw(self, ...): return super().raw(...): an override forwarding to its parent (superfwd.go)
-		}
 		if a.expr(st, recv, false).san {
 			return false // a method of an object a sanitizer made (SandboxedEnvironment().from_string)
 		}
