@@ -80,11 +80,25 @@ var alasCacheDir = func() string {
 // partial. A core that fails is an error.
 func alasAffected(ctx context.Context, hc *http.Client, feed hostenv.PatchFeed, arch string, items []hostenv.Package) (hits []alasHit, advisories map[string]hostenv.Advisory, failed []string, err error) {
 	pruneALASTemp()
-	mirrors := []string{alasMirrorList(feed.Release, arch)}
-	if feed.Release == "2" {
-		for _, topic := range feed.Repos {
-			if u := alasExtrasMirrorList(topic, arch); u != "" {
-				mirrors = append(mirrors, u)
+	var mirrors []string // mirror lists; Oracle Linux: its repositories themselves
+	switch {
+	case feed.Kind == "elsa":
+		for _, u := range feed.Repos {
+			if !hostenv.OracleRepoURL.MatchString(u) {
+				return nil, nil, nil, errors.New("not a repository on Oracle's yum: " + u)
+			}
+			mirrors = append(mirrors, strings.NewReplacer("$basearch", arch, "$arch", arch).Replace(u))
+		}
+		if len(mirrors) == 0 {
+			return nil, nil, nil, errors.New("no repository on Oracle's yum to read")
+		}
+	default:
+		mirrors = []string{alasMirrorList(feed.Release, arch)}
+		if feed.Release == "2" {
+			for _, topic := range feed.Repos {
+				if u := alasExtrasMirrorList(topic, arch); u != "" {
+					mirrors = append(mirrors, u)
+				}
 			}
 		}
 	}
@@ -97,17 +111,17 @@ func alasAffected(ctx context.Context, hc *http.Client, feed hostenv.PatchFeed, 
 	byKey := map[string]*alasHit{} // name and version
 	used := map[string]bool{}
 	for i, ml := range mirrors {
-		r, cached, err := updateinfo(ctx, hc, ml)
+		r, cached, err := updateinfo(ctx, hc, ml, feed.Kind == "elsa")
 		if err != nil {
 			if i == 0 {
 				return nil, nil, nil, err
 			}
-			failed = append(failed, extrasTopicOf(ml, feed.Repos)+": "+err.Error())
+			failed = append(failed, repoOf(feed, ml)+": "+err.Error())
 			continue
 		}
 		used[cached] = true
 		err = hostenv.ScanUpdateInfo(r, names, func(a hostenv.Advisory) {
-			for name := range a.Fixed {
+			for name := range a.Names() {
 				for _, p := range installed[name] {
 					fixed, ok := a.FixedArch[hostenv.FixedKey(name, p.Arch)]
 					if !ok {
@@ -115,6 +129,12 @@ func alasAffected(ctx context.Context, hc *http.Client, feed hostenv.PatchFeed, 
 					}
 					if !ok && p.Arch == "" {
 						fixed, ok = a.Fixed[name], true
+					}
+					if p.Module != "" { // from a module: its own stream's fix only
+						fixed, ok = a.FixedModule[hostenv.FixedKey(name, p.Arch)+"\x00"+p.Module]
+						if !ok {
+							fixed, ok = a.FixedModule[hostenv.FixedKey(name, "noarch")+"\x00"+p.Module]
+						}
 					}
 					if !ok || hostenv.CompareEVR(p.Version, fixed) >= 0 {
 						continue
@@ -144,7 +164,7 @@ func alasAffected(ctx context.Context, hc *http.Client, feed hostenv.PatchFeed, 
 			return nil, nil, nil, fmt.Errorf("updateinfo: %w", err)
 		}
 		if err != nil {
-			failed = append(failed, extrasTopicOf(ml, feed.Repos)+": updateinfo: "+err.Error())
+			failed = append(failed, repoOf(feed, ml)+": updateinfo: "+err.Error())
 		}
 	}
 	pruneALASCache(used)
@@ -161,6 +181,16 @@ func alasAffected(ctx context.Context, hc *http.Client, feed hostenv.PatchFeed, 
 	return out, advs, failed, nil
 }
 
+// repoOf names the repository ml is: Oracle's by its path on the yum
+// server (OL9/UEKR7/x86_64), else an amazon-linux-extras topic.
+func repoOf(feed hostenv.PatchFeed, ml string) string {
+	if feed.Kind == "elsa" {
+		_, p, _ := strings.Cut(ml, "/repo/OracleLinux/")
+		return "repository " + strings.TrimSuffix(p, "/")
+	}
+	return extrasTopicOf(ml, feed.Repos)
+}
+
 // extrasTopicOf names the topic whose mirror list ml is.
 func extrasTopicOf(ml string, topics []string) string {
 	for _, t := range topics {
@@ -172,12 +202,16 @@ func extrasTopicOf(ml string, topics []string) string {
 }
 
 // updateinfo opens a repository's updateinfo (unpacked), from the cache
-// when it holds it: a mirror path names the repository's content (a hash),
-// so the same path is the same file. cached is the cache file ("" none).
-func updateinfo(ctx context.Context, hc *http.Client, mirrorList string) (io.ReadCloser, string, error) {
-	base, err := httpFirstLine(ctx, hc, mirrorList)
-	if err != nil {
-		return nil, "", fmt.Errorf("mirror list: %w", err)
+// when it holds it: the file's name in repomd names its content (a hash),
+// so the same address is the same file. cached is the cache file ("" none).
+// direct: mirrorList is the repository itself (Oracle's), not a list.
+func updateinfo(ctx context.Context, hc *http.Client, mirrorList string, direct bool) (io.ReadCloser, string, error) {
+	base := mirrorList
+	if !direct {
+		var err error
+		if base, err = httpFirstLine(ctx, hc, mirrorList); err != nil {
+			return nil, "", fmt.Errorf("mirror list: %w", err)
+		}
 	}
 	base = strings.TrimSuffix(base, "/") + "/"
 	repomd, err := httpBody(ctx, hc, base+"repodata/repomd.xml", 1<<20)

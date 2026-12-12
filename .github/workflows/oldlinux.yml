@@ -308,6 +308,101 @@ jobs:
             replayed.json
           retention-days: 3
 
+  # Oracle Linux 8 to 10: the image's own repositories on Oracle's yum
+  # (updateinfo, ELSA), for real, nodejs from a module stream where there
+  # are streams, and a hostfacts fixture (uploaded for review).
+  oraclelinux:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ol10
+            image: oraclelinux@sha256:7e4ed345e5f37d9d62dc0064de7d0a419251fd6e96ff7c01f22c8bfe1767bd84 # oraclelinux:10
+            major: "10"
+          - name: ol9
+            image: oraclelinux@sha256:17c5d33f7fbd42170648439c5165d3911464a919d2a81871f19176c6bc413c4a # oraclelinux:9
+            major: "9"
+            module: nodejs:20
+          - name: ol8
+            image: oraclelinux@sha256:6c3302a3acf44d16d5a1b5470eaeb64012bb8dd3d1243e5f2b24b2759d5ce99d # oraclelinux:8
+            major: "8"
+            module: nodejs:20
+    container:
+      image: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: nodejs from a module stream (Oracle's repositories)
+        if: ${{ matrix.module != '' }}
+        run: |
+          dnf module enable -y -q ${{ matrix.module }} > /dev/null
+          dnf install -y -q nodejs > /dev/null
+          rpm -q --qf '%{NAME} %{VERSION}-%{RELEASE} %{MODULARITYLABEL}\n' nodejs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: package_vulns against Oracle's yum
+        run: |
+          cat /etc/os-release; grep -h '^baseurl' /etc/yum.repos.d/*.repo | sort -u
+          chmod +x bin/tools.test bin/hostfacts
+          SHENTU_LIVE_OSV=1 ./bin/tools.test -test.v -test.count=1 -test.run '^TestPackageVulnsLiveOracleLinux$'
+      - name: hostfacts fixture and the feed
+        run: |
+          ./bin/hostfacts -record fixture > /dev/null
+          ./bin/hostfacts -replay fixture > replayed.json
+          grep -qF '"kind": "elsa"' replayed.json || { echo "FAIL: feed is not Oracle's"; grep -n '"feed"' -A8 replayed.json; exit 1; }
+          grep -qF '/repo/OracleLinux/OL${{ matrix.major }}/baseos/latest/' replayed.json || { echo "FAIL: base repository not read"; exit 1; }
+          if grep -n '"no_source"' replayed.json; then echo "FAIL: repositories not told"; exit 1; fi
+          if grep -n '"modules_unread"' replayed.json; then echo "FAIL: module streams not read"; exit 1; fi
+          if [ -n "${{ matrix.module }}" ]; then grep -qF '"module": "${{ matrix.module }}"' replayed.json || { echo "FAIL: nodejs's module stream not recorded"; exit 1; }; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: hostfacts-fixture-${{ matrix.name }}
+          path: |
+            fixture/
+            replayed.json
+          retention-days: 3
+
+  # Oracle Linux 7: its public advisories (no new ones since 2024-12) read
+  # for real, its fixes' end said. Run with docker on the runner, as rhel7:
+  # the actions' node needs a newer glibc than OL7's 2.17.
+  oraclelinux7:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: package_vulns against Oracle's yum, hostfacts fixture and the feed (in Oracle Linux 7)
+        run: |
+          chmod +x bin/tools.test bin/hostfacts
+          docker run --rm -e SHENTU_LIVE_OSV=1 -v "$PWD:/w" -w /w \
+            oraclelinux@sha256:1add6ed8602ea996528110fe75f4b03c2ca7ffdbe9497148dbb46c3cc9ce6acd bash -c '
+            set -e
+            cat /etc/os-release; rpm --version; grep -h "^baseurl" /etc/yum.repos.d/*.repo | sort -u
+            ./bin/tools.test -test.v -test.count=1 -test.run "^TestPackageVulnsLiveOracleLinux$"
+            ./bin/hostfacts -record fixture > /dev/null
+            ./bin/hostfacts -replay fixture > replayed.json'
+          sudo chown -R "$(id -u):$(id -g)" fixture replayed.json # written by the container's root
+          grep -qF '"kind": "elsa"' replayed.json || { echo "FAIL: feed is not Oracle's"; grep -n '"feed"' -A8 replayed.json; exit 1; }
+          grep -qF '/repo/OracleLinux/OL7/latest/' replayed.json || { echo "FAIL: base repository not read"; exit 1; }
+          if grep -n '"no_source"' replayed.json; then echo "FAIL: repositories not told"; exit 1; fi
+          if grep -n '"modules_unread"' replayed.json; then echo "FAIL: a module query on Oracle Linux 7"; exit 1; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: hostfacts-fixture-ol7
+          path: |
+            fixture/
+            replayed.json
+          retention-days: 3
+
   # openSUSE Leap 15.6's rpm is 4.14.3, without tags newer rpms have (an
   # unknown one prints nothing and exits 0): the source query read for real.
   leap:

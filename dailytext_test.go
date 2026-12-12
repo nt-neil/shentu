@@ -48,7 +48,8 @@ var reportPhrases = []string{
 	"monthly_cost", "[agents] base_url", "auto_incident", "--dry-run", "shentu chat", "surface.json", "log.jsonl", "*.jsonl.bad",
 	".jsonl", "lock 檔", "authorized_keys", "dpkg -S", "rpm -qf", "dpkg -V", "rpm -V",
 	"Security 紀錄", "systemd-journal", "adm 群組",
-	"Red Hat 延伸支援", // the vendor's name (RHEL 7's ELS)
+	"Red Hat 延伸支援",                  // the vendor's name (RHEL 7's ELS)
+	"Oracle Linux 7", "Oracle 延伸支援", // the release and vendor named (Oracle Linux 7's public fixes ended)
 }
 
 var (
