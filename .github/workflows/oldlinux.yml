@@ -295,6 +295,7 @@ jobs:
             ./bin/tools.test -test.v -test.count=1 -test.run "^TestPackageVulnsLiveRHEL7$"
             ./bin/hostfacts -record fixture > /dev/null
             ./bin/hostfacts -replay fixture > replayed.json'
+          sudo chown -R "$(id -u):$(id -g)" fixture replayed.json # written by the container's root
           grep -qF '"Red Hat:enterprise_linux:7::server"' replayed.json || { echo "FAIL: feed is not RHEL 7 Server's"; grep -n '"feed"' -A6 replayed.json; exit 1; }
           grep -qF '"Red Hat:rhel_els:7"' replayed.json || { echo "FAIL: ELS not in the feed"; exit 1; }
           if grep -n '"modules_unread"' replayed.json; then echo "FAIL: a module query on RHEL 7"; exit 1; fi
