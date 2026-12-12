@@ -5,7 +5,9 @@ cwe = "CWE-918"
 severity = "high"
 tier = "info"
 title = "Server opens a socket to a host taken from the request"
-sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "->get_param(", "$request->input(", "$request->query->get(", "$request->request->get(", "$request->get(", "filter_input(", "->filterInput(", "->filter_input("]
+sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "->get_param(", "$request->input(", "$request->query->get(", "$request->request->get(", "$request->get(", "filter_input(", "->filterInput(", "->filter_input(",
+           # CakePHP 4/5 ServerRequest readers, through $this->request or $this->getRequest()
+           "->request->getQuery(", "->getRequest()->getQuery(", "->request->getQueryParams(", "->getRequest()->getQueryParams(", "->request->getData(", "->getRequest()->getData(", "->request->getParsedBody(", "->getRequest()->getParsedBody(", "->request->getCookie(", "->getRequest()->getCookie(", "->request->getCookieParams(", "->getRequest()->getCookieParams(", "->request->getHeader(", "->getRequest()->getHeader(", "->request->getHeaderLine(", "->getRequest()->getHeaderLine(", "->request->getHeaders(", "->getRequest()->getHeaders(", "->request->getUploadedFile(", "->getRequest()->getUploadedFile(", "->request->getUploadedFiles(", "->getRequest()->getUploadedFiles(", "->request->getParam(", "->getRequest()->getParam(", "->request->getBody(", "->getRequest()->getBody(", "->request->input(", "->getRequest()->input("]
 sinks = ["fsockopen(", "pfsockopen(", "stream_socket_client(", "socket_connect("]
 sanitizers = ["in_array", "array_key_exists", "absint", "intval"]
 fix = "Connect only to hosts from a fixed list (in_array($host, $allowed, true)); a check on the name before connecting is not enough, as the name may resolve to another address when the socket opens."
@@ -19,6 +21,13 @@ leading = true
 [[args]]
 sinks = ["socket_connect("]
 arg = 2
+
+# CakePHP getParam(): 'controller', 'action', 'plugin', 'prefix', '_ext' and '_matchedRoute'
+# must name what exists; every other name ('pass', a route element such as 'slug') is input
+[[source_args]]
+sources = ["->request->getParam(", "->getRequest()->getParam("]
+arg = 1
+values = ["*", "?", "!controller", "!action", "!plugin", "!prefix", "!_ext", "!_matchedRoute"]
 
 [[samples]]
 kind = "vulnerable"

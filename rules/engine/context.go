@@ -1515,6 +1515,83 @@ func keyValue(arg []Token, key string) []Token {
 	return nil
 }
 
+// hostKeyValues reads an array literal ([...] or array(...)) for host_keys:
+// the values under the keys named, and the value at index 0 (Yii reads
+// $route[0] as the route): the first value without a key, wherever it is,
+// and one under the key 0, '0' or "0". It answers true when every item is a
+// value (no key) or a key written out as one plain string; false, to read
+// the argument whole, when it is not such a literal or an item is a spread
+// (...$x) or a key that is not one plain string (a constant, a variable, a
+// concatenation, a string with an interpolation or an escape), a number
+// other than 0, or a string that looks like a number ('1', '00', '-1':
+// PHP may make it an integer key).
+func hostKeyValues(arg []Token, keys []string) ([][]Token, bool) {
+	arg = stripParens(arg)
+	var body []Token
+	switch {
+	case len(arg) > 1 && arg[0].op("[") && closeOf(arg, 0) == len(arg)-1:
+		body = inside(arg, 0, len(arg)-1)
+	case len(arg) > 2 && arg[0].word("array") && arg[1].op("(") && closeOf(arg, 1) == len(arg)-1:
+		body = inside(arg, 1, len(arg)-1)
+	default:
+		return nil, false
+	}
+	var out [][]Token
+	unkeyed := false
+	for _, item := range splitTop(body, isComma) {
+		if len(item) == 0 {
+			continue // a trailing comma
+		}
+		if item[0].op("...") {
+			return nil, false
+		}
+		kv := splitTop(item, func(t Token) bool { return t.op("=>") })
+		if len(kv) == 1 {
+			if !unkeyed {
+				unkeyed = true
+				out = append(out, item) // the first value without a key: Yii's route, $route[0]; a route \evil.example can become /\evil.example
+			}
+			continue // a later value without a key: a part of the path (CakePHP encodes it)
+		}
+		if len(kv) != 2 || len(kv[0]) != 1 {
+			return nil, false
+		}
+		key := kv[0][0]
+		if key.Kind == Num {
+			if key.Text != "0" {
+				return nil, false // 1 => ..., 0x0 => ...: read whole
+			}
+			out = append(out, kv[1]) // [0 => $route]: Yii's route
+			continue
+		}
+		// a key counts as written out only as one string with nothing in it
+		// to work out: no interpolation ("_h{$x}") and no escape ("\x5fhost")
+		if key.Kind != Str || len(key.Parts) > 0 || strings.Contains(key.Text, "\\") {
+			return nil, false
+		}
+		if key.Text == "0" {
+			out = append(out, kv[1]) // ['0' => $route]: PHP makes it the key 0
+			continue
+		}
+		if numericLike(key.Text) {
+			return nil, false // '1', '00', '-1': maybe an integer key
+		}
+		for _, k := range keys {
+			if key.Text == k {
+				out = append(out, kv[1])
+			}
+		}
+	}
+	return out, true
+}
+
+// numericLike reports whether an array key string may be read as a number:
+// a digit, or a sign before one, at its start.
+func numericLike(s string) bool {
+	s = strings.TrimLeft(s, "+-")
+	return s != "" && s[0] >= '0' && s[0] <= '9'
+}
+
 // canonKey marks, in a state, that a variable holds a canonical path: the
 // result of realpath() and the like, with no "..", "." or link left in it.
 const canonKey = "\x00canon:"

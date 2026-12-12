@@ -135,6 +135,13 @@ type Args struct {
 	// Without it such a call has no argument that counts, as a call without
 	// the argument at all.
 	NamedAll bool `toml:"named_all"`
+	// HostKeys (PHP): when the argument is an array literal ([...] or
+	// array(...)) whose keys are all written out as strings, with no spread,
+	// only the values under these keys count: a route array
+	// (['action' => 'edit', $id]) builds a URL on this site, and only a key
+	// such as _host changes where it points. Any other argument is read
+	// whole, as without it.
+	HostKeys []string `toml:"host_keys"`
 	// ReceiverFrom (Python method sinks): the call counts on a receiver the
 	// file shows made by one of these (env = jinja2.Environment(), or
 	// Environment imported from jinja2), followed as receiver is. A receiver
