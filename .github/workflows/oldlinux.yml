@@ -55,6 +55,60 @@ jobs:
           path: out/
           retention-days: 1
 
+  # Debian's other signed packages (S-470-1): grub's, shim's and fwupd's
+  # signed images, whose advisories in OSV name their unsigned sources
+  # (grub2, shim, fwupd). Installed as an EFI host has them, and what dpkg
+  # says of them recorded: their versions, sources, the unsigned packages
+  # installed with them, and Built-Using (the source version signed).
+  debsigned:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: debian12
+            image: debian@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 # debian:12
+          - name: debian13
+            image: debian@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 # debian:13
+    container:
+      image: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: the signed packages
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          # no EFI in a container: a maintainer script that installs the boot
+          # loader may fail; the packages are unpacked either way, and dpkg's
+          # state for each is recorded as it is
+          apt-get install -y -qq --no-install-recommends grub-efi-amd64-signed shim-signed fwupd-amd64-signed ca-certificates > /dev/null || echo "apt-get: exit $?"
+          dpkg-query -W -f '${Package}\t${Version}\t${source:Package}\t${source:Version}\t${db:Status-Abbrev}\t${Built-Using}\t${Depends}\n' 'grub*' 'shim*' 'fwupd*' 'mokutil' 2>/dev/null || true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: package_vulns looks the signed packages up by their Built-Using (OSV)
+        run: |
+          chmod +x bin/tools.test bin/hostfacts
+          SHENTU_LIVE_OSV=1 ./bin/tools.test -test.v -test.count=1 -test.run '^TestPackageVulnsLiveDebianSigned$'
+      - name: hostfacts fixture
+        run: |
+          ./bin/hostfacts -record fixture > /dev/null
+          ./bin/hostfacts -replay fixture > replayed.json
+          grep -n -E '"(grub|shim|fwupd)|built_using' replayed.json | head -40
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: hostfacts-fixture-${{ matrix.name }}-signed
+          path: |
+            fixture/
+            replayed.json
+          retention-days: 3
+
   # Debian's kernel: the image package's source is linux-signed-<arch>,
   # while OSV's Debian advisories name the source "linux". The kernel
   # installed as an admin would (linux-image-amd64), looked up against OSV,

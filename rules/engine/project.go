@@ -58,12 +58,14 @@ type Project struct {
 	lru                  []string
 	resident             int
 	sums                 map[ruleFile]*summaries
-	kept                 map[ruleFile]*keptSums // what was worked out of files no longer kept parsed
-	costs                map[[2]string]int      // firstCost: {rule, summary id} → what the summary cost the first time
-	incl                 map[string][]string    // memo of includes()
-	fnMemo               map[[2]string]string   // memo of function(): {from, name} → file
-	hooks                map[string][]hookSite  // PHP hook name → its registrations in the project's files, by path (hooks.go)
-	seen                 map[string]bool        // findings already returned: rule, path, line
+	kept                 map[ruleFile]*keptSums            // what was worked out of files no longer kept parsed
+	costs                map[[2]string]int                 // firstCost: {rule, summary id} → what the summary cost the first time
+	incl                 map[string][]string               // memo of includes()
+	fnMemo               map[[2]string]string              // memo of function(): {from, name} → file
+	hooks                map[string][]hookSite             // PHP hook name → its registrations in the project's files, by path (hooks.go)
+	stores               map[string][]storeSite            // PHP "kind\x00key" → the writes of the request under it, by path (storekeys.go)
+	storedBy             map[string]map[string][]StoreSite // rule id → those of stores storing input for it (storedFor)
+	seen                 map[string]bool                   // findings already returned: rule, path, line
 	stopped              string
 	byMachine            bool                       // stopped by the clock or the heap: where depends on the machine
 	stopCut              Cut                        // why calls stopped crossing files (CutProject, with CutClock or CutProjectWork)
@@ -151,7 +153,10 @@ const DefaultProjectWork = 1_500_000_000
 // 16: RetClass (rettypes.go).
 // 17: Uses keeps the alias of use Foo\Bar as Baz (it kept Bar), every item
 // of a group use and of use A, B; and no use function / use const; MultiNS.
-const indexVersion = "21"
+// 21: WpdbG, OtherG (globals given $wpdb, lex_wpdbglobal.go).
+// 22: Stores (writes of the request under a literal key, storekeys.go).
+// 23: Stores keep what a character whitelist lets through (charkeep.go).
+const indexVersion = "23"
 
 type fileIndex struct {
 	Hash      string            `json:"h"`
@@ -180,6 +185,7 @@ type fileIndex struct {
 	Aliases  []string          `json:"ma,omitempty"` // JavaScript: the Imports names indexJSMemberAliases added (const f = m.f)
 	MemberOn []string          `json:"mo,omitempty"` // JavaScript: "name\x00module" for each member write, the module as written when the object is require('m') or a module the file imports whole, "" for any other object (jsMemberWriteModules)
 	Hooks    []hookRef         `json:"hk,omitempty"` // PHP: add_filter / add_action registrations with a literal hook and a named callback (hooks.go)
+	Stores   []storeRef        `json:"st,omitempty"` // PHP: writes of the request under a literal key (storekeys.go)
 	RetClass map[string]string `json:"rc,omitempty"` // PHP: function or method key → the class every return of it makes, qualified (rettypes.go)
 	Declared []string          `json:"dq,omitempty"` // JavaScript: declaration route models (object_keys, class_members) whose requires the file names (Project.declUsed)
 	WpdbG    []string          `json:"wg,omitempty"` // PHP: global variables the file gives $wpdb, and nothing else (wpdbGlobalFacts)
@@ -224,6 +230,7 @@ type fileCtx struct {
 	rcls   map[string][]string  // PHP: variables bound only to new objects, for not_receiver (receiver.go)
 	ifacts map[string]bool      // JavaScript: the imports and names unless_imports looks for (imports.go)
 	defs   map[string]string    // PHP: define('NAME', 'text') in the file (context.go)
+	decs   map[string]bool      // PHP: the decoders the file calls (charkeep.go)
 }
 
 // NewProject indexes the files at paths. read returns a file's content; paths
@@ -304,6 +311,7 @@ func (e *Engine) NewProject(paths []string, read func(string) ([]byte, error), o
 	saveIndexCache(opt.CacheFile, key, fresh)
 	p.resolveRoutes()
 	p.indexHooks()
+	p.indexStores()
 	return p
 }
 
@@ -673,6 +681,7 @@ func indexFile(e *Engine, lang string, src []byte) *fileIndex {
 		fi.Guarded = guardedDecls(tree)
 		fi.Routes = e.routeRefs(lang, tree)
 		fi.Hooks = hookRefs(tree)
+		fi.Stores = storeRefs(tree)
 		fi.RetClass = qualifyRet(retClasses(toks, funcs), fi)
 	case "python":
 		indexPython(toks, fi)
@@ -1233,7 +1242,7 @@ func (p *Project) analysisFor(a *analysis, f string) *analysis {
 		p.sums[key] = sc
 	}
 	return &analysis{r: a.r, php: ctx.lang == "php", py: ctx.lang == "python", js: ctx.lang == "js", b: a.b,
-		kw: keywords[ctx.lang], seen: map[loc]bool{}, sc: sc, proj: p, file: f, rdefs: ctx.rdefs, hprops: ctx.hprops, rcls: ctx.rcls, ifacts: ctx.ifacts, defs: ctx.defs, nest: a.nest, heights: a.heights}
+		kw: keywords[ctx.lang], seen: map[loc]bool{}, sc: sc, proj: p, file: f, rdefs: ctx.rdefs, hprops: ctx.hprops, rcls: ctx.rcls, ifacts: ctx.ifacts, defs: ctx.defs, decs: ctx.decs, nest: a.nest, heights: a.heights}
 }
 
 // context returns the parsed file, parsing it if it is not kept.
@@ -1266,6 +1275,9 @@ func (p *Project) context(f string) *fileCtx {
 		toks = globalWpdb(toks, p.wpdbNames())
 	}
 	c := &fileCtx{lang: fi.Lang, tree: parse(fi.Lang, toks, b), tokens: len(toks), rdefs: fileRecvDefs(fi.Lang, toks), hprops: p.e.fileHandleProps(fi.Lang, toks), rcls: fileRecvClasses(fi.Lang, toks), ifacts: p.e.importFacts(fi.Lang, toks), defs: phpDefines(fi.Lang, toks)}
+	if fi.Lang == "php" {
+		c.decs = fileDecoders(toks)
+	}
 	if b.hit {
 		p.unread[f], p.unsteady = true, true // the tree was cut short, by the clock or the work cap
 	}

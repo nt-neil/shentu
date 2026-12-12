@@ -91,6 +91,10 @@ type CodeFinding struct {
 	// calls: the calls, where the input enters and a fix often goes
 	// (engine.Finding.Via). Absent for a sink in the file itself.
 	Via []engine.Site `json:"via,omitempty"`
+	// Stored: injection: the input reaches the sink only as a value the
+	// project wrote from the request under a literal key and read back by it:
+	// those writes, with the key (engine.Finding.Stored).
+	Stored []engine.StoreSite `json:"stored,omitempty"`
 	// Suppressed: injection: listed in CodeAudit.Checked, not Findings: every
 	// file's calls pass ran to its end with nothing cut (engine.WholePass),
 	// none reports the line, and this file's stopped every input reaching it
@@ -548,7 +552,7 @@ func injectionFindings(found []engine.Finding, add func(CodeFinding)) {
 			sev = "critical"
 		}
 		cf := CodeFinding{Kind: "injection", Severity: sev, Path: f.Path, Line: f.Line, Detail: f.Title,
-			Fix: f.Fix, Rule: f.RuleID, CWE: f.CWE, Tier: f.Tier, TestPath: testPath(f.Path), Routes: f.Routes, RoutesTruncated: f.RoutesTruncated, Via: f.Via}
+			Fix: f.Fix, Rule: f.RuleID, CWE: f.CWE, Tier: f.Tier, TestPath: testPath(f.Path), Routes: f.Routes, RoutesTruncated: f.RoutesTruncated, Via: f.Via, Stored: f.Stored}
 		if f.CheckedBy != nil {
 			cf.CheckedBy = checkedBy(*f.CheckedBy)
 		}

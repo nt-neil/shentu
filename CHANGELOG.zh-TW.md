@@ -5,12 +5,16 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- rpm 系統（AlmaLinux、RHEL、Rocky Linux、Amazon Linux）的 `package_vulns`：同一個原始碼 rpm 建出的多個套件（例如 `glibc-common` 和 `glibc-devel`）查到同一個公告時，`total_vulns` 和 `fix_available` 只算一次，每個套件那一筆仍然會列出這個公告。原本每個套件各算一次，所以升級後這兩個數字可能變小，這是計算方式改了，不是主機有變化。同一個套件裝了兩個版本（例如兩個 kernel）時，仍然分開計算。
+- Debian：同一個簽章套件裝了多個架構（multiarch），dpkg 每個架構各給一行 `Built-Using`，內容不同時，這個套件會列在 `partial` 並寫明原因。原本會直接用最後一行。
+- `package_vulns`：同一個套件裝了兩個版本時（例如兩個 kernel），會分成兩筆，每筆只列出它自己的版本查到的公告。原本會合成一筆，版本寫的是第一個，兩個版本都查到的公告只算一次。每筆的 `actively_exploited` 只計算它自己的版本查到的公告；原本同名的每一筆都顯示同樣的數字。`affected_packages` 改成受影響的套件名稱數：同一個套件的多個版本，或用其他套件的建置版本查詢的原始碼套件，都只算一個。
+- Debian：`package_vulns` 會檢查開機用的簽章套件了。`grub-efi-amd64-signed`、`shim-signed`、`shim-helpers-amd64-signed`、`fwupd-amd64-signed` 會改用 `Built-Using` 寫的原始碼套件和版本查詢（例如 `grub2` 2.06-13+deb12u2、`shim` 16.1-2~deb12u1、`fwupd-efi` 1:1.4-1），這就是實際被簽章的版本；簽章套件自己的版本（1+2.06+13+deb12u2）不是原始碼的版本。原本每台有 EFI 的 Debian 主機都會把這些套件列在 `partial`。簽章用的原始碼版本和主機上安裝的未簽章套件不同時，兩個都會查，簽章套件查到的那一筆會在 `via` 註明。`Built-Using` 是空的套件（例如只有腳本的 `shim-signed-common`）用它自己的原始碼查詢。`Built-Using` 讀不到或寫了多個原始碼的套件，仍然列在 `partial`。
 - Node.js：每次巡檢會找出 Linux、macOS、FreeBSD 上安裝的 node（/usr/local 或 /opt 下 nodejs.org 提供的安裝檔、Homebrew、發行版或 NodeSource 的套件、每個使用者的 nvm、正在執行的 node），版本已經停止支援，或同一版本線已經推出安全更新而這台還比較舊時，會發出警告。版本從安裝內的 `node_version.h`、套件或 nvm 的路徑讀取，不會執行 node；這些來源的版本不同時，不判斷那個 node，兩個版本都列為未檢查。發行版自己的套件交給套件檢查處理。版本資料每天從 nodejs.org（`https://nodejs.org/dist/index.json`）和 Node.js 的發行時程（`https://raw.githubusercontent.com/nodejs/Release/main/schedule.json`）讀一次並保存；兩者都讀不到時，改用保存的資料和內建資料中日期較新的那份，報告會寫明。Windows 上會列出 node.exe，標為未檢查。
 - Windows：MSRC 發布之後再修改的更新（例如 CVE-2026-105519，一個已被利用的 IIS 漏洞，它的修補在兩天後才加進 12 月的更新），只要 MSRC 的清單顯示有修改，就會重新讀取，每天檢查一次。原本已經讀過那份更新的主機會沿用舊的內容，最長要 7 天後才會知道有這個修補。這只適用於最新的兩個月；較舊的月份 MSRC 常會一次修改很多個，仍然每月重新讀取一次。重新讀取失敗時，會沿用已經讀過的內容，並在報告裡註明。
 - PHP 規則：一個 `global` 變數，如果每一次寫入都是給它 WordPress 的 `$wpdb`（`global $wpdb, $db; $db = $wpdb;`、`$db = &$wpdb`、`$GLOBALS['db'] = $wpdb`），不論寫在專案的哪個檔案，函式用 `global` 宣告它並透過它查詢時，現在就當成 `$wpdb`，所以把 request 輸入接進這種查詢會回報；透過函式裡的變數給屬性的（`$this->db = $db = $wpdb`）也一樣。以前這種變數不算 sink。只要有其他寫入就照舊：給了別的值、用算出來的名稱寫 `$GLOBALS[$k]`、在宣告它的函式裡呼叫 `extract()` 或把它傳給別的函式（可能以參照改掉它）、閉包用 `use (&$db)` 以參照拿到它、當 `foreach` 的目標。同名但沒有宣告成 `global` 的變數，或 class 的同名屬性，都不算。
 - Red Hat Enterprise Linux 8 和 9：`package_vulns` 會用 OSV 上 Red Hat 的公告檢查已安裝的套件（BaseOS、AppStream 和 CodeReady Builder，每個套件三個都查）。從 module stream 安裝的套件（例如 nodejs:18）只會列出同一個 stream 的公告，不是從 module 安裝的套件只會列出不屬於 module 的公告，因為 OSV 會把一個 stream 的公告列給這個套件所有較舊的版本，不分 stream。看不出屬於哪個 stream 的公告會保留，並標成 partial 說明。原本 RHEL 的套件不會檢查（結果是無法判斷）。RHEL 7 和 10、CentOS、Oracle Linux 仍然不會檢查。
 - Windows：CISA 從 2026-12-09 起把 CVE-2026-142748（IIS 上的 .NET Framework ASP.NET）列為正在被利用的漏洞。缺少這個修補的主機，巡檢結果現在會寫明「CISA 已列為正在被利用的漏洞」（原本只寫攻擊程式已公開），`msrc_vulns` 的 `role_cves` 也會帶 `actively_exploited`（和 `known_ransomware`）。原本 KEV 只比對 Windows 本身缺少的修補，裡面不會有 .NET Framework 的修補。
-- Debian：`package_vulns` 會檢查 kernel 了。kernel 套件（`linux-image-amd64`）的原始碼套件是 `linux-signed-amd64`，但 Debian 在 OSV 的公告寫的是 `linux`，所以原本 kernel 一筆都對不到，也沒有任何提示。現在會用 `linux` 和 kernel 套件本身的版本查詢（例如 6.1.194-1，和 `linux` 的版本相同；簽章套件自己的版本是 6.1.194+1），對應規則是用 Debian 12 和 13 實際裝了 kernel 錄到的資料確認的。其他公告寫的是未簽章原始碼名稱的簽章套件（`grub-efi-amd64-signed`、`shim-signed`）會列在 `partial`。KEV 比對的 300 筆上限，現在只計算需要另外查 CVE 的公告；kernel 那些大量的 `DEBIAN-CVE-…` 本身就寫了 CVE，會全部比對。
+- Debian：`package_vulns` 會檢查 kernel 了。kernel 套件（`linux-image-amd64`）的原始碼套件是 `linux-signed-amd64`，但 Debian 在 OSV 的公告寫的是 `linux`，所以原本 kernel 一筆都對不到，也沒有任何提示。現在會用 `linux` 和 kernel 套件本身的版本查詢（例如 6.1.194-1，和 `linux` 的版本相同；簽章套件自己的版本是 6.1.194+1），對應規則是用 Debian 12 和 13 實際裝了 kernel 錄到的資料確認的。KEV 比對的 300 筆上限，現在只計算需要另外查 CVE 的公告；kernel 那些大量的 `DEBIAN-CVE-…` 本身就寫了 CVE，會全部比對。
 - Rocky Linux、openSUSE 和 SUSE：`package_vulns` 也會用每個套件的原始碼套件名稱（rpm 的 `SOURCERPM`）查詢，因為這些發行版在 OSV 的公告只寫原始碼套件名稱。原本如果主機只裝了子套件、沒有裝和原始碼同名的套件（例如裝了 `glibc-common` 或 `openssl-libs`，但沒有 `glibc` 或 `openssl`），那些子套件的漏洞會查不到。rpm 讀不出原始碼名稱時，結果會標成 partial 並說明。AlmaLinux 的公告會寫出每個套件，所以查法和原本相同。
 - 發行檔改用 Go 1.27.5 建置，修掉標準函式庫的 4 個漏洞：GO-2026-7052、GO-2026-7051、GO-2026-7049（net/http）和 GO-2026-7038（encoding/json）。
 - FreeBSD 和 OpenBSD：新增發行檔（`shentu_freebsd_amd64.tar.gz`、`shentu_freebsd_arm64.tar.gz`、`shentu_openbsd_amd64.tar.gz`、`shentu_openbsd_arm64.tar.gz`，和其他發行檔一起列在 `checksums.txt`），`install.sh` 也能在這兩個系統上安裝：`shentu` 放在只有 root 能改的 `/usr/local/shentu/bin`（`shentu service` 只從這裡執行），並在 `/usr/local/bin` 建一個連結；設定放在 `/etc/shentu`（升級時保留），狀態放在 `/var/lib/shentu`。從發行頁面用管線執行時，`install.sh` 用系統內建的 `fetch`（FreeBSD）或 `ftp`（OpenBSD）下載，並用 `sha256` 檢查檔案。巡邏和 bot 由 `shentu service install`（以及 `--bot`、`--pf`）安裝，FreeBSD 用 sudo、OpenBSD 用 doas 執行。Linux 和 macOS 上的 `install.sh` 和原本相同。
@@ -183,6 +187,12 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - 工具本來就是要讀寫模型指定的檔案和網址的 MCP server（例如檔案管理、抓取網址的工具），這些讀寫也會被報出來；這些報告屬於設計如此，不是 server 的漏洞。
 - 放在表或類別裡宣告的 JavaScript MCP 工具，handler 參數叫 `request` 或 `req` 時，仍然也被當成 HTTP 請求：工具參數對所有規則都算輸入，包括路徑和抓取網址的規則。HTTP 路由也能用同樣的寫法宣告（Fastify 的 `route({ name, url, schema, handler })`），它的請求必須照樣算輸入。
 - Windows：經由同一台主機上的 RDP 閘道或轉送程式連進來的 RDP，登入失敗可能記成 loopback 位址。這些會算進報告的次數，但不會依來源告警，因為事件裡沒有真正的位址。
+- PHP（WordPress）：從請求存進 option、transient 或 user、post、term、comment meta 的值
+  （`update_option('k', $_POST['k'])`），在專案任何檔案用同一個字面 key 讀回時（`get_option('k')`）再次算作輸入；
+  這類 finding 會列出值是從哪裡寫入的。寫入時如果值已經過該規則的 sanitizer、轉型或數字函式，或經過字元白名單
+  （`preg_replace('/[^#0-9A-F]/', '', ...)`）而且白名單排除了該規則 sink 需要的字元，就不算存入輸入。讀取的檔案
+  如果能把留下的字元解碼成其他字元（`hex2bin`、`html_entity_decode` 等），白名單就不算數。執行時才決定的 key、
+  自訂資料表或 SQL 欄位不配對。
 
 ## v0.5.9 — 2026-11-30
 

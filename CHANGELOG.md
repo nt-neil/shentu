@@ -8,6 +8,28 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- `package_vulns` on rpm hosts (AlmaLinux, RHEL, Rocky Linux, Amazon Linux): an advisory found for
+  several packages built from one source rpm (`glibc-common` and `glibc-devel`) counts once in
+  `total_vulns` and `fix_available`; each package's entry still lists it. Before, it counted once per
+  package, so these numbers may be smaller after upgrading: the counting changed, not the host. Two
+  installed versions of a package (two kernels) still count separately.
+- Debian: when dpkg gives a signed package's `Built-Using` once per architecture (multiarch) and the
+  lines differ, the package is named in `partial` with why. Before, the last line was taken.
+- `package_vulns`: a package installed at two versions (two kernels) is two entries, each with the
+  advisories found for its own version. Before, they were one entry named with the first version, and
+  an advisory found for both versions was counted once. `actively_exploited` in each entry counts the
+  ones found for that version only; before, every entry of the name showed the same number.
+  `affected_packages` is now the number of package names affected: a package at several versions, or
+  a source package looked up at the version other packages were built from, counts once.
+- Debian: `package_vulns` checks the signed boot packages. `grub-efi-amd64-signed`, `shim-signed`,
+  `shim-helpers-amd64-signed` and `fwupd-amd64-signed` are looked up as the source package and
+  version their `Built-Using` names (`grub2` 2.06-13+deb12u2, `shim` 16.1-2~deb12u1, `fwupd-efi`
+  1:1.4-1), which is what was signed; their own versions (1+2.06+13+deb12u2) are not their sources'.
+  Before, each was named in `partial` on every Debian host with EFI. When the signed source's
+  version differs from the unsigned package installed, both are looked up, and the entry found for
+  the signed one says so in `via`. A package of a signing source whose `Built-Using` is empty
+  (`shim-signed-common`, scripts only) is looked up by its own source. One whose `Built-Using`
+  could not be read, or names several sources, is still named in `partial`.
 - Node.js: the survey (every patrol) finds the node installed on Linux, macOS and FreeBSD (the
   official tarball under /usr/local or /opt, Homebrew, a distribution's or NodeSource's package, nvm
   in each home, and a running node) and warns when its major line is past its end of life, or when a
@@ -51,8 +73,7 @@ Chinese for the zh-TW pages; keep the two in step.
   package `linux-signed-amd64`, while Debian's advisories in OSV name the source `linux`: the kernel
   matched nothing, and nothing said so. It is now looked up as `linux` at the image's own version
   (6.1.194-1, which is `linux`'s; the signing package's is 6.1.194+1), as recorded on Debian 12
-  and 13 with the kernel installed. Other signed packages whose advisories name their unsigned source
-  (`grub-efi-amd64-signed`, `shim-signed`) are named in `partial`. The KEV check's cap of 300 now
+  and 13 with the kernel installed. The KEV check's cap of 300 now
   counts only the advisories whose CVEs have to be looked up: the kernel's hundreds of
   `DEBIAN-CVE-…` name theirs and are all checked.
 - Rocky Linux, openSUSE and SUSE: `package_vulns` also looks each package up by its source package's
@@ -987,6 +1008,14 @@ Chinese for the zh-TW pages; keep the two in step.
 - Windows: RDP that reaches the host through an RDP gateway or a reverse proxy on the same host can
   log its failed logons with a loopback address. Those are counted in the report, not alerted per
   source: the real address is not in the event.
+- PHP (WordPress): a value stored from the request under a literal key, in an option, a transient or a
+  user, post, term or comment meta (`update_option('k', $_POST['k'])`), is input again where the same key
+  is read (`get_option('k')`), in any file of the project; such a finding names the writes it comes from.
+  A write stores no input for a rule when the value passed one of the rule's sanitizers, a cast or a
+  numeric call, or a character whitelist (`preg_replace('/[^#0-9A-F]/', '', ...)`) that keeps out the
+  characters the rule's sink needs. A whitelist does not count where the file reading the value can
+  decode the characters kept into others (`hex2bin`, `html_entity_decode` and the like). A key made at
+  run time, a custom table or an SQL column does not pair.
 
 ## v0.5.9 — 2026-11-30
 
