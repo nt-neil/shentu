@@ -5,7 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
-- Windows 每日報告：讀不到 CISA KEV 清單時，報告會說缺少的更新沒有比對 KEV 清單，和 Linux 一樣。原本 Windows 不會出現這一行，正在被利用的漏洞只會寫成「攻擊程式已經公開」。
+- Windows 每日報告：讀不到 CISA KEV 清單時，報告會說缺少的更新（包括 .NET Framework 的）沒有比對 KEV 清單，和 Linux 一樣。原本 Windows 不會出現這一行，正在被利用的漏洞只會寫成「攻擊程式已經公開」。
 - rpm 系統（AlmaLinux、RHEL、Rocky Linux、Amazon Linux）的 `package_vulns`：同一個原始碼 rpm 建出的多個套件（例如 `glibc-common` 和 `glibc-devel`）查到同一個公告時，`total_vulns` 和 `fix_available` 只算一次，每個套件那一筆仍然會列出這個公告。原本每個套件各算一次，所以升級後這兩個數字可能變小，這是計算方式改了，不是主機有變化。同一個套件裝了兩個版本（例如兩個 kernel）時，仍然分開計算；同一個 kernel 的多個子套件（`kernel-core`、`kernel-modules`）只算一次。
 - Debian：同一個簽章套件裝了多個架構（multiarch），dpkg 每個架構各給一行 `Built-Using`，內容不同時，這個套件會列在 `partial` 並寫明原因。原本會直接用最後一行。
 - `package_vulns`：同一個套件裝了兩個版本時（例如兩個 kernel），會分成兩筆，每筆只列出它自己的版本查到的公告。原本會合成一筆，版本寫的是第一個，兩個版本都查到的公告只算一次。每筆的 `actively_exploited` 只計算它自己的版本查到的公告；原本同名的每一筆都顯示同樣的數字。`affected_packages` 改成受影響的套件名稱數：同一個套件的多個版本，或用其他套件的建置版本查詢的原始碼套件，都只算一個。

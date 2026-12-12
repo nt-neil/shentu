@@ -245,6 +245,11 @@ func TestPatrolKEVUnavailableWindows(t *testing.T) {
 		if s := uncheckedVulns(dt(zh, "vuln_os"), r, nil, zh); strings.Contains(s, want) {
 			t.Errorf("zh %t, none missing: %q, want no KEV line", zh, s)
 		}
+		// The OS up to date, only the .NET Framework's fix missing (a role CVE)
+		r["role_cves"] = []tools.RoleCVE{{CVE: "CVE-2026-142748", Role: "IIS with ASP.NET", KB: "KB5137284", Text: "f_role_cve_poc"}}
+		if s := uncheckedVulns(dt(zh, "vuln_os"), r, nil, zh); !strings.Contains(s, want) {
+			t.Errorf("zh %t, only the .NET fix missing: %q, want the KEV line", zh, s)
+		}
 	}
 }
 
