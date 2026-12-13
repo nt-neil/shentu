@@ -91,13 +91,6 @@ jobs:
             /usr/local/bin/shentu version || /usr/local/bin/shentu --version
             [ -f /etc/shentu/shentu.toml ] && [ -d /var/lib/shentu ] || { echo "FAIL: settings or state missing"; exit 1; }
             [ ! -e /etc/systemd/system/shentu-patrol.service ] || { echo "FAIL: a service was installed"; exit 1; }'
-      - name: "reverse (temporary): eb00100b's install.sh"
-        continue-on-error: true
-        run: |
-          mkdir old && cp -r pkg/. old/ && curl -fsSL -o old/install.sh https://raw.githubusercontent.com/nt-neil/shentu/eb00100b/install.sh
-          docker run --rm -v "$PWD/old:/pkg:ro" "${{ matrix.image }}" sh -c '
-            sh /pkg/install.sh; echo "[exit $?]"
-            for f in /usr/local/bin/shentu /usr/bin/shentu /etc/shentu /var/lib/shentu; do [ -e "$f" ] && echo "left: $f"; done; true'
 
   # Debian's other signed packages (S-470-1): grub's, shim's and fwupd's
   # signed images, whose advisories in OSV name their unsigned sources

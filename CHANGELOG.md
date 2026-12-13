@@ -8,6 +8,11 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Linux without systemd running (Alpine, a system with runit or SysV init, a container): the
+  installer now stops before installing anything and says so. Before, it installed the program and
+  its settings and then failed at the services, leaving a half-made install (tested on Alpine 3.20
+  and Debian 12). `SHENTU_NO_SERVICE=1` now installs Shentu without its services, for you to run
+  `shentu patrol` and `shentu patrol --daily` from your own scheduler.
 - When the model's answer is cut off mid-way (the connection reset), the error now says the
   connection failed (`LLM answer cut off`) instead of calling it an unexpected answer. For a model
   on this host it no longer quotes the part of the answer that arrived.
