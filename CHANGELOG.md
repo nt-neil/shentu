@@ -11,6 +11,16 @@ Chinese for the zh-TW pages; keep the two in step.
 - macOS: `block_ip` now refuses when the default route names no gateway address (a VPN's utun
   interface), as on FreeBSD and OpenBSD, naming the interface. Before, macOS took it as no default
   gateway and blocked anyway: the link's far side could be blocked, cutting the host's own connection.
+- Oracle Linux 7, 8, 9 and 10: `package_vulns` now checks installed packages, against the advisories
+  (ELSA) Oracle publishes on yum.oracle.com: every repository the host enables there (or on one of
+  Oracle's regional yum servers) is read, such as BaseOS, AppStream and UEK. Before, Oracle Linux said
+  "cannot tell" and checked nothing. A package from a module stream (nodejs:20) is matched to its own
+  stream's fixes only. If the base repository cannot be read the check fails and says so; another
+  repository that cannot be read is named, the rest still checked. A host with no enabled repository on
+  yum.oracle.com (ULN, its own mirror), its base repository not enabled, or a repository address naming a
+  variable not set, gets "cannot tell" with the reason, never "no vulnerabilities". Oracle Linux 7's
+  public advisories have had no new ones since 2024-12, so the daily report says its public fixes have
+  stopped and later fixes come only with Oracle's extended support.
 - Red Hat Enterprise Linux 7: `package_vulns` now checks installed packages, against Red Hat's
   advisories for the host's product (Server, Workstation, Client or Compute Node, from os-release) and
   those of Red Hat's Extended Life Cycle Support (ELS). Before, RHEL 7 said "cannot tell" and checked

@@ -1,0 +1,969 @@
+{
+  "schema": "hostfacts/1",
+  "collected_at": "2026-12-12T23:00:45.589088912Z",
+  "collector": {
+    "name": "linux",
+    "version": "0.1.0"
+  },
+  "platform": {
+    "status": "ok",
+    "value": {
+      "os": "linux",
+      "family": "rhel",
+      "distro": "ol",
+      "version": "7.9",
+      "pretty_name": "Oracle Linux Server 7.9",
+      "kernel": "7.0.0-1020-azure",
+      "arch": "amd64",
+      "in_container": true
+    }
+  },
+  "privilege": {
+    "status": "ok",
+    "value": {
+      "elevated": true
+    }
+  },
+  "resources": {
+    "status": "ok",
+    "value": {
+      "mem_total_bytes": 16759431168,
+      "mem_available_bytes": 15746949120,
+      "load1": 1.61
+    }
+  },
+  "packages": {
+    "status": "ok",
+    "value": {
+      "manager": "rpm",
+      "feed": {
+        "kind": "elsa",
+        "release": "7",
+        "repos": [
+          "https://yum.oracle.com/repo/OracleLinux/OL7/latest/$basearch/"
+        ],
+        "upgrade": "yum update --security"
+      },
+      "items": [
+        {
+          "name": "libgcc",
+          "src_rpm": "gcc",
+          "src_rpm_vr": "4.8.5-44.0.3.el7",
+          "version": "0:4.8.5-44.0.3.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "setup",
+          "src_rpm_vr": "2.8.71-11.el7",
+          "version": "0:2.8.71-11.el7",
+          "arch": "noarch"
+        },
+        {
+          "name": "basesystem",
+          "src_rpm_vr": "10.0-7.0.1.el7",
+          "version": "0:10.0-7.0.1.el7",
+          "arch": "noarch"
+        },
+        {
+          "name": "tzdata",
+          "src_rpm_vr": "2024b-2.el7",
+          "version": "0:2024b-2.el7",
+          "arch": "noarch"
+        },
+        {
+          "name": "glibc-common",
+          "src_rpm": "glibc",
+          "src_rpm_vr": "2.17-326.0.9.el7_9.3",
+          "version": "0:2.17-326.0.9.el7_9.3",
+          "arch": "x86_64"
+        },
+        {
+          "name": "nspr",
+          "src_rpm_vr": "4.35.0-1.el7_9",
+          "version": "0:4.35.0-1.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libstdc++",
+          "src_rpm": "gcc",
+          "src_rpm_vr": "4.8.5-44.0.3.el7",
+          "version": "0:4.8.5-44.0.3.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "bash",
+          "src_rpm_vr": "4.2.46-35.el7_9",
+          "version": "0:4.2.46-35.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "pcre",
+          "src_rpm_vr": "8.32-17.el7",
+          "version": "0:8.32-17.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "zlib",
+          "src_rpm_vr": "1.2.7-21.el7_9",
+          "version": "0:1.2.7-21.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "bzip2-libs",
+          "src_rpm": "bzip2",
+          "src_rpm_vr": "1.0.6-13.el7",
+          "version": "0:1.0.6-13.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libdb",
+          "src_rpm_vr": "5.3.21-25.el7",
+          "version": "0:5.3.21-25.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libattr",
+          "src_rpm": "attr",
+          "src_rpm_vr": "2.4.46-13.el7",
+          "version": "0:2.4.46-13.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libcap",
+          "src_rpm_vr": "2.22-11.el7",
+          "version": "0:2.22-11.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "lua",
+          "src_rpm_vr": "5.1.4-15.el7",
+          "version": "0:5.1.4-15.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libcom_err",
+          "src_rpm": "e2fsprogs",
+          "src_rpm_vr": "1.45.4-3.0.7.el7",
+          "version": "0:1.45.4-3.0.7.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libffi",
+          "src_rpm_vr": "3.0.13-19.el7",
+          "version": "0:3.0.13-19.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "chkconfig",
+          "src_rpm_vr": "1.7.6-1.0.3.el7",
+          "version": "0:1.7.6-1.0.3.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "grep",
+          "src_rpm_vr": "2.20-3.el7",
+          "version": "0:2.20-3.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "nss-softokn",
+          "src_rpm_vr": "3.90.0-6.0.1.el7_9",
+          "version": "0:3.90.0-6.0.1.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libassuan",
+          "src_rpm_vr": "2.1.0-3.el7",
+          "version": "0:2.1.0-3.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libuuid",
+          "src_rpm": "util-linux",
+          "src_rpm_vr": "2.23.2-65.0.4.el7_9.1",
+          "version": "0:2.23.2-65.0.4.el7_9.1",
+          "arch": "x86_64"
+        },
+        {
+          "name": "pinentry",
+          "src_rpm_vr": "0.8.1-17.el7",
+          "version": "0:0.8.1-17.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libdb-utils",
+          "src_rpm": "libdb",
+          "src_rpm_vr": "5.3.21-25.el7",
+          "version": "0:5.3.21-25.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gawk",
+          "src_rpm_vr": "4.0.2-4.el7_3.1",
+          "version": "0:4.0.2-4.el7_3.1",
+          "arch": "x86_64"
+        },
+        {
+          "name": "diffutils",
+          "src_rpm_vr": "3.3-6.el7_9",
+          "version": "0:3.3-6.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "ncurses",
+          "src_rpm_vr": "5.9-14.20130511.el7_4",
+          "version": "0:5.9-14.20130511.el7_4",
+          "arch": "x86_64"
+        },
+        {
+          "name": "pth",
+          "src_rpm_vr": "2.0.7-23.el7",
+          "version": "0:2.0.7-23.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libverto",
+          "src_rpm_vr": "0.2.5-4.el7",
+          "version": "0:0.2.5-4.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "p11-kit-trust",
+          "src_rpm": "p11-kit",
+          "src_rpm_vr": "0.23.5-3.el7",
+          "version": "0:0.23.5-3.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "openssl-libs",
+          "src_rpm": "openssl",
+          "src_rpm_vr": "1.0.2k-26.el7_9",
+          "version": "1:1.0.2k-26.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "krb5-libs",
+          "src_rpm": "krb5",
+          "src_rpm_vr": "1.15.1-55.0.7.el7_9",
+          "version": "0:1.15.1-55.0.7.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "nss-pem",
+          "src_rpm_vr": "1.0.3-7.el7_9.1",
+          "version": "0:1.0.3-7.el7_9.1",
+          "arch": "x86_64"
+        },
+        {
+          "name": "nss-sysinit",
+          "src_rpm": "nss",
+          "src_rpm_vr": "3.90.0-2.el7_9",
+          "version": "0:3.90.0-2.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libblkid",
+          "src_rpm": "util-linux",
+          "src_rpm_vr": "2.23.2-65.0.4.el7_9.1",
+          "version": "0:2.23.2-65.0.4.el7_9.1",
+          "arch": "x86_64"
+        },
+        {
+          "name": "glib2",
+          "src_rpm_vr": "2.56.1-9.el7_9",
+          "version": "0:2.56.1-9.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libssh2",
+          "src_rpm_vr": "1.8.0-4.el7_9.1",
+          "version": "0:1.8.0-4.el7_9.1",
+          "arch": "x86_64"
+        },
+        {
+          "name": "expat",
+          "src_rpm_vr": "2.1.0-15.0.1.el7_9",
+          "version": "0:2.1.0-15.0.1.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python",
+          "src_rpm_vr": "2.7.5-94.0.1.el7_9",
+          "version": "0:2.7.5-94.0.1.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python-iniparse",
+          "src_rpm_vr": "0.4-9.el7",
+          "version": "0:0.4-9.el7",
+          "arch": "noarch"
+        },
+        {
+          "name": "python-chardet",
+          "src_rpm_vr": "2.2.1-3.el7",
+          "version": "0:2.2.1-3.el7",
+          "arch": "noarch"
+        },
+        {
+          "name": "pyliblzma",
+          "src_rpm_vr": "0.5.3-11.el7",
+          "version": "0:0.5.3-11.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libcap-ng",
+          "src_rpm_vr": "0.7.5-4.el7",
+          "version": "0:0.7.5-4.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libcurl",
+          "src_rpm": "curl",
+          "src_rpm_vr": "7.29.0-59.0.3.el7_9.2",
+          "version": "0:7.29.0-59.0.3.el7_9.2",
+          "arch": "x86_64"
+        },
+        {
+          "name": "rpm-libs",
+          "src_rpm": "rpm",
+          "src_rpm_vr": "4.11.3-48.0.3.el7_9",
+          "version": "0:4.11.3-48.0.3.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "openldap",
+          "src_rpm_vr": "2.4.44-25.el7_9",
+          "version": "0:2.4.44-25.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "rpm-build-libs",
+          "src_rpm": "rpm",
+          "src_rpm_vr": "4.11.3-48.0.3.el7_9",
+          "version": "0:4.11.3-48.0.3.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gpgme",
+          "src_rpm_vr": "1.3.2-5.el7",
+          "version": "0:1.3.2-5.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python-pycurl",
+          "src_rpm_vr": "7.19.0-19.el7",
+          "version": "0:7.19.0-19.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "yum",
+          "src_rpm_vr": "3.4.3-168.0.5.el7",
+          "version": "0:3.4.3-168.0.5.el7",
+          "arch": "noarch"
+        },
+        {
+          "name": "libsemanage",
+          "src_rpm_vr": "2.5-14.el7",
+          "version": "0:2.5-14.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "oraclelinux-release-el7",
+          "src_rpm_vr": "1.0-17.el7",
+          "version": "0:1.0-17.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "tar",
+          "src_rpm_vr": "1.26-35.el7",
+          "version": "2:1.26-35.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "kernel-container",
+          "src_rpm": "kernel-transition",
+          "src_rpm_vr": "3.10.0-0.0.0.2.el7",
+          "version": "0:3.10.0-0.0.0.2.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gpg-pubkey",
+          "version": "0:ec551f03-53619141",
+          "arch": "(none)"
+        },
+        {
+          "name": "redhat-release-server",
+          "src_rpm_vr": "7.9-6.0.1.el7_9",
+          "version": "1:7.9-6.0.1.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "filesystem",
+          "src_rpm_vr": "3.2-25.el7",
+          "version": "0:3.2-25.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "ncurses-base",
+          "src_rpm": "ncurses",
+          "src_rpm_vr": "5.9-14.20130511.el7_4",
+          "version": "0:5.9-14.20130511.el7_4",
+          "arch": "noarch"
+        },
+        {
+          "name": "nss-softokn-freebl",
+          "src_rpm": "nss-softokn",
+          "src_rpm_vr": "3.90.0-6.0.1.el7_9",
+          "version": "0:3.90.0-6.0.1.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "glibc",
+          "src_rpm_vr": "2.17-326.0.9.el7_9.3",
+          "version": "0:2.17-326.0.9.el7_9.3",
+          "arch": "x86_64"
+        },
+        {
+          "name": "nss-util",
+          "src_rpm_vr": "3.90.0-1.el7_9",
+          "version": "0:3.90.0-1.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "ncurses-libs",
+          "src_rpm": "ncurses",
+          "src_rpm_vr": "5.9-14.20130511.el7_4",
+          "version": "0:5.9-14.20130511.el7_4",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libsepol",
+          "src_rpm_vr": "2.5-10.el7",
+          "version": "0:2.5-10.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libselinux",
+          "src_rpm_vr": "2.5-15.el7",
+          "version": "0:2.5-15.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "info",
+          "src_rpm": "texinfo",
+          "src_rpm_vr": "5.1-5.el7",
+          "version": "0:5.1-5.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "xz-libs",
+          "src_rpm": "xz",
+          "src_rpm_vr": "5.2.2-2.el7_9",
+          "version": "0:5.2.2-2.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "popt",
+          "src_rpm_vr": "1.13-16.el7",
+          "version": "0:1.13-16.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libacl",
+          "src_rpm": "acl",
+          "src_rpm_vr": "2.2.51-15.el7",
+          "version": "0:2.2.51-15.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "readline",
+          "src_rpm_vr": "6.2-11.el7",
+          "version": "0:6.2-11.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "elfutils-libelf",
+          "src_rpm": "elfutils",
+          "src_rpm_vr": "0.176-5.el7",
+          "version": "0:0.176-5.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libgpg-error",
+          "src_rpm_vr": "1.12-3.el7",
+          "version": "0:1.12-3.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "sqlite",
+          "src_rpm_vr": "3.7.17-8.el7_7.1",
+          "version": "0:3.7.17-8.el7_7.1",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libxml2",
+          "src_rpm_vr": "2.9.1-6.0.3.el7_9.6",
+          "version": "0:2.9.1-6.0.3.el7_9.6",
+          "arch": "x86_64"
+        },
+        {
+          "name": "sed",
+          "src_rpm_vr": "4.2.2-7.el7",
+          "version": "0:4.2.2-7.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "p11-kit",
+          "src_rpm_vr": "0.23.5-3.el7",
+          "version": "0:0.23.5-3.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "file-libs",
+          "src_rpm": "file",
+          "src_rpm_vr": "5.11-37.el7",
+          "version": "0:5.11-37.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "keyutils-libs",
+          "src_rpm": "keyutils",
+          "src_rpm_vr": "1.5.8-3.el7",
+          "version": "0:1.5.8-3.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libgcrypt",
+          "src_rpm_vr": "1.5.3-14.el7",
+          "version": "0:1.5.3-14.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libidn",
+          "src_rpm_vr": "1.28-4.el7",
+          "version": "0:1.28-4.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "findutils",
+          "src_rpm_vr": "4.5.11-6.el7",
+          "version": "1:4.5.11-6.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "cpio",
+          "src_rpm_vr": "2.11-28.el7",
+          "version": "0:2.11-28.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gmp",
+          "src_rpm_vr": "6.0.0-15.el7",
+          "version": "1:6.0.0-15.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "ustr",
+          "src_rpm_vr": "1.0.4-16.el7",
+          "version": "0:1.0.4-16.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libtasn1",
+          "src_rpm_vr": "4.10-1.el7",
+          "version": "0:4.10-1.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "ca-certificates",
+          "src_rpm_vr": "2024.2.69_v8.0.303-71.0.1.el7_9",
+          "version": "0:2024.2.69_v8.0.303-71.0.1.el7_9",
+          "arch": "noarch"
+        },
+        {
+          "name": "coreutils",
+          "src_rpm_vr": "8.22-24.0.1.el7_9.2",
+          "version": "0:8.22-24.0.1.el7_9.2",
+          "arch": "x86_64"
+        },
+        {
+          "name": "cyrus-sasl-lib",
+          "src_rpm": "cyrus-sasl",
+          "src_rpm_vr": "2.1.26-24.0.1.el7_9",
+          "version": "0:2.1.26-24.0.1.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "nss",
+          "src_rpm_vr": "3.90.0-2.el7_9",
+          "version": "0:3.90.0-2.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "nss-tools",
+          "src_rpm": "nss",
+          "src_rpm_vr": "3.90.0-2.el7_9",
+          "version": "0:3.90.0-2.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libmount",
+          "src_rpm": "util-linux",
+          "src_rpm_vr": "2.23.2-65.0.4.el7_9.1",
+          "version": "0:2.23.2-65.0.4.el7_9.1",
+          "arch": "x86_64"
+        },
+        {
+          "name": "shared-mime-info",
+          "src_rpm_vr": "1.8-5.el7",
+          "version": "0:1.8-5.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gdbm",
+          "src_rpm_vr": "1.10-8.el7",
+          "version": "0:1.10-8.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python-libs",
+          "src_rpm": "python",
+          "src_rpm_vr": "2.7.5-94.0.1.el7_9",
+          "version": "0:2.7.5-94.0.1.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "libxml2-python",
+          "src_rpm": "libxml2",
+          "src_rpm_vr": "2.9.1-6.0.3.el7_9.6",
+          "version": "0:2.9.1-6.0.3.el7_9.6",
+          "arch": "x86_64"
+        },
+        {
+          "name": "yum-metadata-parser",
+          "src_rpm_vr": "1.1.4-10.el7",
+          "version": "0:1.1.4-10.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python-kitchen",
+          "src_rpm_vr": "1.1.1-5.el7",
+          "version": "0:1.1.1-5.el7",
+          "arch": "noarch"
+        },
+        {
+          "name": "pyxattr",
+          "src_rpm_vr": "0.5.1-5.el7",
+          "version": "0:0.5.1-5.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "audit-libs",
+          "src_rpm": "audit",
+          "src_rpm_vr": "2.8.5-4.el7",
+          "version": "0:2.8.5-4.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "curl",
+          "src_rpm_vr": "7.29.0-59.0.3.el7_9.2",
+          "version": "0:7.29.0-59.0.3.el7_9.2",
+          "arch": "x86_64"
+        },
+        {
+          "name": "rpm",
+          "src_rpm_vr": "4.11.3-48.0.3.el7_9",
+          "version": "0:4.11.3-48.0.3.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "gnupg2",
+          "src_rpm_vr": "2.0.22-5.el7_5",
+          "version": "0:2.0.22-5.el7_5",
+          "arch": "x86_64"
+        },
+        {
+          "name": "rpm-python",
+          "src_rpm": "rpm",
+          "src_rpm_vr": "4.11.3-48.0.3.el7_9",
+          "version": "0:4.11.3-48.0.3.el7_9",
+          "arch": "x86_64"
+        },
+        {
+          "name": "pygpgme",
+          "src_rpm_vr": "0.3-9.el7",
+          "version": "0:0.3-9.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "python-urlgrabber",
+          "src_rpm_vr": "3.10-10.el7",
+          "version": "0:3.10-10.el7",
+          "arch": "noarch"
+        },
+        {
+          "name": "yum-utils",
+          "src_rpm_vr": "1.1.31-54.0.1.el7_8",
+          "version": "0:1.1.31-54.0.1.el7_8",
+          "arch": "noarch"
+        },
+        {
+          "name": "shadow-utils",
+          "src_rpm_vr": "4.6-5.0.1.el7",
+          "version": "2:4.6-5.0.1.el7",
+          "arch": "x86_64"
+        },
+        {
+          "name": "yum-plugin-ovl",
+          "src_rpm": "yum-utils",
+          "src_rpm_vr": "1.1.31-54.0.1.el7_8",
+          "version": "0:1.1.31-54.0.1.el7_8",
+          "arch": "noarch"
+        },
+        {
+          "name": "oraclelinux-release",
+          "src_rpm_vr": "7.9-1.0.13.el7",
+          "version": "7:7.9-1.0.13.el7",
+          "arch": "x86_64"
+        }
+      ]
+    }
+  },
+  "patches": {
+    "status": "not_applicable",
+    "value": null
+  },
+  "services": {
+    "status": "unknown",
+    "reason": "not_collected",
+    "value": null
+  },
+  "processes": {
+    "status": "ok",
+    "value": [
+      {
+        "pid": 1,
+        "ppid": 0,
+        "name": "bash",
+        "exe": "/usr/bin/bash",
+        "exe_known": true,
+        "exe_exists": true,
+        "in_temp": false,
+        "cmdline": "bash -c \n  set -e\n  cat /etc/os-release; rpm --version; grep -h \"^baseurl\" /etc/yum.repos.d/*.repo | sort -u\n  ./bin/tools.test -test.v -test.count=1 -test.run \"^TestPackageVulnsLiveOracleLinux$\"\n  ./bin/hostfacts -record fixture \u003e /dev/null\n  ./bin/hostfacts -replay fixture \u003e replayed.json",
+        "user": "root",
+        "uid": "0",
+        "started": "2026-12-12T23:00:43Z",
+        "start_ticks": 2375
+      },
+      {
+        "pid": 24,
+        "ppid": 1,
+        "name": "hostfacts",
+        "exe": "/w/bin/hostfacts",
+        "exe_known": true,
+        "exe_exists": true,
+        "in_temp": false,
+        "cmdline": "./bin/hostfacts -record fixture",
+        "user": "root",
+        "uid": "0",
+        "started": "2026-12-12T23:00:45Z",
+        "start_ticks": 2540
+      }
+    ]
+  },
+  "accounts": {
+    "status": "ok",
+    "value": [
+      {
+        "name": "root",
+        "uid": "0",
+        "home": "/root",
+        "shell": "/bin/bash",
+        "can_login": true,
+        "is_admin": true
+      },
+      {
+        "name": "bin",
+        "uid": "1",
+        "home": "/bin",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "daemon",
+        "uid": "2",
+        "home": "/sbin",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "adm",
+        "uid": "3",
+        "home": "/var/adm",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "lp",
+        "uid": "4",
+        "home": "/var/spool/lpd",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "sync",
+        "uid": "5",
+        "home": "/sbin",
+        "shell": "/bin/sync",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "shutdown",
+        "uid": "6",
+        "home": "/sbin",
+        "shell": "/sbin/shutdown",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "halt",
+        "uid": "7",
+        "home": "/sbin",
+        "shell": "/sbin/halt",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "mail",
+        "uid": "8",
+        "home": "/var/spool/mail",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "operator",
+        "uid": "11",
+        "home": "/root",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "games",
+        "uid": "12",
+        "home": "/usr/games",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "ftp",
+        "uid": "14",
+        "home": "/var/ftp",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      },
+      {
+        "name": "nobody",
+        "uid": "99",
+        "home": "/",
+        "shell": "/sbin/nologin",
+        "can_login": false,
+        "is_admin": false
+      }
+    ]
+  },
+  "listeners": {
+    "status": "ok",
+    "value": null
+  },
+  "persistence": {
+    "status": "ok",
+    "value": null
+  },
+  "ssh_keys": {
+    "status": "ok",
+    "value": null
+  },
+  "firewall": {
+    "status": "ok",
+    "value": {
+      "backend": "",
+      "enabled": false,
+      "extra": {
+        "summary": "none detected"
+      }
+    }
+  },
+  "remote_access": {
+    "ssh": {
+      "status": "not_applicable",
+      "value": {
+        "config_path": "",
+        "settings": null
+      }
+    },
+    "rdp": {
+      "status": "not_applicable",
+      "value": {
+        "enabled": false,
+        "nla": false,
+        "port": 0
+      }
+    },
+    "winrm": {
+      "status": "not_applicable",
+      "value": {
+        "running": false,
+        "http_listener": false,
+        "allow_unencrypted": false,
+        "basic_auth": false
+      }
+    },
+    "smb": {
+      "status": "unknown",
+      "reason": "not_collected",
+      "detail": "samba not collected yet",
+      "value": {
+        "smb1_enabled": false,
+        "signing_required": false
+      }
+    }
+  },
+  "antimalware": {
+    "status": "not_applicable",
+    "value": {
+      "product": "",
+      "real_time": false,
+      "signature_age_days": 0
+    }
+  },
+  "protections": {
+    "status": "unknown",
+    "reason": "not_collected",
+    "value": {
+      "integrity": "",
+      "app_verification": "",
+      "disk_encryption": ""
+    }
+  },
+  "auth_events": {
+    "status": "unknown",
+    "reason": "not_installed",
+    "detail": "none (no auth log readable and journald unavailable (open /bin/journalctl: file does not exist))",
+    "value": {
+      "window_hours": 24
+    }
+  },
+  "web": {
+    "status": "ok",
+    "value": {}
+  }
+}

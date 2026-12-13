@@ -344,6 +344,9 @@ func uncheckedVulns(what string, r map[string]any, err error, zh bool) string {
 	if ids, _ := r["fix_only_extended_support"].([]string); len(ids) > 0 {
 		lines = append(lines, fmt.Sprintf(dt(zh, "vuln_els"), len(ids)))
 	}
+	if _, ok := r["public_fixes_ended"]; ok { // Oracle Linux 7
+		lines = append(lines, dt(zh, "vuln_ol7_ended"))
+	}
 	if p, ok := r["partial"]; ok {
 		// The images' lines are each their own, never cut away behind the
 		// site-packages' (N-244-1); containerd's store is under what this
