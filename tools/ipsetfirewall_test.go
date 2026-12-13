@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -210,6 +211,9 @@ func TestIPSetThroughTools(t *testing.T) {
 }
 
 func TestIPSetCheck(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in commands are shell scripts")
+	}
 	withFakeFw(t)
 	d := t.TempDir()
 	sh := func(name, script string) string {
