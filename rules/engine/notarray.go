@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // arrUnsure reports whether the arr mark of the variable name cannot be
@@ -222,6 +223,48 @@ func (a *analysis) arrCallUnsure(t []Token, open, k int) bool {
 	return a.mayTakeRef(t, open-1, k)
 }
 
+// refParam is one parameter of a declaration mayTakeRef reads: written with
+// & (by reference), with ... (the rest).
+type refParam struct{ ref, rest bool }
+
+// refDeclsOf lists, by foldKey of the name, the parameters of every
+// "function NAME(" in t: methods too, not "function &NAME(" nor a closure.
+// mayTakeRef reads it once per analysis of a file instead of t for each call.
+func refDeclsOf(t []Token) map[string][][]refParam {
+	m := map[string][][]refParam{}
+	for i := 0; i+2 < len(t); i++ {
+		if !t[i].word("function") || !t[i+2].op("(") {
+			continue
+		}
+		var d []refParam
+		for _, p := range splitTop(inside(t, i+2, closeOf(t, i+2)), isComma) {
+			var r refParam
+			for _, x := range p {
+				r.ref = r.ref || x.op("&")
+				r.rest = r.rest || x.op("...")
+			}
+			d = append(d, r)
+		}
+		k := foldKey(t[i+1].Text)
+		m[k] = append(m[k], d)
+	}
+	return m
+}
+
+// foldKey is s with each rune replaced by the least rune of its case-folding
+// orbit: foldKey(a) == foldKey(b) exactly when strings.EqualFold(a, b).
+func foldKey(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		m := r
+		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+			m = min(m, f)
+		}
+		b.WriteRune(m)
+	}
+	return b.String()
+}
+
 //go:embed php_refparams.txt
 var phpRefParamList string
 
@@ -277,24 +320,23 @@ var wpByValue = func() map[string]bool {
 // cannot be read, so a function this file does not declare may.
 func (a *analysis) mayTakeRef(t []Token, n, k int) bool {
 	name := strings.ToLower(t[n].Text)
-	found := false
-	for i := 0; i+2 < len(t); i++ {
-		if !t[i].word("function") || !strings.EqualFold(t[i+1].Text, t[n].Text) || !t[i+2].op("(") {
-			continue
+	var decls [][]refParam
+	if len(t) > 0 && len(t) == len(a.ftoks) && &t[0] == &a.ftoks[0] {
+		if a.refDecls == nil || a.refFor != &t[0] {
+			a.refDecls, a.refFor = refDeclsOf(t), &t[0] // the table is of these tokens only
 		}
-		found = true
-		for q, p := range splitTop(inside(t, i+2, closeOf(t, i+2)), isComma) {
-			ref, rest := false, false
-			for _, x := range p {
-				ref = ref || x.op("&")
-				rest = rest || x.op("...")
-			}
-			if ref && (q == k || rest && q <= k) {
+		decls = a.refDecls[foldKey(t[n].Text)]
+	} else {
+		decls = refDeclsOf(t)[foldKey(t[n].Text)]
+	}
+	for _, d := range decls {
+		for q, p := range d {
+			if p.ref && (q == k || p.rest && q <= k) {
 				return true
 			}
 		}
 	}
-	if found {
+	if len(decls) > 0 {
 		return false
 	}
 	if phpBuiltins[name] {
