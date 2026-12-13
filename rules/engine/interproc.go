@@ -1540,9 +1540,14 @@ func (a *analysis) summarize(key string, fi *fnInfo, s *summary) {
 	lib := a.sc != nil && a.sc.lib
 	var composed, flat map[string]bool
 	if lib {
-		var nested, moved map[string]bool
-		composed, flat, nested, moved = a.libComposed(fi)
+		var nested, moved, copied map[string]bool
+		composed, flat, nested, moved, copied = a.libComposed(fi)
 		for i, p := range fi.params {
+			if i < maxSumParams && copied[p] && !moved[p] {
+				// Copied key by key into the object it returns (libCopied): the
+				// result carries its input, as it is.
+				s.ret |= 1 << i
+			}
 			if i < maxSumParams && moved[p] {
 				// Assigned to or iterated over: what it holds at the return is
 				// not followed, so the result may build it into a string.

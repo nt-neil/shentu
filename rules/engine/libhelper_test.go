@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -92,6 +93,7 @@ func TestLibraryHelperEmbeds(t *testing.T) {
 	}
 	other = append(other, libIterRows...)
 	other = append(other, libCopyRows...)
+	other = append(other, libSpreadRows...)
 	for _, c := range other {
 		fs, _ := lib.Scan(c.lang, "f", []byte(c.src))
 		got := 0
@@ -158,6 +160,54 @@ var libCopyRows = []struct {
 	{"python helper copies it", "python", "import copy\n\ndef find(kind):\n    cursor.execute(build(kind))\n\ndef build(kind):\n    kind = copy.deepcopy(kind)\n    return kind\n", 4},
 }
 
+// libSpreadPrelude is a bundler's (esbuild) object spread helpers, as it writes
+// them at the top of each file: __spreadValues copies b into a key by key.
+const libSpreadPrelude = "var __defProp = Object.defineProperty;\n" +
+	"var __defProps = Object.defineProperties;\n" +
+	"var __getOwnPropDescs = Object.getOwnPropertyDescriptors;\n" +
+	"var __getOwnPropSymbols = Object.getOwnPropertySymbols;\n" +
+	"var __hasOwnProp = Object.prototype.hasOwnProperty;\n" +
+	"var __propIsEnum = Object.prototype.propertyIsEnumerable;\n" +
+	"var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;\n" +
+	"var __spreadValues = (a, b) => {\n" +
+	"  for (var prop in b || (b = {}))\n" +
+	"    if (__hasOwnProp.call(b, prop))\n" +
+	"      __defNormalProp(a, prop, b[prop]);\n" +
+	"  if (__getOwnPropSymbols)\n" +
+	"    for (var prop of __getOwnPropSymbols(b)) {\n" +
+	"      if (__propIsEnum.call(b, prop))\n" +
+	"        __defNormalProp(a, prop, b[prop]);\n" +
+	"    }\n" +
+	"  return a;\n" +
+	"};\n" +
+	"var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));\n"
+
+// libSpreadRows: a function that only copies its parameter key by key into the
+// object it returns (libCopied) gives back a copy: not built into a string, but
+// carrying the input, so a caller that joins it into a string is reported.
+// Anything else in the loops or the function, or a name the file does not
+// resolve, still counts as built in (library mode only; TestLibraryIterUsualMode
+// keeps the usual mode).
+var libSpreadRows = []struct {
+	name, lang, src string
+	want            int
+}{
+	{"js bundler spread copies it", "js", libSpreadPrelude + "function template(v) {\n  return Function('obj', __spreadValues({}, v))\n}\n", 0},
+	{"js bundler spread copies it, then constant fields", "js", libSpreadPrelude + "function template(v) {\n  return Function('obj', __spreadProps(__spreadValues({}, v), { raw: true }))\n}\n", 0},
+	{"js loop copies it into an object", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  const o = {}\n  for (const k in v) if (v.hasOwnProperty(k)) o[k] = v[k]\n  return o\n}\n", 0},
+	{"js bundler spread copy joined into a string", "js", libSpreadPrelude + "function template(v) {\n  return Function('obj', 'return ' + __spreadValues({}, v))\n}\n", 21},
+	{"js bundler spread copy's field joined into a string", "js", libSpreadPrelude + "function template(v) {\n  return Function('obj', 'return ' + __spreadValues({}, v).where)\n}\n", 21},
+	{"js bundler spread, then a field joined from it", "js", libSpreadPrelude + "function template(v) {\n  return Function('obj', __spreadProps(__spreadValues({}, v), { raw: 'x' + v.y }))\n}\n", 21},
+	{"js bundler spread assigned back to it", "js", libSpreadPrelude + "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  v = __spreadValues({}, v)\n  return v\n}\n", 21},
+	{"js bundler spread whose second loop pushes", "js", strings.Replace(libSpreadPrelude, "        __defNormalProp(a, prop, b[prop]);\n", "        a.list.push(b[prop]);\n", 1) + "function template(v) {\n  return Function('obj', __spreadValues({}, v))\n}\n", 21},
+	{"js bundler spread whose setter builds a string", "js", strings.Replace(libSpreadPrelude, ": obj[key] = value;", ": obj[key] = 'x' + value;", 1) + "function template(v) {\n  return Function('obj', __spreadValues({}, v))\n}\n", 21},
+	{"js loop copy joined into a string", "js", "function template(v) {\n  return Function('obj', 'return ' + body(v).x)\n}\nfunction body(v) {\n  const o = {}\n  for (const k in v) o[k] = v[k]\n  return o\n}\n", 2},
+	{"js loop guarded by a name the file does not set", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  const o = {}\n  for (const k in v) if (has.call(v, k)) o[k] = v[k]\n  return o\n}\n", 2},
+	{"js loop copies it, then returns it", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  const o = {}\n  for (const k in v) o[k] = v[k]\n  return v\n}\n", 2},
+	{"js loop pushes its values", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  const o = []\n  for (const k in v) o.push(v[k])\n  return o.join(',')\n}\n", 2},
+	{"js loop joins its keys", "js", "function template(v) {\n  return Function('obj', body(v))\n}\nfunction body(v) {\n  let s = ''\n  for (const k in v) s += k\n  return s\n}\n", 2},
+}
+
 // A project scanned in library mode and in the usual mode (either order) gives
 // the usual mode the findings it gives on its own: library mode works out
 // summaries the usual mode leaves to the default, and they are kept apart.
@@ -217,7 +267,7 @@ func TestLibraryModeKeepsProjectModes(t *testing.T) {
 func TestLibraryIterUsualMode(t *testing.T) {
 	e := engineForTest(t)
 	want := map[string]int{}
-	for _, c := range append(libIterRows, libCopyRows...) {
+	for _, c := range slices.Concat(libIterRows, libCopyRows, libSpreadRows) {
 		fs, _ := e.Scan(c.lang, "f", []byte(c.src))
 		got := 0
 		if len(fs) > 0 {
