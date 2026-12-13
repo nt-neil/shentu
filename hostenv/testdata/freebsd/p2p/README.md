@@ -18,3 +18,24 @@ shape); ppp(8) and pppoe were not run, so their own output is not here. wg0
 was made with no key and no peer, so no key, public or private, can be in
 these files (the script masks any line naming one all the same, and the files
 were scanned with gitleaks before commit).
+
+Routing tables (2026-12-13, PR #500, run 49059250049): `netstat4.out` and
+`netstat6.out` are `netstat -rn{W} -f inet` and `-f inet6` (FreeBSD with
+`-W`, as Shentu reads it), both exit 0 with nothing on stderr. In
+`tun-iface` the recorder added these routes by hand before recording, and
+removed them after:
+
+- `route -n add -host 192.0.2.77 <the VM's gateway>`;
+- the VPN server's route as OpenVPN writes it: FreeBSD `route -n add -net
+  198.51.100.9/32 <gateway>` (printed `198.51.100.9 UGHS`), OpenBSD `route -n
+  add -net 198.51.100.9 <gateway> -netmask 255.255.255.255` (printed
+  `198.51.100.9/32 UGS`, no H);
+- a network beside them, `203.0.113.0/24` through the same gateway;
+- `2001:db8:aaaa:bbbb:cccc:dddd:eeee:77` through `::1`.
+
+The VM has no IPv6 default gateway, so no IPv6 route through a real gateway
+was recorded: the IPv6 route through `::1` shows only that netstat prints a
+long address whole; how such a route through a gateway prints is not
+proven here. Only the commands were run as OpenVPN writes them: OpenVPN
+itself, ppp(8) and pppoe were not. The VM's own addresses (192.168.122.0/24,
+QEMU's) are the only others.

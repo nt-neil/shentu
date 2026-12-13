@@ -133,12 +133,17 @@ const (
 	// SlotPkg is a package name: it starts with a letter or digit, so it is
 	// never an option.
 	SlotPkg = "\x00slot:pkg"
+	// SlotIface is a network interface name as FreeBSD and OpenBSD name
+	// one (tun0, em0): a lowercase letter, then letters and digits, 15 at
+	// most, so it is never an option.
+	SlotIface = "\x00slot:iface"
 )
 
 var slotShapes = map[string]*regexp.Regexp{
-	SlotTime: regexp.MustCompile(`^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?: UTC|\+0000)?$`),
-	SlotPath: regexp.MustCompile(`^(/[A-Za-z0-9_+@][A-Za-z0-9._+@-]*)+$`),
-	SlotPkg:  regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}(:[a-z0-9]+)?$`),
+	SlotTime:  regexp.MustCompile(`^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?: UTC|\+0000)?$`),
+	SlotPath:  regexp.MustCompile(`^(/[A-Za-z0-9_+@][A-Za-z0-9._+@-]*)+$`),
+	SlotPkg:   regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}(:[a-z0-9]+)?$`),
+	SlotIface: regexp.MustCompile(`^[a-z][a-z0-9]{0,14}$`),
 }
 
 // matchSlots reports whether argv equals pattern, slot arguments matched

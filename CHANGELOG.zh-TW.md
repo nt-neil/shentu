@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- FreeBSD 和 OpenBSD：預設路由從點對點的 tun 連線出去、沒有 gateway 時，`block_ip` 現在會照常封鎖，只保護連線另一端的位址，以及經由其他網路閘道、通往單一位址的每一條路由（VPN 用戶端通往伺服器的路由，包括 OpenVPN 加的 /32 寫法）。原本會一律拒絕封鎖。WireGuard、讀不到連線另一端的位址、路由表讀不到或看不懂，或這類路由超過 64 條時，照舊拒絕。
 - macOS：`block_ip` 在預設路由沒有 gateway 位址時（例如 VPN 的 utun interface），現在會拒絕封鎖，和 FreeBSD、OpenBSD 一樣，說明會寫出是哪個 interface。原本 macOS 會當作沒有預設閘道，照樣封鎖，可能封到連線另一端的位址，把自己的連線切斷。
 - Oracle Linux 7、8、9 和 10：`package_vulns` 現在會檢查已安裝的套件，比對 Oracle 在 yum.oracle.com 公開的公告（ELSA）：讀這台啟用的、在 yum.oracle.com（或 Oracle 在各地的 yum 站）上的每個庫，例如 BaseOS、AppStream 和 UEK。原本 Oracle Linux 只會說「無法判斷」，什麼都沒有檢查。從 module stream 安裝的套件（例如 nodejs:20）只比對同一個 stream 的修正。主要的庫讀不到，就算這次沒有檢查，並且寫明；其他的庫讀不到，其餘照樣檢查，結果寫明哪個庫沒有讀到。這台沒有啟用任何 yum.oracle.com 上的庫（例如只用 ULN 或自己架的庫）、主要的庫沒有啟用，或庫的位址有讀不到值的變數時，結果是「無法判斷」並寫明原因，不會說沒有漏洞。Oracle Linux 7 的公開公告從 2024-12 起就沒有新的了，所以每日報告會寫明這台的公開修正已經停止，之後的修正要另外訂 Oracle 的支援才拿得到。
 - Red Hat Enterprise Linux 7：`package_vulns` 現在會檢查已安裝的套件，比對 Red Hat 給這台這一版（依 os-release 判斷是 Server、Workstation、Client 或 Compute Node）的公告，以及 Red Hat Extended Life Cycle Support（ELS，要另外訂的支援）的公告。原本 RHEL 7 只會說「無法判斷」，什麼都沒有檢查。RHEL 7 的一般支援在 2024-06-30 結束，之後的公告都在 ELS，所以只在 ELS 查到的公告會列在 `fix_only_extended_support`（修正要訂 ELS 才拿得到；這台有沒有訂，不會去讀）。每日報告會寫明這台的一般支援已經結束，以及有幾個漏洞的修正只在 ELS 提供。兩個查詢任何一個失敗，就算這次沒有檢查，並且寫明。CentOS Linux 7 仍然不檢查，它的「無法判斷」現在也會寫明支援已在 2024-06-30 結束。
