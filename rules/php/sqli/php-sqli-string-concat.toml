@@ -29,10 +29,11 @@ unless_after = ["ORDER BY"]
 
 # WordPress's *_Query classes: query() takes an arguments array, not SQL.
 # $wpdb->query( is php-sqli-wpdb-unprepared's.
+# PEAR Net_DNS2/Net_DNS resolvers: query() takes a host name to look up in DNS.
 [[args]]
 sinks = ["->query("]
 arg = 1
-not_receiver = ["WP_Query", "WP_Comment_Query", "WP_User_Query", "WP_Term_Query", "WP_Site_Query", "WP_Network_Query", "$wpdb"]
+not_receiver = ["WP_Query", "WP_Comment_Query", "WP_User_Query", "WP_Term_Query", "WP_Site_Query", "WP_Network_Query", "$wpdb", "Net_DNS2_Resolver", "Net_DNS_Resolver"]
 unless_after = ["ORDER BY"]
 
 [[args]]
@@ -95,6 +96,15 @@ code = '''
 $q = new WP_Query;
 $posts = $q->query(array('s' => $_GET['s'], 'post_type' => 'post'));
 $users = (new WP_User_Query())->query(array('search' => $_GET['user']));
+'''
+
+[[samples]]
+kind = "safe"
+note = "a DNS resolver's query() sends a lookup for a host name, not SQL"
+code = '''
+<?php
+$resolver = new Net_DNS2_Resolver(array('nameservers' => array('127.0.0.1')));
+$response = $resolver->query($_GET['host'] . '.dnsbl.example.org', 'A');
 '''
 
 [[samples]]
