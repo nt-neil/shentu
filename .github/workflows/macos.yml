@@ -106,9 +106,17 @@ jobs:
           left=$(ls /Library/LaunchDaemons | grep shentu || true)
           [ -z "$left" ] || { echo "FAIL: left $left"; exit 1; }
           [ ! -e /etc/newsyslog.d/shentu.conf ] || { echo "FAIL: newsyslog line left"; exit 1; }
-          for l in patrol daily bot; do
+          for l in patrol bot; do
             if sudo launchctl print "system/com.github.nt-neil.shentu.$l" > /dev/null 2>&1; then echo "FAIL: $l still loaded"; exit 1; fi
           done
+          # the daily report started above (or launchd's at 09:00) may still
+          # be ending: wait for it alone, up to 300 seconds
+          t0=$(date +%s)
+          while sudo launchctl print system/com.github.nt-neil.shentu.daily > /dev/null 2>&1; do
+            [ $(($(date +%s) - t0)) -lt 300 ] || { echo "FAIL: daily still loaded after 300 seconds"; exit 1; }
+            sleep 1
+          done
+          echo "waited $(($(date +%s) - t0)) seconds for the daily report"
           echo "uninstalled"
       - name: block_ip with pf (live; changes this runner's pf and lo0, so runners only)
         run: |

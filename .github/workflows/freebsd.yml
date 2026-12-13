@@ -194,7 +194,16 @@ jobs:
             diff before.files after.files
             cmp before.rcconf after.rcconf
             [ ! -e /var/run/shentu_bot.pid ] || { echo "FAIL: pid file left"; exit 1; }
-            if ps -ax -o command | grep '[s]hentu'; then echo "FAIL: a process left"; exit 1; fi
+            # cron's patrol and daily lines may still be running (the daily
+            # started above, or cron's at :00, :30 or 09:00): wait for those
+            # whole lines alone, up to 300 seconds; anything else is left behind
+            t0=$(date +%s)
+            while ps -ax -ww -o command | grep '[s]hentu' > ps.txt; do
+              if grep -vxF -e "/bin/sh -c $daily" -e "/bin/sh -c $patrol" -e "$S patrol --daily" -e "$S patrol" ps.txt; then echo "FAIL: a process left"; exit 1; fi
+              [ $(($(date +%s) - t0)) -lt 300 ] || { cat ps.txt; echo "FAIL: cron's patrol still running after 300 seconds"; exit 1; }
+              sleep 1
+            done
+            echo "waited $(($(date +%s) - t0)) seconds for cron's patrol"
             "$S" service status
             "$S" service status --bot
             ls -la /var/log/shentu # logs stay, as on macOS
