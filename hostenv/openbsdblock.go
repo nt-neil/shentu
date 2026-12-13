@@ -21,7 +21,7 @@ var fstatRootArgv = []string{"/usr/bin/fstat", "-n", "-u", "root"}
 // the same gateway line; with no default route of a family it says "get
 // net default: not in table" (OpenBSD 7.9 and 7.8 VMs, O3c).
 func OpenBSDGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error) {
-	return bsdGatewaysDNS(ctx, src, [2][]string{openbsdRoutes4Argv, openbsdRoutes6Argv}, "get net default: not in table")
+	return bsdGatewaysDNS(ctx, src, [2][]string{openbsdRoutes4Argv, openbsdRoutes6Argv}, "get net default: not in table", 1)
 }
 
 // OpenBSDSessionPeers is the remote address of every connected TCP socket

@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- FreeBSD 和 OpenBSD：`route` 輸出「沒有預設路由」那一行，但結束碼和實測不同，或同時還輸出路由時，`block_ip` 現在會拒絕封鎖。實測的結束碼是 FreeBSD 14.5 的 255，以及 OpenBSD 7.8 和 7.9 的 1；其他 FreeBSD 版本還沒有實測，結束碼不同時也會拒絕。原本只看那一行，不看結束碼。
 - Amazon Linux：套件庫的資料沒有附上安全公告的檢查碼時，`package_vulns` 不再讀取未經檢查的公告：主要套件庫會直接回報檢查失敗，amazon-linux-extras 的主題則列為沒有檢查。實測 AL2023 與 AL2（含 extras 主題）提供公告的套件庫都附有檢查碼。
 - FreeBSD 和 OpenBSD：`route` 輸出的「沒有預設路由」不是在這個系統上實際錄過的那一行時（例如前後多了文字），`block_ip` 現在會拒絕封鎖。FreeBSD 不再接受「not in table」，FreeBSD 從來沒有輸出過這個內容。
 - macOS、FreeBSD 和 OpenBSD：`route` 說 IPv4 或 IPv6 沒有預設路由，同時還輸出其他內容時，`block_ip` 現在會拒絕封鎖，說明會寫出第一行多出來的內容。原本不看那些內容，直接當作沒有需要保護的預設閘道。
