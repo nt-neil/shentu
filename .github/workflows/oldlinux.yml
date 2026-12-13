@@ -63,6 +63,7 @@ jobs:
   debsigned:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
@@ -116,6 +117,7 @@ jobs:
   debkernel:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
@@ -166,6 +168,7 @@ jobs:
   nodejs:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
@@ -228,6 +231,7 @@ jobs:
   rhel:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
@@ -314,6 +318,7 @@ jobs:
   oraclelinux:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
@@ -435,6 +440,7 @@ jobs:
   distro:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     strategy:
       fail-fast: false
       matrix:
@@ -460,6 +466,7 @@ jobs:
         shell: bash
     steps:
       - name: packages the checks read (as an admin would have them)
+        timeout-minutes: 3
         run: |
           if command -v apt-get > /dev/null; then
             export DEBIAN_FRONTEND=noninteractive
