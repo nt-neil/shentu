@@ -71,7 +71,7 @@ Blocked 203.0.113.7 until tomorrow 09:14. To undo: "unblock 203.0.113.7".
 | `cert_expiry` | TLS certificate expiry |
 | `log_search` | regex search, limited to configured log files |
 | `attack_attempts` | attack detection's groups for the last 24 hours (up to 168): vulnerability, level, severity, count, addresses, masked samples, and whether the log can be believed. Samples are left out when asked from a chat channel |
-| `block_ip` / `unblock_ip` | timed nftables blocks in a separate `inet shentu` table. **Chat only, needs your confirmation.** |
+| `block_ip` / `unblock_ip` | timed nftables blocks in a separate `inet shentu` table; where nftables is not installed, timed ipset entries (sets `shentu4`, `shentu6`, ended on time by the kernel) dropped by shentu's iptables chain `SHENTU`, refused where firewalld runs or ipset is not installed. Removing Shentu leaves that chain, the jump to it at the top of `INPUT` and the sets (empty once the blocks end): remove them with `iptables -D INPUT -j SHENTU`, `iptables -F SHENTU`, `iptables -X SHENTU`, `ipset destroy shentu4` (and the same with `ip6tables` and `shentu6`). **Chat only, needs your confirmation.** |
 | `notify` | send a message to your channel (Telegram, Slack, Discord, ntfy or a signed JSON webhook) |
 
 ## Skills

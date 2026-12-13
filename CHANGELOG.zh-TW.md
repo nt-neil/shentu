@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- 沒有安裝 nftables 的 Linux（Ubuntu 20.04 預設就沒有）：`block_ip` 現在改用 ipset 封鎖。每個封鎖是 Shentu 自己的 set（`shentu4`、`shentu6`）裡帶時限的一筆，時間到就自動移除，會準時解除；Shentu 自己的 iptables chain `SHENTU` 擋掉 set 裡的來源，`INPUT` 的第一條規則跳到這個 chain。iptables 是 legacy 或 nf_tables 版都可以，和 ufw 一起用也可以：在 Ubuntu 20.04（legacy）和 Debian 11（nf_tables）實測，ufw reload、停用再啟用之後封鎖都還在。firewalld 在執行時（它 reload 會清掉這些規則）、沒有安裝 ipset 或 iptables，或看不出是哪一種 iptables 時，會拒絕封鎖並寫明要安裝什麼；任何一步失敗，已經做的會拿掉，不會只做一半。回覆的 `backend` 會寫 `ipset`（或 `nftables`），`ends` 寫明會準時解除。重新開機之後這些封鎖會怎樣，尚未驗證。啟用 bot 的主機：`shentu setup`（interaction 3 或 4）現在也會給 bot 服務 `CAP_NET_RAW`，因為 legacy iptables 和 iptables 比對 set 時需要它；要再執行一次 `sudo shentu setup` 才會加上。已安裝 nftables 的主機沒有變化。
 - 模型的回應傳到一半連線就斷掉時，錯誤原因現在寫的是連線失敗（`LLM answer cut off`），不再寫成模型回了看不懂的內容。本機模型的錯誤也不再附上已經收到的那一段回應。
 - FreeBSD 和 OpenBSD：`route` 輸出「沒有預設路由」那一行，但結束碼和實測不同，或同時還輸出路由時，`block_ip` 現在會拒絕封鎖。實測的結束碼是 FreeBSD 14.5 的 255，以及 OpenBSD 7.8 和 7.9 的 1；其他 FreeBSD 版本還沒有實測，結束碼不同時也會拒絕。原本只看那一行，不看結束碼。
 - Amazon Linux：套件庫的資料沒有附上安全公告的檢查碼時，`package_vulns` 不再讀取未經檢查的公告：主要套件庫會直接回報檢查失敗，amazon-linux-extras 的主題則列為沒有檢查。實測 AL2023 與 AL2（含 extras 主題）提供公告的套件庫都附有檢查碼。

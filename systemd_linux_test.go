@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -15,7 +16,7 @@ func TestBotActionsLinux(t *testing.T) {
 	if err := botActions(true); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := os.ReadFile(netAdminDropIn); err != nil || len(b) == 0 {
+	if b, err := os.ReadFile(netAdminDropIn); err != nil || !strings.Contains(string(b), "\nCapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE CAP_NET_ADMIN CAP_NET_RAW\n") {
 		t.Fatalf("%q %v", b, err)
 	}
 	if err := botActions(false); err != nil {
