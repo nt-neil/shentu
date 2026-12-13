@@ -34,12 +34,13 @@ var (
 // of a family is none; a route that cannot be read, or a resolv.conf
 // there but unreadable, is an error.
 func FreeBSDGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error) {
-	return bsdGatewaysDNS(ctx, src, [2][]string{freebsdRoutes4Argv, freebsdRoutes6Argv}, "route: route has not been found")
+	return bsdGatewaysDNS(ctx, src, [2][]string{freebsdRoutes4Argv, freebsdRoutes6Argv}, "route: route has not been found", 255)
 }
 
-// bsdGatewaysDNS is FreeBSDGatewaysDNS and OpenBSDGatewaysDNS: noRoute
-// are the whole lines route writes when a family has no default route,
-// as recorded (testdata/*/noroute, S-501-1).
+// bsdGatewaysDNS is FreeBSDGatewaysDNS and OpenBSDGatewaysDNS: noRoute is
+// the whole line route writes when a family has no default route, and
+// noRouteExit the code it exits with then, as recorded (testdata/*/noroute,
+// S-501-1, S-504-1; FreeBSD 14.5 alone, OpenBSD 7.8 and 7.9).
 //
 // A default route out of a point-to-point interface with no gateway line
 // (a tun link: PPP, OpenVPN) keeps its far end, from ifconfig's "inet A
@@ -48,7 +49,7 @@ func FreeBSDGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error
 // of both families). WireGuard, a link with no far end of that family,
 // or ifconfig or either table not read or not understood: refused, as
 // before (S-447-2).
-func bsdGatewaysDNS(ctx context.Context, src Source, routes [2][]string, noRoute ...string) (map[string]bool, error) {
+func bsdGatewaysDNS(ctx context.Context, src Source, routes [2][]string, noRoute string, noRouteExit int) (map[string]bool, error) {
 	out := map[string]bool{}
 	p2p := map[string]bool{}
 	for fam, argv := range [][]string{bsdRouteDefault4Argv, bsdRouteDefault6Argv} {
@@ -56,25 +57,32 @@ func bsdGatewaysDNS(ctx context.Context, src Source, routes [2][]string, noRoute
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", strings.Join(argv, " "), err)
 		}
-		if r.ExitCode != 0 {
-			// No default route of this family: route says so in a line of
-			// its own, noRoute, the whole line as recorded (S-501-1); beside
-			// any other line it is not understood (S-497-1).
-			said, other := false, ""
-			for _, l := range strings.Split(r.Stderr+"\n"+string(r.Stdout), "\n") {
-				switch l = strings.TrimSpace(l); {
-				case slices.Contains(noRoute, l):
-					said = true
-				case l != "" && other == "":
+		// No default route of this family: route says so in a line of its
+		// own, noRoute, the whole line as recorded (S-501-1), and exits
+		// noRouteExit (S-504-1). Beside any other line it is not understood
+		// (S-497-1), beside a route's too, whatever the exit (S-504-2).
+		said, routeLines, other := false, false, ""
+		for _, l := range strings.Split(r.Stderr+"\n"+string(r.Stdout), "\n") {
+			l = strings.TrimSpace(l)
+			k, _, _ := strings.Cut(l, ":")
+			switch {
+			case l == noRoute:
+				said = true
+			case l != "":
+				routeLines = routeLines || k == "gateway" || k == "interface"
+				if other == "" {
 					other = l
 				}
 			}
-			if said && other != "" {
-				return nil, notInTableWithErr(argv, other)
-			}
-			if said {
-				continue
-			}
+		}
+		switch {
+		case said && routeLines && r.ExitCode == 0:
+			return nil, fmt.Errorf("%s printed both no route and a route: not understood, nothing is blocked", strings.Join(argv, " "))
+		case said && other != "":
+			return nil, notInTableWithErr(argv, other)
+		case said && r.ExitCode == noRouteExit:
+			continue
+		case said || r.ExitCode != 0:
 			return nil, fmt.Errorf("%s exited %d", strings.Join(argv, " "), r.ExitCode)
 		}
 		found, iface := false, ""

@@ -29,7 +29,7 @@ func (h lstatHost) Stat(p string) (FileStat, error) { return h.Lstat(p) }
 func TestFreeBSDGatewaysDNS(t *testing.T) {
 	h := freebsdHost()
 	h.cmds[argvKey(bsdRouteDefault4Argv)] = CmdResult{Stdout: []byte("   route to: default\ndestination: default\n       mask: default\n    gateway: 10.0.2.2\n        fib: 0\n  interface: em0\n")}
-	h.cmds[argvKey(bsdRouteDefault6Argv)] = CmdResult{ExitCode: 1, Stderr: "route: route has not been found\n"}
+	h.cmds[argvKey(bsdRouteDefault6Argv)] = CmdResult{ExitCode: 255, Stderr: "route: route has not been found\n"} // as recorded (testdata/freebsd/noroute)
 	h.files["/etc/resolv.conf"] = "# by dhclient\nsearch example.test\nnameserver 10.0.2.3\nnameserver fe80::1%em0\n"
 	got, err := FreeBSDGatewaysDNS(context.Background(), h)
 	if err != nil || !got["10.0.2.2"] || !got["10.0.2.3"] || !got["fe80::1"] || len(got) != 3 {
@@ -51,7 +51,7 @@ func TestFreeBSDGatewaysDNS(t *testing.T) {
 	} {
 		h := freebsdHost()
 		h.cmds[argvKey(bsdRouteDefault4Argv)] = CmdResult{Stdout: []byte("    gateway: 10.0.2.2\n")}
-		h.cmds[argvKey(bsdRouteDefault6Argv)] = CmdResult{ExitCode: 1, Stderr: "route: route has not been found\n"}
+		h.cmds[argvKey(bsdRouteDefault6Argv)] = CmdResult{ExitCode: 255, Stderr: "route: route has not been found\n"} // as recorded (testdata/freebsd/noroute)
 		h.files["/etc/resolv.conf"] = "nameserver 10.0.2.3\n"
 		change(h)
 		got, err := FreeBSDGatewaysDNS(context.Background(), h)

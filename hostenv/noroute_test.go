@@ -75,6 +75,8 @@ func TestNoDefaultRouteOtherLines(t *testing.T) {
 // (both families, an empty routing table and the main one, the p2p cases)
 // passes; that line with more text before or after it, or FreeBSD printing
 // OpenBSD's "not in table", is not understood: refused as route's exit.
+// So is the line with an exit not recorded with it, or beside a route's
+// (S-504-1, S-504-2).
 func TestNoDefaultRouteWholeLine(t *testing.T) {
 	read := func(p ...string) string {
 		b, err := os.ReadFile(filepath.Join(p...))
@@ -139,6 +141,23 @@ func TestNoDefaultRouteWholeLine(t *testing.T) {
 			if got, err := run(gw4, r); err == nil || !strings.HasSuffix(err.Error(), want) {
 				t.Errorf("%s %q: %v %v, want refused (%s)", b.name, l, got, err, want)
 			}
+		}
+		// S-504-1: the line as recorded with an exit route is not recorded
+		// with is not understood: refused as route's exit
+		for _, exit := range []int{0, 2, 1 + 255 - r6.ExitCode} {
+			r := r6
+			r.ExitCode = exit
+			want := "exited " + strconv.Itoa(exit)
+			if got, err := run(gw4, r); err == nil || !strings.HasSuffix(err.Error(), want) {
+				t.Errorf("%s no-route line, exit %d: %v %v, want refused (%s)", b.name, exit, got, err, want)
+			}
+		}
+		// S-504-2: exit 0 with the line beside a route's (gateway and
+		// interface, as recorded) is not understood either
+		both := gw4
+		both.Stdout = append([]byte(b.line+"\n"), gw4.Stdout...)
+		if got, err := run(both, rec(nr, "route6")); err == nil || !strings.Contains(err.Error(), "printed both no route and a route") || !strings.Contains(err.Error(), "nothing is blocked") {
+			t.Errorf("%s no-route line beside a route, exit 0: %v %v, want refused", b.name, got, err)
 		}
 	}
 }
