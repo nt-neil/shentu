@@ -170,7 +170,7 @@ func TestPackageVulnsAmazonLinux1(t *testing.T) {
 // (RHEL 7's: rhel7_test.go).
 func TestPackageVulnsRHELNoSource(t *testing.T) {
 	for _, osr := range []string{"NAME=\"Red Hat Enterprise Linux\"\nID=\"rhel\"\nVERSION_ID=\"10.0\"\n",
-		"NAME=\"CentOS Stream\"\nID=\"centos\"\nVERSION_ID=\"8\"\n", "NAME=\"Oracle Linux Server\"\nID=\"ol\"\nVERSION_ID=\"8.10\"\n"} {
+		"NAME=\"CentOS Stream\"\nID=\"centos\"\nVERSION_ID=\"8\"\n", "NAME=\"Oracle Linux Server\"\nID=\"ol\"\nVERSION_ID=\"6.10\"\n"} { // Oracle Linux 7 to 10 read Oracle's yum (oracle_test.go)
 		withHost(t, memHost{"/etc/os-release": osr})
 		out, err := PackageVulns(context.Background(), http.DefaultClient, "")
 		if err == nil || !strings.Contains(err.Error(), "cannot tell") || !strings.Contains(err.Error(), "not checked") || out != nil {
@@ -315,7 +315,7 @@ func TestALASRepomdOneEntry(t *testing.T) {
 	cache := t.TempDir()
 	alasCacheDir = func() string { return cache }
 	mirrorPrefixes = []string{srv.URL + "/"}
-	rc, _, err := updateinfo(context.Background(), srv.Client(), srv.URL+"/mirror.list")
+	rc, _, err := updateinfo(context.Background(), srv.Client(), srv.URL+"/mirror.list", false)
 	if err != nil {
 		t.Fatal(err)
 	}

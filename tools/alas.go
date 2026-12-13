@@ -9,10 +9,12 @@ import (
 	"bufio"
 	"compress/gzip"
 	"context"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"net/http"
 	"os"
@@ -46,6 +48,7 @@ var (
 	updateinfoData   = regexp.MustCompile(`(?s)<data type="updateinfo">.*?</data>`)
 	updateinfoHref   = regexp.MustCompile(`<location href="([^"]+)"`)
 	updateinfoSHA256 = regexp.MustCompile(`<checksum type="sha256">([0-9a-fA-F]{64})</checksum>`)
+	updateinfoSHA1   = regexp.MustCompile(`<checksum type="sha1?">([0-9a-fA-F]{40})</checksum>`) // Oracle Linux 7's repomd gives sha1 only
 )
 
 // alasMirrorList is hostenv.ALASMirrorList (and alasExtrasMirrorList the
@@ -80,11 +83,25 @@ var alasCacheDir = func() string {
 // partial. A core that fails is an error.
 func alasAffected(ctx context.Context, hc *http.Client, feed hostenv.PatchFeed, arch string, items []hostenv.Package) (hits []alasHit, advisories map[string]hostenv.Advisory, failed []string, err error) {
 	pruneALASTemp()
-	mirrors := []string{alasMirrorList(feed.Release, arch)}
-	if feed.Release == "2" {
-		for _, topic := range feed.Repos {
-			if u := alasExtrasMirrorList(topic, arch); u != "" {
-				mirrors = append(mirrors, u)
+	var mirrors []string // mirror lists; Oracle Linux: its repositories themselves
+	switch {
+	case feed.Kind == "elsa":
+		for _, u := range feed.Repos {
+			if !hostenv.OracleRepoURL.MatchString(u) {
+				return nil, nil, nil, errors.New("not a repository on Oracle's yum: " + u)
+			}
+			mirrors = append(mirrors, strings.NewReplacer("$basearch", arch, "$arch", arch).Replace(u))
+		}
+		if len(mirrors) == 0 {
+			return nil, nil, nil, errors.New("no repository on Oracle's yum to read")
+		}
+	default:
+		mirrors = []string{alasMirrorList(feed.Release, arch)}
+		if feed.Release == "2" {
+			for _, topic := range feed.Repos {
+				if u := alasExtrasMirrorList(topic, arch); u != "" {
+					mirrors = append(mirrors, u)
+				}
 			}
 		}
 	}
@@ -97,17 +114,25 @@ func alasAffected(ctx context.Context, hc *http.Client, feed hostenv.PatchFeed, 
 	byKey := map[string]*alasHit{} // name and version
 	used := map[string]bool{}
 	for i, ml := range mirrors {
-		r, cached, err := updateinfo(ctx, hc, ml)
+		r, cached, err := updateinfo(ctx, hc, ml, feed.Kind == "elsa")
 		if err != nil {
 			if i == 0 {
 				return nil, nil, nil, err
 			}
-			failed = append(failed, extrasTopicOf(ml, feed.Repos)+": "+err.Error())
+			failed = append(failed, repoOf(feed, ml)+": "+err.Error())
 			continue
 		}
 		used[cached] = true
+		// This repository's hits are kept apart until its updateinfo is
+		// read whole and matched its checksum (N-496-2): one failing at
+		// its end adds none.
+		type hit struct {
+			name, version string
+			adv           hostenv.Advisory
+		}
+		var hits []hit
 		err = hostenv.ScanUpdateInfo(r, names, func(a hostenv.Advisory) {
-			for name := range a.Fixed {
+			for name := range a.Names() {
 				for _, p := range installed[name] {
 					fixed, ok := a.FixedArch[hostenv.FixedKey(name, p.Arch)]
 					if !ok {
@@ -116,19 +141,16 @@ func alasAffected(ctx context.Context, hc *http.Client, feed hostenv.PatchFeed, 
 					if !ok && p.Arch == "" {
 						fixed, ok = a.Fixed[name], true
 					}
+					if p.Module != "" { // from a module: its own stream's fix only
+						fixed, ok = a.FixedModule[hostenv.FixedKey(name, p.Arch)+"\x00"+p.Module]
+						if !ok {
+							fixed, ok = a.FixedModule[hostenv.FixedKey(name, "noarch")+"\x00"+p.Module]
+						}
+					}
 					if !ok || hostenv.CompareEVR(p.Version, fixed) >= 0 {
 						continue
 					}
-					advs[a.ID] = a
-					k := name + "\x00" + p.Version
-					h := byKey[k]
-					if h == nil {
-						h = &alasHit{Package: name, Version: p.Version}
-						byKey[k] = h
-					}
-					if !slices.Contains(h.IDs, a.ID) {
-						h.IDs = append(h.IDs, a.ID)
-					}
+					hits = append(hits, hit{name, p.Version, a})
 				}
 			}
 		})
@@ -144,7 +166,20 @@ func alasAffected(ctx context.Context, hc *http.Client, feed hostenv.PatchFeed, 
 			return nil, nil, nil, fmt.Errorf("updateinfo: %w", err)
 		}
 		if err != nil {
-			failed = append(failed, extrasTopicOf(ml, feed.Repos)+": updateinfo: "+err.Error())
+			failed = append(failed, repoOf(feed, ml)+": updateinfo: "+err.Error())
+			continue
+		}
+		for _, x := range hits {
+			advs[x.adv.ID] = x.adv
+			k := x.name + "\x00" + x.version
+			h := byKey[k]
+			if h == nil {
+				h = &alasHit{Package: x.name, Version: x.version}
+				byKey[k] = h
+			}
+			if !slices.Contains(h.IDs, x.adv.ID) {
+				h.IDs = append(h.IDs, x.adv.ID)
+			}
 		}
 	}
 	pruneALASCache(used)
@@ -161,6 +196,16 @@ func alasAffected(ctx context.Context, hc *http.Client, feed hostenv.PatchFeed, 
 	return out, advs, failed, nil
 }
 
+// repoOf names the repository ml is: Oracle's by its path on the yum
+// server (OL9/UEKR7/x86_64), else an amazon-linux-extras topic.
+func repoOf(feed hostenv.PatchFeed, ml string) string {
+	if feed.Kind == "elsa" {
+		_, p, _ := strings.Cut(ml, "/repo/OracleLinux/")
+		return "repository " + strings.TrimSuffix(p, "/")
+	}
+	return extrasTopicOf(ml, feed.Repos)
+}
+
 // extrasTopicOf names the topic whose mirror list ml is.
 func extrasTopicOf(ml string, topics []string) string {
 	for _, t := range topics {
@@ -172,12 +217,16 @@ func extrasTopicOf(ml string, topics []string) string {
 }
 
 // updateinfo opens a repository's updateinfo (unpacked), from the cache
-// when it holds it: a mirror path names the repository's content (a hash),
-// so the same path is the same file. cached is the cache file ("" none).
-func updateinfo(ctx context.Context, hc *http.Client, mirrorList string) (io.ReadCloser, string, error) {
-	base, err := httpFirstLine(ctx, hc, mirrorList)
-	if err != nil {
-		return nil, "", fmt.Errorf("mirror list: %w", err)
+// when it holds it: the file's name in repomd names its content (a hash),
+// so the same address is the same file. cached is the cache file ("" none).
+// direct: mirrorList is the repository itself (Oracle's), not a list.
+func updateinfo(ctx context.Context, hc *http.Client, mirrorList string, direct bool) (io.ReadCloser, string, error) {
+	base := mirrorList
+	if !direct {
+		var err error
+		if base, err = httpFirstLine(ctx, hc, mirrorList); err != nil {
+			return nil, "", fmt.Errorf("mirror list: %w", err)
+		}
 	}
 	base = strings.TrimSuffix(base, "/") + "/"
 	repomd, err := httpBody(ctx, hc, base+"repodata/repomd.xml", 1<<20)
@@ -189,9 +238,14 @@ func updateinfo(ctx context.Context, hc *http.Client, mirrorList string) (io.Rea
 	if m == nil {
 		return nil, "", errors.New("the repository lists no updateinfo")
 	}
-	want := "" // the checksum repomd gives, when it gives one
+	want, algo := "", "sha256" // the checksum repomd gives (sha256, else sha1), when it gives one
 	if c := updateinfoSHA256.FindSubmatch(d); c != nil {
 		want = strings.ToLower(string(c[1]))
+	} else if c := updateinfoSHA1.FindSubmatch(d); c != nil {
+		want, algo = strings.ToLower(string(c[1])), "sha1"
+	}
+	if want == "" && direct { // Oracle's: never read unchecked (N-496-1)
+		return nil, "", errors.New("repomd gives no sha256 or sha1 checksum for updateinfo: not read unchecked")
 	}
 	url := base + string(m[1])
 	sum := sha256.Sum256([]byte(url))
@@ -199,7 +253,7 @@ func updateinfo(ctx context.Context, hc *http.Client, mirrorList string) (io.Rea
 	var f io.ReadCloser
 	if dir := alasCacheDir(); dir != "" {
 		cached = filepath.Join(dir, "alas-"+hex.EncodeToString(sum[:8])+path.Ext(string(m[1])))
-		if want != "" && fileSHA256(cached) != want {
+		if want != "" && fileSum(cached, algo) != want {
 			os.Remove(cached) // cut short or damaged: fetched again below
 		}
 		if c, err := os.Open(cached); err == nil {
@@ -212,12 +266,15 @@ func updateinfo(ctx context.Context, hc *http.Client, mirrorList string) (io.Rea
 			return nil, "", err
 		}
 		f = body
+		if cached == "" && want != "" { // no cache: checked as it is read, a mismatch an error at its end
+			f = &sumReader{ReadCloser: body, h: newSum(algo), want: want}
+		}
 		if cached != "" {
 			saved, err := saveCache(cached, body)
 			if err != nil {
 				return nil, "", err
 			}
-			if want != "" && fileSHA256(cached) != want {
+			if want != "" && fileSum(cached, algo) != want {
 				saved.Close()
 				os.Remove(cached)
 				return nil, "", errors.New("updateinfo does not match the checksum repomd gives")
@@ -243,18 +300,43 @@ func updateinfo(ctx context.Context, hc *http.Client, mirrorList string) (io.Rea
 	}{io.LimitReader(gz, 2<<30), f}, cached, nil
 }
 
-// fileSHA256 is the hex sha256 of a file, "" when it cannot be read.
-func fileSHA256(p string) string {
+// fileSum is the hex digest (algo sha256 or sha1) of a file, "" when it
+// cannot be read.
+func fileSum(p, algo string) string {
 	f, err := os.Open(p)
 	if err != nil {
 		return ""
 	}
 	defer f.Close()
-	h := sha256.New()
+	h := newSum(algo)
 	if _, err := io.Copy(h, f); err != nil {
 		return ""
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+func newSum(algo string) hash.Hash {
+	if algo == "sha1" {
+		return sha1.New()
+	}
+	return sha256.New()
+}
+
+// sumReader hashes what is read and, at its end, gives an error in place
+// of io.EOF when the digest is not want.
+type sumReader struct {
+	io.ReadCloser
+	h    hash.Hash
+	want string
+}
+
+func (r *sumReader) Read(p []byte) (int, error) {
+	n, err := r.ReadCloser.Read(p)
+	r.h.Write(p[:n])
+	if err == io.EOF && hex.EncodeToString(r.h.Sum(nil)) != r.want {
+		return n, errors.New("updateinfo does not match the checksum repomd gives")
+	}
+	return n, err
 }
 
 // saveCache writes body (at most 512 MiB) to path through a temporary file
