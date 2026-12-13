@@ -41,7 +41,7 @@ func TestBSDGatewaysDNSTunPeer(t *testing.T) {
 		h.cmds[argvKey(bsdRouteDefault4Argv)] = CmdResult{Stdout: []byte(r4)}
 		h.cmds[argvKey(bsdRouteDefault6Argv)] = CmdResult{Stdout: []byte(r6)}
 		if r6 == "" {
-			h.cmds[argvKey(bsdRouteDefault6Argv)] = CmdResult{ExitCode: 1, Stderr: "route: route has not been found\n"}
+			h.cmds[argvKey(bsdRouteDefault6Argv)] = CmdResult{ExitCode: 255, Stderr: "route: route has not been found\n"} // as recorded (testdata/freebsd/noroute)
 		}
 		h.cmds[argvKey([]string{"/sbin/ifconfig", "tun0"})] = ifc
 		h.cmds[argvKey(freebsdRoutes4Argv)] = n4

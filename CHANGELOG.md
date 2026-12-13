@@ -8,6 +8,11 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- FreeBSD and OpenBSD: when `route` prints its no-default-route line but exits with a code other
+  than the one measured, or prints a route beside that line, `block_ip` now refuses to block. The
+  codes measured are 255 on FreeBSD 14.5 and 1 on OpenBSD 7.8 and 7.9; other FreeBSD releases are
+  not measured yet, and a different code there is refused too. Before, the line was read and the
+  exit code was not.
 - Amazon Linux: when a repository's metadata gives no checksum for its advisories, `package_vulns`
   no longer reads them unchecked: the main repository fails the check, and an amazon-linux-extras
   topic is listed as not checked. Tested on Amazon Linux 2023 and 2 (extras topics included): every

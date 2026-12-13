@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -57,7 +56,6 @@ func TestPackageVulnsLiveAmazonLinux(t *testing.T) {
 		}
 	}
 	dir := os.Getenv("SHENTU_LIVE_ALAS_OUT")
-	sum := regexp.MustCompile(`<checksum type="(sha256|sha1?)">[0-9a-fA-F]+</checksum>`)
 	for name, ml := range lists {
 		if ml == "" {
 			t.Errorf("%s: no mirror list", name)
@@ -78,14 +76,16 @@ func TestPackageVulnsLiveAmazonLinux(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		d := updateinfoData.Find(repomd)
-		switch m := sum.FindSubmatch(d); {
+		d := updateinfoData.Find(repomd) // read with the product's own patterns (S-505-1)
+		switch {
 		case d == nil:
 			t.Logf("%s: %s, no updateinfo (not counted)", name, base)
-		case m == nil:
-			t.Errorf("%s: repomd gives no sha256 or sha1 checksum for updateinfo", name)
+		case updateinfoSHA256.Match(d):
+			t.Logf("%s: %s, updateinfo checksum sha256", name, base)
+		case updateinfoSHA1.Match(d):
+			t.Logf("%s: %s, updateinfo checksum sha1", name, base)
 		default:
-			t.Logf("%s: %s, updateinfo checksum %s", name, base, m[1])
+			t.Errorf("%s: repomd gives no sha256 or sha1 checksum for updateinfo", name)
 		}
 	}
 	out, err := PackageVulns(ctx, hc, "")
