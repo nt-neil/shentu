@@ -43,6 +43,7 @@ jobs:
           go test -c -trimpath -o out/tools.test ./tools
           ls dist
           # the amd64 packages (rpm may name it amd64 or x86_64), one of each
+          cp dist/shentu_linux_amd64.tar.gz out/ # install.sh's own job
           for ext in deb rpm; do
             f=$(find dist -maxdepth 1 -name "*.$ext" | grep -E 'amd64|x86_64' | head -1)
             [ -n "$f" ] || { echo "no amd64 .$ext"; exit 1; }
@@ -54,6 +55,141 @@ jobs:
           name: oldlinux-bin
           path: out/
           retention-days: 1
+
+  # Platform gap 1: block_ip with ipset where nftables is not installed,
+  # under the bot unit's limits and its setup drop-in's capabilities (read
+  # from packaging/shentu-bot.service and systemd_linux.go), for legacy
+  # iptables and the nf_tables build. Each run is in a network namespace of
+  # its own (PrivateNetwork=yes): the runner's own rules are not touched.
+  # Without CAP_NET_RAW it must be refused with nothing left half made.
+  ipset-caps:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: the ipset path under the bot's limits
+        run: |
+          sudo apt-get install -y -qq ipset > /dev/null
+          chmod +x bin/tools.test
+          props=()
+          while IFS= read -r l; do
+            case "$l" in
+              ProtectSystem=*|PrivateTmp=*|NoNewPrivileges=*|ProtectKernel*|ProtectControlGroups=*|RestrictAddressFamilies=*|AmbientCapabilities=*) props+=(-p "$l") ;;
+            esac
+          done < packaging/shentu-bot.service
+          caps=$(grep -o 'CapabilityBoundingSet=[A-Z_ ]*' systemd_linux.go)
+          echo "unit: ${props[*]}"; echo "drop-in: $caps"
+          case "$caps" in *CAP_NET_RAW*) ;; *) echo "FAIL: the drop-in has no CAP_NET_RAW"; exit 1 ;; esac
+          run() { # iptables, capabilities, expect
+            echo "===== $1, $2, expect $3"
+            sudo systemd-run --quiet --wait --pipe --collect -p PrivateNetwork=yes "${props[@]}" -p "$2" \
+              --setenv=SHENTU_LIVE_IPSET=1 --setenv=SHENTU_LIVE_IPTABLES=/usr/sbin/$1 --setenv=SHENTU_LIVE_IPSET_EXPECT=$3 \
+              "$PWD/bin/tools.test" -test.v -test.count=1 -test.run '^TestIPSetLive$'
+          }
+          for i in iptables-legacy iptables-nft; do
+            run $i "$caps" blocked
+            run $i "${caps% CAP_NET_RAW}" refused
+          done
+
+  # Platform gap 1: block_ip with ipset, its packets. Two containers on a
+  # Docker network of their own: T (the host, nftables removed; its
+  # firewall changed in its own network namespace) and S (the source).
+  # Blocked, still blocked after ufw's reload and its disable and enable,
+  # ended by the kernel at its time, and unblocked. The runner's own rules
+  # are not changed; the modules the containers' iptables need are loaded.
+  ipset-block:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ubuntu2004 # iptables 1.8.4, legacy
+            image: ubuntu@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214 # ubuntu:20.04
+          - name: debian11 # iptables 1.8.7, the nf_tables build
+            image: debian@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9 # debian:11
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: block, ufw, the kernel's end, unblock
+        run: |
+          chmod +x bin/tools.test
+          for m in ip_tables ip6_tables iptable_filter ip6table_filter ip_set ip_set_hash_ip xt_set; do sudo modprobe "$m"; done
+          docker network create --subnet 172.30.0.0/24 ipsetnet
+          docker run -d --name tgt --network ipsetnet --ip 172.30.0.10 --cap-add NET_ADMIN -v "$PWD/bin:/bin2:ro" "${{ matrix.image }}" sleep 3600
+          docker run -d --name src --network ipsetnet --ip 172.30.0.20 alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc sleep 3600 # alpine:3.20
+          docker exec tgt sh -c '
+            set -e
+            . /etc/os-release
+            if [ "$ID" = debian ]; then sed -i "s#http://deb.debian.org/debian-security#http://archive.debian.org/debian-security#" /etc/apt/sources.list; fi
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends iptables ipset ufw python3 iproute2 > /dev/null
+            apt-get remove -y -qq nftables > /dev/null 2>&1 || true
+            ! command -v nft
+            iptables -V'
+          docker exec -d tgt python3 -m http.server 8080
+          sleep 2
+          t() { docker exec -e SHENTU_LIVE_IPSET=1 -e SHENTU_LIVE_IPSET_PEER=172.30.0.20 "$@" tgt /bin2/tools.test -test.v -test.count=1 -test.run '^TestIPSetLivePeer$'; }
+          want() { if docker exec src nc -z -w 3 172.30.0.10 8080; then got=open; else got=closed; fi; echo "$2: $got"; [ "$got" = "$1" ] || { echo "FAIL: want $1"; docker exec tgt sh -c 'iptables -S; ipset list'; exit 1; }; }
+          want open "no block"
+          docker exec -e SHENTU_LIVE_IPSET=1 tgt /bin2/tools.test -test.v -test.count=1 -test.run '^TestIPSetLive$'
+          want open "after TestIPSetLive (it cleans up)"
+          t -e SHENTU_LIVE_IPSET_OP=block -e SHENTU_LIVE_IPSET_TTL=45s; start=$(date +%s)
+          want closed "blocked for 45 s"
+          docker exec tgt sh -c 'ufw default allow incoming && ufw --force enable && ufw reload' > /dev/null
+          want closed "after ufw enable and reload"
+          docker exec tgt sh -c 'ufw disable && ufw --force enable' > /dev/null
+          want closed "after ufw disable and enable"
+          sleep $(( start + 50 - $(date +%s) ))
+          want open "past the 45 s: the kernel ended it"
+          t -e SHENTU_LIVE_IPSET_OP=block -e SHENTU_LIVE_IPSET_TTL=10m
+          want closed "blocked again"
+          t -e SHENTU_LIVE_IPSET_OP=unblock
+          want open "unblocked"
+
+  # install.sh where systemd is not running (Alpine's OpenRC, a Debian
+  # container): it stops before installing anything; with
+  # SHENTU_NO_SERVICE=1 it installs Shentu without its services. Run from
+  # the unpacked release archive, as a user would.
+  install-init:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: alpine320
+            image: alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc # alpine:3.20
+          - name: debian12
+            image: debian@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 # debian:12
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: stops before installing anything, or installs without services
+        run: |
+          mkdir pkg && tar -xzf bin/shentu_linux_amd64.tar.gz -C pkg
+          docker run --rm -v "$PWD/pkg:/pkg:ro" "${{ matrix.image }}" sh -c '
+            left() { for f in /usr/local/bin/shentu /usr/bin/shentu /etc/shentu /var/lib/shentu /etc/systemd/system/shentu-patrol.service; do [ -e "$f" ] && echo "$f"; done; true; }
+            if sh /pkg/install.sh > out.txt 2>&1; then echo "FAIL: it installed"; cat out.txt; exit 1; fi
+            cat out.txt
+            grep -q "Nothing was installed" out.txt || { echo "FAIL: no reason given"; exit 1; }
+            l=$(left); [ -z "$l" ] || { echo "FAIL: left behind: $l"; exit 1; }
+            echo "--- SHENTU_NO_SERVICE=1"
+            SHENTU_NO_SERVICE=1 sh /pkg/install.sh || { echo "FAIL: SHENTU_NO_SERVICE=1 did not install"; exit 1; }
+            /usr/local/bin/shentu version || /usr/local/bin/shentu --version
+            [ -f /etc/shentu/shentu.toml ] && [ -d /var/lib/shentu ] || { echo "FAIL: settings or state missing"; exit 1; }
+            [ ! -e /etc/systemd/system/shentu-patrol.service ] || { echo "FAIL: a service was installed"; exit 1; }'
 
   # Debian's other signed packages (S-470-1): grub's, shim's and fwupd's
   # signed images, whose advisories in OSV name their unsigned sources

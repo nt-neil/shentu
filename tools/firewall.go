@@ -124,11 +124,11 @@ func blockUnsupported() error {
 	if SupportedOn("block_ip", HostGOOS) {
 		return nil
 	}
-	return coded(BlockUnsupported, fmt.Errorf("block_ip is not supported on %s: it blocks with nftables on Linux, Windows Firewall on Windows and pf on macOS, FreeBSD and OpenBSD", HostGOOS))
+	return coded(BlockUnsupported, fmt.Errorf("block_ip is not supported on %s: it blocks with nftables (or else ipset) on Linux, Windows Firewall on Windows and pf on macOS, FreeBSD and OpenBSD", HostGOOS))
 }
 
-// blockReady is blockUnsupported, on Linux NFTCheck (refused, saying how
-// to install it, where nft is not) and on macOS PFCheck (refused, saying
+// blockReady is blockUnsupported, on Linux LinuxBlockCheck (nftables, or
+// else ipset; refused, saying what to install, where neither can block) and on macOS PFCheck (refused, saying
 // how to turn it on, where pf is off).
 func blockReady() error {
 	if err := blockUnsupported(); err != nil {
@@ -136,7 +136,7 @@ func blockReady() error {
 	}
 	switch HostGOOS {
 	case "linux":
-		return NFTCheck()
+		return LinuxBlockCheck()
 	case "darwin", "freebsd", "openbsd":
 		return PFCheck()
 	}
@@ -337,7 +337,7 @@ func textLoginCheck(env *Env, ip net.IP, want string, seen bool, source string) 
 
 var blockIP = Tool{
 	Name:        "block_ip",
-	Description: "Block all inbound traffic from one IP address, for a limited time (nftables on Linux; on Windows a Windows Firewall rule in the Shentu group, with a one-time scheduled task that removes it; on macOS pf, in the anchor com.apple/shentu, and on FreeBSD and OpenBSD pf, in the anchor shentu, removed by the patrol up to 30 minutes after the end). Requires the operator to confirm. Refuses loopback, this server's own addresses, its default gateway and DNS servers, and the IPs of current SSH sessions (and RDP sessions on Windows). On Windows the SSH login evidence is the Security log (logons 4624 and 4625). An IP attack detection saw is blocked only for a verified L2 or L3 group of its own (not an overflow summary); one seen only from unverified sources needs override_unverified, from the server's terminal only. Any other IP is refused when its SSH login events are only in text logs anyone here can write to, or could not be read in full (override_unverified likewise). From a chat channel (Telegram) only an IP with verified evidence is blocked: a verified L2 or L3 group listing it, or SSH login events sshd itself logged; any other is refused, for the operator on the server. On the server, that check covers SSH login evidence only: a block based on other logs (log_search over syslog, nginx) is not checked, so say where the evidence came from; from a chat channel such a block is refused.",
+	Description: "Block all inbound traffic from one IP address, for a limited time (nftables on Linux, or where nftables is not installed an ipset set with iptables, which the kernel also ends on time, refused where firewalld runs or ipset is not installed; on Windows a Windows Firewall rule in the Shentu group, with a one-time scheduled task that removes it; on macOS pf, in the anchor com.apple/shentu, and on FreeBSD and OpenBSD pf, in the anchor shentu, removed by the patrol up to 30 minutes after the end). Requires the operator to confirm. Refuses loopback, this server's own addresses, its default gateway and DNS servers, and the IPs of current SSH sessions (and RDP sessions on Windows). On Windows the SSH login evidence is the Security log (logons 4624 and 4625). An IP attack detection saw is blocked only for a verified L2 or L3 group of its own (not an overflow summary); one seen only from unverified sources needs override_unverified, from the server's terminal only. Any other IP is refused when its SSH login events are only in text logs anyone here can write to, or could not be read in full (override_unverified likewise). From a chat channel (Telegram) only an IP with verified evidence is blocked: a verified L2 or L3 group listing it, or SSH login events sshd itself logged; any other is refused, for the operator on the server. On the server, that check covers SSH login evidence only: a block based on other logs (log_search over syslog, nginx) is not checked, so say where the evidence came from; from a chat channel such a block is refused.",
 	Control:     true,
 	Params: schema(`{"type":"object","required":["ip","reason"],"properties":{
 		"ip":{"type":"string","description":"single IPv4 or IPv6 address"},
@@ -358,6 +358,12 @@ var blockIP = Tool{
 		reason := oneLine(a.Reason)
 		// one line: then ss -K cuts the TCP connections already made with it
 		s := fmt.Sprintf("nft add element inet %s %s { %s timeout %ds }; ss -K dst %s   # %s", nftTable, setFor(ip), ip, int(ttl.Seconds()), ssDst(ip), reason)
+		if HostGOOS == "linux" && NFTCheck() != nil {
+			if err := ipsetTTL(ttl); err != nil {
+				return "", err
+			}
+			s = fmt.Sprintf("ipset add -exist %s %s timeout %d; ss -K dst %s   # %s\n# %s", ipsetFor(ip), ip, ipsetSecs(ttl), ssDst(ip), reason, ipsetEnds)
+		}
 		switch HostGOOS {
 		case "windows":
 			id := winRuleID(ip)
@@ -416,6 +422,9 @@ func blockOn(ctx context.Context, ip net.IP, ttl time.Duration) (any, error) {
 	case "darwin", "freebsd", "openbsd":
 		return pfBlock(ctx, ip, ttl)
 	}
+	if NFTCheck() != nil {
+		return ipsetBlock(ctx, ip, ttl)
+	}
 	return nftBlock(ctx, ip, ttl)
 }
 
@@ -436,7 +445,8 @@ func nftBlock(ctx context.Context, ip net.IP, ttl time.Duration) (any, error) {
 	if err := nft(ctx, "add", "element", "inet", nftTable, setFor(ip), elem); err != nil {
 		return nil, err
 	}
-	r := map[string]any{"blocked": ip.String(), "until": time.Now().Add(ttl), "undo": "unblock_ip " + ip.String(), "connections_cut": true}
+	r := map[string]any{"blocked": ip.String(), "until": time.Now().Add(ttl), "backend": "nftables", "ends": "the kernel removes it at until (an nftables timeout), on time",
+		"undo": "unblock_ip " + ip.String(), "connections_cut": true}
 	if why, err := ssKill(ctx, ip); err != nil {
 		r["connections_cut"] = false
 		r["connections_why"] = why // for the Telegram reply (S-412-1)
@@ -524,6 +534,9 @@ var unblockIP = Tool{
 		if HostGOOS == "darwin" || pfBSD() {
 			return fmt.Sprintf("pfctl -a %s -t %s -T delete %s", pfAnchor(), pfTable(ip), ip), nil
 		}
+		if NFTCheck() != nil {
+			return fmt.Sprintf("ipset del %s %s", ipsetFor(ip), ip), nil
+		}
 		return fmt.Sprintf("nft delete element inet %s %s { %s }", nftTable, setFor(ip), ip), nil
 	},
 	Run: func(ctx context.Context, env *Env, args json.RawMessage) (any, error) {
@@ -550,8 +563,26 @@ var unblockIP = Tool{
 			}
 			return pfUnblock(ctx, ip)
 		}
-		if err := nft(ctx, "delete", "element", "inet", nftTable, setFor(ip), "{ "+ip.String()+" }"); err != nil {
-			return nil, err
+		if v4 := ip.To4(); v4 != nil {
+			ip = v4
+		}
+		// Shentu's ipset set too, where there is one: a block made before
+		// nftables was installed is taken away as well.
+		inSet, err := ipsetDelete(ctx, ip)
+		if NFTCheck() != nil {
+			if err == nil && !inSet {
+				err = fmt.Errorf("%s is not in shentu's ipset set %s", ip, ipsetFor(ip))
+			}
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"unblocked": ip.String()}, nil
+		}
+		if nerr := nft(ctx, "delete", "element", "inet", nftTable, setFor(ip), "{ "+ip.String()+" }"); nerr != nil && !inSet {
+			if err != nil {
+				nerr = fmt.Errorf("%v; and shentu's ipset set could not be read (%v)", nerr, err)
+			}
+			return nil, nerr
 		}
 		return map[string]any{"unblocked": ip.String()}, nil
 	},

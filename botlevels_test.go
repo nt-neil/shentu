@@ -243,8 +243,8 @@ func TestBotLevelsAtStart(t *testing.T) {
 func TestBotUnitHasNoNetAdmin(t *testing.T) {
 	b, _ := os.ReadFile("packaging/shentu-bot.service")
 	for _, l := range strings.Split(string(b), "\n") {
-		if (strings.HasPrefix(l, "CapabilityBoundingSet=") || strings.HasPrefix(l, "AmbientCapabilities=")) && strings.Contains(l, "CAP_NET_ADMIN") {
-			t.Errorf("the bot unit grants CAP_NET_ADMIN; only the setup drop-in for interaction 3-4 may")
+		if (strings.HasPrefix(l, "CapabilityBoundingSet=") || strings.HasPrefix(l, "AmbientCapabilities=")) && (strings.Contains(l, "CAP_NET_ADMIN") || strings.Contains(l, "CAP_NET_RAW")) {
+			t.Errorf("the bot unit grants CAP_NET_ADMIN or CAP_NET_RAW; only the setup drop-in for interaction 3-4 may")
 		}
 	}
 }

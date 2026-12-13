@@ -19,6 +19,20 @@ main() {
 		aarch64|arm64) ARCH=arm64 ;;
 		*) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
 	esac
+	# Linux: Shentu's services are systemd units. Where systemd is not running
+	# (Alpine's OpenRC, runit, SysV init, a container), stop here, before
+	# anything is installed, unless SHENTU_NO_SERVICE=1 asks for Shentu
+	# without its services.
+	NO_SERVICE=""
+	if [ "$OS" = linux ]; then
+		if [ "${SHENTU_NO_SERVICE:-}" = 1 ]; then
+			NO_SERVICE=1
+		elif [ ! -d /run/systemd/system ]; then
+			echo "This system does not run systemd, so Shentu's services (its patrols and its bot) cannot be installed here. Nothing was installed." >&2
+			echo "To install Shentu without its services, run the installer again with SHENTU_NO_SERVICE=1 (for example: curl -fsSL https://github.com/$REPO/releases/latest/download/install.sh | sudo SHENTU_NO_SERVICE=1 sh), then have your own scheduler run /usr/local/bin/shentu patrol every 30 minutes and /usr/local/bin/shentu patrol --daily once a day, as root." >&2
+			exit 1
+		fi
+	fi
 	case "$OS" in
 		freebsd|openbsd)
 			install_bsd
@@ -59,6 +73,11 @@ main() {
 	install -d -m 0700 /var/lib/shentu
 	[ -f /etc/shentu/shentu.toml ] || install -m 0644 "$SRC/packaging/shentu.toml" /etc/shentu/shentu.toml
 	[ -f /etc/shentu/env ] || install -m 0600 /dev/null /etc/shentu/env
+	if [ -n "$NO_SERVICE" ]; then
+		echo "Shentu installed without its services (SHENTU_NO_SERVICE=1)."
+		echo "Next: have your own scheduler run /usr/local/bin/shentu patrol every 30 minutes and /usr/local/bin/shentu patrol --daily once a day, as root; settings are in /etc/shentu/shentu.toml."
+		return
+	fi
 	for u in shentu-patrol.service shentu-patrol.timer shentu-daily.service shentu-daily.timer shentu-bot.service; do
 		install -m 0644 "$SRC/packaging/$u" "/etc/systemd/system/$u"
 	done
