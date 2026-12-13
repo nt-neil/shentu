@@ -8,8 +8,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
-- PHP: when both open-redirect rules find the same line through `$this->redirect(`, it is reported
-  once (as `php-open-redirect-redirect`), not twice.
+- PHP: when both open-redirect rules find the same line through a direct `$this->redirect(` call, it
+  is reported once (as `php-open-redirect-redirect`), not twice. Through a helper method, both still
+  report it.
 - FreeBSD and OpenBSD: `block_ip` now refuses when `route` prints a "no default route" line that is
   not the exact line recorded on that system (for example, with extra text before or after it).
   FreeBSD no longer accepts "not in table", which it has never been seen to print.
