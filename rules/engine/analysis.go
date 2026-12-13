@@ -216,6 +216,9 @@ type analysis struct {
 	defs    map[string]string  // PHP: define('NAME', 'text') in this file (context.go)
 	fname   string             // name of the function being analysed
 
+	refDecls map[string][][]refParam // the file's declarations by name, read once (mayTakeRef)
+	refFor   *Token                  // the first of the tokens refDecls was read from
+
 	file   string                       // the file analysed, for findings and for calls into other files
 	proj   *Project                     // the project the file belongs to, or nil (project.go)
 	types  map[string]string            // variable → class of the object assigned to it ($x = new Foo)

@@ -8,6 +8,8 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- PHP: scanning a file whose functions call one another a lot is faster again. Since v0.5.9, a test file
+  of 30 mutually recursive functions took about 3 times as long as before; now about 1.4 times.
 - When the model's answer is cut off mid-way (the connection reset), the error now says the
   connection failed (`LLM answer cut off`) instead of calling it an unexpected answer. For a model
   on this host it no longer quotes the part of the answer that arrived.
