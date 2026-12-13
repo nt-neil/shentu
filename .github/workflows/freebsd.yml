@@ -181,6 +181,13 @@ jobs:
             "$S" service start --bot
             sleep 2
             service shentu_bot status
+            # cron may be running Shentu's jobs at uninstall (the patrol at
+            # :00 and :30, the daily report at 09:00): start the daily as
+            # cron does, so the wait for them below is always taken
+            daily=$(grep -F daily.log /usr/local/etc/cron.d/shentu | cut -f7-)
+            patrol=$(grep -F patrol.log /usr/local/etc/cron.d/shentu | cut -f7-)
+            [ -n "$daily" ] && [ -n "$patrol" ] || { echo "FAIL: cron's patrol jobs"; exit 1; }
+            /bin/sh -c "$daily" < /dev/null > /dev/null 2>&1 &
             "$S" service uninstall --bot
             "$S" service uninstall
             snap after

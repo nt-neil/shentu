@@ -95,6 +95,9 @@ jobs:
           plutil -lint /Library/LaunchDaemons/com.github.nt-neil.shentu.bot.plist
           sleep 5
           sudo shentu service status --bot
+          # launchd may be running the daily report at uninstall (09:00):
+          # start it, so the wait for it below is always taken
+          sudo launchctl kickstart system/com.github.nt-neil.shentu.daily
           sudo shentu service uninstall
           [ -f /etc/newsyslog.d/shentu.conf ] || { echo "FAIL: newsyslog line removed while the bot is installed"; exit 1; }
           sudo shentu service uninstall --bot
