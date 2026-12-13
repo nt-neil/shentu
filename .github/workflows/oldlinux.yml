@@ -408,6 +408,53 @@ jobs:
             replayed.json
           retention-days: 3
 
+  # Amazon Linux 2023, 2 and 1 (official images, pinned by digest), run with
+  # docker on the runner as rhel7 (Amazon Linux 2's and 1's glibc is older
+  # than the actions' node needs): each repository Shentu reads, and on
+  # Amazon Linux 2 every amazon-linux-extras topic, has a checksum for
+  # updateinfo in its repomd (uploaded for review, not committed); Amazon
+  # Linux 1 has no feed, so nothing is read.
+  amazonlinux:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: al2023
+            image: amazonlinux@sha256:0b8460a39462f1efd41152593a6aa68e48b6a203fe45784196656c0792bba11f # amazonlinux:2023
+          - name: al2
+            image: amazonlinux@sha256:7ae65bc2e6947b84f7cfa8fe8d60bf91acd07b41ecb02d5e6635f27c6f570973 # amazonlinux:2
+          - name: al1
+            image: amazonlinux@sha256:34af2c1138ff3f7047bc86a80eb8084996c598c52d959e3c0e9af73ce60f3258 # amazonlinux:1
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: package_vulns against ALAS, every repository's repomd (in ${{ matrix.name }})
+        run: |
+          chmod +x bin/tools.test
+          mkdir -p repomd
+          docker run --rm -e SHENTU_LIVE_ALAS=1 -e SHENTU_LIVE_ALAS_OUT=/w/repomd -v "$PWD:/w" -w /w ${{ matrix.image }} sh -c '
+            set -e
+            cat /etc/os-release
+            T=""
+            if command -v amazon-linux-extras > /dev/null; then
+              T=$(amazon-linux-extras list | sed -n "s/^ *[_0-9]* *\([a-z][a-z0-9._-]*\)[=]*.*/\1/p" | sort -u | paste -sd, -)
+              echo "extras topics: $T"
+            fi
+            SHENTU_LIVE_ALAS_TOPICS="$T" ./bin/tools.test -test.v -test.count=1 -test.run "^TestPackageVulnsLiveAmazonLinux$"'
+          sudo chown -R "$(id -u):$(id -g)" repomd
+          ls -l repomd
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: alas-repomd-${{ matrix.name }}
+          path: repomd/
+          retention-days: 3
+
   # openSUSE Leap 15.6's rpm is 4.14.3, without tags newer rpms have (an
   # unknown one prints nothing and exits 0): the source query read for real.
   leap:
