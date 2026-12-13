@@ -120,6 +120,13 @@ func (f *fakeFw) run(_ context.Context, bin string, args ...string) ([]byte, err
 		case "-I":
 			f.chains[key] = append([]string{r}, rules...)
 		case "-D":
+			if k, err := strconv.Atoi(r); err == nil {
+				if k < 1 || k > len(rules) {
+					return nil, no
+				}
+				f.chains[key] = append(append([]string{}, rules[:k-1]...), rules[k:]...)
+				break
+			}
 			for k, x := range rules {
 				if x == r {
 					f.chains[key] = append(append([]string{}, rules[:k]...), rules[k+1:]...)
@@ -364,12 +371,25 @@ func TestIPSetChainAndJump(t *testing.T) {
 	if got := strings.Join(f.chains["iptables:INPUT"], ","); got != "-j SHENTU,-p tcp --dport 22 -j ACCEPT,-j ACCEPT" {
 		t.Errorf("INPUT is %s", got)
 	}
-	// One that will not move: refused, the set not added to.
-	g := withFakeFw(t)
-	g.chains["iptables:INPUT"] = []string{"-j ACCEPT", "-j SHENTU"}
-	g.fail = "iptables -w -I INPUT"
-	if _, err := ipsetBlock(context.Background(), ip, time.Hour); err == nil || len(g.sets[ipset4]) != 0 {
-		t.Errorf("not moved: %v %v", err, g.sets)
+	// One that will not move: refused, the set not added to, and the jump
+	// already there kept, so the blocks in the set still hold (N-513r2-1).
+	for _, fail := range []string{"iptables -w -I INPUT", "iptables -w -D INPUT"} {
+		g := withFakeFw(t)
+		g.sets[ipset4] = map[string]int{"203.0.113.50": 600}
+		g.chains["iptables:INPUT"] = []string{"-j ACCEPT", "-j SHENTU"}
+		g.fail = fail
+		if _, err := ipsetBlock(context.Background(), ip, time.Hour); err == nil || len(g.sets[ipset4]) != 1 {
+			t.Errorf("%s: %v %v", fail, err, g.sets)
+		}
+		k := 0
+		for _, x := range g.chains["iptables:INPUT"] {
+			if x == "-j SHENTU" {
+				k++
+			}
+		}
+		if k == 0 {
+			t.Errorf("%s: no jump left: %v", fail, g.chains["iptables:INPUT"])
+		}
 	}
 }
 

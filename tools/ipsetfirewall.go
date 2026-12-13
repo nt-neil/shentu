@@ -220,11 +220,9 @@ func ipsetEnsure(ctx context.Context, v6 bool) error {
 		return fail(err)
 	}
 	if !first {
-		for i := 0; i < n; i++ {
-			if out, err := fwRun(ctx, ipt, "-w", "-D", "INPUT", "-j", iptChain); err != nil {
-				return fail(fwErr(ipt, []string{"-w", "-D", "INPUT", "-j", iptChain}, out, err))
-			}
-		}
+		// Put one first, then take out the others by number, from the last
+		// up: there is a jump at every moment, so the blocks already in
+		// the set hold even if a step fails (N-513r2-1).
 		ins := []string{"-w", "-I", "INPUT", "1", "-j", iptChain}
 		if out, err := fwRun(ctx, ipt, ins...); err != nil {
 			return fail(fwErr(ipt, ins, out, err))
@@ -232,8 +230,21 @@ func ipsetEnsure(ctx context.Context, v6 bool) error {
 		if n == 0 {
 			undo = append(undo, []string{ipt, "-w", "-D", "INPUT", "-j", iptChain})
 		}
-		if first, _, err = inputJumps(ctx, ipt); err == nil && !first {
-			err = fmt.Errorf("the jump to %s is not INPUT's first rule after it was put there", iptChain)
+		_, _, at, err := inputJumpsAt(ctx, ipt)
+		if err != nil {
+			return fail(err)
+		}
+		for i := len(at) - 1; i >= 0; i-- {
+			if at[i] == 1 {
+				continue
+			}
+			del := []string{"-w", "-D", "INPUT", strconv.Itoa(at[i])}
+			if out, err := fwRun(ctx, ipt, del...); err != nil {
+				return fail(fwErr(ipt, del, out, err))
+			}
+		}
+		if first, n, err = inputJumps(ctx, ipt); err == nil && (!first || n != 1) {
+			err = fmt.Errorf("the jump to %s is not INPUT's first rule, and its only jump, after it was put there", iptChain)
 		}
 		if err != nil {
 			return fail(err)
@@ -283,9 +294,15 @@ func ipsetNotOurs(out, family string) string {
 // inputJumps reads INPUT: whether its first rule is the jump to Shentu's
 // chain, and how many such jumps it has.
 func inputJumps(ctx context.Context, ipt string) (first bool, n int, err error) {
+	first, n, _, err = inputJumpsAt(ctx, ipt)
+	return first, n, err
+}
+
+// inputJumpsAt is inputJumps, with the rule numbers of the jumps.
+func inputJumpsAt(ctx context.Context, ipt string) (first bool, n int, at []int, err error) {
 	out, err := fwRun(ctx, ipt, "-w", "-S", "INPUT")
 	if err != nil {
-		return false, 0, fwErr(ipt, []string{"-w", "-S", "INPUT"}, out, err)
+		return false, 0, nil, fwErr(ipt, []string{"-w", "-S", "INPUT"}, out, err)
 	}
 	k := 0
 	for _, l := range strings.Split(string(out), "\n") {
@@ -296,12 +313,13 @@ func inputJumps(ctx context.Context, ipt string) (first bool, n int, err error) 
 		k++
 		if l == "-A INPUT -j "+iptChain {
 			n++
+			at = append(at, k)
 			if k == 1 {
 				first = true
 			}
 		}
 	}
-	return first, n, nil
+	return first, n, at, nil
 }
 
 // ipsetLeft is whether ip is in set, and its seconds left.
