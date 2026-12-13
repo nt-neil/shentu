@@ -364,6 +364,19 @@ jobs:
           if grep -n '"no_source"' replayed.json; then echo "FAIL: repositories not told"; exit 1; fi
           if grep -n '"modules_unread"' replayed.json; then echo "FAIL: module streams not read"; exit 1; fi
           if [ -n "${{ matrix.module }}" ]; then grep -qF '"module": "${{ matrix.module }}"' replayed.json || { echo "FAIL: nodejs's module stream not recorded"; exit 1; }; fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .github/olvars
+          path: src
+      - name: n46 observation, ociregion shipped, missing, -phx (never merged)
+        continue-on-error: true
+        run: bash src/.github/olvars/observe.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: olvars-${{ matrix.name }}
+          path: olvars/
+          retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
@@ -399,6 +412,21 @@ jobs:
           grep -qF '/repo/OracleLinux/OL7/latest/' replayed.json || { echo "FAIL: base repository not read"; exit 1; }
           if grep -n '"no_source"' replayed.json; then echo "FAIL: repositories not told"; exit 1; fi
           if grep -n '"modules_unread"' replayed.json; then echo "FAIL: a module query on Oracle Linux 7"; exit 1; fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .github/olvars
+          path: src
+      - name: n46 observation, ociregion shipped, missing, -phx (never merged; in Oracle Linux 7)
+        continue-on-error: true
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w oraclelinux@sha256:1add6ed8602ea996528110fe75f4b03c2ca7ffdbe9497148dbb46c3cc9ce6acd bash src/.github/olvars/observe.sh
+          sudo chown -R "$(id -u):$(id -g)" olvars
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: olvars-ol7
+          path: olvars/
+          retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
