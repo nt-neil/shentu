@@ -20,10 +20,11 @@ import (
 
 // PatchFeed says how a host's packages are matched to security fixes.
 type PatchFeed struct {
-	Kind       string   `json:"kind"`                  // osv, alas; "" when none is known
+	Kind       string   `json:"kind"`                  // osv, alas, elsa (Oracle Linux); "" when none is known
 	Ecosystems []string `json:"ecosystems,omitempty"`  // OSV ecosystems to query (SLES: one per module)
 	Release    string   `json:"release,omitempty"`     // alas: "2" or "2023"
-	Repos      []string `json:"repos,omitempty"`       // alas 2: the amazon-linux-extras topics enabled (kernel-5.10, php8.2)
+	Repos      []string `json:"repos,omitempty"`       // alas 2: the amazon-linux-extras topics enabled (kernel-5.10, php8.2); elsa: the enabled repositories on Oracle's yum, base first
+	NoSource   string   `json:"no_source,omitempty"`   // elsa: why the host's advisories cannot be read from Oracle's yum
 	Upgrade    string   `json:"upgrade,omitempty"`     // the command that installs the fixes
 	VersionFmt string   `json:"version_fmt,omitempty"` // how OSV spells versions: "evr" (epoch:version-release) or "vr" (no epoch when 0)
 	NotQueried []string `json:"not_queried,omitempty"` // ecosystems the host has that OSV does not carry, so their packages are not checked
@@ -186,6 +187,15 @@ func PatchFeedFor(osr map[string]string) PatchFeed {
 		}
 		// Amazon Linux 1 (2018.03) is past its end of life: no feed, so
 		// its packages cannot be told vulnerable or not.
+	case "ol":
+		// Oracle's public yum: each enabled repository's updateinfo
+		// (ELSA), read as Amazon Linux's is (LinuxCollector sets Repos).
+		switch major {
+		case "7":
+			return PatchFeed{Kind: "elsa", Release: major, Upgrade: "yum update --security"}
+		case "8", "9", "10":
+			return PatchFeed{Kind: "elsa", Release: major, Upgrade: "dnf upgrade --security"}
+		}
 	}
 	return PatchFeed{}
 }
@@ -283,6 +293,23 @@ type Advisory struct {
 	// FixedArch is the fix per package and architecture (FixedKey):
 	// an advisory may fix one architecture only.
 	FixedArch map[string]string
+	// FixedModule is a module stream's fix (Oracle Linux 8 on), keyed
+	// FixedKey and the stream ("\x00nodejs:20"): kept out of Fixed and
+	// FixedArch, it counts for a package from that stream only.
+	FixedModule map[string]string
+}
+
+// Names is the set of packages a fixes, of any stream.
+func (a Advisory) Names() map[string]bool {
+	out := map[string]bool{}
+	for n := range a.Fixed {
+		out[n] = true
+	}
+	for k := range a.FixedModule {
+		n, _, _ := strings.Cut(k, "\x00")
+		out[n] = true
+	}
+	return out
 }
 
 // FixedKey is the FixedArch key of a package and architecture.
@@ -296,6 +323,7 @@ func ScanUpdateInfo(r io.Reader, installed map[string]bool, fn func(Advisory)) e
 	var adv *Advisory
 	security := false
 	var field string
+	module := "" // the collection's module stream (name:stream), "" for none
 	for {
 		tok, err := dec.Token()
 		if err == io.EOF {
@@ -309,6 +337,12 @@ func ScanUpdateInfo(r io.Reader, installed map[string]bool, fn func(Advisory)) e
 			switch t.Name.Local {
 			case "update":
 				adv, security = &Advisory{Fixed: map[string]string{}, FixedArch: map[string]string{}}, attr(t, "type") == "security"
+			case "collection":
+				module = ""
+			case "module":
+				if attr(t, "name") != "" {
+					module = attr(t, "name") + ":" + attr(t, "stream")
+				}
 			case "id", "severity":
 				field = t.Name.Local
 			case "reference":
@@ -325,6 +359,16 @@ func ScanUpdateInfo(r io.Reader, installed map[string]bool, fn func(Advisory)) e
 					}
 					evr := e + ":" + attr(t, "version") + "-" + attr(t, "release")
 					name := attr(t, "name")
+					if module != "" {
+						k := FixedKey(name, attr(t, "arch")) + "\x00" + module
+						if adv.FixedModule == nil { // nil unless a module's: Amazon Linux's as before
+							adv.FixedModule = map[string]string{}
+						}
+						if old, ok := adv.FixedModule[k]; !ok || CompareEVR(evr, old) > 0 {
+							adv.FixedModule[k] = evr
+						}
+						break
+					}
 					// An advisory lists every architecture: keep the highest fix.
 					if old, ok := adv.Fixed[name]; !ok || CompareEVR(evr, old) > 0 {
 						adv.Fixed[name] = evr
@@ -349,8 +393,10 @@ func ScanUpdateInfo(r io.Reader, installed map[string]bool, fn func(Advisory)) e
 			switch t.Name.Local {
 			case "id", "severity":
 				field = ""
+			case "collection":
+				module = ""
 			case "update":
-				if adv != nil && security && len(adv.Fixed) > 0 {
+				if adv != nil && security && (len(adv.Fixed) > 0 || len(adv.FixedModule) > 0) {
 					fn(*adv)
 				}
 				adv = nil

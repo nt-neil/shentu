@@ -136,17 +136,21 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	partial := ""                              // what could not be checked
 	total := 0
 	switch feed.Kind {
-	case "alas":
+	case "alas", "elsa":
 		plat, _ := hostPlatform()
 		hits, advs, failed, err := alasAffected(ctx, hc, feed, hostenv.RPMArch(plat.Arch), items)
 		if len(failed) > 0 {
 			partial = "not checked, so their packages may have fixes pending: " + strings.Join(failed, "; ")
 		}
 		if err != nil {
-			if errors.Is(err, errCacheDropped) {
-				return nil, nil, fmt.Errorf("Amazon Linux security advisories (ALAS): a damaged cached copy was dropped; the next run fetches it again: %w", err)
+			src := "Amazon Linux security advisories (ALAS)"
+			if feed.Kind == "elsa" {
+				src = "Oracle Linux security advisories (ELSA) from yum.oracle.com"
 			}
-			return nil, nil, fmt.Errorf("Amazon Linux security advisories (ALAS) unavailable (is the server online?): %w", err)
+			if errors.Is(err, errCacheDropped) {
+				return nil, nil, fmt.Errorf("%s: a damaged cached copy was dropped; the next run fetches it again: %w", src, err)
+			}
+			return nil, nil, fmt.Errorf("%s unavailable (is the server online?): %w", src, err)
 		}
 		advisories = advs
 		for _, h := range hits {
@@ -410,6 +414,9 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 		out["fix_only_extended_support"] = elsOnly
 		out["fix_only_extended_support_note"] = "these advisories are in Red Hat's Extended Life Cycle Support (ELS) for RHEL 7 only: their fixed packages come with that subscription (whether this host has it is not read); the vulnerability is there either way"
 	}
+	if feed.Kind == "elsa" && feed.Release == "7" { // checked 2026-12-13: OL7's newest public advisory 2024-12-23
+		out["public_fixes_ended"] = "Oracle's public yum publishes no new Oracle Linux 7 advisories: later fixes come only with Oracle's Extended Support (ULN), so what is found here may not be all"
+	}
 	hint := feed.Upgrade
 	if hint == "" {
 		hint = upgradeHint(eco)
@@ -588,6 +595,9 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 	}
 	if feed.Kind == "alas" {
 		osEco = "Amazon Linux"
+	}
+	if feed.Kind == "elsa" {
+		osEco = "Oracle Linux"
 	}
 	var surface []detect.PackageVuln
 	for _, a := range found {
@@ -1193,7 +1203,7 @@ func installedSet(ctx context.Context) (string, hostenv.PatchFeed, hostenv.Packa
 			if e := endOfSupportFor(osr); e != nil {
 				eol = fmt.Sprintf("; %s ended %s on %s (%s)", e.Release, e.What, e.Ended, e.Source)
 			}
-			return "", feed, hostenv.PackageSet{}, "", errors.New("cannot tell: " + id + " " + ver + " has no security data source here, so its packages are not checked (Red Hat Enterprise Linux 7, 8 and 9, Rocky Linux and AlmaLinux are)" + eol)
+			return "", feed, hostenv.PackageSet{}, "", errors.New("cannot tell: " + id + " " + ver + " has no security data source here, so its packages are not checked (Red Hat Enterprise Linux 7, 8 and 9, Rocky Linux, AlmaLinux and Oracle Linux 7 to 10 are)" + eol)
 		}
 		return "", feed, hostenv.PackageSet{}, "", errors.New("unsupported distribution for package_vulns: " + id + " " + ver)
 	}
@@ -1203,6 +1213,9 @@ func installedSet(ctx context.Context) (string, hostenv.PatchFeed, hostenv.Packa
 	}
 	if feed.Kind == "alas" {
 		eco = "Amazon Linux " + feed.Release
+	}
+	if feed.Kind == "elsa" {
+		eco = "Oracle Linux " + feed.Release
 	}
 	set := linux.Packages(ctx, hostSource(), osr)
 	if !set.Known() {
@@ -1215,6 +1228,9 @@ func installedSet(ctx context.Context) (string, hostenv.PatchFeed, hostenv.Packa
 	if set.Value.Feed != nil {
 		feed = *set.Value.Feed
 	}
+	if feed.NoSource != "" { // Oracle Linux: never "nothing found" for advisories not read
+		return "", feed, hostenv.PackageSet{}, "", errors.New("cannot tell: Oracle Linux " + feed.Release + "'s advisories are not read: " + feed.NoSource)
+	}
 	partial := "" // what the package list itself could not read (e.g. amzn2-extras.repo)
 	if set.Status == hostenv.StatusPartial {
 		partial = set.Detail
@@ -1222,7 +1238,7 @@ func installedSet(ctx context.Context) (string, hostenv.PatchFeed, hostenv.Packa
 	if set.Value.SrcRPMUnread != "" && feed.Kind == "osv" && bySourceRPM(feed.Ecosystems) {
 		partial = strings.TrimPrefix(partial+"; source package names not read ("+set.Value.SrcRPMUnread+"): a package whose advisories name its source package only is missed", "; ")
 	}
-	if set.Value.ModulesUnread != "" && feed.Kind == "osv" && isRedHat(feed.Ecosystems) {
+	if set.Value.ModulesUnread != "" && (feed.Kind == "osv" && isRedHat(feed.Ecosystems) || feed.Kind == "elsa") {
 		partial = strings.TrimPrefix(partial+"; module streams not read ("+set.Value.ModulesUnread+"): a package from a module is checked as if it were not, so its own stream's advisories are missed and the others' may be reported", "; ")
 	}
 	return eco, feed, set.Value, partial, nil
