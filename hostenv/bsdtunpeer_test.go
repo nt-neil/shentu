@@ -25,10 +25,17 @@ func TestBSDGatewaysDNSTunPeer(t *testing.T) {
 		"10.8.0.1           link#3             UH            2   1500       tun0\n" +
 		"127.0.0.1          link#2             UH            0  16384        lo0\n" +
 		"198.51.100.20      10.8.0.1           UGHS          4   1500       tun0\n" +
-		"203.0.113.9        10.0.2.2           UGHS          5   1500        em0\n"
+		"203.0.113.9        10.0.2.2           UGHS          5   1500        em0\n" +
+		"198.51.100.9/32    10.0.2.2           UGS           5   1500        em0\n" +
+		"198.51.100.10      10.0.2.2           UGHS          5   1500        em0\n" +
+		"198.51.100.12/31   10.0.2.2           UGS           5   1500        em0\n" +
+		"203.0.113/24       10.0.2.2           UGS           5   1500        em0\n"
 	routes6 := "Routing tables\n\nInternet6:\nDestination                       Gateway                       Flags     Nhop#    Mtu      Netif Expire\n" +
 		"::1                               link#2                        UHS           1  16384        lo0\n" +
-		"2001:db8:aaaa:bbbb:cccc:dddd:eeee:77 fe80::1%em0                UGHS          6   1500        em0\n"
+		"2001:db8:aaaa:bbbb:cccc:dddd:eeee:77 fe80::1%em0                UGHS          6   1500        em0\n" +
+		"2001:db8:9::9/128                 fe80::1%em0                   UGS           6   1500        em0\n" +
+		"2001:db8:8::/64                   fe80::1%em0                   UGS           6   1500        em0\n" +
+		"fe80::%em0/64                     link#1                        U             5   1500        em0\n"
 	host := func(r4, r6 string, ifc CmdResult, n4, n6 CmdResult) *fakeHost {
 		h := freebsdHost()
 		h.cmds[argvKey(bsdRouteDefault4Argv)] = CmdResult{Stdout: []byte(r4)}
@@ -45,7 +52,10 @@ func TestBSDGatewaysDNSTunPeer(t *testing.T) {
 	out := func(s string) CmdResult { return CmdResult{Stdout: []byte(s)} }
 
 	got, err := FreeBSDGatewaysDNS(context.Background(), host(noGw4, gw6, out(tun), out(routes4), out(routes6)))
-	want := map[string]bool{"10.8.0.1": true, "fe80::1": true, "203.0.113.9": true, "2001:db8:aaaa:bbbb:cccc:dddd:eeee:77": true, "10.0.2.3": true}
+	// One address through a gateway: H, /32 or /128. Networks (/31, /24,
+	// /64) are neither kept nor refused.
+	want := map[string]bool{"10.8.0.1": true, "fe80::1": true, "203.0.113.9": true, "198.51.100.9": true, "198.51.100.10": true,
+		"2001:db8:aaaa:bbbb:cccc:dddd:eeee:77": true, "2001:db8:9::9": true, "10.0.2.3": true}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("tun IPv4: %v %v, want %v", got, err, want)
 	}
@@ -74,6 +84,11 @@ func TestBSDGatewaysDNSTunPeer(t *testing.T) {
 		{"no header", gw6, out(tun), out("203.0.113.9 10.0.2.2 UGHS em0\n"), out(routes6), "", "no routing table"},
 		{"row cut short", gw6, out(tun), out(routes4 + "203.0.113.10        10.0.2.2\n"), out(routes6), "", "a route not understood"},
 		{"host route to a name", gw6, out(tun), out(routes4 + "vpn.example        10.0.2.2           UGHS          5   1500        em0\n"), out(routes6), "", "not an address"},
+		{"/32 not an address", gw6, out(tun), out(routes4 + "198.51.100/32      10.0.2.2           UGS           5   1500        em0\n"), out(routes6), "", "not an address"},
+		{"prefix not a number", gw6, out(tun), out(routes4 + "198.51.100.9/x     10.0.2.2           UGS           5   1500        em0\n"), out(routes6), "", "a route not understood"},
+		{"prefix too long", gw6, out(tun), out(routes4 + "198.51.100.9/33    10.0.2.2           UGS           5   1500        em0\n"), out(routes6), "", "a route not understood"},
+		{"no prefix, no H", gw6, out(tun), out(routes4 + "198.51.100.9       10.0.2.2           UGS           5   1500        em0\n"), out(routes6), "", "a route not understood"},
+		{"IPv6 /128 not an address", gw6, out(tun), out(routes4), out(routes6 + "2001:db8:9::zz/128  fe80::1%em0  UGS  6  1500  em0\n"), "", "not an address"},
 		{"more than 64", gw6, out(tun), out(many), out(routes6), "", "more than 64"},
 	} {
 		got, err := FreeBSDGatewaysDNS(context.Background(), host(noGw4, c.r6, c.ifc, c.n4, c.n6))

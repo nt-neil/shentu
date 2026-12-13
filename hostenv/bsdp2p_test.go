@@ -13,10 +13,12 @@ import (
 // S-447-2: the default route over a point-to-point link, as recorded in
 // FreeBSD and OpenBSD VMs (testdata/*/p2p). Out of wg0 with no gateway
 // line nothing is guessed: an error naming the interface. Out of tun0 with
-// none, the link's far end (ifconfig's "-->") and the host route the
-// recorder added through the real gateway (192.0.2.77, as a VPN client
-// adds one to its server; and a long IPv6 one through ::1, printed whole)
-// are kept; ifconfig not read is refused as before. With the link's far
+// none, the link's far end (ifconfig's "-->") and the routes to one
+// address the recorder added through the real gateway are kept:
+// 192.0.2.77 (-host) and 198.51.100.9 as OpenVPN adds it (FreeBSD prints
+// it UGHS, OpenBSD 198.51.100.9/32 UGS), not 203.0.113.0/24 beside them;
+// and a long IPv6 one through ::1 (printed whole: no VM had an IPv6
+// gateway); ifconfig not read is refused as before. With the link's far
 // end as the gateway (as ppp(8) adds it) that address is kept.
 func TestBSDGatewaysDNSPointToPoint(t *testing.T) {
 	read := func(dir, f string) string {
@@ -38,7 +40,7 @@ func TestBSDGatewaysDNSPointToPoint(t *testing.T) {
 	} {
 		for _, c := range []struct{ name, iface, peer string }{
 			{"wg-iface", "wg0", ""},
-			{"tun-iface", "", "10.8.0.1 192.0.2.77 2001:db8:aaaa:bbbb:cccc:dddd:eeee:77"},
+			{"tun-iface", "", "10.8.0.1 192.0.2.77 198.51.100.9 2001:db8:aaaa:bbbb:cccc:dddd:eeee:77"},
 			{"tun-peer", "", "10.8.0.1"},
 		} {
 			dir := filepath.Join("testdata", sys.name, "p2p", c.name)

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -41,8 +42,8 @@ func FreeBSDGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error
 //
 // A default route out of a point-to-point interface with no gateway line
 // (a tun link: PPP, OpenVPN) keeps its far end, from ifconfig's "inet A
-// --> B", and every host route through a gateway address on another
-// interface (a VPN client's route to its server), from routes (netstat -rn
+// --> B", and every route to one address through a gateway address on
+// another interface (a VPN client's route to its server), from routes (netstat -rn
 // of both families). WireGuard, a link with no far end of that family,
 // or ifconfig or either table not read or not understood: refused, as
 // before (S-447-2).
@@ -132,8 +133,6 @@ func bsdGatewaysDNS(ctx context.Context, src Source, routes [2][]string, noRoute
 	return out, nil
 }
 
-// noGatewayErr is the refusal when a default route names no gateway
-// address (FreeBSD, OpenBSD, macOS): its far side is not guessed.
 // p2pPeers is the far end of a point-to-point interface, of one family
 // (inet6 or inet), from ifconfig: "inet 10.8.0.2 --> 10.8.0.1". None when
 // the interface is WireGuard, not point-to-point, has no far end of that
@@ -179,14 +178,18 @@ func p2pPeers(ctx context.Context, src Source, iface string, v6 bool) []string {
 	return peers
 }
 
-// bsdHostRoutes is the destination of every host route through a gateway
-// (flags H and G) whose gateway is an address, through an interface other
-// than skip's and not tun or wg, from netstat -rn: a VPN client's route to
-// its server through the real gateway. G leaves out OpenBSD's own, local
-// and broadcast addresses (127.0.0.1 127.0.0.1 UHhl, 10.9.0.255 10.9.0.2
-// UHb), whose gateway column is an address too. Its columns are found by name (FreeBSD: Netif,
-// OpenBSD: Iface); a row with fewer, or a host route whose destination is
-// not an address, is not understood. No header at all is not understood.
+// bsdHostRoutes is the destination of every route to one address through
+// a gateway (flag G, its gateway an address) on an interface other than
+// skip's and not tun or wg, from netstat -rn: a VPN client's route to its
+// server through the real gateway. One address is flag H (FreeBSD prints
+// OpenVPN's -net 198.51.100.9/32 so: 198.51.100.9 UGHS) or /32, /128
+// (OpenBSD prints OpenVPN's -net -netmask 255.255.255.255 as
+// 198.51.100.9/32 UGS, no H). A network (203.0.113/24) is left out; G
+// leaves out OpenBSD's own, local and broadcast addresses (127.0.0.1
+// 127.0.0.1 UHhl, 10.9.0.255 10.9.0.2 UHb), whose gateway column is an
+// address too. Columns are found by name (FreeBSD: Netif, OpenBSD:
+// Iface). A row with fewer, or such a route whose destination is not
+// understood, is an error; so is no header at all.
 func bsdHostRoutes(out string, skip map[string]bool) ([]string, error) {
 	var hosts []string
 	col := map[string]int{}
@@ -219,8 +222,8 @@ func bsdHostRoutes(out string, skip map[string]bool) ([]string, error) {
 		if len(f) <= last {
 			return nil, fmt.Errorf("a route not understood: %.120q", l)
 		}
-		ifc := f[col["Iface"]]
-		if fl := f[col["Flags"]]; !strings.Contains(fl, "H") || !strings.Contains(fl, "G") || skip[ifc] || strings.HasPrefix(ifc, "tun") || strings.HasPrefix(ifc, "wg") {
+		ifc, fl := f[col["Iface"]], f[col["Flags"]]
+		if !strings.Contains(fl, "G") || f[0] == "default" || skip[ifc] || strings.HasPrefix(ifc, "tun") || strings.HasPrefix(ifc, "wg") {
 			continue
 		}
 		gw := f[col["Gateway"]]
@@ -230,9 +233,24 @@ func bsdHostRoutes(out string, skip map[string]bool) ([]string, error) {
 		if net.ParseIP(gw) == nil {
 			continue // link#2, a MAC address: on the link, no gateway
 		}
-		d := f[0]
+		d, bits, masked := strings.Cut(f[0], "/")
 		if z := strings.IndexByte(d, '%'); z >= 0 {
 			d = d[:z]
+		}
+		if masked {
+			full := 32
+			if strings.Contains(d, ":") {
+				full = 128
+			}
+			n, err := strconv.Atoi(bits)
+			if err != nil || n < 0 || n > full {
+				return nil, fmt.Errorf("a route not understood: %.120q", l)
+			}
+			if n < full {
+				continue // a network (OpenBSD may write it short: 203.0.113/24)
+			}
+		} else if !strings.Contains(fl, "H") {
+			return nil, fmt.Errorf("a route not understood: %.120q", l)
 		}
 		ip := net.ParseIP(d)
 		if ip == nil {
@@ -246,6 +264,8 @@ func bsdHostRoutes(out string, skip map[string]bool) ([]string, error) {
 	return hosts, nil
 }
 
+// noGatewayErr is the refusal when a default route names no gateway
+// address (FreeBSD, OpenBSD, macOS): its far side is not guessed.
 func noGatewayErr(argv []string, iface string) error {
 	if iface == "" {
 		iface = "not named"
