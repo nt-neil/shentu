@@ -753,6 +753,12 @@ Chinese for the zh-TW pages; keep the two in step.
 - Rules that need a fixed prefix now look at the value of an argument passed by name, not at its
   name: in `php-open-redirect-redirect`, `redirect(status: 302, to: '/a?' . $q)` is no longer
   reported, as `redirect('/a?' . $q)` was not.
+- `python-ssrf-http-request`: a URL passed by keyword is reported too, as the first argument already
+  was: `requests.get(url=...)` (and `post`, `put`, `patch`, `delete`, `head`),
+  `requests.request(method, url=...)`, `httpx.get(url=...)`, `httpx.post(url=...)`,
+  `httpx.request(..., url=...)`, `aiohttp.request(..., url=...)` and `urlopen(url=...)`. Input only in
+  another keyword (`params=`, `json=`) or after a fixed scheme and host (`url='https://api.example.com/'
+  + x`) is not reported.
 - Fewer false positives from six PHP rules: `sanitize_key()` is now a sanitizer of
   `php-path-traversal-file-include`, `-file-read`, `-file-write`, `-wp-filesystem`,
   `php-deserialization-phar-wrapper` and `php-deserialization-wp-maybe-unserialize`. It keeps only

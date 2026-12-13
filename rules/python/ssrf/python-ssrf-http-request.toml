@@ -16,14 +16,19 @@ chain_not = ["AsyncClient", "Client", "ClientSession"]
 fix = "Keep the scheme and host fixed and take only a path or an id from the request, or parse the URL and require its host to be in an allowlist (and resolve it to a public address) before fetching."
 refs = ["CVE-2022-0339"]
 
+# The URL is the first argument (the second for request(method, url)), or passed by its
+# keyword: every one of these names it url (requests, httpx, aiohttp.request, urlopen).
+# Input in another keyword (params=, json=, data=) is not the URL.
 [[args]]
 sinks = ["requests.request(", "httpx.request(", "aiohttp.request("]
 arg = 2
+name = "url"
 leading = true
 
 [[args]]
 sinks = ["requests.get(", "requests.post(", "requests.put(", "requests.patch(", "requests.delete(", "requests.head(", "urlopen(", "urllib.request.urlopen(", "httpx.get(", "httpx.post("]
 arg = 1
+name = "url"
 leading = true
 
 [[samples]]
@@ -109,4 +114,88 @@ def preview():
     url = request.params.get('url')
     r = requests.get(url, timeout=5)
     return r.text[:200]
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "the URL passed by keyword"
+code = '''
+@app.route('/preview')
+def preview():
+    r = requests.get(url=request.args['url'], timeout=5)
+    return r.text[:200]
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "the URL passed by keyword after other keywords"
+code = '''
+@app.route('/hook', methods=['POST'])
+def hook():
+    r = requests.post(json={'ok': True}, url=request.form['target'])
+    return str(r.status_code)
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "requests.request with the URL passed by keyword"
+code = '''
+def proxy(request):
+    r = requests.request("GET", url=request.GET['u'])
+    return HttpResponse(r.content)
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "httpx.get with the URL passed by keyword"
+code = '''
+@app.route('/fetch')
+def fetch():
+    return httpx.get(url=request.args['u']).text
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "urlopen with the URL passed by keyword"
+code = '''
+def check(request):
+    with urlopen(url=request.POST['target'], timeout=5) as f:
+        return HttpResponse(status=f.status)
+'''
+
+[[samples]]
+kind = "safe"
+note = "the input after a fixed scheme and host, passed by keyword"
+code = '''
+@app.route('/item')
+def item():
+    r = requests.get(url='https://api.example.com/items/' + request.args['id'], timeout=5)
+    return r.json()
+'''
+
+[[samples]]
+kind = "safe"
+note = "the input in an f-string after a fixed scheme and host, passed by keyword"
+code = '''
+@app.route('/item', methods=['POST'])
+def item():
+    return httpx.post(url=f"https://api.example.com/{request.args['id']}").json()
+'''
+
+[[samples]]
+kind = "safe"
+note = "the input only in params=; the URL is fixed"
+code = '''
+@app.route('/search')
+def search():
+    return requests.get(url='https://api.example.com/search', params={'q': request.args['q']}).json()
+'''
+
+[[samples]]
+kind = "safe"
+note = "the input only in json=; the URL is fixed"
+code = '''
+@app.route('/forward', methods=['POST'])
+def forward():
+    return requests.post(url='https://api.example.com/events', json=request.get_json()).text
 '''
