@@ -283,6 +283,9 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 			extrasErr = AL2ExtrasRepo + " (" + string(extrasReason) + "): amazon-linux-extras topics not checked"
 		}
 	}
+	if feed.Kind == "elsa" {
+		feed.Repos, feed.NoSource = OracleRepos(src, feed.Release)
+	}
 	set := PackageSet{Ecosystem: OSVEcosystem(osr)}
 	if feed.Kind != "" {
 		set.Feed = &feed
@@ -314,7 +317,7 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 			items = ParseRpmQA(res.Stdout)
 			set.SrcRPMUnread = rpmSources(ctx, src, items)
 			// RHEL 7 has no module streams (its rpm 4.11 no MODULARITYLABEL tag).
-			if osr["ID"] == "rhel" && !strings.HasPrefix(osr["VERSION_ID"], "7") {
+			if (osr["ID"] == "rhel" || osr["ID"] == "ol") && !strings.HasPrefix(osr["VERSION_ID"], "7") {
 				set.ModulesUnread = rpmModules(ctx, src, items)
 			}
 		}
