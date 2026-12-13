@@ -34,11 +34,12 @@ var (
 // of a family is none; a route that cannot be read, or a resolv.conf
 // there but unreadable, is an error.
 func FreeBSDGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error) {
-	return bsdGatewaysDNS(ctx, src, [2][]string{freebsdRoutes4Argv, freebsdRoutes6Argv}, "not in table", "has not been found")
+	return bsdGatewaysDNS(ctx, src, [2][]string{freebsdRoutes4Argv, freebsdRoutes6Argv}, "route: route has not been found")
 }
 
 // bsdGatewaysDNS is FreeBSDGatewaysDNS and OpenBSDGatewaysDNS: noRoute
-// are what route writes when a family has no default route.
+// are the whole lines route writes when a family has no default route,
+// as recorded (testdata/*/noroute, S-501-1).
 //
 // A default route out of a point-to-point interface with no gateway line
 // (a tun link: PPP, OpenVPN) keeps its far end, from ifconfig's "inet A
@@ -57,11 +58,12 @@ func bsdGatewaysDNS(ctx context.Context, src Source, routes [2][]string, noRoute
 		}
 		if r.ExitCode != 0 {
 			// No default route of this family: route says so in a line of
-			// its own; beside any other line it is not understood (S-497-1).
+			// its own, noRoute, the whole line as recorded (S-501-1); beside
+			// any other line it is not understood (S-497-1).
 			said, other := false, ""
 			for _, l := range strings.Split(r.Stderr+"\n"+string(r.Stdout), "\n") {
 				switch l = strings.TrimSpace(l); {
-				case slices.ContainsFunc(noRoute, func(m string) bool { return strings.Contains(l, m) }):
+				case slices.Contains(noRoute, l):
 					said = true
 				case l != "" && other == "":
 					other = l

@@ -8,6 +8,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- FreeBSD and OpenBSD: `block_ip` now refuses when `route` prints a "no default route" line that is
+  not the exact line recorded on that system (for example, with extra text before or after it).
+  FreeBSD no longer accepts "not in table", which it has never been seen to print.
 - macOS, FreeBSD and OpenBSD: `block_ip` now refuses when `route` says a family has no default
   route but prints other lines beside it, naming the first. Before, those lines were ignored and the
   family was taken to have no default gateway to keep.
