@@ -8,6 +8,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- When the model's answer is cut off mid-way (the connection reset), the error now says the
+  connection failed (`LLM answer cut off`) instead of calling it an unexpected answer. For a model
+  on this host it no longer quotes the part of the answer that arrived.
 - Amazon Linux: when a repository's metadata gives no checksum for its advisories, `package_vulns`
   no longer reads them unchecked: the main repository fails the check, and an amazon-linux-extras
   topic is listed as not checked. Tested on Amazon Linux 2023 and 2 (extras topics included): every

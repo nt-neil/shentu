@@ -99,7 +99,7 @@ func (l *llmClient) chat(ctx context.Context, msgs []message, tools []toolDef) (
 			}
 			continue
 		}
-		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+		raw, readErr := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 		resp.Body.Close()
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 			// A refused key is the answer most likely to quote the key back, in
@@ -133,6 +133,16 @@ func (l *llmClient) chat(ctx context.Context, msgs []message, tools []toolDef) (
 				} `json:"completion_tokens_details"`
 			} `json:"usage"`
 			Charged float64 `json:"price_charged"` // AppleToken reports what the call cost
+		}
+		if readErr != nil {
+			// The answer cut off mid-body (a reset): a failed connection, said
+			// by its kind alone, since the read error names both ends'
+			// addresses (n39, S-451-2).
+			lastErr = errors.New("LLM answer cut off: " + netfail.Kind(readErr))
+			if ctx.Err() != nil {
+				return message{}, lastErr
+			}
+			continue
 		}
 		if err := json.Unmarshal(raw, &r); err != nil || len(r.Choices) == 0 {
 			lastErr = fmt.Errorf("unexpected LLM response: %s", l.scrub(string(raw), 300))

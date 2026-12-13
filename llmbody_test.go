@@ -9,13 +9,12 @@ import (
 	"testing"
 )
 
-// S-451-2: the model's answer cut off mid-body (a reset before its declared
-// length) is said without either end's address, for both a model on this
-// host and one outside it. What keeps it so is chat's
-// `raw, _ := io.ReadAll(...)` (llm.go): the read error, which names both
-// ends ("read tcp 127.0.0.1:a->127.0.0.1:b: connection reset"), is dropped
-// and the cut answer reads as an unexpected one. A change that returns the
-// read error must say it by kind (netfail), or this test fails.
+// S-451-2, n39: the model's answer cut off mid-body (a reset before its
+// declared length) is said as a cut-off answer, a failed connection, not
+// as an unexpected one, and without either end's address, for both a model
+// on this host and one outside it: the read error names both ends ("read
+// tcp 127.0.0.1:a->127.0.0.1:b: connection reset"), so chat says it by
+// kind (netfail).
 func TestChatBodyCutOff(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, rw, err := w.(http.Hijacker).Hijack()
@@ -34,7 +33,7 @@ func TestChatBodyCutOff(t *testing.T) {
 	for _, opaque := range []bool{false, true} {
 		l := &llmClient{baseURL: srv.URL, http: srv.Client(), opaqueErrors: opaque}
 		_, err := l.chat(context.Background(), []message{{Role: "user", Content: "hi"}}, nil)
-		if err == nil || strings.Contains(err.Error(), "127.0.0.1") || strings.Contains(err.Error(), port) {
+		if err == nil || !strings.HasPrefix(err.Error(), "LLM answer cut off: ") || strings.Contains(err.Error(), "127.0.0.1") || strings.Contains(err.Error(), port) || strings.Contains(err.Error(), "choices") || strings.Contains(err.Error(), "hi") {
 			t.Errorf("opaque %v: %v", opaque, err)
 		}
 		t.Logf("opaque %v: %v", opaque, err)
