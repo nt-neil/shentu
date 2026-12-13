@@ -318,7 +318,7 @@ jobs:
   oraclelinux:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15 # draft only (n46 observation), never merged
     strategy:
       fail-fast: false
       matrix:
@@ -392,6 +392,7 @@ jobs:
   oraclelinux7:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15 # draft only (n46 observation), never merged
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
