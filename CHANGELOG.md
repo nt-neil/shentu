@@ -9,7 +9,7 @@ Chinese for the zh-TW pages; keep the two in step.
 ## v0.6.0 (unreleased)
 
 - PHP: scanning a file whose functions call one another a lot is faster again. Since v0.5.9, a test file
-  of 30 mutually recursive functions took about 3 times as long as before; now about 1.4 times.
+  of 30 mutually recursive functions took about 3 times as long as before; now about 1.5 times.
 - Linux without nftables (Ubuntu 20.04 ships without it): `block_ip` now blocks with ipset. Each
   block is an entry with a timeout in shentu's sets `shentu4` and `shentu6`, so the kernel ends it on
   time; shentu's own iptables chain `SHENTU`, jumped to from the first rule of `INPUT`, drops what
