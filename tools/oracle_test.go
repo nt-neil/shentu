@@ -327,3 +327,23 @@ func TestOracleLinuxRepoChecksumAtEnd(t *testing.T) {
 		}
 	}
 }
+
+// $ociregion empty (an empty file, or a blank line, as Oracle's images and
+// containers ship it) is Oracle's public yum: yum.oracle.com, read as usual.
+func TestOracleReposOciregionEmpty(t *testing.T) {
+	for _, v := range []string{"", "\n", "  \n"} {
+		h := olHost("9.5", map[string]string{"oracle-linux-ol9.repo": olRepoFile("9")})
+		h.memHost["/etc/dnf/vars/ociregion"] = v
+		repos, why := hostenv.OracleRepos(h, "9")
+		if why != "" || len(repos) == 0 || repos[0] != "https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/$basearch/" {
+			t.Errorf("ociregion %q: %q %q", v, repos, why)
+			continue
+		}
+		out, asked, err := olRun(t, h, "9")
+		if err != nil || out["total_vulns"] == nil || !slices.ContainsFunc(asked, func(u string) bool {
+			return strings.HasPrefix(u, "https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/")
+		}) {
+			t.Errorf("ociregion %q: %v %v, asked %v", v, out, err, asked)
+		}
+	}
+}
