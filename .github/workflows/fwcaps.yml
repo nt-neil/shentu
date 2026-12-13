@@ -1,0 +1,27 @@
+# Gap 1, a measurement: which capabilities the ipset/iptables commands
+# need under the bot unit's limits. Each run in its own network namespace.
+name: fwcaps
+on:
+  pull_request:
+    paths: [".github/fwcaps/**", ".github/workflows/fwcaps.yml"]
+permissions:
+  contents: read
+jobs:
+  caps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: |
+          sudo apt-get install -y -qq ipset > /dev/null
+          for I in iptables-legacy iptables-nft; do
+            for C in "CAP_DAC_READ_SEARCH CAP_SYS_PTRACE CAP_NET_ADMIN" "CAP_DAC_READ_SEARCH CAP_SYS_PTRACE CAP_NET_ADMIN CAP_NET_RAW"; do
+              echo "===== $I, CapabilityBoundingSet=$C"
+              sudo systemd-run --quiet --wait --pipe --collect -p PrivateNetwork=yes \
+                -p ProtectSystem=strict -p PrivateTmp=yes -p NoNewPrivileges=yes \
+                -p ProtectKernelTunables=yes -p ProtectKernelModules=yes -p ProtectControlGroups=yes \
+                -p "CapabilityBoundingSet=$C" -p AmbientCapabilities= \
+                -p "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK" \
+                sh "$PWD/.github/fwcaps/try.sh" $I || true
+            done
+          done
