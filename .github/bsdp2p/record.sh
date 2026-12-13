@@ -25,6 +25,31 @@ if [ "$os" = freebsd ]; then w=-rnW; else w=-rn; fi # FreeBSD cuts long addresse
 gw=$(route -n get default | awk '$1 == "gateway:" { print $2 }')
 [ -n "$gw" ] || { echo "no default gateway to put back"; exit 1; }
 echo "default gateway before: $gw"
+# S-501-1: what route -n get prints when a family has no default route,
+# IPv4 and IPv6, read from a routing table with no routes at all (FreeBSD:
+# FIB 1; OpenBSD: routing table 1, made with lo1), so the VM's own routes are
+# never touched. main6 is the main table's IPv6 read (the VM has no IPv6
+# default route): it must be the same, word for word, as route6 here, or
+# what an empty table prints is not what a host prints. Output: noroute/<os>/.
+N=noroute/$os
+mkdir -p "$N"
+route -n get -inet6 default > "$N/main6.out" 2> "$N/main6.err"; echo $? > "$N/main6.exit"
+if [ "$os" = freebsd ]; then
+  if sysctl net.fibs=2 > "$N/fibs.txt" 2>&1; then
+    setfib 1 route -n get default > "$N/route4.out" 2> "$N/route4.err"; echo $? > "$N/route4.exit"
+    setfib 1 route -n get -inet6 default > "$N/route6.out" 2> "$N/route6.err"; echo $? > "$N/route6.exit"
+  fi
+else
+  if ifconfig lo1 rdomain 1 > "$N/rdomain.txt" 2>&1 && ifconfig lo1 up >> "$N/rdomain.txt" 2>&1; then
+    route -T 1 -n get default > "$N/route4.out" 2> "$N/route4.err"; echo $? > "$N/route4.exit"
+    route -T 1 -n get -inet6 default > "$N/route6.out" 2> "$N/route6.err"; echo $? > "$N/route6.exit"
+  fi
+  ifconfig lo1 destroy > /dev/null 2>&1
+fi
+for x in out err exit; do
+  if cmp -s "$N/main6.$x" "$N/route6.$x"; then echo "noroute: route6.$x same as main6.$x"; else echo "noroute: route6.$x DIFFERS from main6.$x"; fi
+done
+
 rec() { # case
   d=$O/$1; mkdir -p "$d"
   route -n get default > "$d/route4.out" 2> "$d/route4.err"; echo $? > "$d/route4.exit"
@@ -91,4 +116,4 @@ ifconfig wg0 destroy; ifconfig tun0 destroy
 # one is masked all the same
 find p2p -type f -exec sed -i.bak -E 's/(wgpubkey|wgkey|public-key|private-key|pubkey)[[:space:]]+[A-Za-z0-9+\/=]+/\1 [masked]/' {} +
 find p2p -name '*.bak' -delete
-for f in $(find p2p -type f | sort); do echo "== $f"; cat "$f"; done
+for f in $(find p2p noroute -type f | sort); do echo "== $f"; cat "$f"; done
