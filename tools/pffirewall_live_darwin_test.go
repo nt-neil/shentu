@@ -63,6 +63,10 @@ func TestPfLive(t *testing.T) {
 
 	// The self-lockout readers read this Mac: its gateway, and as root
 	// netstat shows every socket (none established to 22 here is fine).
+	for _, fam := range [][]string{{"get", "default"}, {"get", "-inet6", "default"}} { // what the gateways are read from, as this runner prints it
+		b, err := exec.Command("/sbin/route", append([]string{"-n"}, fam...)...).CombinedOutput()
+		t.Logf("route -n %s: %v\n%s", strings.Join(fam, " "), err, b)
+	}
 	infra, err := pfInfra()
 	if err != nil || len(infra) == 0 {
 		t.Errorf("gateways and DNS: %v %v", infra, err)
