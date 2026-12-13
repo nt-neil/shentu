@@ -87,12 +87,17 @@ type olYum struct {
 	major   string
 	missing []string
 	sum     string // repomd's updateinfo checksum: "" sha1 (as OL7's), "sha256", "none", "bad"
+	badRepo string // a repository (OL9/appstream/) whose checksum alone is "bad"
 }
 
-func olGz(major string) []byte {
+func olGz(major string, extra bool) []byte {
+	x := olUpdateinfo(major)
+	if extra { // an advisory this repository alone has
+		x = strings.Replace(x, "</updates>", `<update type="security"><id>ELSA-2099-0009</id><pkglist><collection><package name="openssl" version="3.0.7" release="31.el`+major+`" epoch="1" arch="x86_64"/></collection></pkglist></update></updates>`, 1)
+	}
 	var b bytes.Buffer
 	zw := gzip.NewWriter(&b)
-	zw.Write([]byte(olUpdateinfo(major)))
+	zw.Write([]byte(x))
 	zw.Close()
 	return b.Bytes()
 }
@@ -109,14 +114,17 @@ func (o olYum) RoundTrip(r *http.Request) (*http.Response, error) {
 	case !strings.HasSuffix(r.URL.Host, "oracle.com") || slices.ContainsFunc(o.missing, func(m string) bool { return strings.HasPrefix(repo, m) }):
 		body, code = "not found", 404
 	case strings.HasSuffix(r.URL.Path, "/repodata/repomd.xml"):
-		gz := olGz(o.major)
+		gz := olGz(o.major, o.badRepo != "" && strings.HasPrefix(repo, o.badRepo))
 		s1, s256 := sha1.Sum(gz), sha256.Sum256(gz)
 		ck := map[string]string{"": `<checksum type="sha1">` + hex.EncodeToString(s1[:]) + `</checksum><open-checksum type="sha1">0000000000000000000000000000000000000000</open-checksum>`,
 			"sha256": `<checksum type="sha256">` + hex.EncodeToString(s256[:]) + `</checksum>`, "none": "",
 			"bad": `<checksum type="sha1">` + strings.Repeat("ab", 20) + `</checksum>`}[o.sum]
+		if o.badRepo != "" && strings.HasPrefix(repo, o.badRepo) {
+			ck = map[string]string{"": `<checksum type="sha1">` + strings.Repeat("ab", 20) + `</checksum>`, "sha256": `<checksum type="sha256">` + strings.Repeat("ab", 32) + `</checksum>`}[o.sum]
+		}
 		body = `<repomd><data type="updateinfo">` + ck + `<location href="repodata/abc-updateinfo.xml.gz"/></data></repomd>`
 	case strings.HasSuffix(r.URL.Path, "/repodata/abc-updateinfo.xml.gz"):
-		body = string(olGz(o.major))
+		body = string(olGz(o.major, o.badRepo != "" && strings.HasPrefix(repo, o.badRepo)))
 	default:
 		body, code = "not found", 404
 	}
@@ -290,5 +298,32 @@ func TestOracleRepos(t *testing.T) {
 	h = olHost("9.5", map[string]string{"a.repo": "[x]\nbaseurl=https://yum.oracle.com.example.net/repo/OracleLinux/OL9/baseos/latest/x86_64/\n"})
 	if _, why := hostenv.OracleRepos(h, "9"); !strings.Contains(why, "no enabled repository is on Oracle's public yum") {
 		t.Errorf("look-alike host: %q", why)
+	}
+}
+
+// N-496-2: a repository other than the base one whose updateinfo does not
+// match its checksum, found at its end (no cache: checked as it is read),
+// adds none of its advisories: it is said as not checked, the base one's
+// stay. The base one not matching fails the check (as before).
+func TestOracleLinuxRepoChecksumAtEnd(t *testing.T) {
+	h := olHost("9.5", map[string]string{"oracle-linux-ol9.repo": "[ol9_baseos_latest]\nbaseurl=https://yum.oracle.com/repo/OracleLinux/OL9/baseos/latest/$basearch/\n\n[ol9_appstream]\nbaseurl=https://yum.oracle.com/repo/OracleLinux/OL9/appstream/$basearch/\n"})
+	for _, sum := range []string{"", "sha256"} {
+		for _, dir := range []string{"", t.TempDir()} {
+			out, _, err := olRunAt(t, h, olYum{major: "9", sum: sum, badRepo: "OL9/appstream/"}, dir)
+			if err != nil {
+				t.Fatalf("sum %q cache %q: %v", sum, dir, err)
+			}
+			b, _ := json.Marshal(out)
+			p, _ := out["partial"].(string)
+			// ELSA-2099-0009 is appstream's alone: never reported from it.
+			if out["total_vulns"] != 2 || strings.Contains(string(b), "ELSA-2099-0009") || !strings.Contains(p, "repository OL9/appstream") || !strings.Contains(p, "does not match the checksum") {
+				t.Errorf("sum %q cache %q: %s", sum, dir, b)
+			}
+		}
+	}
+	for _, dir := range []string{"", t.TempDir()} {
+		if out, _, err := olRunAt(t, h, olYum{major: "9", badRepo: "OL9/baseos/"}, dir); err == nil {
+			t.Errorf("base repository not matching, cache %q: %v", dir, out)
+		}
 	}
 }

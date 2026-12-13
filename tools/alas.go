@@ -123,6 +123,14 @@ func alasAffected(ctx context.Context, hc *http.Client, feed hostenv.PatchFeed, 
 			continue
 		}
 		used[cached] = true
+		// This repository's hits are kept apart until its updateinfo is
+		// read whole and matched its checksum (N-496-2): one failing at
+		// its end adds none.
+		type hit struct {
+			name, version string
+			adv           hostenv.Advisory
+		}
+		var hits []hit
 		err = hostenv.ScanUpdateInfo(r, names, func(a hostenv.Advisory) {
 			for name := range a.Names() {
 				for _, p := range installed[name] {
@@ -142,16 +150,7 @@ func alasAffected(ctx context.Context, hc *http.Client, feed hostenv.PatchFeed, 
 					if !ok || hostenv.CompareEVR(p.Version, fixed) >= 0 {
 						continue
 					}
-					advs[a.ID] = a
-					k := name + "\x00" + p.Version
-					h := byKey[k]
-					if h == nil {
-						h = &alasHit{Package: name, Version: p.Version}
-						byKey[k] = h
-					}
-					if !slices.Contains(h.IDs, a.ID) {
-						h.IDs = append(h.IDs, a.ID)
-					}
+					hits = append(hits, hit{name, p.Version, a})
 				}
 			}
 		})
@@ -168,6 +167,19 @@ func alasAffected(ctx context.Context, hc *http.Client, feed hostenv.PatchFeed, 
 		}
 		if err != nil {
 			failed = append(failed, repoOf(feed, ml)+": updateinfo: "+err.Error())
+			continue
+		}
+		for _, x := range hits {
+			advs[x.adv.ID] = x.adv
+			k := x.name + "\x00" + x.version
+			h := byKey[k]
+			if h == nil {
+				h = &alasHit{Package: x.name, Version: x.version}
+				byKey[k] = h
+			}
+			if !slices.Contains(h.IDs, x.adv.ID) {
+				h.IDs = append(h.IDs, x.adv.ID)
+			}
 		}
 	}
 	pruneALASCache(used)
