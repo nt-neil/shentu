@@ -106,6 +106,17 @@ func (l *llmClient) chat(ctx context.Context, msgs []message, tools []toolDef) (
 			// whatever encoding: none of it is kept.
 			return message{}, fmt.Errorf("LLM HTTP %d: the provider refused the request (check the API key; its answer is not shown)", resp.StatusCode)
 		}
+		if readErr != nil {
+			// The answer cut off mid-body (a reset): a failed connection, said
+			// by its kind alone, since the read error names both ends'
+			// addresses (n39, S-451-2), whatever the status: a cut answer is not
+			// quoted (S-510-1).
+			lastErr = errors.New("LLM answer cut off: " + netfail.Kind(readErr))
+			if ctx.Err() != nil {
+				return message{}, lastErr
+			}
+			continue
+		}
 		if resp.StatusCode/100 != 2 && l.opaqueErrors {
 			// Its answer could quote the key in any encoding: none of it is kept.
 			lastErr = fmt.Errorf("LLM HTTP %d: the model outside this host answered with an error (its answer is not shown)", resp.StatusCode)
@@ -133,16 +144,6 @@ func (l *llmClient) chat(ctx context.Context, msgs []message, tools []toolDef) (
 				} `json:"completion_tokens_details"`
 			} `json:"usage"`
 			Charged float64 `json:"price_charged"` // AppleToken reports what the call cost
-		}
-		if readErr != nil {
-			// The answer cut off mid-body (a reset): a failed connection, said
-			// by its kind alone, since the read error names both ends'
-			// addresses (n39, S-451-2).
-			lastErr = errors.New("LLM answer cut off: " + netfail.Kind(readErr))
-			if ctx.Err() != nil {
-				return message{}, lastErr
-			}
-			continue
 		}
 		if err := json.Unmarshal(raw, &r); err != nil || len(r.Choices) == 0 {
 			lastErr = fmt.Errorf("unexpected LLM response: %s", l.scrub(string(raw), 300))
