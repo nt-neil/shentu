@@ -3088,7 +3088,11 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 			return a.contextTaint(st, t[i], arg, cond.context, cond.markup)
 		}
 		v := a.argVal(st, arg, whole)
-		return hit(v) && !(cond != nil && cond.leading && a.fixedStart(st, arg)) && !(cond != nil && cond.notArray && v.arr)
+		value := arg
+		if _, ok := a.argName(arg); ok {
+			value = arg[2:] // redirect(to='/a?' + q), redirect(to: '/a?' . $q): the value after the name
+		}
+		return hit(v) && !(cond != nil && cond.leading && a.fixedStart(st, value)) && !(cond != nil && cond.notArray && v.arr)
 	}
 	tainted := false
 	switch {

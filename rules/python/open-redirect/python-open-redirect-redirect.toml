@@ -198,9 +198,16 @@ def done(request):
 
 [[samples]]
 kind = "safe"
-note = "a fixed path first, passed by keyword"
+note = "the input after a fixed path, passed by keyword"
+code = '''
+def search(request):
+    return redirect(to='/a?' + request.GET['q'])
+'''
+
+[[samples]]
+kind = "safe"
+note = "the input after a fixed path, passed by keyword to RedirectResponse"
 code = '''
 async def callback(request):
-    qs = '&'.join(f'{k}={v}' for k, v in request.query_params.items())
-    return RedirectResponse(url='/auth/callback?' + qs, status_code=302)
+    return RedirectResponse(url='/auth/cb?' + request.query_params['n'], status_code=302)
 '''
