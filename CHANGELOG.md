@@ -8,6 +8,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- When the model's answer is cut off mid-way (the connection reset), the error now says the
+  connection failed (`LLM answer cut off`) instead of calling it an unexpected answer. For a model
+  on this host it no longer quotes the part of the answer that arrived.
 - FreeBSD and OpenBSD: when `route` prints its no-default-route line but exits with a code other
   than the one measured, or prints a route beside that line, `block_ip` now refuses to block. The
   codes measured are 255 on FreeBSD 14.5 and 1 on OpenBSD 7.8 and 7.9; other FreeBSD releases are
