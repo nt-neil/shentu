@@ -43,6 +43,7 @@ jobs:
           go test -c -trimpath -o out/tools.test ./tools
           ls dist
           # the amd64 packages (rpm may name it amd64 or x86_64), one of each
+          cp dist/shentu_linux_amd64.tar.gz out/ # install.sh's own job
           for ext in deb rpm; do
             f=$(find dist -maxdepth 1 -name "*.$ext" | grep -E 'amd64|x86_64' | head -1)
             [ -n "$f" ] || { echo "no amd64 .$ext"; exit 1; }
@@ -54,6 +55,42 @@ jobs:
           name: oldlinux-bin
           path: out/
           retention-days: 1
+
+  # install.sh where systemd is not running (Alpine's OpenRC, a Debian
+  # container): it stops before installing anything; with
+  # SHENTU_NO_SERVICE=1 it installs Shentu without its services. Run from
+  # the unpacked release archive, as a user would.
+  install-init:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: alpine320
+            image: alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc # alpine:3.20
+          - name: debian12
+            image: debian@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 # debian:12
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: stops before installing anything, or installs without services
+        run: |
+          mkdir pkg && tar -xzf bin/shentu_linux_amd64.tar.gz -C pkg
+          docker run --rm -v "$PWD/pkg:/pkg:ro" "${{ matrix.image }}" sh -c '
+            left() { for f in /usr/local/bin/shentu /usr/bin/shentu /etc/shentu /var/lib/shentu /etc/systemd/system/shentu-patrol.service; do [ -e "$f" ] && echo "$f"; done; true; }
+            if sh /pkg/install.sh > out.txt 2>&1; then echo "FAIL: it installed"; cat out.txt; exit 1; fi
+            cat out.txt
+            grep -q "Nothing was installed" out.txt || { echo "FAIL: no reason given"; exit 1; }
+            l=$(left); [ -z "$l" ] || { echo "FAIL: left behind: $l"; exit 1; }
+            echo "--- SHENTU_NO_SERVICE=1"
+            SHENTU_NO_SERVICE=1 sh /pkg/install.sh || { echo "FAIL: SHENTU_NO_SERVICE=1 did not install"; exit 1; }
+            /usr/local/bin/shentu version || /usr/local/bin/shentu --version
+            [ -f /etc/shentu/shentu.toml ] && [ -d /var/lib/shentu ] || { echo "FAIL: settings or state missing"; exit 1; }
+            [ ! -e /etc/systemd/system/shentu-patrol.service ] || { echo "FAIL: a service was installed"; exit 1; }'
 
   # Debian's other signed packages (S-470-1): grub's, shim's and fwupd's
   # signed images, whose advisories in OSV name their unsigned sources
