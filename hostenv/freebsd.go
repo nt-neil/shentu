@@ -43,7 +43,7 @@ func FreeBSDSSHDDefaults() map[string]string {
 const FreeBSDPkg = "/usr/local/sbin/pkg"
 
 func (FreeBSDCollector) Allowlist() [][]string {
-	return [][]string{freebsdVersionArgv, freebsdSysctlArgv, sockstatListenArgv, pkgQueryArgv, freebsdPsArgv, freebsdPsArgsArgv, pkgAuditArgv, bsdRouteDefault4Argv, bsdRouteDefault6Argv, sockstatConnArgv}
+	return [][]string{freebsdVersionArgv, freebsdSysctlArgv, sockstatListenArgv, pkgQueryArgv, freebsdPsArgv, freebsdPsArgsArgv, pkgAuditArgv, bsdRouteDefault4Argv, bsdRouteDefault6Argv, sockstatConnArgv, bsdIfconfigArgv, freebsdRoutes4Argv, freebsdRoutes6Argv}
 }
 
 func (c FreeBSDCollector) Collect(ctx context.Context, src Source) *Facts {

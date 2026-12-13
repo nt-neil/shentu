@@ -1,0 +1,12 @@
+Routing tables
+
+Internet:
+Destination        Gateway            Flags   Nhop#    Mtu            Netif Expire
+default            10.8.0.1           UGS        11   1500             tun0
+10.8.0.1           link#4             UH          8   1500             tun0
+10.8.0.2           link#2             UHS         9  16384              lo0
+10.9.0.0/24        link#3             U           5   1420              wg0
+10.9.0.2           link#2             UHS         6  16384              lo0
+127.0.0.1          link#2             UH          1  16384              lo0
+192.168.122.0/24   link#1             U           2   1500           vtnet0
+192.168.122.10     link#2             UHS         3  16384              lo0
