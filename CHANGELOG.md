@@ -8,6 +8,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- macOS, FreeBSD and OpenBSD: `block_ip` now refuses when `route` says a family has no default
+  route but prints other lines beside it, naming the first. Before, those lines were ignored and the
+  family was taken to have no default gateway to keep.
 - FreeBSD and OpenBSD: `block_ip` with the default route out of a point-to-point tun link and no
   gateway now blocks, keeping that link's far end and every route to one address through a gateway
   on another interface (a VPN client's route to its server, written as a host or as /32, the way
