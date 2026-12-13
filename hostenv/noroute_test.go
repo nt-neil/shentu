@@ -69,3 +69,76 @@ func TestNoDefaultRouteOtherLines(t *testing.T) {
 		}
 	}
 }
+
+// S-501-1: on FreeBSD and OpenBSD only route's no-default-route line as
+// recorded, the whole line, says a family has none: every recording of it
+// (both families, an empty routing table and the main one, the p2p cases)
+// passes; that line with more text before or after it, or FreeBSD printing
+// OpenBSD's "not in table", is not understood: refused as route's exit.
+func TestNoDefaultRouteWholeLine(t *testing.T) {
+	read := func(p ...string) string {
+		b, err := os.ReadFile(filepath.Join(p...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	rec := func(dir, name string) CmdResult {
+		exit, err := strconv.Atoi(strings.TrimSpace(read(dir, name+".exit")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return CmdResult{ExitCode: exit, Stdout: []byte(read(dir, name+".out")), Stderr: read(dir, name+".err")}
+	}
+	for _, b := range []struct {
+		name, line string
+		host       func() *fakeHost
+		get        func(context.Context, Source) (map[string]bool, error)
+		other      []string // lines not understood
+	}{
+		{"freebsd", "route: route has not been found", freebsdHost, FreeBSDGatewaysDNS, []string{
+			"route: route has not been found (fib 1)", "x route: route has not been found", "route: writing to routing socket: not in table", "get net default: not in table"}},
+		{"openbsd", "get net default: not in table", openbsdHost, OpenBSDGatewaysDNS, []string{
+			"get net default: not in table (rdomain 1)", "x get net default: not in table", "route: route has not been found", "not in table"}},
+	} {
+		run := func(r4, r6 CmdResult) (map[string]bool, error) {
+			h := b.host()
+			h.cmds[argvKey(bsdRouteDefault4Argv)] = r4
+			h.cmds[argvKey(bsdRouteDefault6Argv)] = r6
+			h.files["/etc/resolv.conf"] = "nameserver 10.0.2.3\n"
+			return b.get(context.Background(), h)
+		}
+		gw4 := CmdResult{Stdout: []byte(read("testdata", b.name, "p2p", "tun-peer", "route4.out"))}
+		nr := filepath.Join("testdata", b.name, "noroute")
+		var recorded []CmdResult
+		for _, c := range []string{"tun-iface", "tun-peer", "wg-iface"} {
+			recorded = append(recorded, rec(filepath.Join("testdata", b.name, "p2p", c), "route6"))
+		}
+		recorded = append(recorded, rec(nr, "route6"), rec(nr, "main6"), rec(nr, "route4"))
+		for i, r := range recorded {
+			if !strings.Contains(r.Stderr+string(r.Stdout), b.line) {
+				t.Fatalf("%s recording %d does not hold %q", b.name, i, b.line)
+			}
+			if got, err := run(gw4, r); err != nil || len(got) != 2 {
+				t.Errorf("%s recording %d as IPv6: %v %v", b.name, i, got, err)
+			}
+		}
+		// no default route of either family, as recorded: no gateway kept
+		if got, err := run(rec(nr, "route4"), rec(nr, "route6")); err != nil || len(got) != 1 || !got["10.0.2.3"] {
+			t.Errorf("%s no default route at all: %v %v", b.name, got, err)
+		}
+		r6 := rec(nr, "route6")
+		for _, l := range b.other {
+			r := CmdResult{ExitCode: r6.ExitCode}
+			if len(r6.Stdout) > 0 {
+				r.Stdout = []byte(l + "\n")
+			} else {
+				r.Stderr = l + "\n"
+			}
+			want := "exited " + strconv.Itoa(r6.ExitCode)
+			if got, err := run(gw4, r); err == nil || !strings.HasSuffix(err.Error(), want) {
+				t.Errorf("%s %q: %v %v, want refused (%s)", b.name, l, got, err, want)
+			}
+		}
+	}
+}
