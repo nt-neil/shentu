@@ -107,6 +107,19 @@ func ipsetFor(ip net.IP) string {
 	return ipset6
 }
 
+// ipsetMaxSecs is the longest timeout ipset takes ((UINT_MAX>>1)/1000,
+// since ipset 6.12): about 596 hours, less than block_ip's 720.
+const ipsetMaxSecs = 2147483
+
+// ipsetTTL refuses a ttl longer than ipset takes (N-513-1): it is not cut
+// short without saying.
+func ipsetTTL(ttl time.Duration) error {
+	if ipsetSecs(ttl) > ipsetMaxSecs {
+		return fmt.Errorf("invalid ttl: %s is longer than a block with ipset can last (%d seconds, about 596 hours, where nftables is not installed); ask for 596h or less", ttl, ipsetMaxSecs)
+	}
+	return nil
+}
+
 // ipsetSecs is ttl in whole seconds, at least 1: a timeout of 0 in an ipset
 // set is an entry that never ends.
 func ipsetSecs(ttl time.Duration) int {
@@ -160,13 +173,17 @@ func ipsetEnsure(ctx context.Context, v6 bool) error {
 		undo = append(undo, append([]string{bin}, back...))
 		return nil
 	}
-	if out, err := fwRun(ctx, ips, "list", "-terse", set); err == nil {
-		// A set of that name with no timeout is not Shentu's, or its
-		// entries would never end: refused, not used.
-		if !strings.Contains(string(out), "timeout") || !strings.Contains(string(out), "hash:ip") {
-			return fmt.Errorf("an ipset set named %s is there but is not a hash:ip set with timeouts, so it is not shentu's: refused (ipset list -terse %s)", set, set)
+	switch out, err := fwRun(ctx, ips, "list", "-terse", set); {
+	case err == nil:
+		// A set of that name that is not a hash:ip set of this family with
+		// timeouts is not Shentu's (or its entries would never end): refused,
+		// before anything is added to it (S-513-1).
+		if why := ipsetNotOurs(string(out), family); why != "" {
+			return fmt.Errorf("an ipset set named %s is there but %s, so it is not shentu's: refused (ipset list -terse %s)", set, why, set)
 		}
-	} else {
+	case !ipsetMissing(out):
+		return fwErr(ips, []string{"list", "-terse", set}, out, err)
+	default:
 		mk := []string{"create", set, "hash:ip", "family", family, "timeout", "0"}
 		if out, err := fwRun(ctx, ips, mk...); err != nil {
 			return fwErr(ips, mk, out, err)
@@ -177,13 +194,114 @@ func ipsetEnsure(ctx context.Context, v6 bool) error {
 	for _, s := range []struct{ check, make, back []string }{
 		{[]string{"-w", "-S", iptChain}, []string{"-w", "-N", iptChain}, []string{"-w", "-X", iptChain}},
 		{append([]string{"-w", "-C"}, rule...), append([]string{"-w", "-A"}, rule...), append([]string{"-w", "-D"}, rule...)},
-		{[]string{"-w", "-C", "INPUT", "-j", iptChain}, []string{"-w", "-I", "INPUT", "1", "-j", iptChain}, []string{"-w", "-D", "INPUT", "-j", iptChain}},
 	} {
 		if err := step(s.check, s.make, ipt, s.back); err != nil {
 			return fail(err)
 		}
 	}
+	// The chain holds Shentu's rule and nothing else: another rule in it
+	// (a RETURN or ACCEPT before the DROP) would let the packets through
+	// (N-513-2).
+	out, err := fwRun(ctx, ipt, "-w", "-S", iptChain)
+	if err != nil {
+		return fail(fwErr(ipt, []string{"-w", "-S", iptChain}, out, err))
+	}
+	want := "-A " + strings.Join(rule, " ")
+	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if l = strings.TrimSpace(l); l != "" && l != "-N "+iptChain && l != want {
+			return fail(fmt.Errorf("%s's chain %s holds a rule shentu did not make (%s), which could let blocked addresses through: refused; remove it, or the chain (%s -F %s)", name, iptChain, firstLine(l, 200), name, iptChain))
+		}
+	}
+	// The jump is INPUT's first rule: one after an ACCEPT would block
+	// nothing. Where it is not first, every jump of Shentu's is taken out
+	// and one put back first, then read back (N-513-2).
+	first, n, err := inputJumps(ctx, ipt)
+	if err != nil {
+		return fail(err)
+	}
+	if !first {
+		for i := 0; i < n; i++ {
+			if out, err := fwRun(ctx, ipt, "-w", "-D", "INPUT", "-j", iptChain); err != nil {
+				return fail(fwErr(ipt, []string{"-w", "-D", "INPUT", "-j", iptChain}, out, err))
+			}
+		}
+		ins := []string{"-w", "-I", "INPUT", "1", "-j", iptChain}
+		if out, err := fwRun(ctx, ipt, ins...); err != nil {
+			return fail(fwErr(ipt, ins, out, err))
+		}
+		if n == 0 {
+			undo = append(undo, []string{ipt, "-w", "-D", "INPUT", "-j", iptChain})
+		}
+		if first, _, err = inputJumps(ctx, ipt); err == nil && !first {
+			err = fmt.Errorf("the jump to %s is not INPUT's first rule after it was put there", iptChain)
+		}
+		if err != nil {
+			return fail(err)
+		}
+	}
 	return nil
+}
+
+// ipsetMissing: ipset's answer says the set does not exist (any other
+// failure, a missing permission say, is not taken for it).
+func ipsetMissing(out []byte) bool {
+	return strings.Contains(string(out), "does not exist")
+}
+
+// ipsetNotOurs is why ipset list -terse's out is not a hash:ip set of
+// family with timeouts, "" when it is.
+func ipsetNotOurs(out, family string) string {
+	typ, fam, timeout := false, false, false
+	for _, l := range strings.Split(out, "\n") {
+		l = strings.TrimSpace(l)
+		if l == "Type: hash:ip" {
+			typ = true
+		}
+		if h, ok := strings.CutPrefix(l, "Header:"); ok {
+			f := strings.Fields(h)
+			for i := range f {
+				if f[i] == "family" && i+1 < len(f) && f[i+1] == family {
+					fam = true
+				}
+				if f[i] == "timeout" {
+					timeout = true
+				}
+			}
+		}
+	}
+	switch {
+	case !typ:
+		return "is not of type hash:ip"
+	case !fam:
+		return "is not of family " + family
+	case !timeout:
+		return "has no timeouts"
+	}
+	return ""
+}
+
+// inputJumps reads INPUT: whether its first rule is the jump to Shentu's
+// chain, and how many such jumps it has.
+func inputJumps(ctx context.Context, ipt string) (first bool, n int, err error) {
+	out, err := fwRun(ctx, ipt, "-w", "-S", "INPUT")
+	if err != nil {
+		return false, 0, fwErr(ipt, []string{"-w", "-S", "INPUT"}, out, err)
+	}
+	k := 0
+	for _, l := range strings.Split(string(out), "\n") {
+		l = strings.TrimSpace(l)
+		if !strings.HasPrefix(l, "-A INPUT ") {
+			continue
+		}
+		k++
+		if l == "-A INPUT -j "+iptChain {
+			n++
+			if k == 1 {
+				first = true
+			}
+		}
+	}
+	return first, n, nil
 }
 
 // ipsetLeft is whether ip is in set, and its seconds left.
@@ -217,6 +335,9 @@ func ipsetLeft(ctx context.Context, set string, ip net.IP) (left int, in bool, e
 // with longer left keeps it), reads it back, then cuts the connections
 // already made with it, as nftBlock does.
 func ipsetBlock(ctx context.Context, ip net.IP, ttl time.Duration) (map[string]any, error) {
+	if err := ipsetTTL(ttl); err != nil {
+		return nil, err
+	}
 	if err := ipsetEnsure(ctx, ip.To4() == nil); err != nil {
 		var ce *codedError
 		if !errors.As(err, &ce) {
@@ -271,8 +392,11 @@ func ipsetDelete(ctx context.Context, ip net.IP) (there bool, err error) {
 	if ips == "" {
 		return false, nil
 	}
-	if _, err := fwRun(ctx, ips, "list", "-terse", set); err != nil {
-		return false, nil
+	if out, err := fwRun(ctx, ips, "list", "-terse", set); err != nil {
+		if ipsetMissing(out) {
+			return false, nil
+		}
+		return false, fwErr(ips, []string{"list", "-terse", set}, out, err) // not "not in the set" (S-513-2)
 	}
 	if _, in, err := ipsetLeft(ctx, set, ip); err != nil || !in {
 		return false, err

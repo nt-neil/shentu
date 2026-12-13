@@ -17,7 +17,10 @@ Chinese for the zh-TW pages; keep the two in step.
   reload removes these rules), when ipset or iptables is not installed, or when it cannot tell which
   iptables this is; when a step fails, what was made is taken away again, so nothing is left half
   made. The reply's `backend` says `ipset` (or `nftables`) and `ends` that the block ends on time.
-  What happens to these blocks after a restart is not tested yet. Hosts with the bot: `shentu setup`
+  Not tested yet: what happens to these blocks after a restart, and whether ipset is installed by
+  default on Ubuntu 20.04 and Debian 11. With legacy iptables, an IPv6 address is refused while the
+  kernel's IPv6 filter module is not loaded. A block longer than ipset allows (about 596 hours) is
+  refused, not cut short. Hosts with the bot: `shentu setup`
   (interaction 3 or 4) now also gives the bot service `CAP_NET_RAW`, which legacy iptables and
   iptables' set match need; run `sudo shentu setup` again to get it. Hosts with nftables installed
   are unchanged.

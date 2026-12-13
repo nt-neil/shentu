@@ -359,6 +359,9 @@ var blockIP = Tool{
 		// one line: then ss -K cuts the TCP connections already made with it
 		s := fmt.Sprintf("nft add element inet %s %s { %s timeout %ds }; ss -K dst %s   # %s", nftTable, setFor(ip), ip, int(ttl.Seconds()), ssDst(ip), reason)
 		if HostGOOS == "linux" && NFTCheck() != nil {
+			if err := ipsetTTL(ttl); err != nil {
+				return "", err
+			}
 			s = fmt.Sprintf("ipset add -exist %s %s timeout %d; ss -K dst %s   # %s\n# %s", ipsetFor(ip), ip, ipsetSecs(ttl), ssDst(ip), reason, ipsetEnds)
 		}
 		switch HostGOOS {
