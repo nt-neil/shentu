@@ -61,11 +61,7 @@ func bsdGatewaysDNS(ctx context.Context, src Source, noRoute ...string) (map[str
 			}
 		}
 		if !found { // S-445-1, S-447-2: a default route whose gateway is not an address read is not guessed
-			if iface == "" {
-				iface = "not named"
-			}
-			return nil, fmt.Errorf("%s printed no gateway address (interface %.40q): the default route goes straight out of an interface, as over a point-to-point link (a VPN tunnel, PPP), so which address on its far side must never be blocked is not known and nothing is blocked; block the address by hand with pfctl if you are sure it is not that link's far end or the VPN server",
-				strings.Join(argv, " "), iface)
+			return nil, noGatewayErr(argv, iface)
 		}
 	}
 	b, err := src.ReadFile("/etc/resolv.conf")
@@ -88,6 +84,16 @@ func bsdGatewaysDNS(ctx context.Context, src Source, noRoute ...string) (map[str
 		out[canonIP(ip)] = true
 	}
 	return out, nil
+}
+
+// noGatewayErr is the refusal when a default route names no gateway
+// address (FreeBSD, OpenBSD, macOS): its far side is not guessed.
+func noGatewayErr(argv []string, iface string) error {
+	if iface == "" {
+		iface = "not named"
+	}
+	return fmt.Errorf("%s printed no gateway address (interface %.40q): the default route goes straight out of an interface, as over a point-to-point link (a VPN tunnel, PPP), so which address on its far side must never be blocked is not known and nothing is blocked; block the address by hand with pfctl if you are sure it is not that link's far end or the VPN server",
+		strings.Join(argv, " "), iface)
 }
 
 // FreeBSDSessionPeers is the remote address of every connected TCP socket

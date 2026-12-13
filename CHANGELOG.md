@@ -8,6 +8,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- macOS: `block_ip` now refuses when the default route names no gateway address (a VPN's utun
+  interface), as on FreeBSD and OpenBSD, naming the interface. Before, macOS took it as no default
+  gateway and blocked anyway: the link's far side could be blocked, cutting the host's own connection.
 - Oracle Linux 7, 8, 9 and 10: `package_vulns` now checks installed packages, against the advisories
   (ELSA) Oracle publishes on yum.oracle.com: every repository the host enables there (or on one of
   Oracle's regional yum servers) is read, such as BaseOS, AppStream and UEK. Before, Oracle Linux said
