@@ -19,7 +19,7 @@ was made with no key and no peer, so no key, public or private, can be in
 these files (the script masks any line naming one all the same, and the files
 were scanned with gitleaks before commit).
 
-Routing tables (2026-12-13, PR #500, run 49056434555): `netstat4.out` and
+Routing tables (2026-12-13, PR #500, run 49059250049): `netstat4.out` and
 `netstat6.out` are `netstat -rn{W} -f inet` and `-f inet6` (FreeBSD with
 `-W`, as Shentu reads it), both exit 0 with nothing on stderr. In
 `tun-iface` the recorder added these routes by hand before recording, and
