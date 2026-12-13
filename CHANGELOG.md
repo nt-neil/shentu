@@ -744,6 +744,15 @@ Chinese for the zh-TW pages; keep the two in step.
 - Fewer false positives from `php-sqli-string-concat`: `->query(` on a PEAR `Net_DNS2_Resolver` or
   `Net_DNS_Resolver` is not a SQL sink. Its argument is a host name to look up in DNS. In cvebench's
   library mode, Serendipity's bundled `Net/DNSBL.php` is no longer reported at its three lookups.
+- `python-open-redirect-redirect`: a redirect target passed by keyword is reported too, as the first
+  argument already was: Django `redirect(to=...)` and `HttpResponseRedirect(redirect_to=...)`
+  (`HttpResponsePermanentRedirect` as well), Flask `redirect(location=...)`, Starlette's
+  `RedirectResponse(url=...)` and Tornado's `self.redirect(url=...)`. Input in another keyword
+  (`permanent=`, `code=`) is not the target and is not reported, and neither is input after a fixed
+  path (`to='/a?' + q`), as in the first argument.
+- Rules that need a fixed prefix now look at the value of an argument passed by name, not at its
+  name: in `php-open-redirect-redirect`, `redirect(status: 302, to: '/a?' . $q)` is no longer
+  reported, as `redirect('/a?' . $q)` was not.
 - Fewer false positives from six PHP rules: `sanitize_key()` is now a sanitizer of
   `php-path-traversal-file-include`, `-file-read`, `-file-write`, `-wp-filesystem`,
   `php-deserialization-phar-wrapper` and `php-deserialization-wp-maybe-unserialize`. It keeps only
