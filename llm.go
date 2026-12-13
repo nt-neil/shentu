@@ -99,12 +99,23 @@ func (l *llmClient) chat(ctx context.Context, msgs []message, tools []toolDef) (
 			}
 			continue
 		}
-		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+		raw, readErr := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 		resp.Body.Close()
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 			// A refused key is the answer most likely to quote the key back, in
 			// whatever encoding: none of it is kept.
 			return message{}, fmt.Errorf("LLM HTTP %d: the provider refused the request (check the API key; its answer is not shown)", resp.StatusCode)
+		}
+		if readErr != nil {
+			// The answer cut off mid-body (a reset): a failed connection, said
+			// by its kind alone, since the read error names both ends'
+			// addresses (n39, S-451-2), whatever the status: a cut answer is not
+			// quoted (S-510-1).
+			lastErr = errors.New("LLM answer cut off: " + netfail.Kind(readErr))
+			if ctx.Err() != nil {
+				return message{}, lastErr
+			}
+			continue
 		}
 		if resp.StatusCode/100 != 2 && l.opaqueErrors {
 			// Its answer could quote the key in any encoding: none of it is kept.
