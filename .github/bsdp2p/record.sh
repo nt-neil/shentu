@@ -21,6 +21,7 @@ set -u
 os=$(uname -s | tr 'A-Z' 'a-z')
 O=p2p/$os
 mkdir -p "$O"
+if [ "$os" = freebsd ]; then w=-rnW; else w=-rn; fi # FreeBSD cuts long addresses without -W
 gw=$(route -n get default | awk '$1 == "gateway:" { print $2 }')
 [ -n "$gw" ] || { echo "no default gateway to put back"; exit 1; }
 echo "default gateway before: $gw"
@@ -29,7 +30,6 @@ rec() { # case
   route -n get default > "$d/route4.out" 2> "$d/route4.err"; echo $? > "$d/route4.exit"
   route -n get -inet6 default > "$d/route6.out" 2> "$d/route6.err"; echo $? > "$d/route6.exit"
   ifconfig "$2" > "$d/ifconfig.out" 2>&1
-  if [ "$os" = freebsd ]; then w=-rnW; else w=-rn; fi
   netstat $w -f inet > "$d/netstat4.out" 2> "$d/netstat4.err"; echo $? > "$d/netstat4.exit"
   netstat $w -f inet6 > "$d/netstat6.out" 2> "$d/netstat6.err"; echo $? > "$d/netstat6.exit"
 }
@@ -68,11 +68,20 @@ if [ -n "$gw6" ]; then
   route -n add -inet6 -net 2001:db8:9::9/128 "$gw6" > /dev/null || { echo "FAIL: IPv6 /128 route"; exit 1; }
 fi
 rec tun-iface tun0; back
+# each deleted as it was added, then looked for: one still in a table
+# fails the recording (the next case would hold it)
 route -n delete -host 192.0.2.77 > /dev/null
-route -n delete -net 198.51.100.9/32 > /dev/null
+if [ "$os" = freebsd ]; then
+  route -n delete -net 198.51.100.9/32 > /dev/null
+else
+  route -n delete -net 198.51.100.9 -netmask 255.255.255.255 > /dev/null
+fi
 route -n delete -net 203.0.113.0/24 > /dev/null
 route -n delete -inet6 -host 2001:db8:aaaa:bbbb:cccc:dddd:eeee:77 > /dev/null
 [ -z "$gw6" ] || route -n delete -inet6 -net 2001:db8:9::9/128 > /dev/null
+left=$(netstat $w -f inet | awk '{ print $1 }' | grep -xE '192\.0\.2\.77|198\.51\.100\.9(/32)?|203\.0\.113(\.0)?/24'
+  netstat $w -f inet6 | awk '{ print $1 }' | grep -xE '2001:db8:aaaa:bbbb:cccc:dddd:eeee:77|2001:db8:9::9(/128)?')
+[ -z "$left" ] || { echo "FAIL: routes not removed: $left"; exit 1; }
 route -n delete default && route -n add default 10.8.0.1
 rec tun-peer tun0; back
 
