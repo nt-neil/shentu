@@ -84,7 +84,7 @@ func TestPackageVulnsSourceBuildALAS(t *testing.T) {
 		case "/mirror.list":
 			w.Write([]byte(srv.URL + "/repo/\n"))
 		case "/repo/repodata/repomd.xml":
-			w.Write([]byte(`<repomd><data type="updateinfo"><location href="repodata/updateinfo.xml.gz"/></data></repomd>`))
+			w.Write(repomdFor(gz.Bytes()))
 		case "/repo/repodata/updateinfo.xml.gz":
 			w.Write(gz.Bytes())
 		case "/kev":

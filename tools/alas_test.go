@@ -38,7 +38,7 @@ func TestPackageVulnsAmazonLinux(t *testing.T) {
 		case "/mirror.list":
 			w.Write([]byte(srv.URL + "/repo/\n"))
 		case "/repo/repodata/repomd.xml":
-			w.Write([]byte(`<repomd><data type="updateinfo"><location href="repodata/updateinfo.xml.gz"/></data></repomd>`))
+			w.Write(repomdFor(gz.Bytes()))
 		case "/repo/repodata/updateinfo.xml.gz":
 			w.Write(gz.Bytes())
 		case "/kev":
@@ -116,8 +116,10 @@ func TestALASExtrasVersionsArch(t *testing.T) {
 			w.Write([]byte(srv.URL + "/core/repo/\n"))
 		case "/kernel-5.10/mirror.list":
 			w.Write([]byte(srv.URL + "/kernel-5.10/repo/\n"))
-		case "/core/repo/repodata/repomd.xml", "/kernel-5.10/repo/repodata/repomd.xml":
-			w.Write([]byte(`<repomd><data type="updateinfo"><location href="repodata/updateinfo.xml.gz"/></data></repomd>`))
+		case "/core/repo/repodata/repomd.xml":
+			w.Write(repomdFor(core))
+		case "/kernel-5.10/repo/repodata/repomd.xml":
+			w.Write(repomdFor(kernel))
 		case "/core/repo/repodata/updateinfo.xml.gz":
 			downloads++
 			w.Write(core)
@@ -180,10 +182,15 @@ func TestPackageVulnsRHELNoSource(t *testing.T) {
 }
 
 // fakeALAS serves core and topics; each topic's updateinfo is the gzipped
-// XML given, and repomd carries its sha256 unless noSum.
+// XML given ("raw:" and the rest: those bytes as they are), and repomd
+// carries its sha256 unless noSum.
 func fakeALAS(t *testing.T, topics map[string]string, noSum bool) (*httptest.Server, *int) {
 	files := map[string][]byte{}
 	for topic, x := range topics {
+		if r, ok := strings.CutPrefix(x, "raw:"); ok { // served as is (not gzip)
+			files[topic] = []byte(r)
+			continue
+		}
 		var b bytes.Buffer
 		zw := gzip.NewWriter(&b)
 		zw.Write([]byte(x))
@@ -225,6 +232,12 @@ func fakeALAS(t *testing.T, topics map[string]string, noSum bool) (*httptest.Ser
 	alasMirrorList = func(string, string) string { return srv.URL + "/core/mirror.list" }
 	alasExtrasMirrorList = func(topic, _ string) string { return srv.URL + "/" + topic + "/mirror.list" }
 	return srv, &downloads
+}
+
+// repomdFor is a repomd.xml for the updateinfo file b, with its sha256.
+func repomdFor(b []byte) []byte {
+	sum := sha256.Sum256(b)
+	return []byte(`<repomd><data type="updateinfo"><checksum type="sha256">` + hex.EncodeToString(sum[:]) + `</checksum><location href="repodata/updateinfo.xml.gz"/></data></repomd>`)
 }
 
 const kernelFix = `<updates><update type="security"><id>ALAS2KERNEL-5.10-2025-9</id><pkglist><collection>
@@ -325,10 +338,13 @@ func TestALASRepomdOneEntry(t *testing.T) {
 	}
 }
 
-// A cached updateinfo that does not parse, with no checksum in repomd to
-// catch it, is dropped and said, so the next run fetches it again.
+// A cached updateinfo damaged after it was saved (still gzip, cut short)
+// no longer matches repomd's checksum: fetched again, the run unharmed
+// (N-496-1: repomd always has one now). One that matches the checksum and
+// still does not parse (the repository's own) is dropped and said:
+// the core's stops the run, a topic's is listed as not checked.
 func TestALASUnparsableCacheDropped(t *testing.T) {
-	srv, downloads := fakeALAS(t, map[string]string{"core": "<updates/>", "kernel-5.10": kernelFix}, true)
+	srv, downloads := fakeALAS(t, map[string]string{"core": "<updates/>", "kernel-5.10": kernelFix}, false)
 	feed := hostenv.PatchFeed{Kind: "alas", Release: "2", Repos: []string{"kernel-5.10"}}
 	items := []hostenv.Package{{Name: "kernel", Version: "0:5.10.199-1.amzn2", Arch: "aarch64"}}
 	if _, _, _, err := alasAffected(context.Background(), srv.Client(), feed, "aarch64", items); err != nil {
@@ -342,21 +358,21 @@ func TestALASUnparsableCacheDropped(t *testing.T) {
 		zw.Close()
 		os.WriteFile(f, b.Bytes(), 0o600)
 	}
-	_, _, failed, err := alasAffected(context.Background(), srv.Client(), feed, "aarch64", items)
-	if err == nil || !strings.Contains(err.Error(), "cached copy dropped") {
-		t.Errorf("core: err %v failed %v", err, failed)
+	before := *downloads
+	if hits, _, failed, err := alasAffected(context.Background(), srv.Client(), feed, "aarch64", items); err != nil || len(hits) != 1 || len(failed) != 0 || *downloads != before+2 {
+		t.Errorf("damaged cache: %+v %v %v, downloads %d->%d", hits, failed, err, before, *downloads)
+	}
+
+	srv, _ = fakeALAS(t, map[string]string{"core": "<updates><update", "kernel-5.10": kernelFix}, false)
+	if _, _, failed, err := alasAffected(context.Background(), srv.Client(), feed, "aarch64", items); err == nil || !strings.Contains(err.Error(), "cached copy dropped") {
+		t.Errorf("core unparsable: err %v failed %v", err, failed)
+	}
+	srv, _ = fakeALAS(t, map[string]string{"core": "<updates/>", "kernel-5.10": "<updates><update"}, false)
+	if hits, _, failed, err := alasAffected(context.Background(), srv.Client(), feed, "aarch64", items); err != nil || len(hits) != 0 || len(failed) != 1 || !strings.Contains(failed[0], "cached copy dropped") {
+		t.Errorf("topic unparsable: %+v %v %v", hits, failed, err)
 	}
 	if left, _ := filepath.Glob(filepath.Join(alasCacheDir(), "alas-*.gz")); len(left) != 1 {
-		t.Errorf("cache after: %v", left) // core dropped (it stops the run); the topic was not reached
-	}
-	// Next run: core fetched again; the topic's damaged copy is found now,
-	// dropped and listed as not checked (partial).
-	if _, _, failed, err := alasAffected(context.Background(), srv.Client(), feed, "aarch64", items); err != nil || len(failed) != 1 || !strings.Contains(failed[0], "cached copy dropped") {
-		t.Errorf("topic: err %v failed %v", err, failed)
-	}
-	before := *downloads
-	if hits, _, failed, err := alasAffected(context.Background(), srv.Client(), feed, "aarch64", items); err != nil || len(hits) != 1 || len(failed) != 0 || *downloads == before {
-		t.Errorf("after: %+v %v %v, downloads %d->%d", hits, failed, err, before, *downloads)
+		t.Errorf("cache after: %v", left) // the core's kept, the topic's dropped
 	}
 }
 
@@ -394,10 +410,12 @@ func TestPackageVulnsExtrasUnreadable(t *testing.T) {
 	}
 }
 
-// S-R2: a cached updateinfo that is not gzip at all is dropped, so the next
-// run fetches it again instead of failing the same way.
+// S-R2: a cached updateinfo overwritten with something not gzip no longer
+// matches repomd's checksum: fetched again. One that matches it and is not
+// gzip (the repository's own) is dropped, so the next run fetches it again
+// instead of failing the same way.
 func TestALASCacheNotGzipDropped(t *testing.T) {
-	srv, downloads := fakeALAS(t, map[string]string{"core": "<updates/>"}, true)
+	srv, downloads := fakeALAS(t, map[string]string{"core": "<updates/>"}, false)
 	feed := hostenv.PatchFeed{Kind: "alas", Release: "2"}
 	if _, _, _, err := alasAffected(context.Background(), srv.Client(), feed, "aarch64", nil); err != nil {
 		t.Fatal(err)
@@ -406,31 +424,63 @@ func TestALASCacheNotGzipDropped(t *testing.T) {
 	for _, f := range cached {
 		os.WriteFile(f, []byte("not gzip"), 0o600)
 	}
-	if _, _, _, err := alasAffected(context.Background(), srv.Client(), feed, "aarch64", nil); err == nil || !strings.Contains(err.Error(), "cached copy dropped") {
-		t.Errorf("err %v", err)
-	}
 	before := *downloads
-	if _, _, _, err := alasAffected(context.Background(), srv.Client(), feed, "aarch64", nil); err != nil || *downloads == before {
+	if _, _, _, err := alasAffected(context.Background(), srv.Client(), feed, "aarch64", nil); err != nil || *downloads != before+1 {
+		t.Errorf("overwritten: %v, downloads %d->%d", err, before, *downloads)
+	}
+
+	srv, downloads = fakeALAS(t, map[string]string{"core": "raw:not gzip"}, false)
+	if _, _, _, err := alasAffected(context.Background(), srv.Client(), feed, "aarch64", nil); err == nil || !strings.Contains(err.Error(), "cached copy dropped") {
+		t.Errorf("not gzip: err %v", err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(alasCacheDir(), "alas-*.gz")); len(left) != 0 {
+		t.Errorf("cache after: %v", left)
+	}
+	before = *downloads
+	if _, _, _, err := alasAffected(context.Background(), srv.Client(), feed, "aarch64", nil); err == nil || *downloads != before+1 {
 		t.Errorf("next run: %v, downloads %d->%d", err, before, *downloads)
 	}
 }
 
-// S-B: the run that drops a damaged cache does not ask whether the server
-// is online.
+// S-B: the run that drops a damaged cache (here the repository's own, not
+// gzip though it matches the checksum) does not ask whether the server is
+// online.
 func TestPackageVulnsCacheDroppedWording(t *testing.T) {
-	srv, _ := fakeALAS(t, map[string]string{"core": "<updates/>"}, true)
+	srv, _ := fakeALAS(t, map[string]string{"core": "raw:not gzip"}, false)
 	withHost(t, scriptHost{memHost: memHost{"/etc/os-release": "NAME=\"Amazon Linux\"\nID=\"amzn\"\nVERSION_ID=\"2\"\n"},
 		cmds: map[string]hostenv.CmdResult{strings.Join([]string{"/usr/bin/rpm", "-qa", "--qf", hostenv.RpmQueryFormat}, " "): {
 			Stdout: []byte("bash\t0:4.2.46-34.amzn2\taarch64\n")}}})
-	if _, err := PackageVulns(context.Background(), srv.Client(), ""); err != nil {
-		t.Fatal(err)
-	}
-	cached, _ := filepath.Glob(filepath.Join(alasCacheDir(), "alas-*.gz"))
-	for _, f := range cached {
-		os.WriteFile(f, []byte("not gzip"), 0o600)
-	}
 	_, err := PackageVulns(context.Background(), srv.Client(), "")
 	if err == nil || strings.Contains(err.Error(), "is the server online") || !strings.Contains(err.Error(), "damaged cached copy was dropped") {
 		t.Errorf("err %v", err)
+	}
+}
+
+// N-496-1 for Amazon Linux: a repomd giving no checksum for updateinfo is
+// not read unchecked, with a cache or without: the core's fails the run, a
+// topic's is listed as not checked and adds none of its advisories.
+func TestALASNoChecksumRefused(t *testing.T) {
+	items := []hostenv.Package{{Name: "kernel", Version: "0:5.10.199-1.amzn2", Arch: "aarch64"}}
+	for _, cache := range []bool{true, false} {
+		srv, downloads := fakeALAS(t, map[string]string{"core": "<updates/>", "kernel-5.10": kernelFix}, true)
+		if !cache {
+			alasCacheDir = func() string { return "" }
+		}
+		if _, _, _, err := alasAffected(context.Background(), srv.Client(), hostenv.PatchFeed{Kind: "alas", Release: "2"}, "aarch64", items); err == nil || !strings.Contains(err.Error(), "no sha256 or sha1 checksum") || *downloads != 0 {
+			t.Errorf("cache %v, core: %v, downloads %d", cache, err, *downloads)
+		}
+		srv2, downloads2 := fakeALAS(t, map[string]string{"core": "<updates/>", "kernel-5.10": kernelFix}, false)
+		withSum := srv2.URL
+		alasMirrorList = func(string, string) string { return withSum + "/core/mirror.list" }
+		mirrorPrefixes = []string{withSum + "/", srv.URL + "/"}
+		alasExtrasMirrorList = func(topic, _ string) string { return srv.URL + "/" + topic + "/mirror.list" }
+		if !cache {
+			alasCacheDir = func() string { return "" }
+		}
+		feed := hostenv.PatchFeed{Kind: "alas", Release: "2", Repos: []string{"kernel-5.10"}}
+		hits, _, failed, err := alasAffected(context.Background(), srv.Client(), feed, "aarch64", items)
+		if err != nil || len(hits) != 0 || len(failed) != 1 || !strings.Contains(failed[0], "extras topic kernel-5.10") || !strings.Contains(failed[0], "no sha256 or sha1 checksum") || *downloads != 0 || *downloads2 != 1 {
+			t.Errorf("cache %v, topic: %+v %v %v, downloads %d %d", cache, hits, failed, err, *downloads, *downloads2)
+		}
 	}
 }
