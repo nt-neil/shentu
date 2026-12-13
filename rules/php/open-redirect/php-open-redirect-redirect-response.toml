@@ -11,6 +11,9 @@ sinks = ["RedirectResponse(", "$this->redirect(", "RedirectResponse::create(", "
 sanitizers = ["absint", "intval", "in_array", "$this->generateUrl(", "route("]
 fix = "Redirect to a route the server names ($this->redirectToRoute(), redirect()->route()), or accept the requested target only when it is one of a fixed list (in_array($target, $allowed, true)) and fall back to a default otherwise."
 refs = ["CVE-2026-31819", "CVE-2024-21641"]
+# $this->redirect( is php-open-redirect-redirect's sink too: a line both report
+# through that call is that rule's (one finding, its fix), not listed twice.
+yields_to = ["php-open-redirect-redirect"]
 
 # A route array given to $this->redirect( (CakePHP, Yii) builds a URL on this
 # site: only _host, _port, _base, _full, _scheme and Yii's route count
