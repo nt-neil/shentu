@@ -31,10 +31,28 @@ func DarwinGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", strings.Join(argv, " "), err)
 		}
-		if r.ExitCode != 0 {
-			if strings.Contains(r.Stderr+string(r.Stdout), "not in table") {
-				continue // no default route of this family
+		// No default route of this family: route says so in a line of its
+		// own, and exits 0 as often as not (a GitHub macOS runner with no
+		// IPv6 route, 2026-12-13). That line beside a route's is not
+		// understood.
+		noRoute, routeLines := false, false
+		for _, l := range strings.Split(r.Stderr+"\n"+string(r.Stdout), "\n") {
+			l = strings.TrimSpace(l)
+			k, _, _ := strings.Cut(l, ":")
+			switch {
+			case l == "route: writing to routing socket: not in table":
+				noRoute = true
+			case k == "gateway" || k == "interface":
+				routeLines = true
 			}
+		}
+		if noRoute && routeLines {
+			return nil, fmt.Errorf("%s printed both no route and a route: not understood, nothing is blocked", strings.Join(argv, " "))
+		}
+		if noRoute {
+			continue
+		}
+		if r.ExitCode != 0 {
 			return nil, fmt.Errorf("%s exited %d", strings.Join(argv, " "), r.ExitCode)
 		}
 		found, iface := false, ""

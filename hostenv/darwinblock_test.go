@@ -199,3 +199,38 @@ func TestDarwinLogOwner(t *testing.T) {
 		t.Errorf("absent: %d", got)
 	}
 }
+
+// No default route of a family: route prints "not in table" and exits 0
+// as often as not, as on a GitHub macOS runner with no IPv6 route
+// (testdata/darwin/route-noinet6). That family has no gateway to keep;
+// neither family having one leaves the DNS servers. That line beside a
+// route's gateway or interface is not understood: refused.
+func TestDarwinGatewaysDNSNotInTable(t *testing.T) {
+	dir := filepath.Join("testdata", "darwin", "route-noinet6")
+	r4, err4 := os.ReadFile(filepath.Join(dir, "route4.out"))
+	r6, err6 := os.ReadFile(filepath.Join(dir, "route6.err"))
+	if err4 != nil || err6 != nil {
+		t.Fatal(err4, err6)
+	}
+	notInTable := CmdResult{Stderr: string(r6)}
+	dns := "resolver #1\n  nameserver[0] : 192.0.2.53\n"
+	runner := macFail{fakeMac{cmds: map[string]string{key(routeDefault4Argv): string(r4), key(scutilDNSArgv): dns}}, map[string]CmdResult{key(routeDefault6Argv): notInTable}}
+	if got, err := DarwinGatewaysDNS(context.Background(), runner); err != nil || !reflect.DeepEqual(got, map[string]bool{"192.168.64.1": true, "192.0.2.53": true}) {
+		t.Errorf("runner, no IPv6 route: %v %v", got, err)
+	}
+	onStdout := CmdResult{Stdout: []byte(r6)}
+	neither := macFail{fakeMac{cmds: map[string]string{key(scutilDNSArgv): dns}}, map[string]CmdResult{key(routeDefault4Argv): notInTable, key(routeDefault6Argv): onStdout}}
+	if got, err := DarwinGatewaysDNS(context.Background(), neither); err != nil || !reflect.DeepEqual(got, map[string]bool{"192.0.2.53": true}) {
+		t.Errorf("no default route at all: %v %v", got, err)
+	}
+	for what, r := range map[string]CmdResult{
+		"and an interface": {Stdout: []byte("   route to: default\ndestination: default\n  interface: utun3\n"), Stderr: string(r6)},
+		"and a gateway":    {Stdout: []byte("    gateway: 192.0.2.1\n  interface: en0\n" + string(r6))},
+		"said otherwise":   {Stderr: "route: writing to routing socket: not in table (cached)\n"},
+	} {
+		src := macFail{fakeMac{cmds: map[string]string{key(routeDefault4Argv): string(r4), key(scutilDNSArgv): dns}}, map[string]CmdResult{key(routeDefault6Argv): r}}
+		if got, err := DarwinGatewaysDNS(context.Background(), src); err == nil {
+			t.Errorf("not in table %s: %v, want refused", what, got)
+		}
+	}
+}
