@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- macOS、FreeBSD 和 OpenBSD：`route` 說 IPv4 或 IPv6 沒有預設路由，同時還輸出其他內容時，`block_ip` 現在會拒絕封鎖，說明會寫出第一行多出來的內容。原本不看那些內容，直接當作沒有需要保護的預設閘道。
 - FreeBSD 和 OpenBSD：預設路由從點對點的 tun 連線出去、沒有 gateway 時，`block_ip` 現在會照常封鎖，只保護連線另一端的位址，以及經由其他網路閘道、通往單一位址的每一條路由（VPN 用戶端通往伺服器的路由，包括 OpenVPN 加的 /32 寫法）。原本會一律拒絕封鎖。WireGuard、讀不到連線另一端的位址、路由表讀不到或看不懂，或這類路由超過 64 條時，照舊拒絕。
 - macOS：`block_ip` 在預設路由沒有 gateway 位址時（例如 VPN 的 utun interface），現在會拒絕封鎖，和 FreeBSD、OpenBSD 一樣，說明會寫出是哪個 interface。原本 macOS 會當作沒有預設閘道，照樣封鎖，可能封到連線另一端的位址，把自己的連線切斷。
 - Oracle Linux 7、8、9 和 10：`package_vulns` 現在會檢查已安裝的套件，比對 Oracle 在 yum.oracle.com 公開的公告（ELSA）：讀這台啟用的、在 yum.oracle.com（或 Oracle 在各地的 yum 站）上的每個庫，例如 BaseOS、AppStream 和 UEK。原本 Oracle Linux 只會說「無法判斷」，什麼都沒有檢查。從 module stream 安裝的套件（例如 nodejs:20）只比對同一個 stream 的修正。主要的庫讀不到，就算這次沒有檢查，並且寫明；其他的庫讀不到，其餘照樣檢查，結果寫明哪個庫沒有讀到。這台沒有啟用任何 yum.oracle.com 上的庫（例如只用 ULN 或自己架的庫）、主要的庫沒有啟用，或庫的位址有讀不到值的變數時，結果是「無法判斷」並寫明原因，不會說沒有漏洞。Oracle Linux 7 的公開公告從 2024-12 起就沒有新的了，所以每日報告會寫明這台的公開修正已經停止，之後的修正要另外訂 Oracle 的支援才拿得到。
