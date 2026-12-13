@@ -65,6 +65,10 @@ func botActions(enable bool) error { return writeActionDropIn(enable) }
 var netAdminDropIn = "/etc/systemd/system/shentu-bot.service.d/actions.conf"
 
 // writeActionDropIn gives the bot service CAP_NET_ADMIN, or takes it away again.
+// CAP_NET_RAW too, for block_ip where nftables is not installed: iptables'
+// set match (both builds) and legacy iptables open a raw socket, refused
+// without it under this unit's limits (measured on PR #513: "Can't open
+// socket to ipset", "can't initialize iptables table `filter'").
 func writeActionDropIn(enable bool) error {
 	if !enable {
 		if err := os.Remove(netAdminDropIn); err != nil && !os.IsNotExist(err) {
@@ -75,7 +79,7 @@ func writeActionDropIn(enable bool) error {
 	if err := os.MkdirAll(filepath.Dir(netAdminDropIn), 0o755); err != nil {
 		return err
 	}
-	text := "# Written by `shentu setup` for [bot] interaction = 3 or 4: lets block_ip change the firewall.\n[Service]\nCapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE CAP_NET_ADMIN\n"
+	text := "# Written by `shentu setup` for [bot] interaction = 3 or 4: lets block_ip change the firewall.\n[Service]\nCapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE CAP_NET_ADMIN CAP_NET_RAW\n"
 	return os.WriteFile(netAdminDropIn, []byte(text), 0o644)
 }
 
