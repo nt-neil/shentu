@@ -36,11 +36,11 @@ jobs:
           for m in ip_tables ip6_tables iptable_filter ip6table_filter xt_comment ip_set ip_set_hash_ip xt_set; do sudo modprobe "$m" || echo "modprobe $m failed" >> "$O/runner-modules-after.txt"; done
           lsmod | grep -E '^(ip_tables|ip6_tables|x_tables|xt_comment|ip_set|ip_set_hash_ip|xt_set|nf_tables|iptable_filter) ' >> "$O/runner-modules-after.txt" || true
           docker network create --subnet 172.30.0.0/24 fwobs
-          docker run -d --name T --network fwobs --ip 172.30.0.10 --cap-add NET_ADMIN -v "$PWD/.github/fwobs:/obs:ro" -v "$O:/out" "${{ matrix.image }}" sleep 3600
-          docker run -d --name S --network fwobs --ip 172.30.0.20 alpine:3.20 sleep 3600
+          docker run -d --name fwt --network fwobs --ip 172.30.0.10 --cap-add NET_ADMIN -v "$PWD/.github/fwobs:/obs:ro" -v "$O:/out" "${{ matrix.image }}" sleep 3600
+          docker run -d --name fws --network fwobs --ip 172.30.0.20 alpine:3.20 sleep 3600
           docker image inspect --format '{{.RepoDigests}}' "${{ matrix.image }}" alpine:3.20 > "$O/digests.txt"
-          o() { docker exec T sh /obs/observe.sh "$@" || true; }
-          probe() { if docker exec S nc -z -w 3 172.30.0.10 8080; then r=open; else r=closed; fi; echo "$1: $r" | tee -a "$O/probes.txt"; }
+          o() { docker exec fwt sh /obs/observe.sh "$@" || true; }
+          probe() { if docker exec fws nc -z -w 3 172.30.0.10 8080; then r=open; else r=closed; fi; echo "$1: $r" | tee -a "$O/probes.txt"; }
           o defaults
           o install
           probe "after install (no rule)"
@@ -60,12 +60,12 @@ jobs:
             o fwd-on;      probe "firewalld running, 8080 allowed (want open)"
             o plain-block fwd; probe "plain rule beside firewalld (want closed)"
             o fwd-reload;  probe "after firewall-cmd --reload (closed = shentu's rule kept)"
-            docker exec T sh -c 'iptables -D INPUT -j SHENTU; iptables -F SHENTU; iptables -X SHENTU' || true
+            docker exec fwt sh -c 'iptables -D INPUT -j SHENTU; iptables -F SHENTU; iptables -X SHENTU' || true
             o fwd-ipset;   probe "firewalld ipset with a 20s entry (want closed)"
             o fwd-ipset-reload; probe "after reload (closed = entry kept)"
             sleep 25;      probe "past the entry's 20s (want open)"
           fi
-          docker logs T > "$O/T.log" 2>&1 || true
+          docker logs fwt > "$O/T.log" 2>&1 || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fwobs-${{ matrix.name }}
