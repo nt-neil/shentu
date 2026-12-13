@@ -1,0 +1,72 @@
+# Gap 1 observation (draft PR, never merged): blocking on Linux hosts with no
+# nft binary. Two containers on a Docker network of their own: T (the host
+# being protected, its firewall changed inside its own network namespace)
+# and S (the source). The runner's own network and firewall rules are not
+# changed; only the kernel modules the containers' iptables need are
+# loaded, and the list before and after is recorded.
+name: fwobs
+on:
+  pull_request:
+    paths: [".github/fwobs/**", ".github/workflows/fwobs.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ubuntu2004, image: "ubuntu@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", ufw: true, fwd: false }
+          - { name: debian11, image: "debian@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9", ufw: true, fwd: false }
+          - { name: rocky8, image: "rockylinux@sha256:bb506c7fb739275cb4af329f8ff21c558af43b4398bf1bb3d93ae417dac92732", ufw: false, fwd: false }
+          - { name: centos7, image: "centos:centos7", ufw: false, fwd: true }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .github/fwobs
+      - name: observe
+        continue-on-error: true
+        run: |
+          set -x
+          O=$PWD/out; mkdir -p "$O"
+          lsmod | grep -E '^(ip_tables|ip6_tables|x_tables|xt_comment|ip_set|ip_set_hash_ip|xt_set|nf_tables|iptable_filter) ' > "$O/runner-modules-before.txt" || true
+          for m in ip_tables ip6_tables iptable_filter ip6table_filter xt_comment ip_set ip_set_hash_ip xt_set; do sudo modprobe "$m" || echo "modprobe $m failed" >> "$O/runner-modules-after.txt"; done
+          lsmod | grep -E '^(ip_tables|ip6_tables|x_tables|xt_comment|ip_set|ip_set_hash_ip|xt_set|nf_tables|iptable_filter) ' >> "$O/runner-modules-after.txt" || true
+          docker network create --subnet 172.30.0.0/24 fwobs
+          docker run -d --name T --network fwobs --ip 172.30.0.10 --cap-add NET_ADMIN -v "$PWD/.github/fwobs:/obs:ro" -v "$O:/out" "${{ matrix.image }}" sleep 3600
+          docker run -d --name S --network fwobs --ip 172.30.0.20 alpine:3.20 sleep 3600
+          docker image inspect --format '{{.RepoDigests}}' "${{ matrix.image }}" alpine:3.20 > "$O/digests.txt"
+          o() { docker exec T sh /obs/observe.sh "$@" || true; }
+          probe() { if docker exec S nc -z -w 3 172.30.0.10 8080; then r=open; else r=closed; fi; echo "$1: $r" | tee -a "$O/probes.txt"; }
+          o defaults
+          o install
+          probe "after install (no rule)"
+          o plain-block;   probe "plain iptables rule (want closed)"
+          o plain-unblock; probe "plain rule deleted (want open)"
+          o ipset-block;   probe "ipset entry, timeout 20s (want closed)"
+          sleep 25
+          o ipset-expired; probe "ipset entry past its 20s (want open)"
+          o cleanup;       probe "cleaned up (want open)"
+          if ${{ matrix.ufw }}; then
+            o ufw-on;      probe "ufw enabled, default allow incoming (want open)"
+            o plain-block ufw; probe "plain rule beside ufw (want closed)"
+            o ufw-reload;  probe "after ufw reload (closed = shentu's rule kept)"
+            o ufw-cycle;   probe "after ufw disable + enable (closed = kept)"
+          fi
+          if ${{ matrix.fwd }}; then
+            o fwd-on;      probe "firewalld running, 8080 allowed (want open)"
+            o plain-block fwd; probe "plain rule beside firewalld (want closed)"
+            o fwd-reload;  probe "after firewall-cmd --reload (closed = shentu's rule kept)"
+            docker exec T sh -c 'iptables -D INPUT -j SHENTU; iptables -F SHENTU; iptables -X SHENTU' || true
+            o fwd-ipset;   probe "firewalld ipset with a 20s entry (want closed)"
+            o fwd-ipset-reload; probe "after reload (closed = entry kept)"
+            sleep 25;      probe "past the entry's 20s (want open)"
+          fi
+          docker logs T > "$O/T.log" 2>&1 || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fwobs-${{ matrix.name }}
+          path: out
