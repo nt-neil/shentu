@@ -56,8 +56,22 @@ func bsdGatewaysDNS(ctx context.Context, src Source, routes [2][]string, noRoute
 			return nil, fmt.Errorf("%s: %w", strings.Join(argv, " "), err)
 		}
 		if r.ExitCode != 0 {
-			if slices.ContainsFunc(noRoute, func(m string) bool { return strings.Contains(r.Stderr+string(r.Stdout), m) }) {
-				continue // no default route of this family
+			// No default route of this family: route says so in a line of
+			// its own; beside any other line it is not understood (S-497-1).
+			said, other := false, ""
+			for _, l := range strings.Split(r.Stderr+"\n"+string(r.Stdout), "\n") {
+				switch l = strings.TrimSpace(l); {
+				case slices.ContainsFunc(noRoute, func(m string) bool { return strings.Contains(l, m) }):
+					said = true
+				case l != "" && other == "":
+					other = l
+				}
+			}
+			if said && other != "" {
+				return nil, notInTableWithErr(argv, other)
+			}
+			if said {
+				continue
 			}
 			return nil, fmt.Errorf("%s exited %d", strings.Join(argv, " "), r.ExitCode)
 		}
@@ -262,6 +276,13 @@ func bsdHostRoutes(out string, skip map[string]bool) ([]string, error) {
 		return nil, errors.New("no routing table")
 	}
 	return hosts, nil
+}
+
+// notInTableWithErr is the refusal when route says a family has no
+// default route and prints another line beside it (other, the first):
+// what it means is not known (FreeBSD, OpenBSD, macOS).
+func notInTableWithErr(argv []string, other string) error {
+	return fmt.Errorf("%s printed \"not in table\" with other lines not understood (%.80q), so nothing is blocked", strings.Join(argv, " "), other)
 }
 
 // noGatewayErr is the refusal when a default route names no gateway

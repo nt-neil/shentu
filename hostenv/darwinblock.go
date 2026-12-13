@@ -33,9 +33,9 @@ func DarwinGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error)
 		}
 		// No default route of this family: route says so in a line of its
 		// own, and exits 0 as often as not (a GitHub macOS runner with no
-		// IPv6 route, 2026-12-13). That line beside a route's is not
-		// understood.
-		noRoute, routeLines := false, false
+		// IPv6 route, 2026-12-13). That line beside a route's, or beside
+		// any other line (S-497-1), is not understood.
+		noRoute, routeLines, other := false, false, ""
 		for _, l := range strings.Split(r.Stderr+"\n"+string(r.Stdout), "\n") {
 			l = strings.TrimSpace(l)
 			k, _, _ := strings.Cut(l, ":")
@@ -44,10 +44,15 @@ func DarwinGatewaysDNS(ctx context.Context, src Source) (map[string]bool, error)
 				noRoute = true
 			case k == "gateway" || k == "interface":
 				routeLines = true
+			case l != "" && other == "":
+				other = l
 			}
 		}
 		if noRoute && routeLines {
 			return nil, fmt.Errorf("%s printed both no route and a route: not understood, nothing is blocked", strings.Join(argv, " "))
+		}
+		if noRoute && other != "" {
+			return nil, notInTableWithErr(argv, other)
 		}
 		if noRoute {
 			continue
