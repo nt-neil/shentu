@@ -43,7 +43,7 @@ var reOpenBSDRelease = regexp.MustCompile(`^\d+\.\d+$`)
 func (OpenBSDCollector) Allowlist() [][]string {
 	return [][]string{openbsdSysctlArgv, fstatArgv, netstatInet4Argv, netstatInet6Argv, pkgInfoArgv, openbsdPsArgv, openbsdPsArgsArgv,
 		syspatchListArgv, syspatchCheckArgv, pkgUpdateArgv, kernOSVersionArgv,
-		bsdRouteDefault4Argv, bsdRouteDefault6Argv, fstatRootArgv} // O3c: block_ip's lockout guards
+		bsdRouteDefault4Argv, bsdRouteDefault6Argv, fstatRootArgv, bsdIfconfigArgv, openbsdRoutes4Argv, openbsdRoutes6Argv} // O3c, S-447-2: block_ip's lockout guards
 }
 
 func (c OpenBSDCollector) Collect(ctx context.Context, src Source) *Facts {

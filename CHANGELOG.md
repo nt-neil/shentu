@@ -8,6 +8,12 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- FreeBSD and OpenBSD: `block_ip` with the default route out of a point-to-point tun link and no
+  gateway now blocks, keeping that link's far end and every route to one address through a gateway
+  on another interface (a VPN client's route to its server, written as a host or as /32, the way
+  OpenVPN adds it) from being blocked. Before it refused every address. WireGuard, a link whose far
+  end cannot be read, a routing table that cannot be read or is not understood, or more than 64 such
+  routes: refused, as before.
 - macOS: `block_ip` now refuses when the default route names no gateway address (a VPN's utun
   interface), as on FreeBSD and OpenBSD, naming the interface. Before, macOS took it as no default
   gateway and blocked anyway: the link's far side could be blocked, cutting the host's own connection.
