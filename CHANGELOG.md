@@ -8,6 +8,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Amazon Linux: when a repository's metadata gives no checksum for its advisories, `package_vulns`
+  no longer reads them unchecked: the main repository fails the check, and an amazon-linux-extras
+  topic is listed as not checked. Tested on Amazon Linux 2023 and 2 (extras topics included): every
+  repository with advisories gives a checksum.
 - FreeBSD and OpenBSD: `block_ip` now refuses when `route` prints a "no default route" line that is
   not the exact line recorded on that system (for example, with extra text before or after it).
   FreeBSD no longer accepts "not in table", which it has never been seen to print.

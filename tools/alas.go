@@ -156,8 +156,9 @@ func alasAffected(ctx context.Context, hc *http.Client, feed hostenv.PatchFeed, 
 		})
 		r.Close()
 		if err != nil && cached != "" {
-			// Unreadable as cached: without a checksum in repomd (or a file
-			// damaged after the check) it would fail the same way every run.
+			// Unreadable as cached, though it matched repomd's checksum (a
+			// file damaged after the check, or the repository's own): kept,
+			// it would fail the same way every run.
 			os.Remove(cached)
 			delete(used, cached)
 			err = fmt.Errorf("%w (%w)", err, errCacheDropped)
@@ -238,13 +239,13 @@ func updateinfo(ctx context.Context, hc *http.Client, mirrorList string, direct 
 	if m == nil {
 		return nil, "", errors.New("the repository lists no updateinfo")
 	}
-	want, algo := "", "sha256" // the checksum repomd gives (sha256, else sha1), when it gives one
+	want, algo := "", "sha256" // the checksum repomd gives (sha256, else sha1)
 	if c := updateinfoSHA256.FindSubmatch(d); c != nil {
 		want = strings.ToLower(string(c[1]))
 	} else if c := updateinfoSHA1.FindSubmatch(d); c != nil {
 		want, algo = strings.ToLower(string(c[1])), "sha1"
 	}
-	if want == "" && direct { // Oracle's: never read unchecked (N-496-1)
+	if want == "" { // never read unchecked (N-496-1; Amazon Linux's too)
 		return nil, "", errors.New("repomd gives no sha256 or sha1 checksum for updateinfo: not read unchecked")
 	}
 	url := base + string(m[1])
@@ -253,7 +254,7 @@ func updateinfo(ctx context.Context, hc *http.Client, mirrorList string, direct 
 	var f io.ReadCloser
 	if dir := alasCacheDir(); dir != "" {
 		cached = filepath.Join(dir, "alas-"+hex.EncodeToString(sum[:8])+path.Ext(string(m[1])))
-		if want != "" && fileSum(cached, algo) != want {
+		if fileSum(cached, algo) != want {
 			os.Remove(cached) // cut short or damaged: fetched again below
 		}
 		if c, err := os.Open(cached); err == nil {
@@ -266,7 +267,7 @@ func updateinfo(ctx context.Context, hc *http.Client, mirrorList string, direct 
 			return nil, "", err
 		}
 		f = body
-		if cached == "" && want != "" { // no cache: checked as it is read, a mismatch an error at its end
+		if cached == "" { // no cache: checked as it is read, a mismatch an error at its end
 			f = &sumReader{ReadCloser: body, h: newSum(algo), want: want}
 		}
 		if cached != "" {
@@ -274,7 +275,7 @@ func updateinfo(ctx context.Context, hc *http.Client, mirrorList string, direct 
 			if err != nil {
 				return nil, "", err
 			}
-			if want != "" && fileSum(cached, algo) != want {
+			if fileSum(cached, algo) != want {
 				saved.Close()
 				os.Remove(cached)
 				return nil, "", errors.New("updateinfo does not match the checksum repomd gives")

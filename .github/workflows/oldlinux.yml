@@ -411,13 +411,13 @@ jobs:
   # Amazon Linux 2023, 2 and 1 (official images, pinned by digest), run with
   # docker on the runner as rhel7 (Amazon Linux 2's and 1's glibc is older
   # than the actions' node needs): each repository Shentu reads, and on
-  # Amazon Linux 2 every amazon-linux-extras topic, has a checksum for
-  # updateinfo in its repomd (uploaded for review, not committed); Amazon
+  # Amazon Linux 2 every amazon-linux-extras topic, that has updateinfo
+  # has a checksum for it in its repomd (uploaded for review, not committed); Amazon
   # Linux 1 has no feed, so nothing is read.
   amazonlinux:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:

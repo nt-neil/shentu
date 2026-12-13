@@ -17,8 +17,11 @@ import (
 // Amazon Linux for real (amazonlinux images on a GitHub runner,
 // oldlinux.yml's amazonlinux job): every repository Shentu reads on this
 // host, and each amazon-linux-extras topic named in SHENTU_LIVE_ALAS_TOPICS
-// (Amazon Linux 2), has a sha256 or sha1 checksum for updateinfo in its
-// repomd; each repomd is written to SHENTU_LIVE_ALAS_OUT for review.
+// (Amazon Linux 2), that has updateinfo has a sha256 or sha1 checksum for
+// it in its repomd; those with no updateinfo at all are named, not failed
+// (Amazon Linux 2's lustre and testing topics, 2026-12-13: package_vulns
+// says them not checked). Each repomd is written to SHENTU_LIVE_ALAS_OUT
+// for review.
 // package_vulns reads them all (no partial). Amazon Linux 1 has no feed:
 // cannot tell, nothing read.
 func TestPackageVulnsLiveAmazonLinux(t *testing.T) {
@@ -78,7 +81,7 @@ func TestPackageVulnsLiveAmazonLinux(t *testing.T) {
 		d := updateinfoData.Find(repomd)
 		switch m := sum.FindSubmatch(d); {
 		case d == nil:
-			t.Errorf("%s: repomd lists no updateinfo", name)
+			t.Logf("%s: %s, no updateinfo (not counted)", name, base)
 		case m == nil:
 			t.Errorf("%s: repomd gives no sha256 or sha1 checksum for updateinfo", name)
 		default:

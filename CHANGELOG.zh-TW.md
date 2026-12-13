@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- Amazon Linux：套件庫的資料沒有附上安全公告的檢查碼時，`package_vulns` 不再讀取未經檢查的公告：主要套件庫會直接回報檢查失敗，amazon-linux-extras 的主題則列為沒有檢查。實測 AL2023 與 AL2（含 extras 主題）提供公告的套件庫都附有檢查碼。
 - FreeBSD 和 OpenBSD：`route` 輸出的「沒有預設路由」不是在這個系統上實際錄過的那一行時（例如前後多了文字），`block_ip` 現在會拒絕封鎖。FreeBSD 不再接受「not in table」，FreeBSD 從來沒有輸出過這個內容。
 - macOS、FreeBSD 和 OpenBSD：`route` 說 IPv4 或 IPv6 沒有預設路由，同時還輸出其他內容時，`block_ip` 現在會拒絕封鎖，說明會寫出第一行多出來的內容。原本不看那些內容，直接當作沒有需要保護的預設閘道。
 - FreeBSD 和 OpenBSD：預設路由從點對點的 tun 連線出去、沒有 gateway 時，`block_ip` 現在會照常封鎖，只保護連線另一端的位址，以及經由其他網路閘道、通往單一位址的每一條路由（VPN 用戶端通往伺服器的路由，包括 OpenVPN 加的 /32 寫法）。原本會一律拒絕封鎖。WireGuard、讀不到連線另一端的位址、路由表讀不到或看不懂，或這類路由超過 64 條時，照舊拒絕。
