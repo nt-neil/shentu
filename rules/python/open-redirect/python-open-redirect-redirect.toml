@@ -12,8 +12,33 @@ sanitizers = ["url_has_allowed_host_and_scheme(", "is_safe_url(", "url_for(", "r
 fix = "Check the target with url_has_allowed_host_and_scheme() (Django) before redirecting, or redirect to url_for() or a fixed page; a prefix check (startswith('/') without '//' or '/\\\\') can be bypassed with a tab or newline ('/\\t/evil.example'), so it does not make the target safe."
 refs = ["CVE-2022-0697", "CVE-2024-41955", "CVE-2025-67502"]
 
+# The target is the first argument, or passed by its keyword: Django redirect(to, ...),
+# HttpResponseRedirect(redirect_to, ...); Flask redirect(location, ...); Starlette's
+# RedirectResponse(url, ...) and Tornado's self.redirect(url, ...). For redirect( both
+# names count (Django and Flask). Input in any other keyword (permanent=, code=) is not
+# the target.
 [[args]]
+sinks = ["redirect("]
 arg = 1
+name = "to"
+leading = true
+
+[[args]]
+sinks = ["redirect(", "flask.redirect("]
+arg = 1
+name = "location"
+leading = true
+
+[[args]]
+sinks = ["HttpResponseRedirect(", "HttpResponsePermanentRedirect("]
+arg = 1
+name = "redirect_to"
+leading = true
+
+[[args]]
+sinks = ["RedirectResponse(", "self.redirect("]
+arg = 1
+name = "url"
 leading = true
 
 [[samples]]
@@ -117,4 +142,65 @@ code = '''
 def login():
     do_login()
     return redirect(request.params.get('next', '/'))
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "Django: the target passed by keyword (redirect(to, ...))"
+code = '''
+def done(request):
+    return redirect(to=request.GET.get('next', '/'))
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "Django: HttpResponseRedirect(redirect_to=...)"
+code = '''
+def logout_view(request):
+    logout(request)
+    return HttpResponseRedirect(redirect_to=request.GET.get('return_to', '/'))
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "Flask: redirect(location=...)"
+code = '''
+@app.route('/login', methods=['POST'])
+def login():
+    do_login()
+    return redirect(code=302, location=request.args.get('next', '/'))
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "Starlette / FastAPI: RedirectResponse(url=...)"
+code = '''
+async def back(request):
+    return RedirectResponse(url=request.query_params.get('next', '/'), status_code=302)
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "Tornado: self.redirect(url=...)"
+code = '''
+class LoginHandler(tornado.web.RequestHandler):
+    def post(self):
+        return self.redirect(url=self.get_argument('next', '/'))
+'''
+
+[[samples]]
+kind = "safe"
+note = "the input only in another keyword argument; the target is fixed"
+code = '''
+def done(request):
+    return redirect(to='/home', permanent=request.GET.get('permanent') == '1')
+'''
+
+[[samples]]
+kind = "safe"
+note = "a fixed path first, passed by keyword"
+code = '''
+async def callback(request):
+    qs = '&'.join(f'{k}={v}' for k, v in request.query_params.items())
+    return RedirectResponse(url='/auth/callback?' + qs, status_code=302)
 '''
