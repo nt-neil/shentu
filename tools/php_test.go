@@ -449,12 +449,13 @@ func TestPHPRisks1217(t *testing.T) {
 			t.Errorf("%s: %v", c.v, phpKeys(r))
 			continue
 		}
-		for _, s := range []string{c.upgrade, "CVE-2026-128988", "gb18030", "the Apache module"} {
+		for _, s := range []string{c.upgrade, "CVE-2026-128988", "gb18030"} {
 			if !strings.Contains(r[0].Summary, s) {
 				t.Errorf("%s lacks %q: %s", c.v, s, r[0].Summary)
 			}
 		}
-		if strings.Contains(r[0].Summary, "CVE-2026-129496") || strings.Contains(r[0].Summary, "Phar") || strings.Contains(r[0].Summary, "(or 8.6.1) (or") {
+		if strings.Contains(r[0].Summary, "CVE-2026-129496") || strings.Contains(r[0].Summary, "Phar") || strings.Contains(r[0].Summary, "(or 8.6.1) (or") ||
+			strings.Contains(r[0].Summary, "CVE-2026-151113") || strings.Contains(r[0].Summary, "Apache module") {
 			t.Errorf("%s: 2026-11-19's fixes: %s", c.v, r[0].Summary)
 		}
 	}
@@ -462,5 +463,34 @@ func TestPHPRisks1217(t *testing.T) {
 	h.bin("/usr/local/bin/php", "8.1.34")
 	if r := phpRisks(context.Background()); len(r) != 1 || r[0].Key != "php8.1:eol" || !strings.Contains(r[0].Summary, "8.2.37, 8.3.38, 8.4.29, 8.5.14 and 8.6.1") {
 		t.Errorf("source 8.1: %v", r)
+	}
+}
+
+// S-516-1: the Apache module's two CVEs are on the version line of a PHP
+// whose module (libphp) is found, as the package comparison counts them for
+// libapache2-mod-php only; php-fpm alone is not in them.
+func TestPHPRisksApacheModule(t *testing.T) {
+	h := newPHPHost(t)
+	h.bin("/usr/sbin/php-fpm8.3", "8.3.37")
+	h.dpkg("/usr/sbin/php-fpm8.3", "php8.3-fpm", "8.3.37-1+deb.sury.org+1")
+	if r := phpRisks(context.Background()); len(r) != 1 || strings.Contains(r[0].Summary, "CVE-2026-151113") {
+		t.Errorf("php-fpm only: %v", r)
+	}
+	h.bin("/usr/lib/apache2/modules/libphp8.3.so", "8.3.37")
+	h.dpkg("/usr/lib/apache2/modules/libphp8.3.so", "libapache2-mod-php8.3", "8.3.37-1+deb.sury.org+1")
+	r := phpRisks(context.Background())
+	if len(r) != 1 || !strings.Contains(r[0].Summary, "CVE-2026-151113 and CVE-2026-150630") || !strings.Contains(r[0].Summary, "the Apache module") ||
+		!strings.Contains(r[0].Summary, "/usr/lib/apache2/modules/libphp8.3.so") {
+		t.Errorf("with mod_php: %v", r)
+	}
+	// The module alone (the official Docker images' php:8.3-apache keeps a php too; a host may not).
+	h = newPHPHost(t)
+	h.bin("/usr/lib64/httpd/modules/libphp.so", "8.3.38")
+	if r := phpRisks(context.Background()); len(r) != 0 {
+		t.Errorf("fixed module: %v", r)
+	}
+	h.bin("/usr/lib64/httpd/modules/libphp.so", "8.3.37")
+	if r := phpRisks(context.Background()); len(r) != 1 || !strings.Contains(r[0].Summary, "CVE-2026-150630") {
+		t.Errorf("module 8.3.37: %v", r)
 	}
 }

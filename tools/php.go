@@ -38,9 +38,8 @@ import (
 // php.net's releases of 2026-12-17, 8.2.37, 8.3.38, 8.4.29, 8.5.14 and
 // 8.6.1, fix 15 more, each in every branch from 8.2, 8.6.0 too. One is in
 // PHP-FPM's status page (CVE-2026-150387, XSS), two in the Apache module
-// (CVE-2026-151113 and CVE-2026-150630: PHP run by Apache as its module,
-// which is not a binary this check finds, so they are on the version line
-// with the rest), among the rest SQL injection through mysqlnd's escaping
+// (CVE-2026-151113 and CVE-2026-150630: on the version line of a PHP whose
+// Apache module, libphp, is found), among the rest SQL injection through mysqlnd's escaping
 // with gb18030 (CVE-2026-151070) and command injection through shell
 // escaping with legacy charsets (CVE-2026-128988).
 
@@ -138,7 +137,7 @@ func phpFixedIn(v [3]int, lists ...[]phpCVE) int {
 func phpEOL(v [3]int) bool { return v[0] > 0 && (v[0] < 8 || v[0] == 8 && v[1] < 2) }
 
 // phpInstall is one PHP binary: its version (as it names itself), its SAPI
-// (fpm, cgi or cli), the package holding it ("" for none) and, under IIS,
+// (fpm, cgi, cli, or apache2handler for Apache's module), the package holding it ("" for none) and, under IIS,
 // that IIS is configured to run it.
 type phpInstall struct {
 	bin, version, sapi    string
@@ -162,6 +161,15 @@ var phpBinGlobs = []string{"/usr/bin/php*", "/usr/sbin/php-fpm*", "/usr/lib/cgi-
 
 // phpBinName is a PHP binary's name, not php-config's, phpize's or phpdbg's.
 var phpBinName = regexp.MustCompile(`^php(-cgi|-fpm)?(\d+(\.\d+)?)?$`)
+
+// phpModGlobs are where PHP's Apache module (libphp8.3.so, libphp.so) is:
+// Debian's and Ubuntu's, RHEL's and Remi's, the official Docker images' and
+// a build from source's Apache. phpModName is its name.
+var (
+	phpModGlobs = []string{"/usr/lib/apache2/modules/libphp*.so", "/usr/lib64/httpd/modules/libphp*.so",
+		"/usr/lib/httpd/modules/libphp*.so", "/usr/local/apache2/modules/libphp*.so"}
+	phpModName = regexp.MustCompile(`^libphp(\d+(\.\d+)?)?\.so$`)
+)
 
 // phpVersionString is the X-Powered-By header PHP's core keeps as one string.
 var phpVersionString = regexp.MustCompile(`X-Powered-By: PHP/(\d+\.\d+\.\d+[0-9A-Za-z.+~-]*)\x00`)
@@ -258,7 +266,7 @@ var (
 	}
 )
 
-// phpInstalls finds the PHP binaries; unread are the ones that could not be
+// phpInstalls finds the PHP binaries and Apache modules; unread are the ones that could not be
 // checked (IIS's configuration, a php-cgi.exe without a version).
 func phpInstalls(ctx context.Context) (ins []phpInstall, unread []string) {
 	if phpOnWindows() {
@@ -310,9 +318,10 @@ func phpInstalls(ctx context.Context) (ins []phpInstall, unread []string) {
 	src := hostSource()
 	seen := map[string]bool{}
 	var ids []string // of ins, to know a hard link of one ("" when the host cannot tell)
-	for _, g := range phpBinGlobs {
+	for _, g := range slices.Concat(phpBinGlobs, phpModGlobs) {
 		for _, m := range hostenv.Glob(src, g) {
-			if !phpBinName.MatchString(path.Base(m)) {
+			mod := phpModName.MatchString(path.Base(m))
+			if !mod && !phpBinName.MatchString(path.Base(m)) {
 				continue
 			}
 			p, err := hostenv.EvalSymlinks(src, m) // /usr/bin/php → /etc/alternatives/php → /usr/bin/php8.3
@@ -342,6 +351,8 @@ func phpInstalls(ctx context.Context) (ins []phpInstall, unread []string) {
 			}
 			in := phpInstall{bin: p, version: v, sapi: "cli"}
 			switch base := path.Base(p); {
+			case mod:
+				in.sapi = "apache2handler" // Apache's module
 			case strings.Contains(base, "fpm"):
 				in.sapi = "fpm"
 			case strings.Contains(base, "cgi") || strings.Contains(p, "/cgi-bin/"):
@@ -1208,7 +1219,11 @@ func phpRisks(ctx context.Context) []Risk {
 			out = append(out, Risk{uncheckedPrefix + key + unknown[0], "info", name + " is in the range of " + phpList(unknown) +
 				", but whether php-fpm or php-cgi runs (or php-fpm's status page can be reached), which they need, is unknown: " + why})
 		}
-		if c := open(slices.Concat(phpOtherCVEs, phpOther1217CVEs, phpApacheCVEs)); len(c) > 0 {
+		apache := phpApacheCVEs
+		if !g.has("apache2handler") {
+			apache = nil // the module's: as the package comparison counts them for libapache2-mod-php only
+		}
+		if c := open(slices.Concat(phpOtherCVEs, phpOther1217CVEs, apache)); len(c) > 0 {
 			var what []string
 			if len(open(phpOtherCVEs)) > 0 {
 				what = append(what, "use-after-frees in Date, Session and SOAP that can lead to remote code execution, "+
@@ -1218,8 +1233,8 @@ func phpRisks(ctx context.Context) []Risk {
 				what = append(what, "SQL injection through mysqlnd's escaping with the gb18030 charset, command injection "+
 					"through shell escaping with legacy charsets, memory corruption in the JIT")
 			}
-			if len(open(phpApacheCVEs)) > 0 {
-				what = append(what, "a use-after-free and memory corruption in the Apache module, where Apache runs PHP as its module")
+			if len(open(apache)) > 0 {
+				what = append(what, "a use-after-free and memory corruption in the Apache module")
 			}
 			out = append(out, Risk{key + c[0], "warning", name + " is in the range of " + phpList(c) + " (the engine and the " +
 				"extensions every PHP has: " + strings.Join(what, "; ") + ", and more). " + upgrade + note + iisNote})
