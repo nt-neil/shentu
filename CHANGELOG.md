@@ -8,6 +8,13 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- PHP and nginx versions: PHP's fixes of 2026-12-17 (15 CVEs, in 8.2.37, 8.3.38, 8.4.29, 8.5.14 and
+  8.6.1) and nginx's of 2026-11-23 and 2026-12-09 (7 CVEs, in 1.31.11 and 1.30.9) are now checked.
+  Before, PHP 8.6.0 and the releases fixed on 2026-11-19 (8.2.36, 8.3.37, 8.4.28, 8.5.13) were
+  reported as not affected, and so were nginx 1.30.7, 1.30.8, 1.31.9 and 1.31.10. Each release of
+  fixes is checked against its own fixed versions: 8.2.36 is not reported for the CVEs of
+  2026-11-19. The advice now names PHP 8.6.1 and nginx 1.31.11 and 1.30.9; PHP 8.1 and older are
+  still reported as branches php.net no longer fixes.
 - PHP: scanning a file whose functions call one another a lot is faster again. Since v0.5.9, a test file
   of 30 mutually recursive functions took about 3 times as long as before; now about 1.5 times.
 - Linux without nftables (Ubuntu 20.04 ships without it): `block_ip` now blocks with ipset. Each

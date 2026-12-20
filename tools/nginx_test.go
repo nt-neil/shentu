@@ -46,7 +46,7 @@ func TestNginxH2Risk(t *testing.T) {
 	if len(r) != 1 || r[0].Severity != "warning" || r[0].Key != "nginx:CVE-2026-123007" || Unchecked(r[0]) {
 		t.Fatalf("affected, HTTP/2 on: %+v", r)
 	}
-	for _, s := range []string{"CVE-2026-123007 and CVE-2026-123633", "1.31.9", "1.30.7", "http2 off", "HTTP/1.1"} {
+	for _, s := range []string{"CVE-2026-123007 and CVE-2026-123633", "1.31.11", "1.30.9", "http2 off", "HTTP/1.1"} {
 		if !strings.Contains(r[0].Summary, s) {
 			t.Errorf("summary lacks %q: %s", s, r[0].Summary)
 		}
@@ -220,8 +220,10 @@ func TestNginxH2RiskInstall(t *testing.T) {
 	}
 }
 
-// withoutOther leaves out the line on the six advisories checked by version
+// withoutOther leaves out the line on the advisories checked by version
 // only (TestNginxOtherAdvisories).
 func withoutOther(r []Risk) []Risk {
-	return slices.DeleteFunc(r, func(x Risk) bool { return strings.Contains(x.Summary, "medium and minor") })
+	return slices.DeleteFunc(r, func(x Risk) bool {
+		return strings.Contains(x.Summary, "which this check does not look for in the configuration")
+	})
 }

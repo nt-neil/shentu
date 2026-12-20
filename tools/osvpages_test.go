@@ -215,7 +215,7 @@ func TestPackageVulnsUSNUnsure(t *testing.T) {
 // The upstream de-duplication (osvHas) keeps this release's CVEs of a USN
 // only: php.net's CVE-2026-129291, which the USN names for another release,
 // is counted from upstream, not taken for OSV's (the review's case: 13,
-// and 12 without the filter).
+// and 12 without the filter; 26 with php.net's 13 of 2026-12-17).
 func TestPackageVulnsUSNUpstreamDedupe(t *testing.T) {
 	old := kevURL
 	kevURL = "https://kev.example.test/kev.json"
@@ -226,8 +226,8 @@ func TestPackageVulnsUSNUpstreamDedupe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out["total_vulns"] != 13 {
-		t.Errorf("total_vulns %v, want 13 (OSV's 2, php.net's 11 with 129291): %v", out["total_vulns"], out)
+	if out["total_vulns"] != 26 {
+		t.Errorf("total_vulns %v, want 26 (OSV's 2, php.net's 24 with 129291): %v", out["total_vulns"], out)
 	}
 }
 
@@ -277,7 +277,7 @@ func TestPackageVulnsFixSplitUpstream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out["total_vulns"] != 13 || out["fix_available"] != 12 || out["fix_unconfirmed"] != 1 {
-		t.Errorf("total %v, fix_available %v, fix_unconfirmed %v; want 13, 12, 1", out["total_vulns"], out["fix_available"], out["fix_unconfirmed"])
+	if out["total_vulns"] != 26 || out["fix_available"] != 25 || out["fix_unconfirmed"] != 1 {
+		t.Errorf("total %v, fix_available %v, fix_unconfirmed %v; want 26, 25, 1", out["total_vulns"], out["fix_available"], out["fix_unconfirmed"])
 	}
 }

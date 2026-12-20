@@ -106,7 +106,7 @@ func TestNginxTLS13AndMail(t *testing.T) {
 				t.Errorf("warnings %v, want %v (all: %v)", got, want, keys(r))
 			}
 			for _, x := range r {
-				if x.Key == "nginx:"+tls && (!strings.Contains(x.Summary, "HTTP/2 off does not avoid it") || !strings.Contains(x.Summary, "1.30.7")) {
+				if x.Key == "nginx:"+tls && (!strings.Contains(x.Summary, "HTTP/2 off does not avoid it") || !strings.Contains(x.Summary, "1.30.9")) {
 					t.Errorf("TLS 1.3 advice: %s", x.Summary)
 				}
 			}
@@ -114,22 +114,30 @@ func TestNginxTLS13AndMail(t *testing.T) {
 	}
 }
 
-// The other six advisories of 2026-11-18 are one line by version: the
-// resolver, HTTP/3, stream SNI, ssl_preread, try_files with alias, and PROXY
-// protocol v2, which only mainline 1.31.4 through 1.31.8 has.
+// The other advisories are one line by version. Of 2026-11-18 (fixed in
+// 1.31.9 and 1.30.7): the resolver, HTTP/3, stream SNI, ssl_preread,
+// try_files with alias, and PROXY protocol v2, which only mainline 1.31.4
+// through 1.31.8 has; of 2026-11-23 (1.31.10, 1.30.8): ssl_early_data; of
+// 2026-12-09 (1.31.11, 1.30.9): six more.
 func TestNginxOtherAdvisories(t *testing.T) {
 	const site = "server {\n  listen 80;\n}\n"
 	conf := "http {\n  include /etc/nginx/conf.d/*.conf;\n}\n"
-	six := []string{"CVE-2026-123634", "CVE-2026-121810", "CVE-2026-120967", "CVE-2026-123640", "CVE-2026-125283", "CVE-2026-120993"}
+	nov := []string{"CVE-2026-123634", "CVE-2026-121810", "CVE-2026-120967", "CVE-2026-123640", "CVE-2026-125283", "CVE-2026-120993"}
+	ed := "CVE-2026-132779"
+	dec := []string{"CVE-2026-137663", "CVE-2026-141128", "CVE-2026-141132", "CVE-2026-141133", "CVE-2026-141135", "CVE-2026-141138"}
+	all := slices.Concat(nov, []string{ed}, dec)
+	stable := slices.Concat(nov[:5], []string{ed}, dec) // no PROXY protocol v2
 	for v, want := range map[string][]string{
-		"1.31.8": six, "1.31.4": six, "1.31.3": six[:5], "1.30.6": six[:5], "1.26.3": six[:5],
-		"1.24.0": {six[0], six[3], six[4]}, "0.9.6": {six[0], six[4]}, "0.6.17": nil,
-		"1.30.7": nil, "1.31.9": nil, "1.32.0": nil,
+		"1.31.8": all, "1.31.4": all, "1.31.3": stable, "1.30.6": stable, "1.26.3": stable,
+		"1.24.0": {nov[0], nov[3], nov[4], ed, dec[0], dec[1], dec[2], dec[3], dec[5]},
+		"0.9.6":  {nov[0], nov[4], dec[0], dec[3]}, "0.7.44": {nov[0], dec[3]}, "0.6.17": nil,
+		"1.30.7": slices.Concat([]string{ed}, dec), "1.30.8": dec, "1.30.8-1~bookworm": dec, "1.30.9": nil,
+		"1.31.9": slices.Concat([]string{ed}, dec), "1.31.10": dec, "1.31.11": nil, "1.32.0": nil,
 	} {
 		var line *Risk
 		r := nginxOn(t, v, "", conf, site)
 		for i := range r {
-			if strings.Contains(r[i].Summary, "medium and minor") {
+			if strings.Contains(r[i].Summary, "which this check does not look for in the configuration") {
 				line = &r[i]
 			}
 		}
@@ -140,8 +148,34 @@ func TestNginxOtherAdvisories(t *testing.T) {
 		case line == nil:
 			t.Errorf("%s: no line, want %v (all: %v)", v, want, keys(r))
 		case line.Severity != "info" || line.Key != "nginx:"+want[0] || !strings.Contains(line.Summary, strings.Join(want, ", ")+" (") ||
-			!strings.Contains(line.Summary, "1.31.9"):
+			!strings.Contains(line.Summary, "1.31.11") || !strings.Contains(line.Summary, "1.30.9"):
 			t.Errorf("%s: %+v, want %v", v, *line, want)
 		}
+	}
+}
+
+// A distribution's package keeps its version and names the CVEs it backported
+// in its changelog (Ubuntu's 1.24.0-2ubuntu7.23): a backport of 2026-11-18's
+// fixes does not hide the later advisories, one of all of them hides the line.
+func TestNginxOtherAdvisoriesBackported(t *testing.T) {
+	const site = "server {\n  listen 80;\n}\n"
+	conf := "http {\n  include /etc/nginx/conf.d/*.conf;\n}\n"
+	nov := "  * SECURITY UPDATE: CVE-2026-123634 CVE-2026-123640 CVE-2026-125283\n"
+	later := "  * SECURITY UPDATE: CVE-2026-132779 CVE-2026-137663 CVE-2026-141128 CVE-2026-141132 CVE-2026-141133 CVE-2026-141138\n"
+	line := func(r []Risk) *Risk {
+		for i := range r {
+			if strings.Contains(r[i].Summary, "which this check does not look for in the configuration") {
+				return &r[i]
+			}
+		}
+		return nil
+	}
+	r := nginxOn(t, "1.24.0-2ubuntu7.22", "nginx (1.24.0-2ubuntu7.22) noble-security\n"+nov, conf, site)
+	if l := line(r); l == nil || l.Key != "nginx:CVE-2026-132779" || strings.Contains(l.Summary, "CVE-2026-123634") {
+		t.Errorf("2026-11-18 backported only: %v", keys(r))
+	}
+	r = nginxOn(t, "1.24.0-2ubuntu7.23", "nginx (1.24.0-2ubuntu7.23) noble-security\n"+later+nov, conf, site)
+	if l := line(r); l != nil {
+		t.Errorf("all backported: %+v", *l)
 	}
 }

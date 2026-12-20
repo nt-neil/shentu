@@ -78,7 +78,7 @@ func TestPackageVulnsUpstream(t *testing.T) {
 		hit[h.Package] = h
 	}
 	fpm, cli, ngx := hit["php8.3-fpm"], hit["php8.3-cli"], hit["nginx"]
-	if fpm.Fixed != "8.3.37" || !slices.Contains(fpm.Affected, "CVE-2026-129291") || !slices.Contains(fpm.Affected, "CVE-2026-129496") ||
+	if fpm.Fixed != "8.3.38" || !slices.Contains(fpm.Affected, "CVE-2026-129291") || !slices.Contains(fpm.Affected, "CVE-2026-129496") ||
 		slices.Contains(fpm.Affected, "CVE-2026-129538") {
 		t.Errorf("php8.3-fpm: %+v", fpm)
 	}
@@ -86,7 +86,7 @@ func TestPackageVulnsUpstream(t *testing.T) {
 		!slices.Contains(cli.Backported, "CVE-2026-129496") || len(cli.Affected) == 0 {
 		t.Errorf("php8.3-cli (FPM's not its; 129496 backported): %+v", cli)
 	}
-	if ngx.Upstream != "nginx" || ngx.Fixed != "1.31.9" || len(ngx.Affected) == 0 {
+	if ngx.Upstream != "nginx" || ngx.Fixed != "1.31.11" || len(ngx.Affected) == 0 {
 		t.Errorf("nginx.org's nginx: %+v", ngx)
 	}
 	why := map[string]string{}
@@ -122,7 +122,7 @@ func TestPackageVulnsUpstream(t *testing.T) {
 		}
 		return nil
 	}
-	if v := find("php8.3-fpm", "CVE-2026-129291"); v == nil || v.Ecosystem != "upstream:php" || v.CVE != v.ID || v.Fixed != "8.3.37" || !v.KEV {
+	if v := find("php8.3-fpm", "CVE-2026-129291"); v == nil || v.Ecosystem != "upstream:php" || v.CVE != v.ID || v.Fixed != "8.3.38" || !v.KEV {
 		t.Errorf("surface php8.3-fpm 129291 (KEV): %+v", v)
 	}
 	if v := find("php8.3-fpm", "CVE-2026-129496"); v == nil || v.KEV {
@@ -146,12 +146,15 @@ func TestUpstreamNewerThanTables(t *testing.T) {
 	withHost(t, memHost{})
 	set := hostenv.PackageSet{Manager: "dpkg", Items: []hostenv.Package{
 		{Name: "php8.3-cli", Version: "8.3.9-1+deb.sury.org+1", Origin: "deb.sury.org"},
-		{Name: "php8.3-fpm", Version: "8.3.37-1+deb.sury.org+1", Origin: "deb.sury.org"}, // the newest known: compared
-		{Name: "php8.3-cgi", Version: "8.3.38-1+deb.sury.org+1", Origin: "deb.sury.org"}, // newer patch
-		{Name: "php8.6-cli", Version: "8.6.0-1+deb.sury.org+1", Origin: "deb.sury.org"},  // newer branch
+		{Name: "php8.3-fpm", Version: "8.3.38-1+deb.sury.org+1", Origin: "deb.sury.org"}, // the newest known: compared
+		{Name: "php8.6-fpm", Version: "8.6.1-1+deb.sury.org+1", Origin: "deb.sury.org"},  // the newest known: compared
+		{Name: "php8.3-cgi", Version: "8.3.39-1+deb.sury.org+1", Origin: "deb.sury.org"}, // newer patch
+		{Name: "php8.6-cli", Version: "8.6.2-1+deb.sury.org+1", Origin: "deb.sury.org"},  // newer patch
+		{Name: "php8.7-cli", Version: "8.7.0-1+deb.sury.org+1", Origin: "deb.sury.org"},  // newer branch
 		{Name: "php9.0-fpm", Version: "9.0.1-1+deb.sury.org+1", Origin: "deb.sury.org"},  // newer major
 		{Name: "nginx", Version: "1.32.0-1~bookworm", Origin: "nginx"},
-		{Name: "nginx:amd64", Version: "1.30.8-1~bookworm", Origin: "nginx"},
+		{Name: "nginx:amd64", Version: "1.30.10-1~bookworm", Origin: "nginx"},
+		{Name: "nginx:arm64", Version: "1.31.12-1~bookworm", Origin: "nginx"},
 	}}
 	hits, why := upstreamCompare(context.Background(), set)
 	b, _ := json.Marshal(hits)
@@ -159,16 +162,16 @@ func TestUpstreamNewerThanTables(t *testing.T) {
 	for _, h := range hits {
 		got[h.Package] = true
 	}
-	for _, p := range []string{"php8.3-cli", "php8.3-fpm"} {
+	for _, p := range []string{"php8.3-cli", "php8.3-fpm", "php8.6-fpm"} {
 		if !got[p] {
 			t.Errorf("%s not compared: %s", p, b)
 		}
 	}
-	if !strings.Contains(string(b), `"as_of":"2026-11-19"`) {
+	if !strings.Contains(string(b), `"as_of":"2026-12-17"`) {
 		t.Errorf("no tables' date: %s", b)
 	}
-	for _, p := range []string{"php8.3-cgi", "php8.6-cli", "php9.0-fpm", "nginx", "nginx:amd64"} {
-		if got[p] || !strings.Contains(why[p], "newer than the 2026-11-19 tables") {
+	for _, p := range []string{"php8.3-cgi", "php8.6-cli", "php8.7-cli", "php9.0-fpm", "nginx", "nginx:amd64", "nginx:arm64"} {
+		if got[p] || !strings.Contains(why[p], "newer than the 2026-12-17 tables") {
 			t.Errorf("%s newer than the tables: compared %v, why %q", p, got[p], why[p])
 		}
 	}

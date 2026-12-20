@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/nt-neil/shentu/detect"
@@ -17,7 +18,8 @@ import (
 // cd58fb, PR-B). OSV publishes the distributions' advisories only, so PHP
 // from deb.sury.org, the ondrej PPA or Remi's repository, and nginx from
 // nginx.org, matched nothing there. For these two the upstream versions are
-// known here (php.net's and nginx.org's of 2026-11-19, the tables of the
+// known here (php.net's of 2026-11-19 and 2026-12-17 and nginx.org's of
+// 2026-11-18, 2026-11-23 and 2026-12-09, the tables of the
 // PHP and nginx checks): a third-party package of them is compared with
 // those, and a CVE its changelog names (a backported fix) is not reported.
 // The package scan's own OSV results are kept: an outdated build can be
@@ -37,23 +39,23 @@ type upstreamHit struct {
 }
 
 // upstreamAsOf is the date of the PHP and nginx checks' tables.
-const upstreamAsOf = "2026-11-19"
+const upstreamAsOf = "2026-12-17"
 
 // newerThanTables: a version past the newest release the tables know (PHP
-// 8.2.36, 8.3.37, 8.4.28, 8.5.13; nginx 1.30.7, 1.31.9) may have CVEs
+// 8.2.37, 8.3.38, 8.4.29, 8.5.14, 8.6.1; nginx 1.30.9, 1.31.11) may have CVEs
 // published since; it is not compared, never "none affected".
 var newerThanTables = "newer than the " + upstreamAsOf + " tables: CVEs published since are not known here"
 
 func phpNewer(v [3]int) bool {
 	newest := 0
-	for m := range phpFixed {
+	for m := range phpLatest {
 		newest = max(newest, m)
 	}
-	return v[0] > 8 || v[1] > newest || v[2] > phpFixed[v[1]]
+	return v[0] > 8 || v[1] > newest || v[2] > phpLatest[v[1]]
 }
 
 func nginxNewer(v [3]int) bool {
-	return v[0] > 1 || v[1] > 31 || v[1] == 31 && v[2] > 9 || v[1] == 30 && v[2] > 7
+	return v[0] > 1 || v[1] > 31 || v[1] == 31 && v[2] > nginxLatest.mainline || v[1] == 30 && v[2] > nginxLatest.stable
 }
 
 // phpSAPIPackage: Debian's and sury's php8.3-cli, -fpm, -cgi and
@@ -88,16 +90,20 @@ func upstreamCompare(ctx context.Context, set hostenv.PackageSet) (hits []upstre
 				continue
 			}
 			sapi := m[1] + m[2] + m[3] // "" for mod_php: the engine only
-			ids = phpAffected(v, phpOtherCVEs)
-			if sapi == "fpm" {
-				ids = append(ids, phpAffected(v, phpFPMCVEs)...)
-				ids = append(ids, phpAffected(v, phpStatusCVE)...)
+			lists := [][]phpCVE{phpOtherCVEs, phpOther1217CVEs}
+			switch sapi {
+			case "fpm":
+				lists = append(lists, phpFPMCVEs, phpStatusCVE)
+			case "cgi":
+				lists = append(lists, phpCGICVE)
+			case "":
+				lists = append(lists, phpApacheCVEs)
 			}
-			if sapi == "cgi" {
-				ids = append(ids, phpAffected(v, phpCGICVE)...)
+			for _, l := range lists {
+				ids = append(ids, phpAffected(v, l)...)
 			}
 			if len(ids) > 0 {
-				h.Fixed = fmt.Sprintf("%d.%d.%d", v[0], v[1], phpFixed[v[1]])
+				h.Fixed = fmt.Sprintf("%d.%d.%d", v[0], v[1], phpFixedIn(v, lists...))
 			}
 		case strings.TrimSuffix(it.Name, ":"+archOf(it.Name)) == "nginx":
 			h.Upstream = "nginx"
@@ -110,13 +116,17 @@ func upstreamCompare(ctx context.Context, set hostenv.PackageSet) (hits []upstre
 				why[it.Name] = newerThanTables
 				continue
 			}
-			for _, l := range [][]nginxCVE{nginxH2CVEs, nginxTLS13CVE, nginxMailCVE, nginxOtherCVEs} {
-				ids = append(ids, nginxAffected(it.Version, l)...)
+			var fix nginxFix // the release that fixes all of them
+			for _, c := range slices.Concat(nginxH2CVEs, nginxTLS13CVE, nginxMailCVE, nginxOtherCVEs) {
+				if len(nginxAffected(it.Version, []nginxCVE{c})) > 0 {
+					ids = append(ids, c.id)
+					fix = nginxFix{max(fix.mainline, c.fix.mainline), max(fix.stable, c.fix.stable)}
+				}
 			}
 			if len(ids) > 0 {
-				h.Fixed = "1.31.9"
+				h.Fixed = fmt.Sprintf("1.31.%d", fix.mainline)
 				if v[0] == 1 && v[1] <= 30 {
-					h.Fixed = "1.30.7"
+					h.Fixed = fmt.Sprintf("1.30.%d", fix.stable)
 				}
 			}
 		default:
