@@ -284,6 +284,7 @@ func TestPHPRisksCGI(t *testing.T) {
 }
 
 func TestPHPRisksOrigins(t *testing.T) {
+	withEOLClock(t, "2026-12-20") // 8.2 still fixed (TestPHPRisksEOL82 is after its end)
 	// Fixed versions, whatever the source.
 	for _, v := range []string{"8.2.37", "8.3.38", "8.4.29", "8.5.14", "8.6.1", "8.6.2"} {
 		h := newPHPHost(t)
@@ -437,6 +438,7 @@ func phpGzip(t *testing.T, text string) string {
 // its own branch that has them; a branch php.net no longer fixes is pointed
 // at them.
 func TestPHPRisks1217(t *testing.T) {
+	withEOLClock(t, "2026-12-20") // 8.2 still fixed (TestPHPRisksEOL82 is after its end)
 	for _, c := range []struct{ v, branch, upgrade string }{
 		{"8.2.36", "8.2", "Upgrade to PHP 8.2.37 (or 8.6.1)"},
 		{"8.5.13", "8.5", "Upgrade to PHP 8.5.14 (or 8.6.1)"},
