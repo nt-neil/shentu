@@ -16,14 +16,16 @@ import (
 
 // php.net's releases of 2026-11-19: 8.2.36 (12 CVEs), 8.3.37 (13: and
 // Session 129481), 8.4.28 (14: and DOM 129501), 8.5.13 and 8.6.0 (18: and
-// Core 129474, 129182, URI 48841, 129438).
+// Core 129474, 129182, URI 48841, 129438); of 2026-12-17: 8.2.37, 8.3.38,
+// 8.4.29, 8.5.14 and 8.6.1, 15 more in each, 8.6.0 too.
 func TestPHPAffected(t *testing.T) {
-	all := slices.Concat(phpFPMCVEs, phpStatusCVE, phpCGICVE, phpOtherCVEs)
+	all := slices.Concat(phpFPMCVEs, phpStatusCVE, phpCGICVE, phpOtherCVEs, phpOther1217CVEs, phpApacheCVEs)
 	count := map[string]int{
-		"8.2.35": 12, "8.2.36": 0, "8.3.36": 13, "8.3.37": 0, "8.4.27": 14, "8.4.28": 0,
-		"8.5.12": 18, "8.5.13": 0, "8.6.0": 0, "8.7.1": 0, "9.0.0": 0,
-		"8.4.20-1+deb.sury.org+1": 14, "8.3.6-0ubuntu0.24.04.5": 13, "1:8.2.20-1.el9.remi": 12,
-		"8.1.2": 0, "7.4.33": 0, "": 0, "8.3": 0, "8.3.x": 0, "8.3.0RC1": 0,
+		"8.2.35": 12 + 15, "8.2.36": 15, "8.2.37": 0, "8.3.36": 13 + 15, "8.3.37": 15, "8.3.38": 0,
+		"8.4.27": 14 + 15, "8.4.28": 15, "8.4.29": 0, "8.5.12": 18 + 15, "8.5.13": 15, "8.5.14": 0,
+		"8.6.0": 15, "8.6.1": 0, "8.6.2": 0, "8.7.1": 0, "9.0.0": 0,
+		"8.4.20-1+deb.sury.org+1": 14 + 15, "8.3.6-0ubuntu0.24.04.5": 13 + 15, "1:8.2.20-1.el9.remi": 12 + 15,
+		"8.6.0-1+deb.sury.org+1": 15, "8.1.2": 0, "8.1.34": 0, "7.4.33": 0, "": 0, "8.3": 0, "8.3.x": 0, "8.3.0RC1": 0,
 	}
 	for v, want := range count {
 		rel, _ := phpRelease(v)
@@ -40,6 +42,20 @@ func TestPHPAffected(t *testing.T) {
 	rel, _ = phpRelease("8.4.1")
 	if got := phpAffected(rel, all); !slices.Contains(got, "CVE-2026-129501") || slices.Contains(got, "CVE-2026-129474") {
 		t.Errorf("8.4: %v", got)
+	}
+	// A release fixed for 2026-11-19 is in 2026-12-17's only: each batch has its own fixed releases.
+	for _, v := range []string{"8.2.36", "8.3.37", "8.4.28", "8.5.13", "8.6.0"} {
+		rel, _ := phpRelease(v)
+		got := phpAffected(rel, all)
+		if slices.Contains(got, "CVE-2026-129496") || !slices.Contains(got, "CVE-2026-128988") || !slices.Contains(got, "CVE-2026-151113") {
+			t.Errorf("%s: %v", v, got)
+		}
+	}
+	for v, want := range map[string]int{"8.2.20": 37, "8.2.36": 37, "8.3.37": 38, "8.4.28": 29, "8.5.12": 14, "8.6.0": 1, "8.6.1": 0, "8.1.30": 0} {
+		rel, _ := phpRelease(v)
+		if got := phpFixedIn(rel, phpFPMCVEs, phpStatusCVE, phpCGICVE, phpOtherCVEs, phpOther1217CVEs, phpApacheCVEs); got != want {
+			t.Errorf("%s fixed in .%d, want .%d", v, got, want)
+		}
 	}
 }
 
@@ -131,7 +147,7 @@ func TestPHPRisksFPM(t *testing.T) {
 	if fpm == nil || fpm.Severity != "warning" || Unchecked(*fpm) {
 		t.Fatalf("FPM running: %v", phpKeys(r))
 	}
-	for _, s := range []string{"PHP 8.4.20", "php-fpm", "CVE-2026-129291 and CVE-2026-129289", "8.4.28", "deb.sury.org"} {
+	for _, s := range []string{"PHP 8.4.20", "php-fpm", "CVE-2026-129291 and CVE-2026-129289", "8.4.29 (or 8.6.1)", "deb.sury.org"} {
 		if !strings.Contains(fpm.Summary, s) {
 			t.Errorf("FPM summary lacks %q: %s", s, fpm.Summary)
 		}
@@ -257,7 +273,7 @@ func TestPHPRisksCGI(t *testing.T) {
 	}
 	h.running("php-cgi8.2", "/usr/bin/php-cgi8.2")
 	cgi := phpFind(phpRisks(context.Background()), "php8.2:CVE-2026-129538")
-	if cgi == nil || cgi.Severity != "warning" || !strings.Contains(cgi.Summary, "PATH_INFO") || !strings.Contains(cgi.Summary, "8.2.36") {
+	if cgi == nil || cgi.Severity != "warning" || !strings.Contains(cgi.Summary, "PATH_INFO") || !strings.Contains(cgi.Summary, "8.2.37") {
 		t.Errorf("php-cgi running: %+v", cgi)
 	}
 	// The distribution backported the CGI fix (the version stays): its changelog names it.
@@ -269,7 +285,7 @@ func TestPHPRisksCGI(t *testing.T) {
 
 func TestPHPRisksOrigins(t *testing.T) {
 	// Fixed versions, whatever the source.
-	for _, v := range []string{"8.2.36", "8.3.37", "8.4.28", "8.5.13", "8.6.0", "8.6.2"} {
+	for _, v := range []string{"8.2.37", "8.3.38", "8.4.29", "8.5.14", "8.6.1", "8.6.2"} {
 		h := newPHPHost(t)
 		h.bin("/usr/sbin/php-fpm", v)
 		h.running("php-fpm", "/usr/sbin/php-fpm")
@@ -284,7 +300,7 @@ func TestPHPRisksOrigins(t *testing.T) {
 	h.run[strings.Join(hostenv.RPMChangelogArgv("php85-php-fpm"), " ")] = "* Tue Nov 18 2026 Packager - 8.5.12-1\n- update to 8.5.12\n"
 	r := phpRisks(context.Background())
 	if v := phpFind(r, "php8.5:CVE-2026-129496"); v == nil || !strings.Contains(v.Summary, "Remi") || !strings.Contains(v.Summary, "CVE-2026-129474") ||
-		!strings.Contains(v.Summary, "8.5.13") {
+		!strings.Contains(v.Summary, "8.5.14") {
 		t.Errorf("remi 8.5: %v", r)
 	}
 	// Ubuntu with the ondrej PPA, two branches side by side: one line each.
@@ -373,10 +389,10 @@ func TestPHPRisksWindowsIIS(t *testing.T) {
 		t.Errorf("no FPM on Windows: %v", phpKeys(r))
 	}
 	// The DLL not there: the version is read from php-cgi.exe itself.
-	files = map[string]string{`D:\php83\php-cgi.exe`: "MZ\x00X-Powered-By: PHP/8.3.37\x00"}
+	files = map[string]string{`D:\php83\php-cgi.exe`: "MZ\x00X-Powered-By: PHP/8.3.38\x00"}
 	phpWinFastCGI = func() ([]string, error) { return []string{`D:\php83\php-cgi.exe`}, nil }
 	if r := phpRisks(context.Background()); len(r) != 0 {
-		t.Errorf("fixed 8.3.37: %v", r)
+		t.Errorf("fixed 8.3.38: %v", r)
 	}
 	// php-cgi.exe whose version cannot be read: not known.
 	files = map[string]string{}
@@ -414,4 +430,67 @@ func phpGzip(t *testing.T, text string) string {
 		t.Fatal(err)
 	}
 	return b.String()
+}
+
+// php.net's releases of 2026-12-17: a release fixed for 2026-11-19 (8.2.36,
+// 8.6.0) is in the range of the later fixes only, and is told the release of
+// its own branch that has them; a branch php.net no longer fixes is pointed
+// at them.
+func TestPHPRisks1217(t *testing.T) {
+	for _, c := range []struct{ v, branch, upgrade string }{
+		{"8.2.36", "8.2", "Upgrade to PHP 8.2.37 (or 8.6.1)"},
+		{"8.5.13", "8.5", "Upgrade to PHP 8.5.14 (or 8.6.1)"},
+		{"8.6.0", "8.6", "Upgrade to PHP 8.6.1,"},
+	} {
+		h := newPHPHost(t)
+		h.bin("/usr/local/bin/php", c.v)
+		r := phpRisks(context.Background())
+		if len(r) != 1 || r[0].Key != "php"+c.branch+":CVE-2024-8928" || r[0].Severity != "warning" {
+			t.Errorf("%s: %v", c.v, phpKeys(r))
+			continue
+		}
+		for _, s := range []string{c.upgrade, "CVE-2026-128988", "gb18030"} {
+			if !strings.Contains(r[0].Summary, s) {
+				t.Errorf("%s lacks %q: %s", c.v, s, r[0].Summary)
+			}
+		}
+		if strings.Contains(r[0].Summary, "CVE-2026-129496") || strings.Contains(r[0].Summary, "Phar") || strings.Contains(r[0].Summary, "(or 8.6.1) (or") ||
+			strings.Contains(r[0].Summary, "CVE-2026-151113") || strings.Contains(r[0].Summary, "Apache module") {
+			t.Errorf("%s: 2026-11-19's fixes: %s", c.v, r[0].Summary)
+		}
+	}
+	h := newPHPHost(t)
+	h.bin("/usr/local/bin/php", "8.1.34")
+	if r := phpRisks(context.Background()); len(r) != 1 || r[0].Key != "php8.1:eol" || !strings.Contains(r[0].Summary, "8.2.37, 8.3.38, 8.4.29, 8.5.14 and 8.6.1") {
+		t.Errorf("source 8.1: %v", r)
+	}
+}
+
+// S-516-1: the Apache module's two CVEs are on the version line of a PHP
+// whose module (libphp) is found, as the package comparison counts them for
+// libapache2-mod-php only; php-fpm alone is not in them.
+func TestPHPRisksApacheModule(t *testing.T) {
+	h := newPHPHost(t)
+	h.bin("/usr/sbin/php-fpm8.3", "8.3.37")
+	h.dpkg("/usr/sbin/php-fpm8.3", "php8.3-fpm", "8.3.37-1+deb.sury.org+1")
+	if r := phpRisks(context.Background()); len(r) != 1 || strings.Contains(r[0].Summary, "CVE-2026-151113") {
+		t.Errorf("php-fpm only: %v", r)
+	}
+	h.bin("/usr/lib/apache2/modules/libphp8.3.so", "8.3.37")
+	h.dpkg("/usr/lib/apache2/modules/libphp8.3.so", "libapache2-mod-php8.3", "8.3.37-1+deb.sury.org+1")
+	r := phpRisks(context.Background())
+	if len(r) != 1 || !strings.Contains(r[0].Summary, "CVE-2026-151113 and CVE-2026-150630") || !strings.Contains(r[0].Summary, "the Apache module") ||
+		!strings.Contains(r[0].Summary, "/usr/lib/apache2/modules/libphp8.3.so") {
+		t.Errorf("with mod_php: %v", r)
+	}
+	// The module alone (the official Docker images' php:8.3-apache keeps a php too; a host may not).
+	h = newPHPHost(t)
+	h.bin("/usr/lib64/httpd/modules/libphp.so", "8.3.38")
+	if r := phpRisks(context.Background()); len(r) != 0 {
+		t.Errorf("fixed module: %v", r)
+	}
+	h.bin("/usr/lib64/httpd/modules/libphp.so", "8.3.37")
+	if r := phpRisks(context.Background()); len(r) != 1 || !strings.Contains(r[0].Summary, "CVE-2026-150630") {
+		t.Errorf("module 8.3.37: %v", r)
+	}
 }

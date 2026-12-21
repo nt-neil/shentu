@@ -34,24 +34,55 @@ import (
 // itself with (its X-Powered-By header; the binary is read, not run, so no
 // extension's code runs) and a package's changelog for the CVEs it
 // backported.
+//
+// php.net's releases of 2026-12-17, 8.2.37, 8.3.38, 8.4.29, 8.5.14 and
+// 8.6.1, fix 15 more, each in every branch from 8.2, 8.6.0 too. One is in
+// PHP-FPM's status page (CVE-2026-150387, XSS), two in the Apache module
+// (CVE-2026-151113 and CVE-2026-150630: on the version line of a PHP whose
+// Apache module, libphp, is found), among the rest SQL injection through mysqlnd's escaping
+// with gb18030 (CVE-2026-151070) and command injection through shell
+// escaping with legacy charsets (CVE-2026-128988).
 
-// phpCVE is one advisory: from is the first 8.x branch it is in.
+// phpBatch is the fixed release of each 8.x branch of one of php.net's
+// releases of fixes; a branch it has no release for is not in its CVEs.
+type phpBatch map[int]int
+
+var (
+	php1119 = phpBatch{2: 36, 3: 37, 4: 28, 5: 13} // 8.6.0 came out fixed
+	php1217 = phpBatch{2: 37, 3: 38, 4: 29, 5: 14, 6: 1}
+	// phpLatest is the newest release of each branch the tables know.
+	phpLatest = php1217
+)
+
+// phpNewest is the newest branch's fixed release, to move to from an older branch.
+const phpNewest = "8.6.1"
+
+// phpCVE is one advisory: from is the first 8.x branch it is in, fixed its batch.
 type phpCVE struct {
-	id   string
-	from int
+	id    string
+	from  int
+	fixed phpBatch
 }
 
 var (
-	phpFPMCVEs   = []phpCVE{{"CVE-2026-129291", 2}, {"CVE-2026-129289", 2}}
-	phpStatusCVE = []phpCVE{{"CVE-2026-129292", 2}}
-	phpCGICVE    = []phpCVE{{"CVE-2026-129538", 2}}
+	phpFPMCVEs   = []phpCVE{{"CVE-2026-129291", 2, php1119}, {"CVE-2026-129289", 2, php1119}}
+	phpStatusCVE = []phpCVE{{"CVE-2026-129292", 2, php1119}, {"CVE-2026-150387", 2, php1217}}
+	phpCGICVE    = []phpCVE{{"CVE-2026-129538", 2, php1119}}
 	// Date, Phar, Session, SOAP, Standard (streams, HTTP headers) from 8.2;
 	// a Session one from 8.3, DOM from 8.4, Core and URI from 8.5
-	phpOtherCVEs = []phpCVE{{"CVE-2026-129496", 2}, {"CVE-2026-128090", 2}, {"CVE-2026-126714", 2}, {"CVE-2026-115560", 2},
-		{"CVE-2026-15353", 2}, {"CVE-2026-129506", 2}, {"CVE-2026-128064", 2}, {"CVE-2026-127960", 2}, {"CVE-2026-129481", 3},
-		{"CVE-2026-129501", 4}, {"CVE-2026-129474", 5}, {"CVE-2026-129182", 5}, {"CVE-2026-48841", 5}, {"CVE-2026-129438", 5}}
-	// phpFixed is the fixed release of each 8.x branch; 8.6 came out fixed.
-	phpFixed = map[int]int{2: 36, 3: 37, 4: 28, 5: 13}
+	phpOtherCVEs = []phpCVE{{"CVE-2026-129496", 2, php1119}, {"CVE-2026-128090", 2, php1119}, {"CVE-2026-126714", 2, php1119},
+		{"CVE-2026-115560", 2, php1119}, {"CVE-2026-15353", 2, php1119}, {"CVE-2026-129506", 2, php1119},
+		{"CVE-2026-128064", 2, php1119}, {"CVE-2026-127960", 2, php1119}, {"CVE-2026-129481", 3, php1119},
+		{"CVE-2026-129501", 4, php1119}, {"CVE-2026-129474", 5, php1119}, {"CVE-2026-129182", 5, php1119},
+		{"CVE-2026-48841", 5, php1119}, {"CVE-2026-129438", 5, php1119}}
+	// Core, Date, MySQLnd, Opcache (and its JIT), PDO_Firebird, Session,
+	// SOAP, Standard (shell escaping), all from 8.2
+	phpOther1217CVEs = []phpCVE{{"CVE-2024-8928", 2, php1217}, {"CVE-2026-150739", 2, php1217}, {"CVE-2026-151070", 2, php1217},
+		{"CVE-2026-151083", 2, php1217}, {"CVE-2026-150690", 2, php1217}, {"CVE-2026-150691", 2, php1217},
+		{"CVE-2026-151112", 2, php1217}, {"CVE-2026-150728", 2, php1217}, {"CVE-2026-151055", 2, php1217},
+		{"CVE-2026-151056", 2, php1217}, {"CVE-2026-128988", 2, php1217}, {"CVE-2026-150185", 2, php1217}}
+	// the Apache module (mod_php, libapache2-mod-php)
+	phpApacheCVEs = []phpCVE{{"CVE-2026-151113", 2, php1217}, {"CVE-2026-150630", 2, php1217}}
 )
 
 // phpRelease is the upstream version in a binary's or a package's version
@@ -78,25 +109,35 @@ func phpRelease(version string) ([3]int, bool) {
 	return v, true
 }
 
-// phpAffected is the advisories of list a PHP version is in.
+// phpAffected is the advisories of list a PHP version is in: not fixed in
+// its branch, not a later branch, not one php.net no longer fixes.
 func phpAffected(v [3]int, list []phpCVE) []string {
-	if v[0] != 8 || v[1] < 2 || v[1] > 5 || v[2] >= phpFixed[v[1]] {
-		return nil // fixed, a later branch, or one php.net no longer fixes
-	}
 	var out []string
 	for _, c := range list {
-		if v[1] >= c.from {
+		if f, ok := c.fixed[v[1]]; ok && v[0] == 8 && v[1] >= c.from && v[2] < f {
 			out = append(out, c.id)
 		}
 	}
 	return out
 }
 
+// phpFixedIn is the release of v's branch that fixes all of the advisories
+// of lists v is in (0 for none).
+func phpFixedIn(v [3]int, lists ...[]phpCVE) int {
+	n := 0
+	for _, c := range slices.Concat(lists...) {
+		if len(phpAffected(v, []phpCVE{c})) > 0 {
+			n = max(n, c.fixed[v[1]])
+		}
+	}
+	return n
+}
+
 // phpEOL reports whether v is a branch php.net no longer fixes (before 8.2).
 func phpEOL(v [3]int) bool { return v[0] > 0 && (v[0] < 8 || v[0] == 8 && v[1] < 2) }
 
 // phpInstall is one PHP binary: its version (as it names itself), its SAPI
-// (fpm, cgi or cli), the package holding it ("" for none) and, under IIS,
+// (fpm, cgi, cli, or apache2handler for Apache's module), the package holding it ("" for none) and, under IIS,
 // that IIS is configured to run it.
 type phpInstall struct {
 	bin, version, sapi    string
@@ -120,6 +161,15 @@ var phpBinGlobs = []string{"/usr/bin/php*", "/usr/sbin/php-fpm*", "/usr/lib/cgi-
 
 // phpBinName is a PHP binary's name, not php-config's, phpize's or phpdbg's.
 var phpBinName = regexp.MustCompile(`^php(-cgi|-fpm)?(\d+(\.\d+)?)?$`)
+
+// phpModGlobs are where PHP's Apache module (libphp8.3.so, libphp.so) is:
+// Debian's and Ubuntu's, RHEL's and Remi's, the official Docker images' and
+// a build from source's Apache. phpModName is its name.
+var (
+	phpModGlobs = []string{"/usr/lib/apache2/modules/libphp*.so", "/usr/lib64/httpd/modules/libphp*.so",
+		"/usr/lib/httpd/modules/libphp*.so", "/usr/local/apache2/modules/libphp*.so"}
+	phpModName = regexp.MustCompile(`^libphp(\d+(\.\d+)?)?\.so$`)
+)
 
 // phpVersionString is the X-Powered-By header PHP's core keeps as one string.
 var phpVersionString = regexp.MustCompile(`X-Powered-By: PHP/(\d+\.\d+\.\d+[0-9A-Za-z.+~-]*)\x00`)
@@ -216,7 +266,7 @@ var (
 	}
 )
 
-// phpInstalls finds the PHP binaries; unread are the ones that could not be
+// phpInstalls finds the PHP binaries and Apache modules; unread are the ones that could not be
 // checked (IIS's configuration, a php-cgi.exe without a version).
 func phpInstalls(ctx context.Context) (ins []phpInstall, unread []string) {
 	if phpOnWindows() {
@@ -268,9 +318,10 @@ func phpInstalls(ctx context.Context) (ins []phpInstall, unread []string) {
 	src := hostSource()
 	seen := map[string]bool{}
 	var ids []string // of ins, to know a hard link of one ("" when the host cannot tell)
-	for _, g := range phpBinGlobs {
+	for _, g := range slices.Concat(phpBinGlobs, phpModGlobs) {
 		for _, m := range hostenv.Glob(src, g) {
-			if !phpBinName.MatchString(path.Base(m)) {
+			mod := phpModName.MatchString(path.Base(m))
+			if !mod && !phpBinName.MatchString(path.Base(m)) {
 				continue
 			}
 			p, err := hostenv.EvalSymlinks(src, m) // /usr/bin/php → /etc/alternatives/php → /usr/bin/php8.3
@@ -300,6 +351,8 @@ func phpInstalls(ctx context.Context) (ins []phpInstall, unread []string) {
 			}
 			in := phpInstall{bin: p, version: v, sapi: "cli"}
 			switch base := path.Base(p); {
+			case mod:
+				in.sapi = "apache2handler" // Apache's module
 			case strings.Contains(base, "fpm"):
 				in.sapi = "fpm"
 			case strings.Contains(base, "cgi") || strings.Contains(p, "/cgi-bin/"):
@@ -1024,13 +1077,13 @@ func phpList(ids []string) string {
 	return strings.Join(ids[:len(ids)-1], ", ") + " and " + ids[len(ids)-1]
 }
 
-// phpRisks is the risk of PHP's 2026-11-19 advisories on this server, if any.
+// phpRisks is the risk of PHP's advisories of 2026-11-19 and 2026-12-17 on this server, if any.
 func phpRisks(ctx context.Context) []Risk {
 	ins, unread := phpInstalls(ctx)
 	var out []Risk
 	if len(unread) > 0 {
 		out = append(out, Risk{uncheckedPrefix + "php:version", "info", "PHP could not be checked (" + strings.Join(unread, ", ") +
-			"), so whether CVE-2026-129538 (php-cgi) and the other PHP advisories of 2026-11-19 affect it is unknown"})
+			"), so whether CVE-2026-129538 (php-cgi) and the other PHP advisories of 2026-11-19 and 2026-12-17 affect it is unknown"})
 	}
 	if len(ins) == 0 {
 		return out
@@ -1066,14 +1119,16 @@ func phpRisks(ctx context.Context) []Risk {
 		}
 		if phpEOL(rel) {
 			if g.thirdParty() {
-				out = append(out, Risk{key + "eol", "info", name + " is a branch php.net no longer fixes; its fixes of 2026-11-19 " +
-					"(18 CVEs) went into 8.2.36, 8.3.37, 8.4.28, 8.5.13 and 8.6.0. Move to a branch that is still fixed, " +
+				out = append(out, Risk{key + "eol", "info", name + " is a branch php.net no longer fixes; its latest fixes, of 2026-12-17 " +
+					"(15 CVEs), went into 8.2.37, 8.3.38, 8.4.29, 8.5.14 and 8.6.1. Move to a branch that is still fixed, " +
 					"or ask whoever builds this one whether it carries the fixes" + iisNote})
 			}
 			continue
 		}
 		log := ""
-		if len(phpAffected(rel, slices.Concat(phpFPMCVEs, phpStatusCVE, phpCGICVE, phpOtherCVEs))) == 0 {
+		lists := [][]phpCVE{phpFPMCVEs, phpStatusCVE, phpCGICVE, phpOtherCVEs, phpOther1217CVEs, phpApacheCVEs}
+		fixedIn := phpFixedIn(rel, lists...)
+		if fixedIn == 0 {
 			continue
 		}
 		seenPkg := map[string]bool{}
@@ -1092,7 +1147,11 @@ func phpRisks(ctx context.Context) []Risk {
 			}
 			return out
 		}
-		upgrade := fmt.Sprintf("Upgrade to PHP %s.%d (or 8.6), or to your package source's fixed build", branch, phpFixed[rel[1]])
+		upgrade := fmt.Sprintf("Upgrade to PHP %s.%d", branch, fixedIn)
+		if fmt.Sprintf("%s.%d", branch, fixedIn) != phpNewest {
+			upgrade += " (or " + phpNewest + ")"
+		}
+		upgrade += ", or to your package source's fixed build"
 		note := ". If your distribution has published a fixed package, its advisory is what counts " +
 			"(an image without package changelogs keeps this warning after the fix)"
 		fpmOn := g.has("fpm") && g.runs("fpm", procs)
@@ -1125,9 +1184,13 @@ func phpRisks(ctx context.Context) []Risk {
 			statusPath, statusOut, statusUnread := st.path, st.out, st.unread
 			switch {
 			case statusOut && fpmOn:
+				verb := " affect it "
+				if len(c) == 1 {
+					verb = " affects it "
+				}
 				out = append(out, Risk{key + c[0], "warning", name + ": php-fpm's status page (pm.status_path " + statusPath +
-					") can be reached from outside, and " + c[0] + " affects it (XSS: the page does not escape the user " +
-					"and script it lists). " + upgrade + "; until then, keep the page to the host (allow 127.0.0.1; deny all; " +
+					") can be reached from outside, and " + phpList(c) + verb + "(XSS: the status page, or the sample page " +
+					"that shows it, does not escape what it lists). " + upgrade + "; until then, keep the page to the host (allow 127.0.0.1; deny all; " +
 					"or Require local) or remove pm.status_path" + note})
 			case statusOut || len(statusUnread) > 0:
 				unknown = append(unknown, c...)
@@ -1156,10 +1219,25 @@ func phpRisks(ctx context.Context) []Risk {
 			out = append(out, Risk{uncheckedPrefix + key + unknown[0], "info", name + " is in the range of " + phpList(unknown) +
 				", but whether php-fpm or php-cgi runs (or php-fpm's status page can be reached), which they need, is unknown: " + why})
 		}
-		if c := open(phpOtherCVEs); len(c) > 0 {
+		apache := phpApacheCVEs
+		if !g.has("apache2handler") {
+			apache = nil // the module's: as the package comparison counts them for libapache2-mod-php only
+		}
+		if c := open(slices.Concat(phpOtherCVEs, phpOther1217CVEs, apache)); len(c) > 0 {
+			var what []string
+			if len(open(phpOtherCVEs)) > 0 {
+				what = append(what, "use-after-frees in Date, Session and SOAP that can lead to remote code execution, "+
+					"a Phar signature downgrade, mixed-case HTTPS and FTPS URLs sent in plaintext")
+			}
+			if len(open(phpOther1217CVEs)) > 0 {
+				what = append(what, "SQL injection through mysqlnd's escaping with the gb18030 charset, command injection "+
+					"through shell escaping with legacy charsets, memory corruption in the JIT")
+			}
+			if len(open(apache)) > 0 {
+				what = append(what, "a use-after-free and memory corruption in the Apache module")
+			}
 			out = append(out, Risk{key + c[0], "warning", name + " is in the range of " + phpList(c) + " (the engine and the " +
-				"extensions every PHP has: use-after-frees in Date, Session and SOAP that can lead to remote code execution, " +
-				"a Phar signature downgrade, mixed-case HTTPS and FTPS URLs sent in plaintext, and more). " + upgrade + note + iisNote})
+				"extensions every PHP has: " + strings.Join(what, "; ") + ", and more). " + upgrade + note + iisNote})
 		}
 	}
 	if phpOnWindows() {

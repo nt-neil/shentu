@@ -14,7 +14,8 @@ import (
 	"github.com/nt-neil/shentu/hostenv"
 )
 
-// nginx.org's security advisories of 2026-11-18, fixed in 1.31.9 and 1.30.7:
+// nginx.org's security advisories of 2026-11-18, fixed in 1.31.9 and 1.30.7
+// (the checks say to move to the newest fixed release, below):
 // CVE-2026-123007 (memory corruption in HTTP/2 flow control) and
 // CVE-2026-123633 (a use-after-free in HTTP/2) reach a server that speaks
 // HTTP/2; CVE-2026-118899 (an infinite loop reading a request body over
@@ -27,22 +28,56 @@ import (
 // newer than the distribution's fix), a PPA's, or an nginx built from
 // source: this check covers those, by version and configuration, until the
 // advisories are in OSV everywhere.
+//
+// Since then: of 2026-11-23, fixed in 1.31.10 and 1.30.8, CVE-2026-132779
+// (excessive CPU in TLS 1.3 with ssl_early_data); of 2026-12-09, fixed in
+// 1.31.11 and 1.30.9, six more (a use-after-free discarding a request body,
+// a crash in TLS 1.3 keepalive connections, a buffer overflow with
+// underscores_in_headers, memory disclosure through $document_root, a
+// use-after-free in HTTP/3 with OCSP, a buffer overflow in the mp4 module).
+// They need features this check does not read: they are on the version line.
 
-// nginxCVE is one advisory: affected from first up to the fix.
+// nginxFix is the fixed release of the mainline (1.31) and the stable (1.30)
+// branch of one of nginx.org's releases of fixes.
+type nginxFix struct{ mainline, stable int }
+
+var (
+	ngx1118 = nginxFix{9, 7}
+	ngx1123 = nginxFix{10, 8}
+	ngx1209 = nginxFix{11, 9}
+	// nginxLatest is the newest release the tables know.
+	nginxLatest = ngx1209
+)
+
+// nginxUpgrade is what to move to.
+var nginxUpgrade = fmt.Sprintf("Upgrade to 1.31.%d (mainline) or 1.30.%d (stable)", nginxLatest.mainline, nginxLatest.stable)
+
+// nginxCVE is one advisory: affected from first up to its fix; what it needs.
 type nginxCVE struct {
 	id    string
 	first [3]int
+	fix   nginxFix
+	what  string
 }
 
 var (
-	nginxH2CVEs   = []nginxCVE{{"CVE-2026-123007", [3]int{1, 9, 5}}, {"CVE-2026-123633", [3]int{1, 19, 7}}}
-	nginxTLS13CVE = []nginxCVE{{"CVE-2026-118899", [3]int{1, 13, 0}}}
-	nginxMailCVE  = []nginxCVE{{"CVE-2026-113425", [3]int{0, 5, 33}}}
-	// resolver, HTTP/3, stream SNI with client certificates, stream
-	// ssl_preread, try_files with alias, PROXY protocol v2 (mainline only)
-	nginxOtherCVEs = []nginxCVE{{"CVE-2026-123634", [3]int{0, 6, 18}}, {"CVE-2026-121810", [3]int{1, 25, 0}},
-		{"CVE-2026-120967", [3]int{1, 25, 5}}, {"CVE-2026-123640", [3]int{1, 15, 2}}, {"CVE-2026-125283", [3]int{0, 9, 6}},
-		{"CVE-2026-120993", [3]int{1, 31, 4}}}
+	nginxH2CVEs   = []nginxCVE{{"CVE-2026-123007", [3]int{1, 9, 5}, ngx1118, "HTTP/2"}, {"CVE-2026-123633", [3]int{1, 19, 7}, ngx1118, "HTTP/2"}}
+	nginxTLS13CVE = []nginxCVE{{"CVE-2026-118899", [3]int{1, 13, 0}, ngx1118, "TLS 1.3"}}
+	nginxMailCVE  = []nginxCVE{{"CVE-2026-113425", [3]int{0, 5, 33}, ngx1118, "the mail proxy"}}
+	// PROXY protocol v2 is mainline only
+	nginxOtherCVEs = []nginxCVE{{"CVE-2026-123634", [3]int{0, 6, 18}, ngx1118, "the resolver"},
+		{"CVE-2026-121810", [3]int{1, 25, 0}, ngx1118, "HTTP/3"},
+		{"CVE-2026-120967", [3]int{1, 25, 5}, ngx1118, "stream with client certificates"},
+		{"CVE-2026-123640", [3]int{1, 15, 2}, ngx1118, "stream ssl_preread"},
+		{"CVE-2026-125283", [3]int{0, 9, 6}, ngx1118, "try_files with alias"},
+		{"CVE-2026-120993", [3]int{1, 31, 4}, ngx1118, "PROXY protocol v2"},
+		{"CVE-2026-132779", [3]int{1, 21, 4}, ngx1123, "ssl_early_data"},
+		{"CVE-2026-137663", [3]int{0, 8, 21}, ngx1209, "a request body discarded with a subrequest"},
+		{"CVE-2026-141128", [3]int{1, 13, 0}, ngx1209, "TLS 1.3 keepalive"},
+		{"CVE-2026-141132", [3]int{1, 23, 0}, ngx1209, "underscores_in_headers with FastCGI, SCGI or uwsgi"},
+		{"CVE-2026-141133", [3]int{0, 7, 44}, ngx1209, "$document_root"},
+		{"CVE-2026-141135", [3]int{1, 25, 0}, ngx1209, "HTTP/3 with OCSP"},
+		{"CVE-2026-141138", [3]int{1, 21, 4}, ngx1209, "the mp4 module"}}
 )
 
 // nginxTLS13Default is the first nginx whose default ssl_protocols holds TLSv1.3.
@@ -85,15 +120,17 @@ func atLeast(v, first [3]int) bool {
 	return true
 }
 
-// nginxAffected is the advisories of list a version of nginx is in.
+// nginxAffected is the advisories of list a version of nginx is in: from
+// first, and not its fix in 1.31 or 1.30 nor what comes after it.
 func nginxAffected(version string, list []nginxCVE) []string {
 	v, ok := nginxRelease(version)
-	if !ok || v[0] > 1 || v[0] == 1 && (v[1] > 31 || v[1] == 31 && v[2] >= 9 || v[1] == 30 && v[2] >= 7) {
-		return nil // 1.31.9 and 1.30.7 are fixed, and what comes after them
+	if !ok || v[0] > 1 || v[0] == 1 && v[1] > 31 {
+		return nil
 	}
 	var out []string
 	for _, c := range list {
-		if atLeast(v, c.first) {
+		fixed := v[0] == 1 && (v[1] == 31 && v[2] >= c.fix.mainline || v[1] == 30 && v[2] >= c.fix.stable)
+		if atLeast(v, c.first) && !fixed {
 			out = append(out, c.id)
 		}
 	}
@@ -241,7 +278,7 @@ func mentionsCVE(text, id string) bool {
 // nginxFeatures reads what of nginx's configuration at conf the advisories need.
 var nginxFeatures = func(conf string) hostenv.NginxFeatures { return hostenv.NginxFeaturesAt(hostSource(), conf) }
 
-// nginxRisks is the risk of nginx's 2026-11-18 advisories on this server, if any.
+// nginxRisks is the risk of nginx's advisories since 2026-11-18 on this server, if any.
 func nginxRisks(ctx context.Context) []Risk {
 	in := nginxVersion(ctx)
 	v, conf := in.version, in.conf
@@ -255,7 +292,7 @@ func nginxRisks(ctx context.Context) []Risk {
 		// a package removed without its configuration is no nginx
 		return []Risk{{uncheckedPrefix + "nginx:version", "info", conf + " is there, but the version of nginx could not be found " +
 			"(no package, no binary in " + strings.Join(nginxBinaries, ", ") + "), so whether CVE-2026-123007, CVE-2026-118899 " +
-			"and the other nginx advisories of 2026-11-18 affect it is unknown"}}
+			"and the other nginx advisories since 2026-11-18 affect it is unknown"}}
 	}
 	log := ""
 	if in.pkg != "" && len(nginxAffected(v, slices.Concat(nginxH2CVEs, nginxTLS13CVE, nginxMailCVE, nginxOtherCVEs))) > 0 {
@@ -280,14 +317,14 @@ func nginxRisks(ctx context.Context) []Risk {
 		why  string
 	}{
 		{open(nginxH2CVEs), f.HTTP2, " serves HTTP/2, which %s (HTTP/2 memory corruption: " +
-			"a client can crash the worker processes; a public proof of concept exists). Upgrade to 1.31.9 (mainline) or 1.30.7 (stable), " +
+			"a client can crash the worker processes; a public proof of concept exists). " + nginxUpgrade + ", " +
 			"or to your distribution's fixed package; until then, turning HTTP/2 off (remove http2 from listen, or http2 off;) avoids it, " +
 			"and clients fall back to HTTP/1.1"},
 		{open(nginxTLS13CVE), tls13, " serves TLS 1.3, which %s (an infinite loop while reading a request body over TLS 1.3: " +
-			"a client can tie up the worker processes). Turning HTTP/2 off does not avoid it; an nginx built with OpenSSL older than 1.1.1 has no TLS 1.3 and is not affected. Upgrade to 1.31.9 (mainline) or 1.30.7 (stable), " +
+			"a client can tie up the worker processes). Turning HTTP/2 off does not avoid it; an nginx built with OpenSSL older than 1.1.1 has no TLS 1.3 and is not affected. " + nginxUpgrade + ", " +
 			"or to your distribution's fixed package"},
 		{open(nginxMailCVE), f.Mail, " runs the mail proxy (a mail block with a server), which %s (a use-after-free in the mail proxy module). " +
-			"Upgrade to 1.31.9 (mainline) or 1.30.7 (stable), or to your distribution's fixed package; a mail block not needed can be removed"},
+			nginxUpgrade + ", or to your distribution's fixed package; a mail block not needed can be removed"},
 	} {
 		switch {
 		case len(g.cves) == 0:
@@ -308,9 +345,14 @@ func nginxRisks(ctx context.Context) []Risk {
 			strings.Join(unknown, ", ") + ", but whether it serves HTTP/2, TLS 1.3 or the mail proxy, which they need, is unknown: " + why})
 	}
 	if other := open(nginxOtherCVEs); len(other) > 0 {
+		var what []string
+		for _, c := range nginxOtherCVEs {
+			if slices.Contains(other, c.id) && !slices.Contains(what, c.what) {
+				what = append(what, c.what)
+			}
+		}
 		out = append(out, Risk{"nginx:" + other[0], "info", "nginx " + v + " is in the range of " + strings.Join(other, ", ") +
-			" (medium and minor: the resolver, HTTP/3, stream with client certificates or ssl_preread, try_files with alias, " +
-			"PROXY protocol v2), which this check does not look for in the configuration. Upgrade to 1.31.9 (mainline) or 1.30.7 (stable), " +
+			" (" + strings.Join(what, ", ") + "), which this check does not look for in the configuration. " + nginxUpgrade + ", " +
 			"or to your distribution's fixed package"})
 	}
 	return out
