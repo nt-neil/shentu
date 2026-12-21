@@ -33,7 +33,9 @@ type NginxFeatures struct {
 
 	// Subrequests: an http block makes subrequests through one of nginx's
 	// own modules (ssi on, add_before_body or add_after_body, auth_request,
-	// mirror, slice), anywhere in it; njs's and Perl's are not seen.
+	// mirror, slice) or its core (proxy_cache_background_update on and the
+	// FastCGI, uwsgi and SCGI ones), anywhere in it; other modules' (njs,
+	// Perl, OpenResty's Lua) are not seen.
 	// QUICOCSP: a server listens for QUIC (HTTP/3) and checks certificates
 	// through OCSP in the handshake (ssl_stapling on, or ssl_ocsp on or leaf
 	// with ssl_verify_client), its own or the http block's.
@@ -141,15 +143,18 @@ func ngxTLS13(http []*ngxDir) (on, def bool) {
 
 // ngxSubrequest reports whether d turns on subrequests of one of nginx's
 // own http modules: ssi on, add_before_body or add_after_body (a URI),
-// auth_request or mirror (a URI, not off), slice (a size, not 0). nginx
-// reads on and off in any case.
+// auth_request or mirror (a URI, not off), slice (a size, not 0), or a
+// cache's background update (proxy_cache_background_update on, and the
+// FastCGI, uwsgi and SCGI ones: the cache updates through a subrequest;
+// gRPC has no cache). nginx reads on and off in any case.
 func ngxSubrequest(d *ngxDir) bool {
 	if len(d.args) == 0 {
 		return false
 	}
 	a := d.args[0]
 	switch d.name {
-	case "ssi":
+	case "ssi", "proxy_cache_background_update", "fastcgi_cache_background_update",
+		"uwsgi_cache_background_update", "scgi_cache_background_update":
 		return strings.EqualFold(a, "on")
 	case "add_before_body", "add_after_body":
 		return a != ""

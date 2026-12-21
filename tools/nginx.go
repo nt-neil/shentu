@@ -334,10 +334,12 @@ func nginxRisks(ctx context.Context) []Risk {
 			"or to your distribution's fixed package", "TLS 1.3", ""},
 		{open(nginxMailCVE), f.Mail, " runs the mail proxy (a mail block with a server), which %s (a use-after-free in the mail proxy module). " +
 			nginxUpgrade + ", or to your distribution's fixed package; a mail block not needed can be removed", "the mail proxy", ""},
-		{open(nginxSubreqCVE), f.Subrequests, " makes subrequests (ssi, add_before_body or add_after_body, auth_request, mirror or slice), which %s " +
+		{open(nginxSubreqCVE), f.Subrequests, " makes subrequests (ssi, add_before_body or add_after_body, auth_request, mirror, slice, or a cache's background update), which %s " +
 			"(a use-after-free when a subrequest is made while nginx discards the request body, which a client can cause by sending one: " +
 			"the worker processes can crash). " + nginxUpgrade + ", or to your distribution's fixed package",
-			"subrequests", "no ssi, add_before_body, add_after_body, auth_request, mirror or slice (subrequests made by njs or Perl are not looked for)"},
+			"subrequests", "none of the subrequest directives this check knows is used: ssi, add_before_body, add_after_body, auth_request, mirror, slice, " +
+				"proxy_cache_background_update and the FastCGI, uwsgi and SCGI ones; subrequests made by other modules, such as njs, Perl " +
+				"or OpenResty's Lua (ngx.location.capture), are not checked"},
 		{open(nginxQUICOCSPCVE), f.QUICOCSP, " serves HTTP/3 with OCSP (a server with listen ... quic and ssl_stapling, or ssl_ocsp with client certificates), " +
 			"which %s (a use-after-free in the QUIC handshake when the worker runs short of free connections: the worker processes can crash). " +
 			nginxUpgrade + ", or to your distribution's fixed package; until then, turning ssl_stapling and ssl_ocsp off on the QUIC servers avoids it",

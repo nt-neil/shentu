@@ -34,6 +34,14 @@ func TestNginxUAFByConfiguration(t *testing.T) {
 		{"mirror off", "1.30.8", "", http, site("mirror off;"), nil, []string{sub, quic}},
 		{"slice", "1.30.8", "", http, site("slice 1m;"), []string{sub}, []string{quic}},
 		{"slice 0", "1.30.8", "", http, site("slice 0;"), nil, []string{sub, quic}},
+		// a cache's background update is a subrequest of nginx's core (N-518-1)
+		{"proxy_cache_background_update on", "1.30.8", "", http, site("proxy_cache_background_update on;"), []string{sub}, []string{quic}},
+		{"proxy_cache_background_update off", "1.30.8", "", http, site("proxy_cache_background_update off;"), nil, []string{sub, quic}},
+		{"fastcgi_cache_background_update ON", "1.30.8", "", http, site("fastcgi_cache_background_update ON;"), []string{sub}, []string{quic}},
+		{"uwsgi_cache_background_update", "1.30.8", "", http, site("uwsgi_cache_background_update on;"), []string{sub}, []string{quic}},
+		{"scgi_cache_background_update", "1.30.8", "", http, site("scgi_cache_background_update on;"), []string{sub}, []string{quic}},
+		{"background update from http", "1.30.8", "", "http {\n  proxy_cache_background_update on;\n  include /etc/nginx/conf.d/*.conf;\n}\n",
+			"server {\n  listen 80;\n}\n", []string{sub}, []string{quic}},
 		{"quic stapling", "1.30.8", "", http, strings.Replace(quicSite, "%s", "  ssl_stapling on;\n", 1), []string{quic}, []string{sub}},
 		{"quic stapling from http", "1.31.10", "", httpStapling, strings.Replace(quicSite, "%s", "", 1), []string{quic}, []string{sub}},
 		{"quic stapling off in server", "1.31.10", "", httpStapling, strings.Replace(quicSite, "%s", "  ssl_stapling off;\n", 1), nil, []string{sub, quic}},
@@ -75,6 +83,12 @@ func TestNginxUAFByConfiguration(t *testing.T) {
 				t.Errorf("warning %v unused %v, want %v %v (all: %v)", warn, unused, c.warn, c.unused, keys(r))
 			}
 			for _, x := range r {
+				if strings.Contains(x.Summary, "but the configuration does not use what they need") && strings.Contains(x.Summary, sub) &&
+					(!strings.Contains(x.Summary, "none of the subrequest directives this check knows is used") ||
+						!strings.Contains(x.Summary, "proxy_cache_background_update") ||
+						!strings.Contains(x.Summary, "OpenResty's Lua (ngx.location.capture), are not checked")) {
+					t.Errorf("subrequest info: %s", x.Summary)
+				}
 				switch x.Key {
 				case "nginx:" + sub:
 					if x.Severity == "warning" && (!strings.Contains(x.Summary, "makes subrequests") || !strings.Contains(x.Summary, "1.30.9")) {

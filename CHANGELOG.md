@@ -10,8 +10,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
-  auth_request, mirror or slice) or serves HTTP/3 with OCSP (listen ... quic with ssl_stapling, or
-  ssl_ocsp with client certificates), and an info line as before otherwise.
+  auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)
+  or serves HTTP/3 with OCSP (listen ... quic with ssl_stapling, or ssl_ocsp with client
+  certificates), and an info line as before otherwise.
 - PHP 8.2: php.net's security support for 8.2 ends on 2026-12-31. From 2027-01-01 a PHP 8.2 not
   installed from the distribution is reported as a branch php.net no longer fixes, as 8.1 and older
   are. One older than 8.2.37 keeps its CVE warning, which now advises moving to a branch that is
