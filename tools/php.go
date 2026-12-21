@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nt-neil/shentu/hostenv"
 )
@@ -133,8 +134,30 @@ func phpFixedIn(v [3]int, lists ...[]phpCVE) int {
 	return n
 }
 
-// phpEOL reports whether v is a branch php.net no longer fixes (before 8.2).
-func phpEOL(v [3]int) bool { return v[0] > 0 && (v[0] < 8 || v[0] == 8 && v[1] < 2) }
+// phpBranchEnds is the last day php.net fixes each 8.x branch still fixed
+// on 2026-12-17 that has an end the tables reach
+// (https://www.php.net/supported-versions.php): 8.2's security support ends
+// on 2026-12-31. Every branch before 8.2 has ended.
+var phpBranchEnds = map[int]string{2: "2026-12-31"}
+
+// phpEOL reports whether v is a branch php.net no longer fixes: before 8.2,
+// or a branch whose last day (phpBranchEnds) is past. The day is read in UTC
+// on eolNow, as endOfSupportFor reads a release's: from 00:00:00 UTC the
+// next day on it is past.
+func phpEOL(v [3]int) bool {
+	if v[0] <= 0 {
+		return false
+	}
+	if v[0] < 8 || v[0] == 8 && v[1] < 2 {
+		return true
+	}
+	end, ok := phpBranchEnds[v[1]]
+	if v[0] != 8 || !ok {
+		return false
+	}
+	last, err := time.Parse(time.DateOnly, end)
+	return err == nil && !eolNow().UTC().Before(last.AddDate(0, 0, 1))
+}
 
 // phpInstall is one PHP binary: its version (as it names itself), its SAPI
 // (fpm, cgi, cli, or apache2handler for Apache's module), the package holding it ("" for none) and, under IIS,
@@ -1123,7 +1146,8 @@ func phpRisks(ctx context.Context) []Risk {
 					"(15 CVEs), went into 8.2.37, 8.3.38, 8.4.29, 8.5.14 and 8.6.1. Move to a branch that is still fixed, " +
 					"or ask whoever builds this one whether it carries the fixes" + iisNote})
 			}
-			continue
+			// A branch that ended after the tables' batches (8.2) still has
+			// the CVEs its last release fixed: they are counted below.
 		}
 		log := ""
 		lists := [][]phpCVE{phpFPMCVEs, phpStatusCVE, phpCGICVE, phpOtherCVEs, phpOther1217CVEs, phpApacheCVEs}
@@ -1150,6 +1174,10 @@ func phpRisks(ctx context.Context) []Risk {
 		upgrade := fmt.Sprintf("Upgrade to PHP %s.%d", branch, fixedIn)
 		if fmt.Sprintf("%s.%d", branch, fixedIn) != phpNewest {
 			upgrade += " (or " + phpNewest + ")"
+		}
+		if phpEOL(rel) {
+			upgrade = fmt.Sprintf("Upgrade to a branch php.net still fixes, such as PHP %s (%s.%d, this branch's last release, "+
+				"fixes these but no later ones)", phpNewest, branch, fixedIn)
 		}
 		upgrade += ", or to your package source's fixed build"
 		note := ". If your distribution has published a fixed package, its advisory is what counts " +
