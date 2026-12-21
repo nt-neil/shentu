@@ -82,7 +82,9 @@ func upstreamCompare(ctx context.Context, set hostenv.PackageSet) (hits []upstre
 			case !ok:
 				why[it.Name] = "the PHP version could not be read"
 				continue
-			case phpEOL(v):
+			case phpEOL(v) && phpFixedIn(v, phpFPMCVEs, phpStatusCVE, phpCGICVE, phpOtherCVEs, phpOther1217CVEs, phpApacheCVEs) == 0:
+				// An ended branch behind its last release (8.2 before 8.2.37) is
+				// still compared: the CVEs that release fixed are open on it.
 				why[it.Name] = fmt.Sprintf("PHP %d.%d is a branch php.net no longer fixes", v[0], v[1])
 				continue
 			case phpNewer(v):

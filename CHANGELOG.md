@@ -8,6 +8,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- PHP 8.2: php.net's security support for 8.2 ends on 2026-12-31. From 2027-01-01 a PHP 8.2 not
+  installed from the distribution is reported as a branch php.net no longer fixes, as 8.1 and older
+  are. One older than 8.2.37 keeps its CVE warning, which now advises moving to a branch that is
+  still fixed instead of to 8.2.37. The distribution's 8.2 is still judged by its advisories.
 - PHP and nginx versions: PHP's fixes of 2026-12-17 (15 CVEs, in 8.2.37, 8.3.38, 8.4.29, 8.5.14 and
   8.6.1) and nginx's of 2026-11-23 (CVE-2026-132779, in 1.31.10 and 1.30.8) and 2026-12-09 (6 CVEs,
   in 1.31.11 and 1.30.9) are now checked. PHP's Apache module (libphp) is now found too: the two
