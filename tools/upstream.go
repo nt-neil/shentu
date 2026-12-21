@@ -119,7 +119,7 @@ func upstreamCompare(ctx context.Context, set hostenv.PackageSet) (hits []upstre
 				continue
 			}
 			var fix nginxFix // the release that fixes all of them
-			for _, c := range slices.Concat(nginxH2CVEs, nginxTLS13CVE, nginxMailCVE, nginxOtherCVEs) {
+			for _, c := range slices.Concat(nginxH2CVEs, nginxTLS13CVE, nginxMailCVE, nginxSubreqCVE, nginxQUICOCSPCVE, nginxOtherCVEs) {
 				if len(nginxAffected(it.Version, []nginxCVE{c})) > 0 {
 					ids = append(ids, c.id)
 					fix = nginxFix{max(fix.mainline, c.fix.mainline), max(fix.stable, c.fix.stable)}
