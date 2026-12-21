@@ -8,6 +8,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- PHP's Apache module is now also found on Alpine (`/usr/lib/apache2/mod_php83.so` from php83-apache2)
+  and on Windows (the `php8apache2_4.dll` that Apache's `LoadModule php_module` names), so the two CVEs
+  in the module are reported there too.
 - PHP and nginx versions: PHP's fixes of 2026-12-17 (15 CVEs, in 8.2.37, 8.3.38, 8.4.29, 8.5.14 and
   8.6.1) and nginx's of 2026-11-23 (CVE-2026-132779, in 1.31.10 and 1.30.8) and 2026-12-09 (6 CVEs,
   in 1.31.11 and 1.30.9) are now checked. PHP's Apache module (libphp) is now found too: the two

@@ -52,12 +52,12 @@ func TestPHPReview200ConfReadCaps(t *testing.T) {
 		`C:\php\php-cgi.exe`:              "MZ\x00stub\x00",
 		`C:\Apache24\conf\extra\big.conf`: "",
 	})
-	exes, un, _ := phpApacheCGI(`C:\Apache24\conf\httpd.conf`)
+	exes, un, _, _ := phpApacheCGI(`C:\Apache24\conf\httpd.conf`)
 	if len(exes) != 0 || len(un) != 1 || !strings.Contains(un[0], `b.conf (not read: past the include limit)`) {
 		t.Errorf("b.conf past the total: %q %q", exes, un)
 	}
 	phpApacheMax = max
-	if exes, un, _ := phpApacheCGI(`C:\Apache24\conf\httpd.conf`); len(exes) != 1 || len(un) != 0 {
+	if exes, un, _, _ := phpApacheCGI(`C:\Apache24\conf\httpd.conf`); len(exes) != 1 || len(un) != 0 {
 		t.Errorf("under the total: %q %q", exes, un)
 	}
 
@@ -74,7 +74,7 @@ func TestPHPReview200ConfReadCaps(t *testing.T) {
 		`C:\Apache24\conf\extra\c.conf`: pad[:300<<10] + "\nScriptAlias /php/ \"C:/php/\"\n",
 		`C:\php\php-cgi.exe`:            "MZ\x00stub\x00",
 	})
-	exes, un, _ = phpApacheCGI(`C:\Apache24\conf\httpd.conf`)
+	exes, un, _, _ = phpApacheCGI(`C:\Apache24\conf\httpd.conf`)
 	if len(exes) != 0 || len(un) != 3 || !strings.Contains(un[2], `c.conf (not read: past the include limit)`) {
 		t.Errorf("rejected reads not counted: %q %q", exes, un)
 	}
@@ -113,7 +113,7 @@ func TestPHPReview200LimitOneLine(t *testing.T) {
 		conf += "Include \"" + strings.ReplaceAll(f, `\`, "/") + "\"\n"
 	}
 	h.file(`C:\Apache24\conf\httpd.conf`, conf)
-	_, un, _ := phpApacheCGI(`C:\Apache24\conf\httpd.conf`)
+	_, un, _, _ := phpApacheCGI(`C:\Apache24\conf\httpd.conf`)
 	if len(un) != 2 || !strings.Contains(un[1], "44 more Apache configuration files") {
 		t.Errorf("past the limit: %d lines, last %q", len(un), un[len(un)-1])
 	}

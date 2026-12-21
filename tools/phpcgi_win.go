@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/nt-neil/shentu/detect"
@@ -232,8 +233,10 @@ var phpApacheMax = int64(32 << 20)
 // alias, or AddHandler cgi-script .exe in the Directory of that folder.
 // unread are the files that are there and could not be read; cgiMod is
 // whether a LoadModule of cgi_module or cgid_module was read (without it
-// Apache does not run CGI programs).
-func phpApacheCGI(conf string) (exes, unread []string, cgiMod bool) {
+// Apache does not run CGI programs). mods are PHP's Apache modules it loads
+// (LoadModule php_module "C:/php/php8apache2_4.dll"; php7_module and
+// php7apache2_4.dll before PHP 8).
+func phpApacheCGI(conf string) (exes, unread []string, cgiMod bool, mods []string) {
 	root := winDir(winDir(conf))
 	defines := map[string]string{}
 	aliases := map[string]string{} // URL prefix (lower case) -> folder
@@ -310,6 +313,10 @@ func phpApacheCGI(conf string) (exes, unread []string, cgiMod bool) {
 				defines[f[1]] = f[2]
 			case name == "loadmodule" && len(f) >= 2 && (f[1] == "cgi_module" || f[1] == "cgid_module"):
 				cgiMod = true
+			case name == "loadmodule" && len(f) >= 3 && phpWinModule.MatchString(f[1]) && phpWinModuleDLL.MatchString(winBase(f[2])):
+				if p := winPath(f[2], root); !slices.ContainsFunc(mods, func(m string) bool { return strings.EqualFold(m, p) }) && exists(p) {
+					mods = append(mods, p)
+				}
 			case name == "serverroot" && len(f) >= 2:
 				root = winPath(f[1], root)
 			case (name == "include" || name == "includeoptional") && len(f) >= 2:
@@ -364,8 +371,15 @@ func phpApacheCGI(conf string) (exes, unread []string, cgiMod bool) {
 	if pastLimit > 1 {
 		unread = append(unread, fmt.Sprintf("%d more Apache configuration files (not read: past the include limit)", pastLimit-1))
 	}
-	return exes, unread, cgiMod
+	return exes, unread, cgiMod, mods
 }
+
+// phpWinModule is the name PHP's Apache module is loaded by, phpWinModuleDLL
+// its file in the PHP folder (php8apache2_4.dll for Apache 2.4).
+var (
+	phpWinModule    = regexp.MustCompile(`^php\d*_module$`)
+	phpWinModuleDLL = regexp.MustCompile(`(?i)^php\d*apache2_4\.dll$`)
+)
 
 // apacheFields splits an Apache directive into its words, quotes kept
 // together and taken off.
