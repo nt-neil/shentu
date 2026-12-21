@@ -8,6 +8,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
+  configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
+  auth_request, mirror or slice) or serves HTTP/3 with OCSP (listen ... quic with ssl_stapling, or
+  ssl_ocsp with client certificates), and an info line as before otherwise.
 - PHP and nginx versions: PHP's fixes of 2026-12-17 (15 CVEs, in 8.2.37, 8.3.38, 8.4.29, 8.5.14 and
   8.6.1) and nginx's of 2026-11-23 (CVE-2026-132779, in 1.31.10 and 1.30.8) and 2026-12-09 (6 CVEs,
   in 1.31.11 and 1.30.9) are now checked. PHP's Apache module (libphp) is now found too: the two

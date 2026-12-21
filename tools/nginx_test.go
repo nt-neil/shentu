@@ -221,9 +221,11 @@ func TestNginxH2RiskInstall(t *testing.T) {
 }
 
 // withoutOther leaves out the line on the advisories checked by version
-// only (TestNginxOtherAdvisories).
+// only (TestNginxOtherAdvisories) and the one on those whose configuration
+// is not in use (TestNginxUAFByConfiguration).
 func withoutOther(r []Risk) []Risk {
 	return slices.DeleteFunc(r, func(x Risk) bool {
-		return strings.Contains(x.Summary, "which this check does not look for in the configuration")
+		return strings.Contains(x.Summary, "which this check does not look for in the configuration") ||
+			strings.Contains(x.Summary, "but the configuration does not use what they need")
 	})
 }
