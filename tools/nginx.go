@@ -64,6 +64,13 @@ var (
 	nginxH2CVEs   = []nginxCVE{{"CVE-2026-123007", [3]int{1, 9, 5}, ngx1118, "HTTP/2"}, {"CVE-2026-123633", [3]int{1, 19, 7}, ngx1118, "HTTP/2"}}
 	nginxTLS13CVE = []nginxCVE{{"CVE-2026-118899", [3]int{1, 13, 0}, ngx1118, "TLS 1.3"}}
 	nginxMailCVE  = []nginxCVE{{"CVE-2026-113425", [3]int{0, 5, 33}, ngx1118, "the mail proxy"}}
+	// a use-after-free when a subrequest is made while the request body is
+	// discarded (nginx's commit "Avoid discarding body in subrequests")
+	nginxSubreqCVE = []nginxCVE{{"CVE-2026-137663", [3]int{0, 8, 21}, ngx1209, "subrequests"}}
+	// a use-after-free when OCSP during a QUIC handshake opens a connection and
+	// the worker is short of free ones ("QUIC: disabled connection reuse while
+	// in SSL handshake")
+	nginxQUICOCSPCVE = []nginxCVE{{"CVE-2026-141135", [3]int{1, 25, 0}, ngx1209, "HTTP/3 with OCSP"}}
 	// PROXY protocol v2 is mainline only
 	nginxOtherCVEs = []nginxCVE{{"CVE-2026-123634", [3]int{0, 6, 18}, ngx1118, "the resolver"},
 		{"CVE-2026-121810", [3]int{1, 25, 0}, ngx1118, "HTTP/3"},
@@ -72,11 +79,9 @@ var (
 		{"CVE-2026-125283", [3]int{0, 9, 6}, ngx1118, "try_files with alias"},
 		{"CVE-2026-120993", [3]int{1, 31, 4}, ngx1118, "PROXY protocol v2"},
 		{"CVE-2026-132779", [3]int{1, 21, 4}, ngx1123, "ssl_early_data"},
-		{"CVE-2026-137663", [3]int{0, 8, 21}, ngx1209, "a request body discarded with a subrequest"},
 		{"CVE-2026-141128", [3]int{1, 13, 0}, ngx1209, "TLS 1.3 keepalive"},
 		{"CVE-2026-141132", [3]int{1, 23, 0}, ngx1209, "underscores_in_headers with FastCGI, SCGI or uwsgi"},
 		{"CVE-2026-141133", [3]int{0, 7, 44}, ngx1209, "$document_root"},
-		{"CVE-2026-141135", [3]int{1, 25, 0}, ngx1209, "HTTP/3 with OCSP"},
 		{"CVE-2026-141138", [3]int{1, 21, 4}, ngx1209, "the mp4 module"}}
 )
 
@@ -295,7 +300,7 @@ func nginxRisks(ctx context.Context) []Risk {
 			"and the other nginx advisories since 2026-11-18 affect it is unknown"}}
 	}
 	log := ""
-	if in.pkg != "" && len(nginxAffected(v, slices.Concat(nginxH2CVEs, nginxTLS13CVE, nginxMailCVE, nginxOtherCVEs))) > 0 {
+	if in.pkg != "" && len(nginxAffected(v, slices.Concat(nginxH2CVEs, nginxTLS13CVE, nginxMailCVE, nginxSubreqCVE, nginxQUICOCSPCVE, nginxOtherCVEs))) > 0 {
 		log = nginxChangelog(ctx, in.pkg, in.dist)
 	}
 	open := func(list []nginxCVE) []string {
@@ -310,21 +315,35 @@ func nginxRisks(ctx context.Context) []Risk {
 	rel, _ := nginxRelease(v)
 	tls13 := f.TLS13 || f.TLSDefault && atLeast(rel, nginxTLS13Default)
 	var out []Risk
-	var unknown []string // in range, but the configuration that decides could not all be read
+	var unknown []string     // in range, but the configuration that decides could not all be read
+	var needs []string       // what the unknown ones need
+	var unused, off []string // in range, the configuration read does not use what they need: info
 	for _, g := range []struct {
 		cves []string
 		on   bool
 		why  string
+		need string
+		off  string // "" drops the CVEs when the configuration read does not use it
 	}{
 		{open(nginxH2CVEs), f.HTTP2, " serves HTTP/2, which %s (HTTP/2 memory corruption: " +
 			"a client can crash the worker processes; a public proof of concept exists). " + nginxUpgrade + ", " +
 			"or to your distribution's fixed package; until then, turning HTTP/2 off (remove http2 from listen, or http2 off;) avoids it, " +
-			"and clients fall back to HTTP/1.1"},
+			"and clients fall back to HTTP/1.1", "HTTP/2", ""},
 		{open(nginxTLS13CVE), tls13, " serves TLS 1.3, which %s (an infinite loop while reading a request body over TLS 1.3: " +
 			"a client can tie up the worker processes). Turning HTTP/2 off does not avoid it; an nginx built with OpenSSL older than 1.1.1 has no TLS 1.3 and is not affected. " + nginxUpgrade + ", " +
-			"or to your distribution's fixed package"},
+			"or to your distribution's fixed package", "TLS 1.3", ""},
 		{open(nginxMailCVE), f.Mail, " runs the mail proxy (a mail block with a server), which %s (a use-after-free in the mail proxy module). " +
-			nginxUpgrade + ", or to your distribution's fixed package; a mail block not needed can be removed"},
+			nginxUpgrade + ", or to your distribution's fixed package; a mail block not needed can be removed", "the mail proxy", ""},
+		{open(nginxSubreqCVE), f.Subrequests, " makes subrequests (ssi, add_before_body or add_after_body, auth_request, mirror, slice, or a cache's background update), which %s " +
+			"(a use-after-free when a subrequest is made while nginx discards the request body, which a client can cause by sending one: " +
+			"the worker processes can crash). " + nginxUpgrade + ", or to your distribution's fixed package",
+			"subrequests", "none of the subrequest directives this check knows is used: ssi, add_before_body, add_after_body, auth_request, mirror, slice, " +
+				"proxy_cache_background_update and the FastCGI, uwsgi and SCGI ones; subrequests made by other modules, such as njs, Perl " +
+				"or OpenResty's Lua (ngx.location.capture), are not checked"},
+		{open(nginxQUICOCSPCVE), f.QUICOCSP, " serves HTTP/3 with OCSP (a server with listen ... quic and ssl_stapling, or ssl_ocsp with client certificates), " +
+			"which %s (a use-after-free in the QUIC handshake when the worker runs short of free connections: the worker processes can crash). " +
+			nginxUpgrade + ", or to your distribution's fixed package; until then, turning ssl_stapling and ssl_ocsp off on the QUIC servers avoids it",
+			"HTTP/3 with OCSP", "no server listening for QUIC with ssl_stapling or ssl_ocsp"},
 	} {
 		switch {
 		case len(g.cves) == 0:
@@ -333,7 +352,9 @@ func nginxRisks(ctx context.Context) []Risk {
 				". If your distribution has published a fixed package, its advisory is what counts " +
 				"(an image without package changelogs, such as Ubuntu's minimized ones, keeps this warning after the fix)"})
 		case !f.Found || len(f.Unread) > 0:
-			unknown = append(unknown, g.cves...)
+			unknown, needs = append(unknown, g.cves...), append(needs, g.need)
+		case g.off != "":
+			unused, off = append(unused, g.cves...), append(off, g.off)
 		}
 	}
 	if len(unknown) > 0 {
@@ -342,7 +363,12 @@ func nginxRisks(ctx context.Context) []Risk {
 			why = strings.Join(f.Unread, ", ") + " could not be read"
 		}
 		out = append(out, Risk{uncheckedPrefix + "nginx:" + unknown[0], "info", "nginx " + v + " is in the range of " +
-			strings.Join(unknown, ", ") + ", but whether it serves HTTP/2, TLS 1.3 or the mail proxy, which they need, is unknown: " + why})
+			strings.Join(unknown, ", ") + ", but whether it uses " + orList(needs) + ", which they need, is unknown: " + why})
+	}
+	if len(unused) > 0 {
+		out = append(out, Risk{"nginx:" + unused[0], "info", "nginx " + v + " is in the range of " + strings.Join(unused, ", ") +
+			", but the configuration does not use what they need (" + strings.Join(off, "; ") + "). " + nginxUpgrade + ", " +
+			"or to your distribution's fixed package"})
 	}
 	if other := open(nginxOtherCVEs); len(other) > 0 {
 		var what []string
@@ -356,6 +382,14 @@ func nginxRisks(ctx context.Context) []Risk {
 			"or to your distribution's fixed package"})
 	}
 	return out
+}
+
+// orList is "X", "X or Y" or "X, Y or Z".
+func orList(s []string) string {
+	if len(s) < 2 {
+		return strings.Join(s, "")
+	}
+	return strings.Join(s[:len(s)-1], ", ") + " or " + s[len(s)-1]
 }
 
 // affects is "X affects" or "X and Y affect".

@@ -8,6 +8,11 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
+  configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
+  auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)
+  or serves HTTP/3 with OCSP (listen ... quic with ssl_stapling, or ssl_ocsp with client
+  certificates), and an info line as before otherwise.
 - PHP's Apache module is now also found on Alpine (`/usr/lib/apache2/mod_php83.so` from php83-apache2)
   and on Windows (the `php8apache2_4.dll` that Apache's `LoadModule php_module` names), so the two CVEs
   in the module are reported there too.

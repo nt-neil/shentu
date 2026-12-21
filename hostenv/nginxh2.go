@@ -30,6 +30,16 @@ type NginxFeatures struct {
 	TLS13, TLSDefault bool
 	Mail              bool     // a mail block with a server: the mail proxy listens
 	Unread            []string // files not read: any of them may turn one of these on
+
+	// Subrequests: an http block makes subrequests through one of nginx's
+	// own modules (ssi on, add_before_body or add_after_body, auth_request,
+	// mirror, slice) or its core (proxy_cache_background_update on and the
+	// FastCGI, uwsgi and SCGI ones), anywhere in it; other modules' (njs,
+	// Perl, OpenResty's Lua) are not seen.
+	// QUICOCSP: a server listens for QUIC (HTTP/3) and checks certificates
+	// through OCSP in the handshake (ssl_stapling on, or ssl_ocsp on or leaf
+	// with ssl_verify_client), its own or the http block's.
+	Subrequests, QUICOCSP bool
 }
 
 // NginxConf is nginx's configuration; OpenRestyConf is OpenResty's, under
@@ -79,6 +89,9 @@ func NginxFeaturesAt(src Source, conf string) NginxFeatures {
 			f.HTTP2 = f.HTTP2 || ngxHTTP2(d.block)
 			tls13, def := ngxTLS13(d.block)
 			f.TLS13, f.TLSDefault = f.TLS13 || tls13, f.TLSDefault || def
+			f.QUICOCSP = f.QUICOCSP || ngxQUICOCSP(d.block)
+		case ngxSubrequest(d):
+			f.Subrequests = true
 		case d.name == "mail" && d.hasBlock:
 			for _, s := range d.block {
 				f.Mail = f.Mail || s.name == "server" && s.hasBlock
@@ -126,6 +139,62 @@ func ngxTLS13(http []*ngxDir) (on, def bool) {
 		}
 	}
 	return on, def
+}
+
+// ngxSubrequest reports whether d turns on subrequests of one of nginx's
+// own http modules: ssi on, add_before_body or add_after_body (a URI),
+// auth_request or mirror (a URI, not off), slice (a size, not 0), or a
+// cache's background update (proxy_cache_background_update on, and the
+// FastCGI, uwsgi and SCGI ones: the cache updates through a subrequest;
+// gRPC has no cache). nginx reads on and off in any case.
+func ngxSubrequest(d *ngxDir) bool {
+	if len(d.args) == 0 {
+		return false
+	}
+	a := d.args[0]
+	switch d.name {
+	case "ssi", "proxy_cache_background_update", "fastcgi_cache_background_update",
+		"uwsgi_cache_background_update", "scgi_cache_background_update":
+		return strings.EqualFold(a, "on")
+	case "add_before_body", "add_after_body":
+		return a != ""
+	case "auth_request", "mirror":
+		return !strings.EqualFold(a, "off")
+	case "slice":
+		return a != "0"
+	}
+	return false
+}
+
+// ngxQUICOCSP reports whether a server of an http block listens for QUIC
+// and checks certificates through OCSP during the handshake: ssl_stapling
+// on, or ssl_ocsp on or leaf with ssl_verify_client not off; each its own
+// or else the http block's (the last one counts).
+func ngxQUICOCSP(http []*ngxDir) bool {
+	last := func(ds []*ngxDir, name, v string) string {
+		for _, d := range ds {
+			if d.name == name && len(d.args) == 1 {
+				v = strings.ToLower(d.args[0])
+			}
+		}
+		return v
+	}
+	for _, s := range http {
+		if s.name != "server" || !s.hasBlock {
+			continue
+		}
+		quic := false
+		for _, d := range s.block {
+			quic = quic || d.name == "listen" && contains(d.args, "quic")
+		}
+		in := func(name, def string) string { return last(s.block, name, last(http, name, def)) }
+		stapling := in("ssl_stapling", "off") == "on"
+		ocsp := in("ssl_ocsp", "off") != "off" && in("ssl_verify_client", "off") != "off"
+		if quic && (stapling || ocsp) {
+			return true
+		}
+	}
+	return false
 }
 
 // ngxHTTP2 reports whether a server of an http block speaks HTTP/2.

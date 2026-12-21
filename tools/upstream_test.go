@@ -89,6 +89,10 @@ func TestPackageVulnsUpstream(t *testing.T) {
 	if ngx.Upstream != "nginx" || ngx.Fixed != "1.31.11" || len(ngx.Affected) == 0 {
 		t.Errorf("nginx.org's nginx: %+v", ngx)
 	}
+	// the CVEs judged by configuration on the host are still compared here
+	if !slices.Contains(ngx.Affected, "CVE-2026-137663") || !slices.Contains(ngx.Affected, "CVE-2026-141135") {
+		t.Errorf("nginx.org's nginx lacks CVE-2026-137663 or CVE-2026-141135: %+v", ngx)
+	}
 	why := map[string]string{}
 	for _, u := range got.Unchecked {
 		why[u.Package] = u.Why

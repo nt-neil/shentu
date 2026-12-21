@@ -118,19 +118,20 @@ func TestNginxTLS13AndMail(t *testing.T) {
 // 1.31.9 and 1.30.7): the resolver, HTTP/3, stream SNI, ssl_preread,
 // try_files with alias, and PROXY protocol v2, which only mainline 1.31.4
 // through 1.31.8 has; of 2026-11-23 (1.31.10, 1.30.8): ssl_early_data; of
-// 2026-12-09 (1.31.11, 1.30.9): six more.
+// 2026-12-09 (1.31.11, 1.30.9): four more.
 func TestNginxOtherAdvisories(t *testing.T) {
 	const site = "server {\n  listen 80;\n}\n"
 	conf := "http {\n  include /etc/nginx/conf.d/*.conf;\n}\n"
 	nov := []string{"CVE-2026-123634", "CVE-2026-121810", "CVE-2026-120967", "CVE-2026-123640", "CVE-2026-125283", "CVE-2026-120993"}
 	ed := "CVE-2026-132779"
-	dec := []string{"CVE-2026-137663", "CVE-2026-141128", "CVE-2026-141132", "CVE-2026-141133", "CVE-2026-141135", "CVE-2026-141138"}
+	// 2026-12-09's CVE-2026-137663 and CVE-2026-141135 are by configuration (TestNginxUAFByConfiguration)
+	dec := []string{"CVE-2026-141128", "CVE-2026-141132", "CVE-2026-141133", "CVE-2026-141138"}
 	all := slices.Concat(nov, []string{ed}, dec)
 	stable := slices.Concat(nov[:5], []string{ed}, dec) // no PROXY protocol v2
 	for v, want := range map[string][]string{
 		"1.31.8": all, "1.31.4": all, "1.31.3": stable, "1.30.6": stable, "1.26.3": stable,
-		"1.24.0": {nov[0], nov[3], nov[4], ed, dec[0], dec[1], dec[2], dec[3], dec[5]},
-		"0.9.6":  {nov[0], nov[4], dec[0], dec[3]}, "0.7.44": {nov[0], dec[3]}, "0.6.17": nil,
+		"1.24.0": {nov[0], nov[3], nov[4], ed, dec[0], dec[1], dec[2], dec[3]},
+		"0.9.6":  {nov[0], nov[4], dec[2]}, "0.7.44": {nov[0], dec[2]}, "0.6.17": nil,
 		"1.30.7": slices.Concat([]string{ed}, dec), "1.30.8": dec, "1.30.8-1~bookworm": dec, "1.30.9": nil,
 		"1.31.9": slices.Concat([]string{ed}, dec), "1.31.10": dec, "1.31.11": nil, "1.32.0": nil,
 	} {

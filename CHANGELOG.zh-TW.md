@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- nginx：CVE-2026-137663 和 CVE-2026-141135（都修在 1.31.11 和 1.30.9）現在會看設定判斷。設定裡用到子請求（ssi、add_before_body 或 add_after_body、auth_request、mirror、slice，或 proxy_cache_background_update 這類在快取過期時更新的設定），或在 HTTP/3 上用了 OCSP（listen ... quic 加上 ssl_stapling，或對用戶端憑證用 ssl_ocsp）時回報為警告；其他情況和原本一樣只列為資訊。
 - 現在也會在 Alpine（php83-apache2 的 `/usr/lib/apache2/mod_php83.so`）和 Windows（Apache 的 `LoadModule php_module` 指定的 `php8apache2_4.dll`）上找到 PHP 的 Apache 模組，模組裡的兩個 CVE 在這兩種系統上也會回報。
 - PHP 8.2：php.net 對 8.2 的安全修補到 2026-12-31 為止。從 2027-01-01 起，不是從發行版安裝的 PHP 8.2 會和 8.1 以前的版本一樣，回報為 php.net 已經不再修補的版本。比 8.2.37 舊的仍會有 CVE 警告，建議改成升到仍有修補的版本，不再建議升到 8.2.37。發行版的 8.2 仍以發行版的安全公告為準。
 - PHP 和 nginx 的版本檢查：現在也檢查 PHP 2026-12-17 的修補（15 個 CVE，修在 8.2.37、8.3.38、8.4.29、8.5.14 和 8.6.1），以及 nginx 2026-11-23 的修補（CVE-2026-132779，修在 1.31.10 和 1.30.8）和 2026-12-09 的修補（6 個 CVE，修在 1.31.11 和 1.30.9）。現在也會找 PHP 的 Apache 模組（libphp）：模組裡的兩個 CVE 只對有這個模組的 PHP 回報，只有 php-fpm 或 php-cgi 時不會回報。原本 PHP 8.6.0 和 2026-11-19 修補過的版本（8.2.36、8.3.37、8.4.28、8.5.13）都會被當成沒有受影響，nginx 1.30.7、1.30.8、1.31.9 和 1.31.10 也是。每一次修補都用自己的修補版本判斷，例如 8.2.36 不會再報 2026-11-19 修補的 CVE。建議升級的版本也改成 PHP 8.6.1 和 nginx 1.31.11、1.30.9；PHP 8.1 以下仍然會提示 php.net 已經不再修補。
