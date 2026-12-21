@@ -8,6 +8,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- PHP's Apache module is now also found on Alpine (`/usr/lib/apache2/mod_php83.so` from php83-apache2)
+  and on Windows (the `php8apache2_4.dll` that Apache's `LoadModule php_module` names), so the two CVEs
+  in the module are reported there too.
 - PHP 8.2: php.net's security support for 8.2 ends on 2026-12-31. From 2027-01-01 a PHP 8.2 not
   installed from the distribution is reported as a branch php.net no longer fixes, as 8.1 and older
   are. One older than 8.2.37 keeps its CVE warning, which now advises moving to a branch that is

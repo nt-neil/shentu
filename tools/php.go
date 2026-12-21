@@ -168,7 +168,7 @@ type phpInstall struct {
 	vendor                string // an rpm's %{VENDOR}
 	iis                   bool
 	apache                bool   // Apache runs it as CGI (Windows)
-	conf                  string // the httpd.conf files that do, ", " between
+	conf                  string // the httpd.conf files that do (or load the module, Windows), ", " between
 	cgiOff                bool   // none of them loads cgi_module or cgid_module, all of them read
 	cgiUnread             bool   // none seen loading cgi_module, but some of the configuration was not read
 }
@@ -187,11 +187,13 @@ var phpBinName = regexp.MustCompile(`^php(-cgi|-fpm)?(\d+(\.\d+)?)?$`)
 
 // phpModGlobs are where PHP's Apache module (libphp8.3.so, libphp.so) is:
 // Debian's and Ubuntu's, RHEL's and Remi's, the official Docker images' and
-// a build from source's Apache. phpModName is its name.
+// a build from source's Apache; Alpine's php83-apache2 installs
+// /usr/lib/apache2/mod_php83.so (pkgs.alpinelinux.org, v3.20 to edge).
+// phpModName is its name.
 var (
 	phpModGlobs = []string{"/usr/lib/apache2/modules/libphp*.so", "/usr/lib64/httpd/modules/libphp*.so",
-		"/usr/lib/httpd/modules/libphp*.so", "/usr/local/apache2/modules/libphp*.so"}
-	phpModName = regexp.MustCompile(`^libphp(\d+(\.\d+)?)?\.so$`)
+		"/usr/lib/httpd/modules/libphp*.so", "/usr/local/apache2/modules/libphp*.so", "/usr/lib/apache2/mod_php*.so"}
+	phpModName = regexp.MustCompile(`^(libphp|mod_php)(\d+(\.\d+)?)?\.so$`)
 )
 
 // phpVersionString is the X-Powered-By header PHP's core keeps as one string.
@@ -314,10 +316,23 @@ func phpInstalls(ctx context.Context) (ins []phpInstall, unread []string) {
 		}
 		confs, cunread := phpWinApacheConfs()
 		unread = append(unread, cunread...)
-		at := map[string]int{} // php-cgi.exe (lower case) -> index in ins: one entry, every conf named
+		at := map[string]int{} // php-cgi.exe or the module (lower case) -> index in ins: one entry, every conf named
 		for _, conf := range confs {
-			exes, un, cgiMod := phpApacheCGI(conf)
+			exes, un, cgiMod, mods := phpApacheCGI(conf)
 			unread = append(unread, un...)
+			for _, m := range mods {
+				if i, ok := at[strings.ToLower(m)]; ok {
+					ins[i].conf += ", " + conf
+					continue
+				}
+				v, why := phpWinVersion(m)
+				if v == "" {
+					unread = append(unread, m+" ("+why+")")
+					continue
+				}
+				at[strings.ToLower(m)] = len(ins)
+				ins = append(ins, phpInstall{bin: m, version: v, sapi: "apache2handler", conf: conf})
+			}
 			for _, a := range exes {
 				if i, ok := at[strings.ToLower(a)]; ok {
 					ins[i].conf += ", " + conf
@@ -600,7 +615,7 @@ func (g phpGroup) where() string {
 	switch {
 	case in.iis:
 		from = "run by IIS as its FastCGI application, which the package scan does not cover"
-	case in.apache:
+	case in.apache, in.sapi == "apache2handler" && in.conf != "":
 		var confs []string
 		for _, a := range g.ins {
 			for _, c := range strings.Split(a.conf, ", ") {
@@ -610,6 +625,9 @@ func (g phpGroup) where() string {
 			}
 		}
 		from = "run by Apache as CGI from " + strings.Join(confs, ", ") + ", which the package scan does not cover"
+		if !in.apache {
+			from = "loaded by Apache as its module from " + strings.Join(confs, ", ") + ", which the package scan does not cover"
+		}
 	case strings.Contains(in.pkgVersion, "deb.sury.org"):
 		from = "package " + in.pkg + " " + in.pkgVersion + " from deb.sury.org or the ondrej PPA, which the package scan does not cover"
 	case strings.Contains(in.pkgVersion, "remi") || strings.HasPrefix(in.bin, "/opt/remi/"):
