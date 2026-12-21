@@ -85,6 +85,11 @@ var (
 		{"CVE-2026-141138", [3]int{1, 21, 4}, ngx1209, "the mp4 module"}}
 )
 
+// nginxAllCVEs is every advisory of the lists above, each in exactly one of
+// them: what a package's changelog is read for and the package comparison
+// counts. A new list goes here too (TestNginxAllCVEs counts them).
+var nginxAllCVEs = slices.Concat(nginxH2CVEs, nginxTLS13CVE, nginxMailCVE, nginxSubreqCVE, nginxQUICOCSPCVE, nginxOtherCVEs)
+
 // nginxTLS13Default is the first nginx whose default ssl_protocols holds TLSv1.3.
 var nginxTLS13Default = [3]int{1, 23, 4}
 
@@ -300,7 +305,7 @@ func nginxRisks(ctx context.Context) []Risk {
 			"and the other nginx advisories since 2026-11-18 affect it is unknown"}}
 	}
 	log := ""
-	if in.pkg != "" && len(nginxAffected(v, slices.Concat(nginxH2CVEs, nginxTLS13CVE, nginxMailCVE, nginxSubreqCVE, nginxQUICOCSPCVE, nginxOtherCVEs))) > 0 {
+	if in.pkg != "" && len(nginxAffected(v, nginxAllCVEs)) > 0 {
 		log = nginxChangelog(ctx, in.pkg, in.dist)
 	}
 	open := func(list []nginxCVE) []string {
