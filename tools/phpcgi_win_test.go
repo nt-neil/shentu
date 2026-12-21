@@ -111,7 +111,7 @@ func (h *phpWinHost) xampp(version string) {
 }
 
 func TestPHPApacheCGI(t *testing.T) {
-	cgi := func(h *phpWinHost) ([]string, []string) { e, u, _ := phpApacheCGI(h.confs[0]); return e, u }
+	cgi := func(h *phpWinHost) ([]string, []string) { e, u, _, _ := phpApacheCGI(h.confs[0]); return e, u }
 	h := newPHPWinHost(t)
 	h.xampp("8.3.7")
 	if got, un := cgi(h); !slices.Equal(got, []string{`C:\xampp\php\php-cgi.exe`}) || len(un) != 0 {
@@ -341,7 +341,7 @@ func TestPHPApacheCGINotLocal(t *testing.T) {
 		h := newPHPWinHost(t)
 		h.file(`C:\Apache24\conf\httpd.conf`, conf)
 		h.confs = []string{`C:\Apache24\conf\httpd.conf`}
-		exes, un, _ := phpApacheCGI(h.confs[0])
+		exes, un, _, _ := phpApacheCGI(h.confs[0])
 		for _, p := range h.reads {
 			if !phpLocalWinPath(p) {
 				t.Errorf("%q: read %s", conf, p)
@@ -371,11 +371,11 @@ func TestPHPApacheCGIReadCap(t *testing.T) {
 	h.file(`C:\Apache24\conf\extra\php.conf`, "ScriptAlias /php/ \"C:/php/\"\n")
 	h.phpCGI(`C:\php`, "8.3.7")
 	phpApacheMax = 50
-	if exes, un, _ := phpApacheCGI(`C:\Apache24\conf\httpd.conf`); len(exes) != 0 || len(un) != 1 || !strings.Contains(un[0], "limit") {
+	if exes, un, _, _ := phpApacheCGI(`C:\Apache24\conf\httpd.conf`); len(exes) != 0 || len(un) != 1 || !strings.Contains(un[0], "limit") {
 		t.Errorf("past the cap: %q %q", exes, un)
 	}
 	phpApacheMax = max
-	if exes, _, _ := phpApacheCGI(`C:\Apache24\conf\httpd.conf`); len(exes) != 1 {
+	if exes, _, _, _ := phpApacheCGI(`C:\Apache24\conf\httpd.conf`); len(exes) != 1 {
 		t.Errorf("under the cap: %q", exes)
 	}
 }
