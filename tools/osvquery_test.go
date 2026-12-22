@@ -344,3 +344,38 @@ func TestAppVulnsOtherLocks(t *testing.T) {
 		t.Errorf("130 of them: %d files, partial %v", len(files), out["partial"])
 	}
 }
+
+// At the limit of 100 lock files, the paths with more are named; exactly 100
+// is all of them.
+func TestAppVulnsLockfileLimit(t *testing.T) {
+	old := kevURL
+	kevURL = "https://kev.example.test/kev.json"
+	t.Cleanup(func() { kevURL = old })
+	a, b, empty := t.TempDir(), t.TempDir(), t.TempDir()
+	add := func(root, name string) {
+		os.Mkdir(filepath.Join(root, name), 0o755)
+		os.WriteFile(filepath.Join(root, name, "go.mod"), []byte("module x\n"), 0o644)
+	}
+	scan := func() (int, string) {
+		out, err := appVulnsIn(context.Background(), &http.Client{Transport: &pickyOSV{}}, []string{a, b, empty}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, _ := out["partial"].(string)
+		return len(out["files"].([]AppResult)), p
+	}
+	for i := range maxLockfiles {
+		add(a, fmt.Sprintf("p%03d", i))
+	}
+	if n, p := scan(); n != maxLockfiles || p != "" {
+		t.Errorf("exactly the limit: %d files, partial %q", n, p)
+	}
+	add(a, "q")
+	if n, p := scan(); n != maxLockfiles || !strings.HasSuffix(p, "還有沒看的："+a) {
+		t.Errorf("one more: %d files, partial %q", n, p)
+	}
+	add(b, "q")
+	if n, p := scan(); n != maxLockfiles || !strings.HasSuffix(p, "還有沒看的："+a+"、"+b) {
+		t.Errorf("another path too: %d files, partial %q", n, p)
+	}
+}
