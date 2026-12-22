@@ -11,7 +11,8 @@ Chinese for the zh-TW pages; keep the two in step.
 - npm aliases in package-lock.json ("old-minimist": "npm:minimist@1.2.5") are now checked under the
   package's real name and version; before, OSV was asked about the alias, which it does not know, so
   a vulnerable package went unreported. The result gives the alias too (`installed_as`), so it can
-  be found in package.json.
+  be found in package.json. This covers package-lock.json only (lockfileVersion 1 to 3); yarn.lock
+  and pnpm-lock.yaml are not supported yet.
 - Vulnerability checks against OSV: one malformed entry no longer spoils the rest. Packages whose name
   or version is not one of their ecosystem's (an empty name, a git URL, a branch such as dev-master)
   are left out, counted and said as not checked; before, an empty or very long name made the whole
@@ -21,7 +22,8 @@ Chinese for the zh-TW pages; keep the two in step.
   read for application packages too. A gem with a platform (nokogiri 1.15.0-x86_64-linux) is looked
   up by its version, and a Go module without a path (go4.org) is no longer left out. A lock file that
   is empty, damaged, over 20 MiB or cannot be read is listed as not checked, where it used to look
-  like one with no packages.
+  like one with no packages. yarn.lock, pnpm-lock.yaml, bun.lock, bun.lockb, uv.lock, pdm.lock and
+  Cargo.lock, which are not supported yet, are listed the same way; before, nothing said so.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)

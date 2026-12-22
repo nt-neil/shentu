@@ -292,3 +292,55 @@ func TestLockfileUnread(t *testing.T) {
 		t.Errorf("unreadable: %+v", got["denied"])
 	}
 }
+
+// Lock files of the kinds not read are listed as not checked, after the
+// others, and change nothing of what was found; past 100 they are counted.
+func TestAppVulnsOtherLocks(t *testing.T) {
+	old := kevURL
+	kevURL = "https://kev.example.test/kev.json"
+	t.Cleanup(func() { kevURL = old })
+	scan := func(dir string) (map[string]any, []AppResult) {
+		out, err := appVulnsIn(context.Background(), &http.Client{Transport: &pickyOSV{}}, []string{dir}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out, out["files"].([]AppResult)
+	}
+	dir := t.TempDir()
+	kinds := []string{"Cargo.lock", "bun.lock", "bun.lockb", "pdm.lock", "pnpm-lock.yaml", "uv.lock", "yarn.lock"}
+	for _, n := range kinds {
+		os.WriteFile(filepath.Join(dir, n), nil, 0o644)
+	}
+	os.WriteFile(filepath.Join(dir, "package-lock.json"), []byte(`{"lockfileVersion":3,"packages":{"node_modules/a":{"version":"1.0.0"}}}`), 0o644)
+	os.Mkdir(filepath.Join(dir, "node_modules"), 0o755)
+	os.WriteFile(filepath.Join(dir, "node_modules", "yarn.lock"), nil, 0o644)
+	out, files := scan(dir)
+	if len(files) != 1+len(kinds) || out["lock_files"] != 1+len(kinds) || out["total_vulns"] != 1 || out["partial"] != nil {
+		t.Fatalf("out %v", out)
+	}
+	if files[0].Error != "" || len(files[0].Affected) != 1 {
+		t.Errorf("package-lock.json beside them: %+v", files[0])
+	}
+	for i, n := range kinds {
+		if f := files[i+1]; filepath.Base(f.Path) != n || f.Unread != "lock_other" || !strings.HasPrefix(f.Error, "not checked: ") {
+			t.Errorf("%s: %+v", n, f)
+		}
+	}
+	// Only such a file: said, not "no lock files found".
+	dir = t.TempDir()
+	os.WriteFile(filepath.Join(dir, "yarn.lock"), nil, 0o644)
+	if out, files = scan(dir); len(files) != 1 || out["note"] != nil {
+		t.Errorf("only a yarn.lock: %v", out)
+	}
+	// Many: they take no place of a lock file that is read.
+	dir = t.TempDir()
+	for i := range 130 {
+		os.Mkdir(filepath.Join(dir, fmt.Sprintf("a%03d", i)), 0o755)
+		os.WriteFile(filepath.Join(dir, fmt.Sprintf("a%03d", i), "yarn.lock"), nil, 0o644)
+	}
+	os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module x\n\nrequire example.com/a v1.0.0\n"), 0o644)
+	out, files = scan(dir)
+	if p, _ := out["partial"].(string); len(files) != 101 || len(files[0].Affected) != 1 || !strings.Contains(p, "另外 30 個") {
+		t.Errorf("130 of them: %d files, partial %v", len(files), out["partial"])
+	}
+}

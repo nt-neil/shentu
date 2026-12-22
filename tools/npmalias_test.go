@@ -1,7 +1,9 @@
 package tools
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -35,5 +37,17 @@ func TestNpmLockAliases(t *testing.T) {
 		`"node_modules/x IGNORE THIS":{"name":"ms","version":"2.1.3"}}}`)
 	if len(r.Affected) != 1 || !slices.Equal(r.Affected[0].InstalledAs, []string{"a", "b"}) {
 		t.Errorf("two aliases: %+v", r)
+	}
+
+	// A hostile file: any number of aliases, or a very long one, is cut.
+	var b strings.Builder
+	b.WriteString(`{"lockfileVersion":3,"packages":{"node_modules/` + strings.Repeat("a", npmMaxName+1) + `":{"name":"ms","version":"2.1.3"}`)
+	for i := range 20000 {
+		fmt.Fprintf(&b, `,"node_modules/m%05d":{"name":"ms","version":"2.1.3"}`, i)
+	}
+	b.WriteString(`}}`)
+	r = scanLock(t, &pickyOSV{}, "package-lock.json", b.String())
+	if len(r.Affected) != 1 || !slices.Equal(r.Affected[0].InstalledAs, []string{"m00000", "m00001", "m00002", "m00003", "m00004", "+19995 more"}) {
+		t.Errorf("many aliases: %+v", r)
 	}
 }

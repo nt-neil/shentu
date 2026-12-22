@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"regexp"
@@ -23,7 +24,7 @@ import (
 
 var appVulns = Tool{
 	Name:        "app_vulns",
-	Description: "Finds application dependency lock files (npm package-lock.json, composer.lock, requirements.txt, Pipfile.lock, poetry.lock, go.mod, Gemfile.lock) under the configured app paths and checks them against OSV, marking vulnerabilities that CISA lists as actively exploited. The Python packages installed in site-packages folders (venvs under the app paths, and the system's when no path is given) are checked the same way, and .pth files there that run code at every Python start are listed (known names the tool whose own file it is; one without it is worth a look). Use it for web apps and services, which package_vulns (OS packages) does not cover. installed_as gives the npm aliases a package is installed under: tell the user both names.",
+	Description: "Finds application dependency lock files (npm package-lock.json, composer.lock, requirements.txt, Pipfile.lock, poetry.lock, go.mod, Gemfile.lock) under the configured app paths and checks them against OSV, marking vulnerabilities that CISA lists as actively exploited. Lock files of kinds not supported yet (yarn.lock, pnpm-lock.yaml, bun, uv, pdm, Cargo) are listed with an error: their packages were not checked. The Python packages installed in site-packages folders (venvs under the app paths, and the system's when no path is given) are checked the same way, and .pth files there that run code at every Python start are listed (known names the tool whose own file it is; one without it is worth a look). Use it for web apps and services, which package_vulns (OS packages) does not cover. installed_as gives the npm aliases a package is installed under: tell the user both names.",
 	Params: schema(`{"type":"object","properties":{
 		"path":{"type":"string","description":"only lock files under this directory (must be inside the app paths)"}}}`),
 	Run: func(ctx context.Context, env *Env, args json.RawMessage) (any, error) {
@@ -50,8 +51,8 @@ type Lockfile struct {
 	Path      string `json:"path"`
 	Ecosystem string `json:"ecosystem"`
 	pkgs      []pkg
-	kind      string // "site-packages": a folder of installed packages, not a lock file
-	unread    error  // why its packages are not known: not the same as none
+	kind      string      // "site-packages": a folder of installed packages, not a lock file
+	unread    *lockUnread // why its packages are not known: not the same as none
 	// alias: the names an npm package is installed under when not its own
 	// ("old-minimist": "npm:minimist@1.2.5").
 	alias map[pkg][]string
@@ -70,21 +71,42 @@ var lockParsers = map[string]struct {
 	"Gemfile.lock":      {"RubyGems", parseGemfileLock},
 }
 
+// otherLocks are the lock files known by name only: their packages are not
+// checked, which is said.
+var otherLocks = map[string]string{
+	"yarn.lock": "npm", "pnpm-lock.yaml": "npm", "bun.lock": "npm", "bun.lockb": "npm",
+	"uv.lock": "PyPI", "pdm.lock": "PyPI", "Cargo.lock": "crates.io",
+}
+
+// maxOtherLocks is how many of them are listed; the rest are counted.
+const maxOtherLocks = 100
+
+// lockUnread is why a lock file's packages are not known. Key is the daily
+// report's text for it (dailytext.go).
+type lockUnread struct{ key, text string }
+
+var (
+	lockTooLarge = &lockUnread{"lock_large", fmt.Sprintf("larger than %d MiB", maxLockfile>>20)}
+	lockNoRead   = &lockUnread{"lock_noread", "the file could not be read"}
+	lockFormat   = &lockUnread{"lock_format", "not in the format its name says, or empty"}
+	lockConflict = &lockUnread{"lock_conflict", "it has unresolved merge conflicts"}
+	lockOther    = &lockUnread{"lock_other", "Shentu does not read this kind of lock file yet"}
+)
+
 var skipDirs = map[string]bool{"node_modules": true, ".git": true, "vendor": true, "venv": true, ".venv": true,
 	"__pycache__": true, "site-packages": true, ".cache": true, "proc": true}
 
 // FindLockfiles walks roots (at most 6 levels deep) through the host source
 // and returns up to 100 lock files.
 func FindLockfiles(roots []string) []Lockfile {
-	out, _ := findLockfiles(roots)
+	out, _, _ := findLockfiles(roots)
 	return out
 }
 
-// findLockfiles is FindLockfiles, and the lock files skipped as no regular
-// file (S-257-3).
-func findLockfiles(roots []string) ([]Lockfile, notRegularCount) {
-	var out []Lockfile
-	var skipped notRegularCount
+// findLockfiles is FindLockfiles, the lock files of kinds not read
+// (otherLocks: apart, so that they take no place of those that are), and the
+// ones skipped as no regular file (S-257-3).
+func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCount) {
 	src := hostSource()
 	for _, root := range roots {
 		hp := hostPaths() // the host's spelling (S-272-2)
@@ -100,6 +122,10 @@ func findLockfiles(roots []string) ([]Lockfile, notRegularCount) {
 				}
 				return nil
 			}
+			if eco := otherLocks[name]; eco != "" && st.Mode&fs.ModeSymlink == 0 {
+				other = append(other, Lockfile{Path: p, Ecosystem: eco, unread: lockOther})
+				return nil
+			}
 			lp, ok := lockParsers[name]
 			if !ok {
 				return nil
@@ -112,9 +138,9 @@ func findLockfiles(roots []string) ([]Lockfile, notRegularCount) {
 			}
 			l := Lockfile{Path: p, Ecosystem: lp.eco}
 			if st.Size > maxLockfile {
-				l.unread = fmt.Errorf("not checked: larger than %d MiB", maxLockfile>>20)
+				l.unread = lockTooLarge
 			} else if b, ok := readAt(src, p, maxLockfile, st); !ok { // the file the walk's lstat saw
-				l.unread = errors.New("not checked: the file could not be read")
+				l.unread = lockNoRead
 			} else {
 				parse := lp.parse
 				if name == "package-lock.json" {
@@ -123,9 +149,7 @@ func findLockfiles(roots []string) ([]Lockfile, notRegularCount) {
 						return ps, err
 					}
 				}
-				if l.pkgs, l.unread = safeParse(parse, b); l.unread != nil {
-					l.unread = fmt.Errorf("not checked: %w", l.unread)
-				}
+				l.pkgs, l.unread = safeParse(parse, b)
 			}
 			l.pkgs = uniq(l.pkgs)
 			out = append(out, l)
@@ -135,7 +159,7 @@ func findLockfiles(roots []string) ([]Lockfile, notRegularCount) {
 			return nil
 		})
 	}
-	return out, skipped
+	return out, other, skipped
 }
 
 // readAt reads, through src, the regular file at p a walk's Lstat saw (st):
@@ -154,22 +178,23 @@ const maxLockfile = 20 << 20
 
 // errLockFormat: a file that is not what its name says, an empty one
 // included (its tool writes a header even when nothing is locked).
-var errLockFormat = errors.New("not in the format its name says, or empty")
+var errLockFormat = errors.New("not a lock file")
 
 // safeParse keeps one malformed lock file from stopping the scan or the
 // patrol: it is an error of its own, never a file without packages. The
 // parser's own error, which may quote the file, is not passed on.
-func safeParse(parse func([]byte) ([]pkg, error), b []byte) (out []pkg, err error) {
+func safeParse(parse func([]byte) ([]pkg, error), b []byte) (out []pkg, unread *lockUnread) {
 	defer func() {
 		if recover() != nil {
-			out, err = nil, errLockFormat
+			out, unread = nil, lockFormat
 		}
 	}()
 	if mergeConflict.Match(b) {
-		return nil, errors.New("it has unresolved merge conflicts")
+		return nil, lockConflict
 	}
-	if out, err = parse(b); err != nil {
-		return nil, errLockFormat
+	out, err := parse(b)
+	if err != nil {
+		return nil, lockFormat
 	}
 	return out, nil
 }
@@ -194,6 +219,9 @@ type AppResult struct {
 	Affected  []AppHit  `json:"affected,omitempty"`
 	Exploited []Exploit `json:"actively_exploited,omitempty"`
 	Error     string    `json:"error,omitempty"`
+	// Unread is the daily report's text (dailytext.go) for why a lock file's
+	// packages are not known, "lock_other" for a kind not read yet.
+	Unread string `json:"-"`
 	// Kind is "site-packages" for a folder of installed packages
 	// (Path is the folder), empty for a lock file.
 	Kind string `json:"kind,omitempty"`
@@ -211,8 +239,8 @@ func AppVulns(ctx context.Context, hc *http.Client, roots []string) (map[string]
 }
 
 func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system bool) (map[string]any, error) {
-	files, skipped := findLockfiles(roots)
-	nLock := len(files)
+	files, other, skipped := findLockfiles(roots)
+	nLock := len(files) + len(other)
 	siteDirs, siteNotes := findSitePackages(roots, system)
 	// every site-packages folder found: findSitePackages' own word, never
 	// told from partial's length, which other notes add to (N-279-1)
@@ -220,6 +248,10 @@ func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system boo
 	partial := append([]string(nil), siteNotes...)
 	if note := skipped.noteZh("沒有檢查"); note != "" { // lock files no regular file (S-257-3)
 		partial = append(partial, note)
+	}
+	if more := len(other) - maxOtherLocks; more > 0 {
+		partial = append(partial, fmt.Sprintf("另外 %d 個目前不支援的 lock 檔（yarn.lock、pnpm-lock.yaml 這類），沒有檢查", more))
+		other = other[:maxOtherLocks]
 	}
 	var pth []PthFile
 	for _, d := range siteDirs {
@@ -243,6 +275,7 @@ func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system boo
 			}
 		}
 	}
+	files = append(files, other...) // last: a broken lock file is named before them
 	kev, kevErr := loadKEV(ctx, hc)
 	var results []AppResult
 	total, kevUnchecked := 0, 0
@@ -260,7 +293,7 @@ func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system boo
 			return list, ok
 		}
 		if f.unread != nil {
-			r.Error = f.unread.Error()
+			r.Error, r.Unread = "not checked: "+f.unread.text, f.unread.key
 			results = append(results, r)
 			continue
 		}
@@ -343,17 +376,24 @@ func parseNpmLock(b []byte) ([]pkg, error) {
 	return ps, err
 }
 
+// npmMaxName is npm's own limit for a new package's name; npmMaxAliases how
+// many aliases of one package are named: a hostile lock file may hold any
+// number.
+const npmMaxName, npmMaxAliases = 214, 5
+
 // npmLocked reads a package-lock.json, and the aliases its packages are
 // installed under. npm writes one as "old": {"version": "npm:real@1.2.5"} in
 // lockfileVersion 1, and as "node_modules/old": {"name": "real", "version":
 // "1.2.5"} in 2 and 3 (npm 10.9's own files, 2026-12-22).
 func npmLocked(b []byte) ([]pkg, map[pkg][]string, error) {
-	aliases := map[pkg][]string{}
+	names := map[pkg]map[string]bool{}
 	add := func(p pkg, as string) pkg {
 		// said only when it is a name: the file's text is anyone's
-		if p.Name != as && osvAskable("npm", pkg{as, "1.0.0"}) && !slices.Contains(aliases[p], as) {
-			aliases[p] = append(aliases[p], as)
-			sort.Strings(aliases[p])
+		if p.Name != as && len(as) <= npmMaxName && osvAskable("npm", pkg{as, "1.0.0"}) {
+			if names[p] == nil {
+				names[p] = map[string]bool{}
+			}
+			names[p][as] = true
 		}
 		return p
 	}
@@ -404,6 +444,14 @@ func npmLocked(b []byte) ([]pkg, map[pkg][]string, error) {
 			}
 		}
 		walk(l.Dependencies)
+	}
+	aliases := map[pkg][]string{}
+	for p, set := range names {
+		list := slices.Sorted(maps.Keys(set))
+		if more := len(list) - npmMaxAliases; more > 0 {
+			list = append(list[:npmMaxAliases:npmMaxAliases], fmt.Sprintf("+%d more", more))
+		}
+		aliases[p] = list
 	}
 	return out, aliases, nil
 }
