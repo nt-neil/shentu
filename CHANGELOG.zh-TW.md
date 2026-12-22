@@ -5,8 +5,8 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
-- package-lock.json 裡的 npm 別名（"old-minimist": "npm:minimist@1.2.5"）現在會用真正的套件名和版本去查。之前是拿別名去問 OSV，OSV 不認得，所以有漏洞也不會回報。結果也會列出別名（`installed_as`），方便在 package.json 裡找到它。範圍只有 package-lock.json（lockfileVersion 1 到 3），yarn.lock 和 pnpm-lock.yaml 還不支援。
-- 用 OSV 檢查漏洞時，一筆格式不對的資料不會再影響其他套件。名稱或版本不符合該套件系統格式的（空的名稱、git 網址、dev-master 這類分支），會略過、計數，並寫明沒有檢查。之前空的或太長的名稱會讓整批查詢失敗，分支或網址則會對到不相關的公告。OSV 拒絕整批查詢時，會找出是哪些套件並列出名稱，其他套件照樣檢查；回覆的結果有缺時會當成錯誤，不會當成沒有漏洞。應用程式套件的公告超過一頁時，現在也會讀完。帶平台的 gem（nokogiri 1.15.0-x86_64-linux）會用版本去查，沒有路徑的 Go 模組（go4.org）也不會再漏掉。lock 檔是空的、損壞、超過 20 MiB 或讀不到時，會列出是哪個檔案沒有檢查，之前看起來會像是沒有任何套件。目前還不支援的 yarn.lock、pnpm-lock.yaml、bun.lock、bun.lockb、uv.lock、pdm.lock、Cargo.lock 也會這樣列出，之前完全沒有提。lock 檔最多檢查 100 個，到上限時會寫明哪些路徑還有沒看的。
+- package-lock.json 裡的 npm 別名（"old-minimist": "npm:minimist@1.2.5"）現在會用真正的套件名和版本去查。之前是拿別名去問 OSV，OSV 不認得，所以有漏洞也不會回報。結果也會列出別名（`installed_as`），這樣就能在 package.json 裡找到它。範圍只有 package-lock.json（lockfileVersion 1 到 3），yarn.lock 和 pnpm-lock.yaml 還不支援。
+- 用 OSV 檢查漏洞時，一筆格式不對的資料不會再影響其他套件。名稱或版本不符合該套件系統格式的（空的名稱、git 網址、dev-master 這類分支），會跳過、計數，並寫明沒有檢查。之前空的或過長的名稱會讓整組查詢失敗，分支或網址則會對到不相關的公告。OSV 拒絕整組查詢時，會找出是哪些套件並列出名稱，其他套件照樣檢查；回覆的結果有缺時會當成錯誤，不會當成沒有漏洞。應用程式套件的公告超過一頁時，現在也會讀完。帶平台的 gem（nokogiri 1.15.0-x86_64-linux）會用版本去查，沒有路徑的 Go 模組（go4.org）也不會再漏掉。lock 檔是空的、壞掉、超過 20 MiB 或讀不到時，會列出是哪個檔案沒有檢查，之前看起來會以為沒有任何套件。目前還不支援的 yarn.lock、pnpm-lock.yaml、bun.lock、bun.lockb、uv.lock、pdm.lock、Cargo.lock 也會這樣列出，之前完全沒有提。lock 檔最多檢查 100 個，到上限時會寫明哪些路徑還有沒看的。
 - nginx：CVE-2026-137663 和 CVE-2026-141135（都修在 1.31.11 和 1.30.9）現在會看設定判斷。設定裡用到子請求（ssi、add_before_body 或 add_after_body、auth_request、mirror、slice，或 proxy_cache_background_update 這類在快取過期時更新的設定），或在 HTTP/3 上用了 OCSP（listen ... quic 加上 ssl_stapling，或對用戶端憑證用 ssl_ocsp）時回報為警告；其他情況和原本一樣只列為資訊。
 - 現在也會在 Alpine（php83-apache2 的 `/usr/lib/apache2/mod_php83.so`）和 Windows（Apache 的 `LoadModule php_module` 指定的 `php8apache2_4.dll`）上找到 PHP 的 Apache 模組，模組裡的兩個 CVE 在這兩種系統上也會回報。
 - PHP 8.2：php.net 對 8.2 的安全修補到 2026-12-31 為止。從 2027-01-01 起，不是從發行版安裝的 PHP 8.2 會和 8.1 以前的版本一樣，回報為 php.net 已經不再修補的版本。比 8.2.37 舊的仍會有 CVE 警告，建議改成升到仍有修補的版本，不再建議升到 8.2.37。發行版的 8.2 仍以發行版的安全公告為準。
