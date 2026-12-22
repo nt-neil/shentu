@@ -2,8 +2,10 @@ package tools
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -48,11 +50,12 @@ type Lockfile struct {
 	Ecosystem string `json:"ecosystem"`
 	pkgs      []pkg
 	kind      string // "site-packages": a folder of installed packages, not a lock file
+	unread    error  // why its packages are not known: not the same as none
 }
 
 var lockParsers = map[string]struct {
 	eco   string
-	parse func([]byte) []pkg
+	parse func([]byte) ([]pkg, error)
 }{
 	"package-lock.json": {"npm", parseNpmLock},
 	"composer.lock":     {"Packagist", parseComposerLock},
@@ -103,11 +106,16 @@ func findLockfiles(roots []string) ([]Lockfile, notRegularCount) {
 				}
 				return nil
 			}
-			b, ok := readAt(src, p, 20<<20, st) // the file the walk's lstat saw
-			if !ok {
-				return nil
+			l := Lockfile{Path: p, Ecosystem: lp.eco}
+			if st.Size > maxLockfile {
+				l.unread = fmt.Errorf("not checked: larger than %d MiB", maxLockfile>>20)
+			} else if b, ok := readAt(src, p, maxLockfile, st); !ok { // the file the walk's lstat saw
+				l.unread = errors.New("not checked: the file could not be read")
+			} else if l.pkgs, l.unread = safeParse(lp.parse, b); l.unread != nil {
+				l.unread = fmt.Errorf("not checked: %w", l.unread)
 			}
-			out = append(out, Lockfile{Path: p, Ecosystem: lp.eco, pkgs: uniq(safeParse(lp.parse, b))})
+			l.pkgs = uniq(l.pkgs)
+			out = append(out, l)
 			if len(out) >= 100 {
 				return filepath.SkipAll
 			}
@@ -128,15 +136,32 @@ func readAt(src hostenv.Source, p string, max int64, st hostenv.FileStat) ([]byt
 	return b, err == nil
 }
 
-// safeParse keeps one malformed lock file from stopping the scan or the patrol.
-func safeParse(parse func([]byte) []pkg, b []byte) (out []pkg) {
+// maxLockfile is the largest lock file read.
+const maxLockfile = 20 << 20
+
+// errLockFormat: a file that is not what its name says, an empty one
+// included (its tool writes a header even when nothing is locked).
+var errLockFormat = errors.New("not in the format its name says, or empty")
+
+// safeParse keeps one malformed lock file from stopping the scan or the
+// patrol: it is an error of its own, never a file without packages. The
+// parser's own error, which may quote the file, is not passed on.
+func safeParse(parse func([]byte) ([]pkg, error), b []byte) (out []pkg, err error) {
 	defer func() {
 		if recover() != nil {
-			out = nil
+			out, err = nil, errLockFormat
 		}
 	}()
-	return parse(b)
+	if mergeConflict.Match(b) {
+		return nil, errors.New("it has unresolved merge conflicts")
+	}
+	if out, err = parse(b); err != nil {
+		return nil, errLockFormat
+	}
+	return out, nil
 }
+
+var mergeConflict = regexp.MustCompile(`(?m)^<<<<<<< `)
 
 // AppHit is a vulnerable dependency in a lock file.
 type AppHit struct {
@@ -205,6 +230,7 @@ func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system boo
 	kev, kevErr := loadKEV(ctx, hc)
 	var results []AppResult
 	total, kevUnchecked := 0, 0
+	osv := &osvAsker{hc: hc}
 	for _, f := range files {
 		r := AppResult{Path: f.Path, Ecosystem: f.Ecosystem, Packages: len(f.pkgs), Kind: f.kind, cves: map[string][]string{}}
 		var cmu sync.Mutex
@@ -217,17 +243,32 @@ func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system boo
 			}
 			return list, ok
 		}
-		ids, err := osvBatch(ctx, hc, f.Ecosystem, f.pkgs)
-		if err != nil {
-			r.Error = err.Error()
+		if f.unread != nil {
+			r.Error = f.unread.Error()
 			results = append(results, r)
 			continue
 		}
-		for i, list := range ids {
+		pkgs, odd := osvSplit(f.Ecosystem, f.pkgs)
+		if odd > 0 {
+			partial = append(partial, fmt.Sprintf("%s 有 %d 個套件的名稱或版本不是 %s 的正式版本格式（例如分支或 git 網址），沒有檢查", f.Path, odd, f.Ecosystem))
+		}
+		found, err := osv.lookup(ctx, f.Ecosystem, pkgs, nil)
+		if err != nil {
+			r.Error = "OSV query failed: " + err.Error()
+			results = append(results, r)
+			continue
+		}
+		if len(found.refused) > 0 {
+			partial = append(partial, fmt.Sprintf("%s 有 %d 個套件 OSV 不接受查詢，沒有檢查：%s", f.Path, len(found.refused), pkgNames(found.refused)))
+		}
+		if len(found.cut) > 0 {
+			partial = append(partial, fmt.Sprintf("%s 有 %d 個套件的公告太多，只檢查了前面的部分：%s", f.Path, len(found.cut), pkgNames(found.cut)))
+		}
+		for i, list := range found.ids {
 			if len(list) == 0 {
 				continue
 			}
-			p := f.pkgs[i]
+			p := pkgs[i]
 			r.Affected = append(r.Affected, AppHit{p.Name, p.Version, list[:min(5, len(list))]})
 			total += len(list)
 			if kevErr == nil {
@@ -281,44 +322,17 @@ func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system boo
 	return out, nil
 }
 
-// osvBatch returns the vulnerability IDs for each package, in order.
-func osvBatch(ctx context.Context, hc *http.Client, eco string, pkgs []pkg) ([][]string, error) {
-	out := make([][]string, len(pkgs))
-	for start := 0; start < len(pkgs); start += 500 {
-		chunk := pkgs[start:min(start+500, len(pkgs))]
-		qs := make([]map[string]any, len(chunk))
-		for i, p := range chunk {
-			qs[i] = map[string]any{"package": map[string]string{"name": p.Name, "ecosystem": eco}, "version": p.Version}
-		}
-		var resp struct {
-			Results []struct {
-				Vulns []struct {
-					ID string `json:"id"`
-				} `json:"vulns"`
-			} `json:"results"`
-		}
-		if err := postJSON(ctx, hc, osvAPI+"/querybatch", map[string]any{"queries": qs}, &resp); err != nil {
-			return nil, fmt.Errorf("OSV query failed: %w", err)
-		}
-		for i, r := range resp.Results {
-			if i >= len(chunk) {
-				break
-			}
-			for _, v := range r.Vulns {
-				out[start+i] = append(out[start+i], v.ID)
-			}
-		}
-	}
-	return out, nil
-}
-
-func parseNpmLock(b []byte) []pkg {
+func parseNpmLock(b []byte) ([]pkg, error) {
 	var l struct {
-		Packages     map[string]struct{ Version string } `json:"packages"`
-		Dependencies map[string]json.RawMessage          `json:"dependencies"`
+		LockfileVersion any                                 `json:"lockfileVersion"`
+		Packages        map[string]struct{ Version string } `json:"packages"`
+		Dependencies    map[string]json.RawMessage          `json:"dependencies"`
 	}
-	if json.Unmarshal(b, &l) != nil {
-		return nil
+	if err := json.Unmarshal(b, &l); err != nil {
+		return nil, err
+	}
+	if l.LockfileVersion == nil && l.Packages == nil && l.Dependencies == nil {
+		return nil, errLockFormat
 	}
 	var out []pkg
 	for k, v := range l.Packages {
@@ -347,27 +361,36 @@ func parseNpmLock(b []byte) []pkg {
 		}
 		walk(l.Dependencies)
 	}
-	return out
+	return out, nil
 }
 
-func parseComposerLock(b []byte) []pkg {
+func parseComposerLock(b []byte) ([]pkg, error) {
 	var l struct {
 		Packages    []struct{ Name, Version string } `json:"packages"`
 		PackagesDev []struct{ Name, Version string } `json:"packages-dev"`
 	}
-	json.Unmarshal(b, &l)
+	if err := json.Unmarshal(b, &l); err != nil {
+		return nil, err
+	}
+	if l.Packages == nil {
+		return nil, errLockFormat
+	}
 	var out []pkg
 	for _, p := range append(l.Packages, l.PackagesDev...) {
-		if p.Name != "" && p.Version != "" {
-			out = append(out, pkg{p.Name, strings.TrimPrefix(p.Version, "v")})
-		}
+		out = append(out, pkg{p.Name, strings.TrimPrefix(p.Version, "v")}) // an odd one is counted by osvSplit
 	}
-	return out
+	return out, nil
 }
 
 var reqLine = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*==\s*([A-Za-z0-9.+!_-]+)`)
 
-func parseRequirements(b []byte) []pkg {
+// parseRequirements reads the pinned lines. An empty file is a valid one
+// that asks for nothing; one with NUL bytes is not text (or UTF-16, as
+// PowerShell's > writes it, which this does not read).
+func parseRequirements(b []byte) ([]pkg, error) {
+	if bytes.IndexByte(b, 0) >= 0 {
+		return nil, errLockFormat
+	}
 	var out []pkg
 	sc := bufio.NewScanner(strings.NewReader(string(b)))
 	for sc.Scan() {
@@ -375,61 +398,85 @@ func parseRequirements(b []byte) []pkg {
 			out = append(out, pkg{strings.ToLower(m[1]), m[2]})
 		}
 	}
-	return out
+	return out, sc.Err()
 }
 
-func parsePipfileLock(b []byte) []pkg {
+func parsePipfileLock(b []byte) ([]pkg, error) {
 	var l map[string]json.RawMessage
-	if json.Unmarshal(b, &l) != nil {
-		return nil
+	if err := json.Unmarshal(b, &l); err != nil {
+		return nil, err
+	}
+	if l["_meta"] == nil && l["default"] == nil && l["develop"] == nil {
+		return nil, errLockFormat
 	}
 	var out []pkg
 	for _, section := range []string{"default", "develop"} {
 		var deps map[string]struct{ Version string }
-		json.Unmarshal(l[section], &deps)
+		if l[section] != nil {
+			if err := json.Unmarshal(l[section], &deps); err != nil {
+				return nil, err
+			}
+		}
 		for name, d := range deps {
 			if v := strings.TrimPrefix(d.Version, "=="); v != "" && v != d.Version {
 				out = append(out, pkg{strings.ToLower(name), v})
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
-func parsePoetryLock(b []byte) []pkg {
+func parsePoetryLock(b []byte) ([]pkg, error) {
 	var l struct {
 		Package []struct{ Name, Version string } `toml:"package"`
 	}
-	if _, err := toml.Decode(string(b), &l); err != nil {
-		return nil
+	md, err := toml.Decode(string(b), &l)
+	if err != nil {
+		return nil, err
+	}
+	if !md.IsDefined("package") && !md.IsDefined("metadata") {
+		return nil, errLockFormat
 	}
 	var out []pkg
 	for _, p := range l.Package {
 		out = append(out, pkg{strings.ToLower(p.Name), p.Version})
 	}
-	return out
+	return out, nil
 }
 
-var goReq = regexp.MustCompile(`^(?:require\s+)?([a-zA-Z0-9.\-_~/]+\.[a-z]+/[^\s]+)\s+(v[0-9][^\s]*)`)
+var goReq = regexp.MustCompile(`^(?:require\s+)?([a-zA-Z0-9.\-_~/]+\.[a-z0-9]+(?:/[^\s]+)?)\s+(v[0-9][^\s]*)`)
 
-func parseGoMod(b []byte) []pkg {
+var goModule = regexp.MustCompile(`(?m)^\s*module[\s(]`)
+
+func parseGoMod(b []byte) ([]pkg, error) {
+	if !goModule.Match(b) {
+		return nil, errLockFormat
+	}
 	var out []pkg
 	for _, l := range strings.Split(string(b), "\n") {
 		if m := goReq.FindStringSubmatch(strings.TrimSpace(l)); m != nil {
 			out = append(out, pkg{m[1], m[2]})
 		}
 	}
-	return out
+	return out, nil
 }
 
-var gemLine = regexp.MustCompile(`^    ([A-Za-z0-9._-]+) \(([^)\s]+)\)$`)
+// gemLine is a gem of a specs list. After a "-" in the version comes the
+// platform (Bundler's LockfileParser::NAME_VERSION).
+var gemLine = regexp.MustCompile(`^    ([A-Za-z0-9._-]+) \(([^)\s-]+)(?:-[^)\s]*)?\)$`)
 
-func parseGemfileLock(b []byte) []pkg {
+// gemSection is a section Bundler writes (LockfileParser's constants).
+var gemSection = regexp.MustCompile(`(?m)^(GEM|GIT|PATH|PLUGIN SOURCE|PLATFORMS|DEPENDENCIES|CHECKSUMS|RUBY VERSION|BUNDLED WITH)\r?$`)
+
+func parseGemfileLock(b []byte) ([]pkg, error) {
+	if !gemSection.Match(b) {
+		return nil, errLockFormat
+	}
 	var out []pkg
 	for _, l := range strings.Split(string(b), "\n") {
 		if m := gemLine.FindStringSubmatch(strings.TrimRight(l, "\r")); m != nil {
 			out = append(out, pkg{m[1], m[2]})
 		}
 	}
-	return out
+	return out, nil
 }

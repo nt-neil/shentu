@@ -27,7 +27,11 @@ func TestLockfileParsers(t *testing.T) {
 		"gem":      {"Gemfile.lock", "GEM\n  specs:\n    rack (2.2.3)\n      rack-test (>= 1)\n    rails (6.1.0)\n", []pkg{{"rack", "2.2.3"}, {"rails", "6.1.0"}}},
 	}
 	for name, c := range cases {
-		got := uniq(lockParsers[c.file].parse([]byte(c.body)))
+		got, err := safeParse(lockParsers[c.file].parse, []byte(c.body))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		got = uniq(got)
 		g := map[pkg]bool{}
 		for _, p := range got {
 			g[p] = true
@@ -133,7 +137,7 @@ func TestSetWebUsers(t *testing.T) {
 
 func TestLockfileHostileInput(t *testing.T) {
 	// Keys without node_modules/ used to panic.
-	if got := safeParse(parseNpmLock, []byte(`{"packages":{"a":{"version":"1"},"packages/x":{"version":"2"}}}`)); len(got) != 0 {
+	if got, _ := safeParse(parseNpmLock, []byte(`{"packages":{"a":{"version":"1"},"packages/x":{"version":"2"}}}`)); len(got) != 0 {
 		t.Errorf("workspace entries parsed as packages: %v", got)
 	}
 	root := t.TempDir()

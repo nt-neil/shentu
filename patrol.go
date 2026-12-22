@@ -786,7 +786,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 				}
 			}
 			if p, _ := r["partial"].(string); p != "" {
-				partial = append(partial, "已安裝的 Python 套件只查了一部分（"+p+"）")
+				partial = append(partial, "應用程式相依套件只查了一部分（"+p+"）")
 			}
 			all = append(all, appVulnFindings(r)...)
 		}

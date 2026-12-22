@@ -158,94 +158,57 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 			found = append(found, affected(h))
 		}
 	default:
-		type query struct {
-			Package struct {
-				Name      string `json:"name"`
-				Ecosystem string `json:"ecosystem"`
-			} `json:"package"`
-			Version   string `json:"version"`
-			PageToken string `json:"page_token,omitempty"`
-		}
 		at := map[string]int{} // package and version -> index in found (SLES asks one ecosystem per module; two kernels are two)
-		var cut []string       // packages OSV had more pages for than are read
+		var cut, refused []pkg // packages OSV had more pages for than are read; those it gives no answer about
 		type srcHit struct {
 			p  pkg
 			id string
 		}
 		var srcHits []srcHit // the source lookups' advisories, in order
 		inELS, inMain := map[string]bool{}, map[string]bool{}
+		osv := &osvAsker{hc: hc}
+		ask, odd := osvSplit(feed.Ecosystems[0], pkgs)
+		if len(ask) == 0 {
+			return nil, nil, fmt.Errorf("cannot tell: no package of the %s package list has a name and version OSV can be asked about", eco)
+		}
+		if odd > 0 {
+			partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("%d installed packages have a name or version that is not a package's: not checked", odd), "; ")
+		}
 		for _, e := range feed.Ecosystems {
-			for start := 0; start < len(pkgs); start += 500 {
-				chunk := pkgs[start:min(start+500, len(pkgs))]
-				qs := make([]query, len(chunk))
-				idx := make([]int, len(chunk)) // query -> its package in chunk
-				for i, p := range chunk {
-					qs[i].Package.Name, qs[i].Package.Ecosystem, qs[i].Version = p.Name, e, feed.FeedVersion(p.Version)
-					idx[i] = i
+			got, err := osv.lookup(ctx, e, ask, feed.FeedVersion)
+			if err != nil {
+				return nil, nil, fmt.Errorf("OSV query failed (is the server online?): %w", err)
+			}
+			cut, refused = append(cut, got.cut...), append(refused, got.refused...)
+			for i, ids := range got.ids {
+				if len(ids) == 0 {
+					continue
 				}
-				// OSV gives at most 1000 advisories a query (the kernel has
-				// more): the rest come on the pages its next_page_token names,
-				// asked again until none is left.
-				for page := 0; len(qs) > 0; page++ {
-					if page == osvMaxPages {
-						for _, i := range idx {
-							cut = append(cut, chunk[i].Name)
-						}
-						break
+				c := ask[i]
+				for _, id := range ids {
+					if e == hostenv.RHELELS7 {
+						inELS[id] = true
+					} else {
+						inMain[id] = true
 					}
-					var resp struct {
-						Results []struct {
-							Vulns []struct {
-								ID string `json:"id"`
-							} `json:"vulns"`
-							NextPageToken string `json:"next_page_token"`
-						} `json:"results"`
+				}
+				if _, ok := srcQ[c]; ok { // a source's: counted after, less what installed packages found
+					for _, id := range ids {
+						srcHits = append(srcHits, srcHit{c, id})
 					}
-					if err := postJSON(ctx, hc, osvAPI+"/querybatch", map[string]any{"queries": qs}, &resp); err != nil {
-						return nil, nil, fmt.Errorf("OSV query failed (is the server online?): %w", err)
+					continue
+				}
+				k, ok := at[c.Name+"\x00"+c.Version]
+				if !ok {
+					k = len(found)
+					at[c.Name+"\x00"+c.Version] = k
+					found = append(found, affected{Package: c.Name, Version: c.Version})
+				}
+				for _, id := range ids {
+					if !slices.Contains(found[k].IDs, id) {
+						found[k].IDs = append(found[k].IDs, id)
+						total++
 					}
-					var nqs []query
-					var nidx []int
-					for i, r := range resp.Results {
-						if i >= len(qs) {
-							continue
-						}
-						c := chunk[idx[i]]
-						if r.NextPageToken != "" {
-							q := qs[i]
-							q.PageToken = r.NextPageToken
-							nqs, nidx = append(nqs, q), append(nidx, idx[i])
-						}
-						if len(r.Vulns) == 0 {
-							continue
-						}
-						for _, v := range r.Vulns {
-							if e == hostenv.RHELELS7 {
-								inELS[v.ID] = true
-							} else {
-								inMain[v.ID] = true
-							}
-						}
-						if _, ok := srcQ[c]; ok { // a source's: counted after, less what installed packages found
-							for _, v := range r.Vulns {
-								srcHits = append(srcHits, srcHit{c, v.ID})
-							}
-							continue
-						}
-						k, ok := at[c.Name+"\x00"+c.Version]
-						if !ok {
-							k = len(found)
-							at[c.Name+"\x00"+c.Version] = k
-							found = append(found, affected{Package: c.Name, Version: c.Version})
-						}
-						for _, v := range r.Vulns {
-							if !slices.Contains(found[k].IDs, v.ID) {
-								found[k].IDs = append(found[k].IDs, v.ID)
-								total++
-							}
-						}
-					}
-					qs, idx = nqs, nidx
 				}
 			}
 		}
@@ -277,9 +240,11 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				total++
 			}
 		}
+		if len(refused) > 0 {
+			partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("OSV gave no answer about %s: not checked", pkgNames(refused)), "; ")
+		}
 		if len(cut) > 0 {
-			slices.Sort(cut)
-			partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("OSV listed more than %d pages of advisories for %s: the rest not checked", osvMaxPages, strings.Join(slices.Compact(cut), ", ")), "; ")
+			partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("OSV listed more than %d pages of advisories for %s: the rest not checked", osvMaxPages, pkgNames(cut)), "; ")
 		}
 		if isRedHat(feed.Ecosystems) { // each package keeps its own module stream's advisories
 			modules := map[string]string{}
@@ -1322,6 +1287,14 @@ func getJSON(ctx context.Context, hc *http.Client, url string, out any) error {
 	return doJSON(hc, req, out)
 }
 
+// httpStatusError is an answer that is not a success.
+type httpStatusError struct {
+	host string
+	code int
+}
+
+func (e *httpStatusError) Error() string { return fmt.Sprintf("%s: HTTP %d", e.host, e.code) }
+
 func doJSON(hc *http.Client, req *http.Request, out any) error {
 	resp, err := hc.Do(req)
 	if err != nil {
@@ -1329,7 +1302,7 @@ func doJSON(hc *http.Client, req *http.Request, out any) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("%s: HTTP %d", req.URL.Host, resp.StatusCode)
+		return &httpStatusError{req.URL.Host, resp.StatusCode}
 	}
 	if out == nil {
 		return nil
