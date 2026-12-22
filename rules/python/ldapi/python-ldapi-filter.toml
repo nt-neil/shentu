@@ -8,13 +8,15 @@ title = "Request value placed in an LDAP search filter without escaping"
 frameworks = ["django", "flask"]
 sources = ["request.args", "request.form", "request.forms", "request.params", "request.query", "request.values", "request.json", "request.GET", "request.POST", "request.data", "request.query_params", "request.form(", "request.json(", "self.get_argument(", "self.get_body_argument(", "request.cookies", "request.COOKIES", "request.authorization"]
 sinks = [".search_s(", ".search_st(", ".search_ext(", ".search_ext_s(", ".search(", ".paged_search("]
-sanitizers = ["escape_filter_chars(", "ldap.filter.escape_filter_chars(", "filter_format(", "ldap.filter.filter_format(", "escape_rdn(", "int("]
+sanitizers = ["escape_filter_chars(", "ldap.filter.escape_filter_chars(", "filter_format(", "ldap.filter.filter_format(", "int("]
 fix = "Build filters with ldap.filter.filter_format() or escape each value with escape_filter_chars() (ldap3.utils.conv.escape_filter_chars for ldap3)."
 refs = ["CVE-2026-24130", "CVE-2025-12764", "CVE-2026-46745"]
 
+# python-ldap search_s, search_st, search_ext, search_ext_s(base, scope, filterstr, ...).
 [[args]]
 sinks = [".search_s(", ".search_st(", ".search_ext(", ".search_ext_s("]
 arg = 3
+name = "filterstr"
 
 [[args]]
 sinks = [".paged_search("]   # ldap3 extend.standard.paged_search(search_base, search_filter, ...)
@@ -28,6 +30,14 @@ sinks = [".search("]
 arg = 2
 name = "search_filter"
 when = ["SUBTREE", "LEVEL", "BASE", "search_scope=", "attributes=", "search_filter="]
+
+# python-ldap LDAPObject.search(base, scope, filterstr, ...): the filter is the
+# third, or filterstr=; read only with python-ldap's scope or that keyword.
+[[args]]
+sinks = [".search("]
+arg = 3
+name = "filterstr"
+when = ["ldap.SCOPE_", "filterstr="]
 
 # Flask's request.authorization holds the Basic auth credentials as the client sent them.
 [[samples]]
@@ -143,4 +153,68 @@ def member_check():
     flt = "(&(objectClass=person)({0}={1}))".format(LOGIN_ATTR, login)
     directory.search(search_base=PEOPLE_DN, search_filter=flt, attributes=["memberOf"])
     return {"member": bool(directory.entries)}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "python-ldap with the filter given as filterstr="
+code = '''
+@app.route('/lookup')
+def lookup():
+    uid = request.args.get('uid')
+    res = conn.search_s('ou=people,dc=example,dc=org', ldap.SCOPE_SUBTREE, filterstr='(uid=' + uid + ')')
+    return str(len(res))
+'''
+
+[[samples]]
+kind = "safe"
+note = "filterstr= escaped"
+code = '''
+@app.route('/lookup')
+def lookup():
+    uid = escape_filter_chars(request.args.get('uid'))
+    res = conn.search_ext_s('ou=people,dc=example,dc=org', ldap.SCOPE_SUBTREE, filterstr='(uid=' + uid + ')')
+    return str(len(res))
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "python-ldap's asynchronous search: the filter is the third argument"
+code = '''
+@app.route('/lookup')
+def lookup():
+    uid = request.args.get('uid')
+    msgid = conn.search('ou=people,dc=example,dc=org', ldap.SCOPE_SUBTREE, '(uid=' + uid + ')')
+    return str(conn.result(msgid))
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "python-ldap's search with filterstr="
+code = '''
+@app.route('/lookup')
+def lookup():
+    uid = request.args.get('uid')
+    msgid = conn.search(base='ou=people,dc=example,dc=org', scope=ldap.SCOPE_ONELEVEL, filterstr='(uid=%s)' % uid)
+    return str(conn.result(msgid))
+'''
+
+[[samples]]
+kind = "safe"
+note = "python-ldap's search with the filter escaped"
+code = '''
+@app.route('/lookup')
+def lookup():
+    uid = escape_filter_chars(request.args.get('uid'))
+    msgid = conn.search('ou=people,dc=example,dc=org', ldap.SCOPE_SUBTREE, '(uid=' + uid + ')')
+    return str(conn.result(msgid))
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "escape_rdn escapes for a DN, not a filter: * ( ) pass through"
+code = '''
+def find(request):
+    name = escape_rdn(request.GET['name'])
+    conn.search('dc=example,dc=org', f'(cn={name})', search_scope=SUBTREE, attributes=['mail'])
 '''
