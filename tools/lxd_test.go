@@ -78,9 +78,9 @@ func TestLXDRisk(t *testing.T) {
 		}
 		return m
 	}
-	run := func(version string, st map[string]hostenv.FileStat, svc []Service) []Risk {
+	run := func(version string, st map[string]hostenv.FileStat, api []string) []Risk {
 		withHost(t, lxdHost{files(version), st})
-		return lxdRisk(svc)
+		return lxdRisk(func() ([]string, string) { return api, "" })
 	}
 	// lxd-user's socket, and the main one: the lxd group's unless main says otherwise
 	sock := func(mode fs.FileMode, g int, main ...int) map[string]hostenv.FileStat {
@@ -94,7 +94,7 @@ func TestLXDRisk(t *testing.T) {
 		}
 		return st
 	}
-	public := []Service{{Name: "lxd", Ports: []string{"tcp6/8443"}, Public: true}}
+	public := []string{"tcp6/8443"}
 
 	if r := run("", nil, nil); len(r) != 0 {
 		t.Errorf("no snap: %+v", r)
@@ -155,5 +155,59 @@ func TestLXDRisk(t *testing.T) {
 	withHost(t, lxdHost{memHost{}, map[string]hostenv.FileStat{"/snap/lxd": {Mode: fs.ModeDir | 0o755}}})
 	if r := lxdRisk(nil); len(r) != 1 || r[0].Key != uncheckedPrefix+"lxd:snap" || !strings.Contains(r[0].Summary, "could not be read") {
 		t.Errorf("snap there, snap.yaml unread: %+v", r)
+	}
+
+	// What cannot be read is not "none shows here".
+	unseen := func() ([]string, string) { return nil, "some ports" }
+	withHost(t, lxdHost{files("5.21.9"), sock(0o660, 118)})
+	if r := lxdRisk(unseen); len(r) != 1 || r[0].Key != uncheckedPrefix+"lxd:snap" || !strings.Contains(r[0].Summary, "is unknown: some ports") {
+		t.Errorf("listeners unseen: %+v", r)
+	}
+	noPasswd := files("5.21.9")
+	delete(noPasswd, "/etc/passwd")
+	withHost(t, lxdHost{noPasswd, sock(0o660, 1002)})
+	if r := lxdRisk(func() ([]string, string) { return nil, "" }); len(r) != 1 || r[0].Key != uncheckedPrefix+"lxd:snap" || !strings.Contains(r[0].Summary, "/etc/passwd could not be read") {
+		t.Errorf("/etc/passwd unread: %+v", r)
+	}
+	withHost(t, lxdDenied{lxdHost{files("5.21.9"), nil}})
+	if r := lxdRisk(func() ([]string, string) { return nil, "" }); len(r) != 1 || r[0].Key != uncheckedPrefix+"lxd:snap" || !strings.Contains(r[0].Summary, "could not be looked at") {
+		t.Errorf("lxd-user's socket unread: %+v", r)
+	}
+}
+
+// lxdDenied is a host whose lxd-user socket this user may not look at.
+type lxdDenied struct{ lxdHost }
+
+func (h lxdDenied) Stat(p string) (hostenv.FileStat, error) {
+	if p == lxdUserSocket {
+		return hostenv.FileStat{}, &fs.PathError{Op: "stat", Path: p, Err: fs.ErrPermission}
+	}
+	return h.lxdHost.Stat(p)
+}
+
+func TestLXDAPI(t *testing.T) {
+	ports := []Port{
+		{Proto: "tcp6", Addr: "::", Port: 8443, PID: 10, Process: "lxd"}, {Proto: "tcp", Addr: "127.0.0.1", Port: 8444, PID: 10, Process: "lxd"},
+		{Proto: "tcp", Addr: "0.0.0.0", Port: 80, PID: 11, Process: "lxd"}, {Proto: "tcp", Addr: "0.0.0.0", Port: 22, PID: 12, Process: "sshd"},
+	}
+	cmd := map[int]string{10: "lxd --logfile /var/snap/lxd/common/lxd/logs/lxd.log --group lxd", 11: "/snap/lxd/35000/bin/lxd forkproxy -- 1 3 tcp:0.0.0.0:80", 12: "sshd: /usr/sbin/sshd -D"}
+	if api, unknown := lxdAPI(ports, cmd, true); strings.Join(api, " ") != "tcp6/8443" || unknown != "" {
+		t.Errorf("the API and a proxy device: %v %q", api, unknown)
+	}
+	if api, unknown := lxdAPI(ports[2:], cmd, true); len(api) != 0 || unknown != "" {
+		t.Errorf("a proxy device only: %v %q", api, unknown)
+	}
+	unowned := []Port{{Proto: "tcp", Addr: "0.0.0.0", Port: 8443}}
+	if api, unknown := lxdAPI(unowned, nil, false); len(api) != 0 || !strings.Contains(unknown, "as root") {
+		t.Errorf("without root: %v %q", api, unknown)
+	}
+	if _, unknown := lxdAPI(unowned, nil, true); unknown != "" {
+		t.Errorf("the kernel's socket: %q", unknown)
+	}
+	if _, unknown := lxdAPI([]Port{{Proto: "udp", Addr: "0.0.0.0", Port: 53}, {Proto: "tcp", Addr: "127.0.0.1", Port: 8443}}, nil, false); unknown != "" {
+		t.Errorf("nothing beyond loopback: %q", unknown)
+	}
+	if _, unknown := lxdAPI(ports[:1], nil, true); unknown == "" {
+		t.Error("lxd's command line unread: nothing said")
 	}
 }

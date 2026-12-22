@@ -1,7 +1,10 @@
 package tools
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"net"
 	"sort"
 	"strconv"
 	"strings"
@@ -126,21 +129,70 @@ var lxdUserSocket = "/var/snap/lxd/common/lxd-user/unix.socket"
 var lxdSocket = "/var/snap/lxd/common/lxd/unix.socket"
 
 // lxdSnapVersion is the snap's version ("" when the snap is not there);
-// why is set when it is there but could not be read.
+// why is set when it is there, or may be, but could not be read.
 func lxdSnapVersion(src hostenv.Source) (v, why string) {
 	b, err := hostenv.ReadFileMax(src, lxdSnapYAML, 64<<10)
 	if err != nil {
-		if _, serr := hostenv.Stat(src, "/snap/lxd"); serr != nil {
+		switch _, serr := hostenv.Stat(src, "/snap/lxd"); {
+		case serr == nil:
+			return "", "the snap is installed, but " + lxdSnapYAML + " could not be read"
+		case errors.Is(serr, fs.ErrNotExist) || errors.Is(serr, hostenv.ErrNotRecorded) || errors.Is(serr, hostenv.ErrNoStat):
 			return "", ""
 		}
-		return "", lxdSnapYAML + " could not be read"
+		return "", "/snap/lxd could not be looked at"
 	}
 	for _, l := range strings.Split(string(b), "\n") {
-		if k, val, ok := strings.Cut(l, ":"); ok && strings.TrimSpace(k) == "version" {
+		if val, ok := strings.CutPrefix(l, "version:"); ok {
 			return strings.Trim(strings.TrimSpace(val), `"'`), ""
 		}
 	}
-	return "", lxdSnapYAML + " states no version"
+	return "", "the snap is installed, but " + lxdSnapYAML + " states no version"
+}
+
+// lxdAPIPorts are the ports LXD's API listens on beyond loopback; unknown
+// says why that could not be told in full.
+func lxdAPIPorts() (api []string, unknown string) {
+	ports, err := ListeningPorts()
+	if err != nil {
+		return nil, "the listening sockets could not be read"
+	}
+	src := hostSource()
+	procs, _ := linux.Processes(src, nil)
+	cmd := map[int]string{}
+	for _, p := range procs.Value {
+		if cmd[p.PID] = p.RawCmdline; cmd[p.PID] == "" { // read back from a fixture
+			cmd[p.PID] = p.Cmdline
+		}
+	}
+	// As root with the processes listed, a socket without one is the kernel's.
+	return lxdAPI(ports, cmd, src.Info().Elevated && len(procs.Value) > 0)
+}
+
+// lxdAPI is lxdAPIPorts of these ports and command lines. A proxy device's
+// process is lxd too, but as "lxd forkproxy" (lxd/device/proxy.go:332 of
+// 5.21): its port is an instance's, not the API.
+func lxdAPI(ports []Port, cmd map[int]string, kernel bool) (api []string, unknown string) {
+	unseen := false
+	for _, p := range ports {
+		if ip := net.ParseIP(p.Addr); !strings.HasPrefix(p.Proto, "tcp") || ip != nil && ip.IsLoopback() {
+			continue
+		}
+		switch f := strings.Fields(cmd[p.PID]); {
+		case p.PID == 0:
+			unseen = unseen || !kernel
+		case p.Process != "lxd":
+		case len(f) == 0:
+			unseen = true
+		case len(f) > 1 && f[1] == "forkproxy":
+		default:
+			api = append(api, fmt.Sprintf("%s/%d", p.Proto, p.Port))
+		}
+	}
+	sort.Strings(api)
+	if unseen {
+		unknown = "which program listens on some ports could not be read, so LXD's API may be among them (run this as root, with sudo, to see it)"
+	}
+	return dedupe(api), unknown
 }
 
 // groupMembers are the accounts in a group (by gid): its member list in
@@ -164,13 +216,15 @@ func groupMembers(src hostenv.Source, gid int) (name string, members []string, e
 			}
 		}
 	}
-	if p, err := src.ReadFile("/etc/passwd"); err == nil {
-		for _, l := range strings.Split(string(p), "\n") {
-			f := strings.Split(l, ":")
-			if len(f) >= 4 && f[3] == strconv.Itoa(gid) && !seen[f[0]] {
-				seen[f[0]] = true
-				members = append(members, f[0])
-			}
+	p, err := src.ReadFile("/etc/passwd")
+	if err != nil {
+		return "", nil, err
+	}
+	for _, l := range strings.Split(string(p), "\n") {
+		f := strings.Split(l, ":")
+		if len(f) >= 4 && f[3] == strconv.Itoa(gid) && !seen[f[0]] {
+			seen[f[0]] = true
+			members = append(members, f[0])
 		}
 	}
 	sort.Strings(members)
@@ -184,15 +238,16 @@ func groupMembers(src hostenv.Source, gid int) (name string, members []string, e
 // (whether any of them is restricted is in LXD's database, not read).
 // unknown says what could not be read; full, when there is no one, why the
 // users of lxd-user's socket are not restricted.
-func lxdRestricted(src hostenv.Source, services []Service) (who []string, unknown, full string) {
-	for _, s := range services {
-		if s.Name == "lxd" && s.Public {
-			who = append(who, "LXD's API listens beyond 127.0.0.1 ("+strings.Join(s.Ports, ", ")+"), so remote clients may use it, restricted ones among them (their certificates are not read)")
-		}
+func lxdRestricted(src hostenv.Source, api []string) (who []string, unknown, full string) {
+	if len(api) > 0 {
+		who = append(who, "LXD's API listens beyond 127.0.0.1 ("+strings.Join(api, ", ")+"), so remote clients may use it, restricted ones among them (their certificates are not read)")
 	}
 	st, err := hostenv.Stat(src, lxdUserSocket)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return who, "", "lxd-user's socket is not there"
+	}
+	if err != nil {
+		return who, "lxd-user's socket " + lxdUserSocket + " could not be looked at", ""
 	}
 	if st.Mode.Perm()&0o006 != 0 {
 		return append(who, "every local user can open "+lxdUserSocket+" and get a confined project"), "", ""
@@ -205,8 +260,9 @@ func lxdRestricted(src hostenv.Source, services []Service) (who []string, unknow
 		return who, "the group of LXD's main socket " + lxdSocket + " could not be read, so whether those who can open " + lxdUserSocket + " have full access anyway is unknown", ""
 	}
 	name, members, err := groupMembers(src, *st.GID)
-	if err != nil {
-		return who, "/etc/group could not be read, so who can open " + lxdUserSocket + " is unknown", ""
+	mname, mmembers, merr := groupMembers(src, *ms.GID)
+	if err != nil || merr != nil {
+		return who, "/etc/group or /etc/passwd could not be read, so who can open " + lxdUserSocket + " is unknown", ""
 	}
 	if name == "" {
 		name = "gid " + strconv.Itoa(*st.GID)
@@ -214,7 +270,6 @@ func lxdRestricted(src hostenv.Source, services []Service) (who []string, unknow
 	if *ms.GID == *st.GID {
 		return who, "", "lxd-user's socket has the group of LXD's main socket (" + name + "), whose members have full access to LXD anyway"
 	}
-	mname, mmembers, _ := groupMembers(src, *ms.GID)
 	if mname == "" {
 		mname = "gid " + strconv.Itoa(*ms.GID)
 	}
@@ -229,14 +284,14 @@ func lxdRestricted(src hostenv.Source, services []Service) (who []string, unknow
 		}
 	}
 	if len(restricted) == 0 {
-		return who, "", "the members of group " + name + ", which can open lxd-user's socket, can also open LXD's main socket (group " + mname + "), so they have full access to LXD anyway"
+		return who, "", "the members of group " + name + ", which can open lxd-user's socket, can also open LXD's main socket (group " + mname + "), so they have full access to LXD anyway (accounts of a directory such as LDAP are not looked at)"
 	}
 	return append(who, fmt.Sprintf("the members of group %s not in group %s (%s) can open %s but not LXD's main socket, so they get a confined project", name, mname, strings.Join(restricted, ", "), lxdUserSocket)), "", ""
 }
 
 // lxdRisk is the risk of LXD's advisories for the snap installed here, as
-// one line.
-func lxdRisk(services []Service) []Risk {
+// one line. apiPorts is lxdAPIPorts.
+func lxdRisk(apiPorts func() (api []string, unknown string)) []Risk {
 	src := hostSource()
 	raw, why := lxdSnapVersion(src)
 	const key = "lxd:snap"
@@ -244,7 +299,7 @@ func lxdRisk(services []Service) []Risk {
 		return nil
 	}
 	if why != "" {
-		return []Risk{{uncheckedPrefix + key, "info", "LXD's snap is installed, but its version is unknown, so whether LXD's advisories of 2026-12 (Critical and High) affect it is unknown: " + why}}
+		return []Risk{{uncheckedPrefix + key, "info", "LXD's version is unknown, so whether LXD's advisories of 2026-12 (Critical and High) affect it is unknown: " + why}}
 	}
 	v, ok := lxdVer(raw)
 	if !ok {
@@ -293,7 +348,11 @@ func lxdRisk(services []Service) []Risk {
 	}
 	cves := strings.Join(parts, "; ")
 	in := "LXD " + raw + " (snap) is in the range of " + cves
-	who, unknown, full := lxdRestricted(src, services)
+	api, apiUnknown := apiPorts()
+	who, unknown, full := lxdRestricted(src, api)
+	if apiUnknown != "" {
+		unknown = strings.TrimPrefix(unknown+"; "+apiUnknown, "; ")
+	}
 	switch {
 	case len(who) > 0:
 		return []Risk{{key, "warning", in + ". They let a user LXD restricts take over the host or other projects, and here " + strings.Join(who, "; ") + ". To fix, " + advice}}

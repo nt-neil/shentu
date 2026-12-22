@@ -18,7 +18,9 @@ Chinese for the zh-TW pages; keep the two in step.
   its group outside the main socket's group; lxd-user gives them a confined project, while the main
   socket's group has full access anyway). Otherwise it is an info line. The advice names the fixed version
   and says to run snap refresh lxd and, if the version stays below it, to wait for the channel to
-  receive it. The deb package (Ubuntu 18.04's 3.0) is not checked here.
+  receive it. A proxy device's port is not taken for LXD's API. When the listeners' programs (without
+  root), the sockets or the account files cannot be read, it is said to be unknown. The deb package
+  (Ubuntu 18.04's 3.0) is not checked here.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)
