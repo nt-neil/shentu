@@ -70,7 +70,7 @@ func TestLXDRisk(t *testing.T) {
 	gid := func(n int) *int { return &n }
 	files := func(version string) memHost {
 		m := memHost{
-			"/etc/group":  "root:x:0:\nlxd:x:118:ubuntu\nlxd-users:x:1001:alice,bob\nempty:x:1002:\n",
+			"/etc/group":  "root:x:0:\nlxd:x:118:ubuntu\nlxd-users:x:1001:alice,bob\nempty:x:1002:\nlxdadm:x:1004:ubuntu,alice\n",
 			"/etc/passwd": "root:x:0:0::/root:/bin/bash\ncarol:x:1003:1001::/home/carol:/bin/bash\n",
 		}
 		if version != "" {
@@ -82,8 +82,17 @@ func TestLXDRisk(t *testing.T) {
 		withHost(t, lxdHost{files(version), st})
 		return lxdRisk(svc)
 	}
-	sock := func(mode fs.FileMode, g int) map[string]hostenv.FileStat {
-		return map[string]hostenv.FileStat{lxdUserSocket: {Mode: fs.ModeSocket | mode, GID: gid(g)}}
+	// lxd-user's socket, and the main one: the lxd group's unless main says otherwise
+	sock := func(mode fs.FileMode, g int, main ...int) map[string]hostenv.FileStat {
+		m := 118
+		if len(main) > 0 {
+			m = main[0]
+		}
+		st := map[string]hostenv.FileStat{lxdUserSocket: {Mode: fs.ModeSocket | mode, GID: gid(g)}}
+		if m >= 0 {
+			st[lxdSocket] = hostenv.FileStat{Mode: fs.ModeSocket | 0o660, GID: gid(m)}
+		}
+		return st
 	}
 	public := []Service{{Name: "lxd", Ports: []string{"tcp6/8443"}, Public: true}}
 
@@ -92,18 +101,36 @@ func TestLXDRisk(t *testing.T) {
 	}
 	r := run("5.21.11-c5ae129", sock(0o660, 118), nil)
 	if len(r) != 1 || r[0].Key != "lxd:snap" || r[0].Severity != "info" || !strings.Contains(r[0].Summary, "none shows here") ||
+		!strings.Contains(r[0].Summary, "group of LXD's main socket (lxd), whose members have full access to LXD anyway") ||
 		!strings.Contains(r[0].Summary, "CVE-2026-153033") || strings.Contains(r[0].Summary, "CVE-2026-127156") ||
 		!strings.Contains(r[0].Summary, "fixed in 5.21.12") || !strings.Contains(r[0].Summary, "run snap refresh lxd; if the version stays below 5.21.12") ||
 		strings.Contains(r[0].Summary, "stable") {
 		t.Errorf("5.21.11, lxd-user socket the lxd group's: %+v", r)
 	}
 	r = run("5.21.9", sock(0o660, 1001), nil)
-	if len(r) != 1 || r[0].Severity != "warning" || !strings.Contains(r[0].Summary, "group lxd-users (alice, bob, carol)") ||
+	if len(r) != 1 || r[0].Severity != "warning" || !strings.Contains(r[0].Summary, "group lxd-users not in group lxd (alice, bob, carol)") ||
 		!strings.Contains(r[0].Summary, "CVE-2026-127156, CVE-2026-140084 (fixed in 5.21.10)") || !strings.Contains(r[0].Summary, "below 5.21.12") {
 		t.Errorf("5.21.9, lxd-user for lxd-users: %+v", r)
 	}
 	if r := run("5.21.9", sock(0o660, 1002), nil); len(r) != 1 || r[0].Severity != "info" {
 		t.Errorf("lxd-user for an empty group: %+v", r)
+	}
+	// The main socket given to another group (daemon.group), lxd-user's left to lxd: lxd's members are restricted.
+	if r := run("5.21.9", sock(0o660, 118, 1004), nil); len(r) != 1 || r[0].Severity != "info" || !strings.Contains(r[0].Summary, "can also open LXD's main socket (group lxdadm)") {
+		t.Errorf("lxd-user lxd, main lxdadm with ubuntu: %+v", r)
+	}
+	if r := run("5.21.9", sock(0o660, 1001, 1004), nil); len(r) != 1 || r[0].Severity != "warning" || !strings.Contains(r[0].Summary, "group lxd-users not in group lxdadm (bob, carol)") {
+		t.Errorf("lxd-user lxd-users, main lxdadm with alice: %+v", r)
+	}
+	if r := run("5.21.9", sock(0o660, 118, 1002), nil); len(r) != 1 || r[0].Severity != "warning" || !strings.Contains(r[0].Summary, "group lxd not in group empty (ubuntu)") {
+		t.Errorf("main socket to another group, lxd-user left to lxd: %+v", r)
+	}
+	// root is not counted; a primary group counts (carol's is lxd-users)
+	if r := run("5.21.9", sock(0o660, 0, 1002), nil); len(r) != 1 || r[0].Severity != "info" {
+		t.Errorf("lxd-user root's group: %+v", r)
+	}
+	if r := run("5.21.9", sock(0o660, 1001, -1), nil); len(r) != 1 || r[0].Key != uncheckedPrefix+"lxd:snap" || !strings.Contains(r[0].Summary, "main socket "+lxdSocket+" could not be read") {
+		t.Errorf("main socket unread: %+v", r)
 	}
 	if r := run("5.21.9", sock(0o666, 118), nil); len(r) != 1 || r[0].Severity != "warning" || !strings.Contains(r[0].Summary, "every local user") {
 		t.Errorf("lxd-user socket open to all: %+v", r)

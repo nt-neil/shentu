@@ -120,6 +120,11 @@ var lxdSnapYAML = "/snap/lxd/current/meta/snap.yaml"
 // daemon.user.group option, "lxd" by default.
 var lxdUserSocket = "/var/snap/lxd/common/lxd-user/unix.socket"
 
+// lxdSocket is LXD's main socket: whoever can open it has full access to
+// LXD. The snap sets its group to the daemon.group option, "lxd" by
+// default; it may differ from lxd-user's.
+var lxdSocket = "/var/snap/lxd/common/lxd/unix.socket"
+
 // lxdSnapVersion is the snap's version ("" when the snap is not there);
 // why is set when it is there but could not be read.
 func lxdSnapVersion(src hostenv.Source) (v, why string) {
@@ -173,11 +178,13 @@ func groupMembers(src hostenv.Source, gid int) (name string, members []string, e
 }
 
 // lxdRestricted says who LXD restricts here and so who the advisories need:
-// the users lxd-user gives a confined project to (when its socket is not
-// the lxd group's, which has full access anyway), and remote clients when
-// LXD's API listens beyond loopback (whether any of them is restricted is
-// in LXD's database, not read). unknown says what could not be read.
-func lxdRestricted(src hostenv.Source, services []Service) (who []string, unknown string) {
+// the users lxd-user gives a confined project to, who are those that can
+// open its socket but not LXD's main socket (that one is full access
+// already), and remote clients when LXD's API listens beyond loopback
+// (whether any of them is restricted is in LXD's database, not read).
+// unknown says what could not be read; full, when there is no one, why the
+// users of lxd-user's socket are not restricted.
+func lxdRestricted(src hostenv.Source, services []Service) (who []string, unknown, full string) {
 	for _, s := range services {
 		if s.Name == "lxd" && s.Public {
 			who = append(who, "LXD's API listens beyond 127.0.0.1 ("+strings.Join(s.Ports, ", ")+"), so remote clients may use it, restricted ones among them (their certificates are not read)")
@@ -185,28 +192,46 @@ func lxdRestricted(src hostenv.Source, services []Service) (who []string, unknow
 	}
 	st, err := hostenv.Stat(src, lxdUserSocket)
 	if err != nil {
-		return who, ""
+		return who, "", "lxd-user's socket is not there"
 	}
+	if st.Mode.Perm()&0o006 != 0 {
+		return append(who, "every local user can open "+lxdUserSocket+" and get a confined project"), "", ""
+	}
+	ms, err := hostenv.Stat(src, lxdSocket)
 	switch {
-	case st.Mode.Perm()&0o006 != 0:
-		who = append(who, "every local user can open "+lxdUserSocket+" and get a confined project")
 	case st.GID == nil:
-		unknown = "the group of " + lxdUserSocket + " is unknown"
-	default:
-		name, members, err := groupMembers(src, *st.GID)
-		switch {
-		case err != nil:
-			unknown = "/etc/group could not be read, so who can open " + lxdUserSocket + " is unknown"
-		case name == "lxd":
-			// lxd-user's default: those users have full access already.
-		case len(members) > 0:
-			if name == "" {
-				name = "gid " + strconv.Itoa(*st.GID)
-			}
-			who = append(who, fmt.Sprintf("the members of group %s (%s) can open %s and get a confined project", name, strings.Join(members, ", "), lxdUserSocket))
+		return who, "the group of " + lxdUserSocket + " is unknown", ""
+	case err != nil || ms.GID == nil:
+		return who, "the group of LXD's main socket " + lxdSocket + " could not be read, so whether those who can open " + lxdUserSocket + " have full access anyway is unknown", ""
+	}
+	name, members, err := groupMembers(src, *st.GID)
+	if err != nil {
+		return who, "/etc/group could not be read, so who can open " + lxdUserSocket + " is unknown", ""
+	}
+	if name == "" {
+		name = "gid " + strconv.Itoa(*st.GID)
+	}
+	if *ms.GID == *st.GID {
+		return who, "", "lxd-user's socket has the group of LXD's main socket (" + name + "), whose members have full access to LXD anyway"
+	}
+	mname, mmembers, _ := groupMembers(src, *ms.GID)
+	if mname == "" {
+		mname = "gid " + strconv.Itoa(*ms.GID)
+	}
+	inMain := map[string]bool{"root": true}
+	for _, m := range mmembers {
+		inMain[m] = true
+	}
+	var restricted []string
+	for _, m := range members {
+		if !inMain[m] {
+			restricted = append(restricted, m)
 		}
 	}
-	return who, unknown
+	if len(restricted) == 0 {
+		return who, "", "the members of group " + name + ", which can open lxd-user's socket, can also open LXD's main socket (group " + mname + "), so they have full access to LXD anyway"
+	}
+	return append(who, fmt.Sprintf("the members of group %s not in group %s (%s) can open %s but not LXD's main socket, so they get a confined project", name, mname, strings.Join(restricted, ", "), lxdUserSocket)), "", ""
 }
 
 // lxdRisk is the risk of LXD's advisories for the snap installed here, as
@@ -268,7 +293,7 @@ func lxdRisk(services []Service) []Risk {
 	}
 	cves := strings.Join(parts, "; ")
 	in := "LXD " + raw + " (snap) is in the range of " + cves
-	who, unknown := lxdRestricted(src, services)
+	who, unknown, full := lxdRestricted(src, services)
 	switch {
 	case len(who) > 0:
 		return []Risk{{key, "warning", in + ". They let a user LXD restricts take over the host or other projects, and here " + strings.Join(who, "; ") + ". To fix, " + advice}}
@@ -276,5 +301,5 @@ func lxdRisk(services []Service) []Risk {
 		return []Risk{{uncheckedPrefix + key, "info", in + ", but whether LXD has users it restricts here, which they need, is unknown: " + unknown + ". To fix, " + advice}}
 	}
 	return []Risk{{key, "info", in + ", but they need a user LXD restricts (a confined project, a restricted remote client), and none shows here: " +
-		"LXD's API does not listen beyond 127.0.0.1 and only root and the lxd group, who have full access to LXD anyway, can open its sockets. To fix, " + advice}}
+		"LXD's API does not listen beyond 127.0.0.1, and " + full + ". To fix, " + advice}}
 }

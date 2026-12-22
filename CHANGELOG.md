@@ -14,8 +14,9 @@ Chinese for the zh-TW pages; keep the two in step.
   5.21.12. A release between the supported branches (5.1 to 5.20, 6.0 to 6.9) is reported as
   affected with no fix in its own branch; 3.x, whose branch gets no fixes, is said to be unknown.
   They need a user LXD restricts, so it is a warning only when one may be there: LXD's API listens
-  beyond 127.0.0.1, or lxd-user's socket is open to a group other than lxd that has members (lxd-user
-  gives them a confined project). Otherwise it is an info line. The advice names the fixed version
+  beyond 127.0.0.1, or lxd-user's socket lets in users who cannot open LXD's main socket (members of
+  its group outside the main socket's group; lxd-user gives them a confined project, while the main
+  socket's group has full access anyway). Otherwise it is an info line. The advice names the fixed version
   and says to run snap refresh lxd and, if the version stays below it, to wait for the channel to
   receive it. The deb package (Ubuntu 18.04's 3.0) is not checked here.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
