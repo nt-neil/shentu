@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/nt-neil/shentu/tools"
 )
@@ -169,9 +170,13 @@ depend() {
 }
 
 // ensureServiceUser makes the shentu account (no login, home
-// /var/lib/shentu) if it is not there, and gives it /var/lib/shentu and
-// everything in it: the services and the commands typed as root then all
-// write there as it (confineFirst).
+// /var/lib/shentu) if it is not there, and gives it /var/lib/shentu: the
+// services and the commands typed as root then all write there as it
+// (confineFirst). Everything in the folder is given to it once, while the
+// folder is still root's alone (0700): once it is the account's, root
+// never walks it again, since the account could then swap a folder for a
+// link, or link a root's file in, in the middle of the walk, and have
+// root hand it that file. A folder owned by anyone else is refused.
 func ensureServiceUser(ctx context.Context) error {
 	if _, _, err := lookupServiceUser(); err != nil {
 		if _, statErr := os.Stat(passwdFile); statErr != nil {
@@ -196,12 +201,35 @@ func ensureServiceUser(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(serviceState, 0o700); err != nil {
+	if err := os.Mkdir(serviceState, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
+	fi, err := os.Lstat(serviceState)
+	if err != nil {
+		return err
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	switch {
+	case !ok || !fi.IsDir():
+		return fmt.Errorf("%s is not a folder", serviceState)
+	case int(st.Uid) == uid:
+		return nil // the account's already: never walked again
+	case st.Uid != 0 || fi.Mode().Perm()&0o077 != 0:
+		return fmt.Errorf("%s is owned by uid %d with mode %v, not root's alone (0700) nor the %s account's: refused; fix it by hand", serviceState, st.Uid, fi.Mode().Perm(), serviceUser)
+	}
+	// Root's alone: nobody else could have put anything in it. Folders and
+	// files with one link are given; links and anything else are left.
 	return filepath.WalkDir(serviceState, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		fi, err := os.Lstat(p)
+		if err != nil {
+			return err
+		}
+		st, ok := fi.Sys().(*syscall.Stat_t)
+		if !ok || !(fi.IsDir() || fi.Mode().IsRegular() && st.Nlink == 1) {
+			return nil
 		}
 		return os.Lchown(p, uid, gid)
 	})

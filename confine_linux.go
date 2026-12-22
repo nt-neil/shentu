@@ -110,6 +110,9 @@ func confineExec(keep uint64, args []string) error {
 	if err := os.Mkdir(tmp, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
+	if fi, err := os.Lstat(tmp); err != nil || !fi.IsDir() {
+		return fmt.Errorf("%s is not a folder", tmp)
+	}
 	if err := os.Lchown(tmp, uid, gid); err != nil {
 		return err
 	}

@@ -237,3 +237,20 @@ func TestOpenRCService(t *testing.T) {
 		t.Error("not root")
 	}
 }
+
+// The state folder is given to the account only while it is root's alone:
+// one already the account's is left as it is (root never walks a tree the
+// account could change under it), one of anyone else's is refused.
+func TestEnsureServiceUserState(t *testing.T) {
+	withOpenRCFiles(t)
+	if err := ensureServiceUser(context.Background()); err != nil {
+		t.Fatalf("the account's: %v", err)
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("run as root")
+	}
+	orcWrite(t, passwdFile, "shentu:x:"+strconv.Itoa(os.Getuid()+1)+":"+strconv.Itoa(os.Getgid()+1)+"::/var/lib/shentu:/sbin/nologin\n")
+	if err := ensureServiceUser(context.Background()); err == nil || !strings.Contains(err.Error(), "refused") {
+		t.Errorf("another's: %v", err)
+	}
+}
