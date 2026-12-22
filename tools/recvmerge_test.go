@@ -125,6 +125,49 @@ func TestAppCodeAuditOwnMethodPartOfProject(t *testing.T) {
 	}
 }
 
+// Calls followed across files: a library file above the folder audited changes
+// nothing there. The project's own where(), reached through a helper in another
+// file, stays left out, as before the files' own findings were weighed.
+func TestAppCodeAuditOwnMethodAcrossFilesPartOfProject(t *testing.T) {
+	const yii = `{"require": {"yiisoft/yii2": "~2.0"}}`
+	for _, c := range []struct {
+		name string
+		comp string // where composer.json is; "" nowhere
+		want bool   // reported
+	}{
+		{"nothing above", "", false},
+		{"composer.json above", "proj/composer.json", false},
+		{"composer.json in the folder audited names the library", "proj/app/composer.json", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			k := newKeptAudit(t, nil)
+			files := map[string]string{
+				"proj/app/q.php": ownWhere["q.php"],
+				"proj/app/f.php": "<?php\nfunction rows_of($id) {\n  global $q;\n  $q->where(\"id = \" . $id);\n}\n",
+				"proj/app/a.php": "<?php\nrequire 'q.php';\nrequire 'f.php';\nrows_of($_GET['id']);\n",
+			}
+			if c.comp != "" {
+				files[c.comp] = yii
+			}
+			for n, b := range files {
+				p := filepath.Join(k.dir, filepath.FromSlash(n))
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(b), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			useAboveHost(t, k.dir, nil)
+			res := AppCodeAudit(context.Background(), []string{filepath.Join(k.dir, "proj", "app")}, nil)
+			got := slices.ContainsFunc(res.Findings, func(f CodeFinding) bool { return f.Rule == ownWhereRule })
+			if res.Files != 3 && c.comp != "proj/app/composer.json" || got != c.want {
+				t.Errorf("%d files, reported %v; want reported %v", res.Files, got, c.want)
+			}
+		})
+	}
+}
+
 // A folder reached through a link has two folders above it, as written and
 // where the link leads; a library file above either one keeps the finding.
 func TestAppCodeAuditOwnMethodThroughLink(t *testing.T) {
