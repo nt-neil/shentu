@@ -22,9 +22,9 @@ var fmtTransl = map[string]int{"__": 1, "_x": 1, "esc_html__": 1, "esc_attr__": 
 // strings is a count.
 var fmtCount = map[string]bool{"_n": true, "_nx": true}
 
-// litArg reports whether arg is a string literal with nothing inside it, or a
+// fmtLitArg reports whether arg is a string literal with nothing inside it, or a
 // number.
-func litArg(arg []Token) bool {
+func fmtLitArg(arg []Token) bool {
 	arg = stripParens(arg)
 	return len(arg) == 1 && (arg[0].Kind == Str && len(arg[0].Parts) == 0 || arg[0].Kind == Num)
 }
@@ -59,7 +59,7 @@ func (a *analysis) numArgs(st state, args [][]Token) []bool {
 			return nil
 		}
 		for j, ta := range targs[k:] {
-			if !litArg(ta) && !(j == 0 && fmtCount[format[0].Text]) {
+			if !fmtLitArg(ta) && !(j == 0 && fmtCount[format[0].Text]) {
 				return nil // __('%d :name', ['name' => $in]): Laravel's __ puts the values into the format
 			}
 		}
