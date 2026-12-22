@@ -1,0 +1,132 @@
+package tools
+
+import (
+	"io/fs"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/nt-neil/shentu/hostenv"
+)
+
+// lxdHost is a memHost whose Stat gives set modes and groups.
+type lxdHost struct {
+	memHost
+	st map[string]hostenv.FileStat
+}
+
+func (h lxdHost) Stat(p string) (hostenv.FileStat, error) {
+	if s, ok := h.st[p]; ok {
+		return s, nil
+	}
+	if _, ok := h.memHost[p]; ok {
+		return hostenv.FileStat{Mode: 0o644}, nil
+	}
+	return hostenv.FileStat{}, os.ErrNotExist
+}
+
+func TestLXDAffected(t *testing.T) {
+	byID := map[string]lxdCVE{}
+	for _, c := range lxdCVEs {
+		if byID[c.id].id != "" {
+			t.Errorf("%s listed twice", c.id)
+		}
+		byID[c.id] = c
+	}
+	if len(lxdCVEs) != 25 {
+		t.Errorf("%d CVEs, want 25 (11 Critical, 14 High)", len(lxdCVEs))
+	}
+	for _, c := range []struct {
+		v, id    string
+		affected bool
+		fix      string
+	}{
+		{"5.21.11", "CVE-2026-153033", true, "5.21.12"},
+		{"5.21.12", "CVE-2026-153033", false, ""},
+		{"5.21.10", "CVE-2026-127156", false, ""}, // fixed earlier: per CVE
+		{"5.21.9", "CVE-2026-127156", true, "5.21.10"},
+		{"4.0.17", "CVE-2026-153033", true, "4.0.18"},
+		{"4.0.17", "CVE-2026-127164", false, ""}, // from 5.0 only
+		{"5.0.13", "CVE-2026-127164", true, "5.0.14"},
+		{"5.5.0", "CVE-2026-153033", true, ""},  // between 5.0 and 5.21: no fix in its branch
+		{"5.5.0", "CVE-2026-135362", false, ""}, // from 5.21 only
+		{"6.5.0", "CVE-2026-153033", true, ""},
+		{"6.5.0", "CVE-2026-153031", false, ""}, // from 6.10 only
+		{"6.10.3", "CVE-2026-153031", true, "6.10.4"},
+		{"6.11.0", "CVE-2026-153033", false, ""}, // past the last branch's fix
+		{"6.10.4", "CVE-2026-153033", false, ""},
+		{"5.21.9", "CVE-2026-140084", true, "5.21.10"},
+		{"5.0.13", "CVE-2026-140084", false, ""}, // 5.21's fine-grained users only
+		{"6.5.0", "CVE-2026-140084", false, ""},
+	} {
+		v, _ := lxdVer(c.v)
+		if hit, fix := lxdAffected(v, byID[c.id]); hit != c.affected || fix != c.fix {
+			t.Errorf("%s %s: %v %q, want %v %q", c.v, c.id, hit, fix, c.affected, c.fix)
+		}
+	}
+}
+
+func TestLXDRisk(t *testing.T) {
+	gid := func(n int) *int { return &n }
+	files := func(version string) memHost {
+		m := memHost{
+			"/etc/group":  "root:x:0:\nlxd:x:118:ubuntu\nlxd-users:x:1001:alice,bob\nempty:x:1002:\n",
+			"/etc/passwd": "root:x:0:0::/root:/bin/bash\ncarol:x:1003:1001::/home/carol:/bin/bash\n",
+		}
+		if version != "" {
+			m[lxdSnapYAML] = "name: lxd\nversion: " + version + "\nsummary: LXD\n"
+		}
+		return m
+	}
+	run := func(version string, st map[string]hostenv.FileStat, svc []Service) []Risk {
+		withHost(t, lxdHost{files(version), st})
+		return lxdRisk(svc)
+	}
+	sock := func(mode fs.FileMode, g int) map[string]hostenv.FileStat {
+		return map[string]hostenv.FileStat{lxdUserSocket: {Mode: fs.ModeSocket | mode, GID: gid(g)}}
+	}
+	public := []Service{{Name: "lxd", Ports: []string{"tcp6/8443"}, Public: true}}
+
+	if r := run("", nil, nil); len(r) != 0 {
+		t.Errorf("no snap: %+v", r)
+	}
+	r := run("5.21.11-c5ae129", sock(0o660, 118), nil)
+	if len(r) != 1 || r[0].Key != "lxd:snap" || r[0].Severity != "info" || !strings.Contains(r[0].Summary, "none shows here") ||
+		!strings.Contains(r[0].Summary, "CVE-2026-153033") || strings.Contains(r[0].Summary, "CVE-2026-127156") ||
+		!strings.Contains(r[0].Summary, "fixed in 5.21.12") || !strings.Contains(r[0].Summary, "run snap refresh lxd; if the version stays below 5.21.12") ||
+		strings.Contains(r[0].Summary, "stable") {
+		t.Errorf("5.21.11, lxd-user socket the lxd group's: %+v", r)
+	}
+	r = run("5.21.9", sock(0o660, 1001), nil)
+	if len(r) != 1 || r[0].Severity != "warning" || !strings.Contains(r[0].Summary, "group lxd-users (alice, bob, carol)") ||
+		!strings.Contains(r[0].Summary, "CVE-2026-127156, CVE-2026-140084 (fixed in 5.21.10)") || !strings.Contains(r[0].Summary, "below 5.21.12") {
+		t.Errorf("5.21.9, lxd-user for lxd-users: %+v", r)
+	}
+	if r := run("5.21.9", sock(0o660, 1002), nil); len(r) != 1 || r[0].Severity != "info" {
+		t.Errorf("lxd-user for an empty group: %+v", r)
+	}
+	if r := run("5.21.9", sock(0o666, 118), nil); len(r) != 1 || r[0].Severity != "warning" || !strings.Contains(r[0].Summary, "every local user") {
+		t.Errorf("lxd-user socket open to all: %+v", r)
+	}
+	if r := run("6.10.3", nil, public); len(r) != 1 || r[0].Severity != "warning" || !strings.Contains(r[0].Summary, "tcp6/8443") ||
+		!strings.Contains(r[0].Summary, "CVE-2026-153031") {
+		t.Errorf("6.10.3, API on the network: %+v", r)
+	}
+	if r := run("6.5.0", nil, nil); len(r) != 1 || !strings.Contains(r[0].Summary, "no fix in this release's branch") ||
+		!strings.Contains(r[0].Summary, "--channel=6/stable") || !strings.Contains(r[0].Summary, "6.10.4 or later") {
+		t.Errorf("6.5, between branches: %+v", r)
+	}
+	if r := run("5.5.0", nil, nil); len(r) != 1 || !strings.Contains(r[0].Summary, "--channel=5.21/stable") {
+		t.Errorf("5.5, between branches: %+v", r)
+	}
+	if r := run("6.11.0", nil, public); len(r) != 0 {
+		t.Errorf("6.11: %+v", r)
+	}
+	if r := run("3.0.4", nil, nil); len(r) != 1 || r[0].Key != uncheckedPrefix+"lxd:snap" || !strings.Contains(r[0].Summary, "no longer gets fixes") {
+		t.Errorf("3.0: %+v", r)
+	}
+	withHost(t, lxdHost{memHost{}, map[string]hostenv.FileStat{"/snap/lxd": {Mode: fs.ModeDir | 0o755}}})
+	if r := lxdRisk(nil); len(r) != 1 || r[0].Key != uncheckedPrefix+"lxd:snap" || !strings.Contains(r[0].Summary, "could not be read") {
+		t.Errorf("snap there, snap.yaml unread: %+v", r)
+	}
+}
