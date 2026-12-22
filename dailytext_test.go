@@ -39,6 +39,7 @@ var reportWords = map[string]bool{
 	"SSH": true, "DNS": true, "CISA": true, "KEV": true, "OSV": true, "root": true, "LocalSystem": true, "Linux": true,
 	"WordPress": true, "Python": true, "Docker": true, "Telegram": true, "Windows": true, "macOS": true, "Slack": true, "Discord": true, "webhook": true, "bot": true,
 	"sshd": true, "RDP": true, "DNSSEC": true, "PAM": true, "UID": true, "pid": true, "rootkit": true, "webshell": true, "journald": true,
+	"npm": true,
 }
 
 // reportPhrases are settings, file names and commands said outside a
