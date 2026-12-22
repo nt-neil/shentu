@@ -153,6 +153,7 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 				s.Public = true
 			}
 		}
+		p.Risks = append(p.Risks, vncRisks(ports, cmdlines(), p.Firewall)...)
 	} else {
 		// Not an empty, quiet-looking host (N-177-1): said, in the survey and
 		// in the patrol's "not checked" (the port baseline is skipped too).
@@ -230,6 +231,26 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 // containerd from the daily report with no test failing).
 func hostRisksTail(ctx context.Context, src hostenv.Source) []Risk {
 	return append(phpRisks(ctx), ContainerdNotYet(src)...)
+}
+
+// cmdlines looks a process's command line up; the processes are read once,
+// at the first look.
+func cmdlines() func(pid int) string {
+	var by map[int]string
+	return func(pid int) string {
+		if by == nil {
+			by = map[int]string{}
+			procs, _ := linux.Processes(hostSource(), nil)
+			for _, pr := range procs.Value {
+				c := pr.RawCmdline
+				if c == "" { // read back from a fixture
+					c = pr.Cmdline
+				}
+				by[pr.PID] = c
+			}
+		}
+		return by[pid]
+	}
 }
 
 func hasPublic(s []Service) bool {

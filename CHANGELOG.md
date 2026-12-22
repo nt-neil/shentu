@@ -8,6 +8,13 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- VNC: a VNC server (Xvnc, Xtigervnc, x11vnc, wayvnc and others) or a container's VNC port (5900 to
+  5999) that Docker publishes is now reported when it listens on more than 127.0.0.1. All interfaces
+  or a public address is a warning; a local network address (10.x, 172.16-31.x, 192.168.x) is an
+  info line. Whether a firewall blocks the port is not looked at, and the line says so instead of
+  saying it can be reached; for Docker it adds that ufw's rules do not filter published ports. The
+  advice is to listen on 127.0.0.1 and use an SSH tunnel; Khoj's computer container before 2.0.0
+  (CVE-2026-156964) is named as one that publishes VNC with a fixed password.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)
