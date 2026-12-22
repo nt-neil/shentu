@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -237,17 +238,19 @@ func hostRisksTail(ctx context.Context, src hostenv.Source) []Risk {
 
 // cmdlines reads the processes once and looks their command lines up.
 // kernel says that a listener without a process is the kernel's own (NFS,
-// lockd): only so when this runs as root and could list the processes.
+// lockd): only so when this runs as root and could read every process.
 func cmdlines() (look func(pid int) string, kernel bool) {
 	src := hostSource()
 	procs, _ := linux.Processes(src, nil)
 	by := serverCmdlines(procs.Value)
-	return func(pid int) string { return by[pid] }, src.Info().Elevated && len(procs.Value) > 0
+	return func(pid int) string { return by[pid] }, src.Info().Elevated && len(procs.Value) > 0 && procs.Status == hostenv.StatusOK
 }
 
 // serverCmdlines is each process's command line; a worker Python's
 // multiprocessing started (uvicorn's --workers and --reload, which hold the
-// listening socket too) has the one of the process that started it.
+// listening socket too) has the one of the process that started it, or none,
+// which reads as not seen, when that is gone (its parent is then init or a
+// service manager) or could not be read.
 func serverCmdlines(procs []hostenv.Process) map[int]string {
 	by, parent := map[int]string{}, map[int]int{}
 	for _, pr := range procs {
@@ -261,8 +264,16 @@ func serverCmdlines(procs []hostenv.Process) map[int]string {
 		}
 	}
 	for pid, pp := range parent {
-		if c := by[pp]; c != "" {
-			by[pid] = c
+		for range len(parent) { // a worker's own worker
+			up, ok := parent[pp]
+			if !ok {
+				break
+			}
+			pp = up
+		}
+		by[pid] = ""
+		if f := strings.Fields(by[pp]); len(f) > 0 && parent[pp] == 0 && (strings.HasPrefix(path.Base(f[0]), "python") || strings.HasPrefix(path.Base(f[0]), "pypy")) {
+			by[pid] = by[pp]
 		}
 	}
 	return by

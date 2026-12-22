@@ -221,12 +221,21 @@ func TestAINoAuthUnread(t *testing.T) {
 // The listening socket of uvicorn's workers is theirs: they are looked up
 // as the server that started them.
 func TestServerCmdlines(t *testing.T) {
+	const spawn = "/usr/bin/python3 -c from multiprocessing.spawn import spawn_main; spawn_main(tracker_fd=5, pipe_handle=7) --multiprocessing-fork"
 	by := serverCmdlines([]hostenv.Process{
-		{PID: 5, PPID: 1, RawCmdline: "/usr/local/bin/g4f dev"},
-		{PID: 6, PPID: 5, RawCmdline: "/usr/bin/python3 -c from multiprocessing.spawn import spawn_main; spawn_main(tracker_fd=5, pipe_handle=7) --multiprocessing-fork"},
+		{PID: 1, RawCmdline: "/sbin/init"},
+		{PID: 5, PPID: 1, RawCmdline: "/usr/bin/python3 /usr/local/bin/g4f dev"},
+		{PID: 6, PPID: 5, RawCmdline: spawn},
 		{PID: 7, PPID: 5, Cmdline: "/bin/sh -c x"},
+		{PID: 8, PPID: 6, RawCmdline: spawn}, // a worker's own worker
+		{PID: 9, PPID: 1, RawCmdline: spawn}, // its server is gone: not seen, never init's
+		{PID: 10, PPID: 9, RawCmdline: spawn},
+		{PID: 11, PPID: 99, RawCmdline: spawn},
 	})
-	if by[5] != "/usr/local/bin/g4f dev" || by[6] != by[5] || by[7] != "/bin/sh -c x" {
+	if by[5] != "/usr/bin/python3 /usr/local/bin/g4f dev" || by[6] != by[5] || by[7] != "/bin/sh -c x" || by[8] != by[5] {
 		t.Errorf("%v", by)
+	}
+	if by[1] != "/sbin/init" || by[9] != "" || by[10] != "" || by[11] != "" {
+		t.Errorf("workers whose server is not seen: %v", by)
 	}
 }
