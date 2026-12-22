@@ -6,8 +6,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -19,27 +19,34 @@ import (
 // giveDepth bounds how deep GiveFiles goes into a folder.
 const giveDepth = 8
 
-// GiveFiles gives uid and gid what from owns in dir, for root to call on a
+// GiveFiles gives uid and gid what from owns in dir (from below 0: what
+// anyone does), for root to call on a
 // folder another account can write to while it runs: the entries of dir
-// whose name known accepts, and everything in the folders among them.
+// whose name known accepts (nil: all), and everything in the folders among them.
 // Every step is by descriptor (openat, O_NOFOLLOW), so a link is never
 // followed and a folder swapped for one leads nowhere. A file is not
 // chowned: the account could make its name a hard link to someone else's
 // file in between. It is copied into a new file (O_EXCL), which is given
-// and renamed over it: only an inode made here ever changes owner. A
+// and renamed over it, its time kept: only an inode made here ever changes owner. A
 // folder has no hard links and is given through its descriptor, after
 // what is in it. Links, devices, files with more than one name and
-// anything from does not own are left. given is what was, by path in dir.
+// anything from does not own are left, and one gone by the time it is
+// opened (a temporary file of a program still running) is passed over.
+// given is what was, by path in dir: names the account chose, to be quoted
+// where they are printed, as the errors' are.
 func GiveFiles(dir string, known func(name string) bool, from, uid, gid int) (given []string, err error) {
 	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, &fs.PathError{Op: "open", Path: dir, Err: err}
+		return nil, fmt.Errorf("open %q: %w", dir, err)
 	}
 	defer unix.Close(fd)
 	g := giver{dir: dir, from: from, uid: uid, gid: gid}
 	err = g.folder(fd, "", known, 0)
 	return g.given, err
 }
+
+// giveListed runs between a name's stat and its open (tests).
+var giveListed = func(string) {}
 
 type giver struct {
 	dir            string
@@ -48,7 +55,7 @@ type giver struct {
 }
 
 func (g *giver) fail(op, rel string, err error) error {
-	return &fs.PathError{Op: op, Path: filepath.Join(g.dir, rel), Err: err}
+	return fmt.Errorf("%s %q: %w", op, filepath.Join(g.dir, rel), err)
 }
 
 func (g *giver) folder(fd int, rel string, known func(string) bool, depth int) error {
@@ -78,6 +85,7 @@ func (g *giver) folder(fd int, rel string, known func(string) bool, depth int) e
 			}
 			return g.fail("stat", p, err)
 		}
+		giveListed(p)
 		switch uint32(st.Mode) & unix.S_IFMT {
 		case unix.S_IFDIR:
 			err = g.sub(fd, name, p, depth)
@@ -93,6 +101,9 @@ func (g *giver) folder(fd int, rel string, known func(string) bool, depth int) e
 
 func (g *giver) sub(fd int, name, p string, depth int) error {
 	sfd, err := unix.Openat(fd, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err == unix.ENOENT {
+		return nil
+	}
 	if err != nil {
 		return g.fail("open", p, err)
 	}
@@ -104,7 +115,7 @@ func (g *giver) sub(fd int, name, p string, depth int) error {
 	if err := unix.Fstat(sfd, &st); err != nil {
 		return g.fail("stat", p, err)
 	}
-	if int(st.Uid) != g.from {
+	if g.from >= 0 && int(st.Uid) != g.from {
 		return nil
 	}
 	if err := unix.Fchown(sfd, g.uid, g.gid); err != nil {
@@ -116,6 +127,9 @@ func (g *giver) sub(fd int, name, p string, depth int) error {
 
 func (g *giver) file(fd int, name, p string) (err error) {
 	sfd, err := unix.Openat(fd, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err == unix.ENOENT {
+		return nil
+	}
 	if err != nil {
 		return g.fail("open", p, err)
 	}
@@ -125,7 +139,11 @@ func (g *giver) file(fd int, name, p string) (err error) {
 	if err := unix.Fstat(sfd, &st); err != nil {
 		return g.fail("stat", p, err)
 	}
-	if uint32(st.Mode)&unix.S_IFMT != unix.S_IFREG || int(st.Uid) != g.from || uint64(st.Nlink) != 1 {
+	fi, err := src.Stat()
+	if err != nil {
+		return g.fail("stat", p, err)
+	}
+	if uint32(st.Mode)&unix.S_IFMT != unix.S_IFREG || g.from >= 0 && int(st.Uid) != g.from || uint64(st.Nlink) != 1 {
 		return nil
 	}
 	b := make([]byte, 8)
@@ -141,6 +159,10 @@ func (g *giver) file(fd int, name, p string) (err error) {
 	_, err = io.Copy(dst, src)
 	if err == nil {
 		err = dst.Sync()
+	}
+	if err == nil {
+		tv := unix.NsecToTimeval(fi.ModTime().UnixNano())
+		err = unix.Futimes(dfd, []unix.Timeval{tv, tv}) // some caches go by it
 	}
 	if err == nil {
 		err = unix.Fchown(dfd, g.uid, g.gid)

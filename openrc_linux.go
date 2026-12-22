@@ -258,6 +258,20 @@ var (
 	serviceStatePrefixes = []string{"alas-", ".alas-", "codecalls-", ".codecalls-", ".codeindex-"}
 )
 
+// quotedNames lists the first max names, quoted: the account chose them,
+// and a control character in one must not reach root's terminal.
+func quotedNames(names []string, max int) string {
+	var q []string
+	for i, n := range names {
+		if i == max {
+			q = append(q, fmt.Sprintf("and %d more", len(names)-max))
+			break
+		}
+		q = append(q, strconv.Quote(n))
+	}
+	return strings.Join(q, ", ")
+}
+
 func serviceStateName(name string) bool {
 	for _, p := range serviceStatePrefixes {
 		if strings.HasPrefix(name, p) {
@@ -318,55 +332,41 @@ func ensureServiceUser(ctx context.Context) error {
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	switch {
 	case !ok || !fi.IsDir():
-		return fmt.Errorf("%s is not a folder", serviceState)
+		return stateProblem()
 	case int(st.Uid) == uid:
 		given, err := osutil.GiveFiles(serviceState, serviceStateName, 0, uid, gid)
 		if len(given) > 0 {
-			fmt.Printf("Repaired %s: %d file(s) or folder(s) root owned are the %s account's now (%s).\n", serviceState, len(given), serviceUser, strings.Join(given, ", "))
+			fmt.Printf("Repaired %s: %d file(s) or folder(s) root owned are the %s account's now (%s).\n", serviceState, len(given), serviceUser, quotedNames(given, 10))
 		}
 		return err
 	case st.Uid != 0 || fi.Mode().Perm()&0o077 != 0:
-		return fmt.Errorf("%s is owned by uid %d with mode %v, not root's alone (0700) nor the %s account's: refused; fix it by hand", serviceState, st.Uid, fi.Mode().Perm(), serviceUser)
+		return errors.New(stateSteps(st.Uid, fi.Mode().Perm()))
 	}
-	// Root's alone (0700): nobody else can reach into it. Folders and files
-	// with one link are listed first, then given from the last listed up:
-	// children before their folder, the top folder last, so the account
-	// cannot reach into the tree until every change in it is made (a
-	// folder given first would let it swap what is below for a link while
-	// root still walks). Links and anything else are left.
-	var give []string
-	err = filepath.WalkDir(serviceState, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		fi, err := os.Lstat(p)
-		if err != nil {
-			return err
-		}
-		if st, ok := fi.Sys().(*syscall.Stat_t); ok && (fi.IsDir() || fi.Mode().IsRegular() && st.Nlink == 1) {
-			give = append(give, p)
-		}
-		return nil
-	})
-	if err != nil {
+	// Root's alone (0700): nobody can come into it, but a folder in it may
+	// be another account's (an earlier shentu's), with a process of its
+	// still there. So by descriptor here too, whoever owns what is in it,
+	// and the top folder last: until then nothing given can be reached.
+	if _, err := osutil.GiveFiles(serviceState, nil, -1, uid, gid); err != nil {
 		return err
 	}
-	for i := len(give) - 1; i >= 0; i-- {
-		if err := os.Lchown(give[i], uid, gid); err != nil {
-			return err
+	return os.Lchown(serviceState, uid, gid)
+}
+
+// openrcCronName is cron's service here, "" for none.
+func openrcCronName() string {
+	for _, name := range []string{"crond", "cronie", "dcron", "fcron"} {
+		if _, err := os.Stat(filepath.Join(openrcInitDir, name)); err == nil {
+			return name
 		}
 	}
-	return nil
+	return ""
 }
 
 // openrcCron starts cron and keeps it on: busybox's crond on Alpine,
 // whose service is crond; other distributions name theirs cronie or
 // dcron, and are told.
 func openrcCron(ctx context.Context) error {
-	for _, name := range []string{"crond", "cronie", "dcron", "fcron"} {
-		if _, err := os.Stat(filepath.Join(openrcInitDir, name)); err != nil {
-			continue
-		}
+	if name := openrcCronName(); name != "" {
 		if err := openrcCmd(ctx, "/sbin/rc-update", "add", name, "default"); err != nil {
 			return err
 		}

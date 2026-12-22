@@ -61,7 +61,12 @@ Chinese for the zh-TW pages; keep the two in step.
   real Alpine host and a restart are not tested yet. Other inits (SysV, runit) are still refused.
 - When Shentu's action log (`log.jsonl`, which also counts AI usage) cannot be written, the patrol's
   report and `shentu usage` now say so. Before, nothing said it, and the monthly AI budget did not
-  count what was used.
+  count what was used. When it cannot be read, `shentu budget` now says that and why; before, it
+  showed only what it had read, as 100% used.
+- Linux with OpenRC, if you run `shentu patrol` as root from a schedule of your own: when
+  `/var/lib/shentu` is a link or is not root's, the patrol now stops, and says why and what to do on
+  its output and in the system log (`shentu patrol did not run`). Before, it ran and wrote there. A
+  `state_dir` elsewhere is not affected.
 - Linux with neither systemd nor OpenRC running (a system with runit or SysV init, a container):
   the installer now stops before installing anything and says so. Before, it installed the program and
   its settings and then failed at the services, leaving a half-made install (tested on Alpine 3.20

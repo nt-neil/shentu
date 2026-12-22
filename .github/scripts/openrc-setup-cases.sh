@@ -76,8 +76,9 @@ guided)
 	echo keep > /root/keep
 	chmod 600 /root/keep
 	ln -sf /root/keep "$D/surface-notice.json"
+	touch "$D/reports/$(printf 'a\033[2Jb')"
 	chown root:root "$D/log.jsonl" "$D/state.json" "$D/bot.json" "$D/bot.lock" "$D/attacks.lock"
-	[ ! -d "$D/reports" ] || chown -R root:root "$D/reports"
+	chown -R root:root "$D/reports"
 	lines=$(grep -c . "$D/log.jsonl")
 	$S --confine patrol > p.txt 2>&1
 	cat p.txt
@@ -88,6 +89,7 @@ guided)
 	$S service install > i.txt || { cat i.txt; fail "service install again"; }
 	cat i.txt
 	grep -q "Repaired $D" i.txt || fail "the repair is not said"
+	grep -q "$(printf '\033')" i.txt && fail "a file name's control characters reached the terminal"
 	[ -z "$(notshentu)" ] || { notshentu; fail "still root's"; }
 	[ "$(stat -c '%U %a' /root/keep) $(cat /root/keep)" = "root 600 keep" ] || fail "a link's target was changed"
 	[ "$(grep -c . "$D/log.jsonl")" -ge "$lines" ] || fail "log.jsonl lost lines"
@@ -100,6 +102,31 @@ guided)
 	$S service uninstall > un.txt || fail "uninstall"
 	cat un.txt
 	grep -q "bot is still installed" un.txt || fail "the bot is not said"
+
+	echo "=== the account deleted and its uid taken: the steps printed, run as they are"
+	$S service install || fail "service install"
+	$S service start --bot || fail "start --bot"
+	old=$(id -u shentu)
+	lines=$(grep -c . "$D/log.jsonl")
+	rc-service shentu-bot stop
+	deluser shentu
+	adduser -S -D -H -u "$old" other || fail "another account with that uid"
+	$S patrol > o.txt 2>&1 && fail "patrol ran"
+	sleep 1
+	grep -q "shentu patrol did not run" /var/log/messages || fail "not said in the system log"
+	$S service install > o.txt 2>&1 && fail "installed over another account's folder"
+	cat o.txt
+	sed -n 's/^    //p' o.txt > steps.sh
+	[ "$(grep -c . steps.sh)" = 7 ] || { cat steps.sh; fail "not the seven steps"; }
+	timeout 120 sh -e steps.sh || fail "the steps ended with $?"
+	[ "$(id -u shentu)" != "$old" ] || fail "the same uid: this case shows nothing"
+	[ "$(stat -c '%U %a' "$D")" = "shentu 700" ] && [ -z "$(notshentu)" ] || { notshentu; fail "not the account's again"; }
+	[ "$(grep -c . "$D/log.jsonl")" -ge "$lines" ] || fail "log.jsonl lost lines"
+	[ "$(stat -c '%U %a' /root/keep) $(cat /root/keep)" = "root 600 keep" ] || fail "a link's target was changed"
+	$S --confine patrol > p.txt 2>&1 || { cat p.txt; fail "patrol after the steps"; }
+	grep "not being recorded" p.txt && fail "not recorded after the steps"
+	rc-service crond status | grep -q started || fail "crond is not back"
+	rc-service shentu-bot status | grep -q started || fail "the bot is not back"
 	;;
 links)
 	echo "=== a shentu account that is a person's: refused, nothing installed"
@@ -141,6 +168,28 @@ links)
 	$S service install || fail "service install again"
 	state > after.txt
 	diff before.txt after.txt || fail "service install changed what a link leads to"
+
+	echo "=== a FIFO for log.jsonl: root's budget does not wait on it"
+	$S budget --tokens 1000 > /dev/null || fail "budget --tokens"
+	mkfifo "$T/fifo" && ln -sf "$T/fifo" "$D/log.jsonl"
+	timeout 20 $S budget < /dev/null || fail "budget, a link to a FIFO: $?"
+	mv "$T/fifo" "$D/log.jsonl"
+	timeout 20 $S budget < /dev/null > o.txt || fail "budget, a FIFO: $?"
+	cat o.txt
+	grep -q "not a regular file" o.txt || fail "why it is not known is not said"
+
+	echo "=== the shentu account deleted: root still does not write there"
+	rc-service crond stop
+	deluser shentu
+	ls -lan "$D" > d1.txt
+	sleep 1
+	$S patrol > o.txt 2>&1 && fail "patrol ran"
+	cat o.txt
+	grep -q "service install" o.txt || fail "what to do is not said"
+	python3 /t/openrc-wizard.py "$F" > o.txt 2>&1
+	tail -n 5 o.txt
+	ls -lan "$D" > d2.txt
+	diff d1.txt d2.txt || fail "root wrote in the folder"
 	;;
 *) fail "usage: openrc-setup-cases.sh guided|links" ;;
 esac
