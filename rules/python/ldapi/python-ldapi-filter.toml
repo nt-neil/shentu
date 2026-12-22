@@ -6,11 +6,11 @@ severity = "high"
 tier = "info"
 title = "Request value placed in an LDAP search filter without escaping"
 frameworks = ["django", "flask"]
-sources = ["request.args", "request.form", "request.forms", "request.params", "request.query", "request.values", "request.json", "request.GET", "request.POST", "request.data", "request.query_params", "request.form(", "request.json(", "self.get_argument(", "self.get_body_argument(", "request.cookies", "request.COOKIES"]
+sources = ["request.args", "request.form", "request.forms", "request.params", "request.query", "request.values", "request.json", "request.GET", "request.POST", "request.data", "request.query_params", "request.form(", "request.json(", "self.get_argument(", "self.get_body_argument(", "request.cookies", "request.COOKIES", "request.authorization"]
 sinks = [".search_s(", ".search_st(", ".search_ext(", ".search_ext_s(", ".search(", ".paged_search("]
 sanitizers = ["escape_filter_chars(", "ldap.filter.escape_filter_chars(", "filter_format(", "ldap.filter.filter_format(", "escape_rdn(", "int("]
 fix = "Build filters with ldap.filter.filter_format() or escape each value with escape_filter_chars() (ldap3.utils.conv.escape_filter_chars for ldap3)."
-refs = ["CVE-2026-24130", "CVE-2025-12764"]
+refs = ["CVE-2026-24130", "CVE-2025-12764", "CVE-2026-46745"]
 
 [[args]]
 sinks = [".search_s(", ".search_st(", ".search_ext(", ".search_ext_s("]
@@ -28,6 +28,27 @@ sinks = [".search("]
 arg = 2
 name = "search_filter"
 when = ["SUBTREE", "LEVEL", "BASE", "search_scope=", "attributes=", "search_filter="]
+
+# Flask's request.authorization holds the Basic auth credentials as the client sent them.
+[[samples]]
+kind = "vulnerable"
+code = '''
+@app.route('/login', methods=['POST'])
+def login():
+    auth = request.authorization
+    res = conn.search_s('ou=people,dc=example,dc=org', ldap.SCOPE_SUBTREE, '(uid=' + auth.username + ')')
+    return 'ok' if res else ('denied', 401)
+'''
+
+[[samples]]
+kind = "safe"
+code = '''
+@app.route('/login', methods=['POST'])
+def login():
+    user = escape_filter_chars(request.authorization['username'])
+    res = conn.search_s('ou=people,dc=example,dc=org', ldap.SCOPE_SUBTREE, '(uid=' + user + ')')
+    return 'ok' if res else ('denied', 401)
+'''
 
 [[samples]]
 kind = "vulnerable"

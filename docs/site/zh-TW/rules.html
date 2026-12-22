@@ -1504,17 +1504,16 @@ smtp.login(user, &#39;&#39;)</code></pre></div>
     <summary><span class="sev high"><i aria-hidden="true">高</i><b>高</b></span><span class="head"><code class="rid">python-ldapi-filter</code> <span class="cwe">CWE-90</span><span class="title">Request value placed in an LDAP search filter without escaping</span></span></summary>
     <p class="meta">框架: django, flask</p>
     <div class="samples">
-      <div class="sample bad-s"><h3 class="bad">會報出</h3><pre><code>@app.route(&#39;/lookup&#39;)
-def lookup():
-    uid = request.args.get(&#39;uid&#39;)
-    res = conn.search_s(&#39;ou=people,dc=example,dc=org&#39;, ldap.SCOPE_SUBTREE, &#39;(uid=&#39; &#43; uid &#43; &#39;)&#39;)
-    return str(len(res))</code></pre></div>
-      <div class="sample good-s"><h3 class="good">修正後</h3><pre><code>import ldap.filter
-@app.route(&#39;/lookup&#39;)
-def lookup():
-    uid = request.args.get(&#39;uid&#39;)
-    res = conn.search_s(&#39;ou=people,dc=example,dc=org&#39;, ldap.SCOPE_SUBTREE, ldap.filter.filter_format(&#39;(uid=%s)&#39;, [uid]))
-    return str(len(res))</code></pre></div>
+      <div class="sample bad-s"><h3 class="bad">會報出</h3><pre><code>@app.route(&#39;/login&#39;, methods=[&#39;POST&#39;])
+def login():
+    auth = request.authorization
+    res = conn.search_s(&#39;ou=people,dc=example,dc=org&#39;, ldap.SCOPE_SUBTREE, &#39;(uid=&#39; &#43; auth.username &#43; &#39;)&#39;)
+    return &#39;ok&#39; if res else (&#39;denied&#39;, 401)</code></pre></div>
+      <div class="sample good-s"><h3 class="good">修正後</h3><pre><code>@app.route(&#39;/login&#39;, methods=[&#39;POST&#39;])
+def login():
+    user = escape_filter_chars(request.authorization[&#39;username&#39;])
+    res = conn.search_s(&#39;ou=people,dc=example,dc=org&#39;, ldap.SCOPE_SUBTREE, &#39;(uid=&#39; &#43; user &#43; &#39;)&#39;)
+    return &#39;ok&#39; if res else (&#39;denied&#39;, 401)</code></pre></div>
     </div>
     <p class="fix"><strong>修法</strong> Build filters with ldap.filter.filter_format() or escape each value with escape_filter_chars() (ldap3.utils.conv.escape_filter_chars for ldap3).</p>
   </details>
