@@ -23,6 +23,8 @@ func TestRequirementsUnpinned(t *testing.T) {
 			nil, 6, nil},
 		"other files": {"-r base.txt\n-rdev.txt\n--requirement=../x.txt\n-c constraints.txt # pins\n--constraint https://files.example/c.txt\n-r base.txt\na==1.0\n",
 			[]pkg{{"a", "1.0"}}, 0, []string{"base.txt", "dev.txt", "../x.txt", "constraints.txt", "https://files.example/c.txt"}},
+		"several options in a line, long ones shortened": {"--index-url https://pypi.example/simple -r base.txt --constr=c.txt\n--pre --requirem dev.txt --edit ./x -e./y\n--require-hashes\n--extra-index-url https://files.example/simple\n",
+			nil, 2, []string{"base.txt", "c.txt", "dev.txt"}},
 		"a line joined, a comment not": {"a \\\n==1.0\n# b \\\nc==2.0\nd==3.0 \\", []pkg{{"a", "1.0"}, {"c", "2.0"}, {"d", "3.0"}}, 0, nil},
 	} {
 		pins, unpinned, refs, err := requirements([]byte(c.body))

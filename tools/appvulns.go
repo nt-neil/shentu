@@ -572,11 +572,40 @@ func parseComposerLock(b []byte) ([]pkg, error) {
 // A version followed by * (==1.2.*) is any of several, not a pinned one.
 var reqLine = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*={2,3}\s*([A-Za-z0-9.+!_-]+)(\*?)`)
 
-var (
-	reqComment = regexp.MustCompile(`(^|\s)#.*$`)
-	reqRef     = regexp.MustCompile(`^(?:-[rc]\s*|--(?:requirement|constraint)[\s=]\s*)(\S.*)$`)
-	reqEdit    = regexp.MustCompile(`^(?:-e|--editable[\s=])`)
-)
+var reqComment = regexp.MustCompile(`(^|\s)#.*$`)
+
+// reqOptions reads an option line, which may hold several options, a long
+// one shortened to what tells it apart (pip's optparse): the files -r and
+// -c name, and how many -e. The others (--index-url, --hash) ask for no
+// package.
+func reqOptions(l string) (refs []string, editable int) {
+	f := strings.Fields(l)
+	for i := 0; i < len(f); i++ {
+		name, val, has := f[i], "", false
+		if strings.HasPrefix(name, "--") {
+			name, val, has = strings.Cut(name, "=")
+		} else if len(name) > 2 {
+			name, val, has = name[:2], name[2:], true
+		}
+		ref := name == "-r" || name == "-c" ||
+			len(name) > len("--require") && strings.HasPrefix("--requirement", name) ||
+			len(name) > len("--") && strings.HasPrefix("--constraint", name)
+		edit := name == "-e" || len(name) > len("--e") && strings.HasPrefix("--editable", name)
+		if !ref && !edit {
+			continue
+		}
+		if !has && i+1 < len(f) {
+			i++
+			val = f[i]
+		}
+		if edit {
+			editable++
+		} else {
+			refs = append(refs, val)
+		}
+	}
+	return refs, editable
+}
 
 func parseRequirements(b []byte) ([]pkg, error) {
 	out, _, _, err := requirements(b)
@@ -593,19 +622,21 @@ func requirements(b []byte) (out []pkg, unpinned int, refs []string, err error) 
 	if bytes.IndexByte(b, 0) >= 0 {
 		return nil, 0, nil, errLockFormat
 	}
+	seen := map[string]bool{}
 	line := func(l string) {
 		l = strings.TrimSpace(reqComment.ReplaceAllString(l, ""))
 		if l == "" {
 			return
 		}
-		if m := reqRef.FindStringSubmatch(l); m != nil {
-			if !slices.Contains(refs, m[1]) {
-				refs = append(refs, m[1])
+		if strings.HasPrefix(l, "-") {
+			rs, editable := reqOptions(l)
+			unpinned += editable
+			for _, r := range rs {
+				if !seen[r] {
+					seen[r] = true
+					refs = append(refs, r)
+				}
 			}
-		} else if reqEdit.MatchString(l) {
-			unpinned++
-		} else if strings.HasPrefix(l, "-") {
-			// another option: --hash of the line before, --index-url
 		} else if m := reqLine.FindStringSubmatch(l); m != nil && m[3] == "" {
 			out = append(out, pkg{strings.ToLower(m[1]), m[2]})
 		} else {
