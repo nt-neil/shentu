@@ -152,6 +152,28 @@ jobs:
           want open "past the 45 s: the kernel ended it"
           t -e SHENTU_LIVE_IPSET_OP=block -e SHENTU_LIVE_IPSET_TTL=10m
           want closed "blocked again"
+          # S-513r3-1: an ACCEPT put above the jump, and a second jump below:
+          # the next block moves the jump first in one iptables-restore
+          # transaction (said in its result), its only one (N-525-1).
+          above() { docker exec tgt sh -c 'iptables -w -I INPUT 1 -p tcp --dport 8080 -j ACCEPT && iptables -w -A INPUT -j SHENTU'; want open "$1"; }
+          alone() { docker exec tgt sh -c 'iptables -w -S INPUT; [ "$(iptables -w -S INPUT | sed -n 2p)" = "-A INPUT -j SHENTU" ] && [ "$(iptables -w -S INPUT | grep -c -- "-j SHENTU")" = 1 ]' || { echo "FAIL: the jump is not first, or not alone"; exit 1; }; }
+          above "an ACCEPT above the jump"
+          t -e SHENTU_LIVE_IPSET_OP=block -e SHENTU_LIVE_IPSET_TTL=10m > moved.txt 2>&1 || { cat moved.txt; exit 1; }
+          cat moved.txt
+          want closed "the jump moved first"
+          alone
+          grep -q 'jump:iptables: the jump to SHENTU moved first in one iptables-restore transaction' moved.txt || { echo "FAIL: not moved in one iptables-restore transaction"; exit 1; }
+          # iptables-restore taken for failing (in the test only): moved by
+          # number on this iptables, and said why; the check above would
+          # fail on it, as on a build without the transaction.
+          docker exec tgt sh -c 'iptables -w -D INPUT -p tcp --dport 8080 -j ACCEPT'
+          above "an ACCEPT above the jump again"
+          t -e SHENTU_LIVE_IPSET_OP=block -e SHENTU_LIVE_IPSET_TTL=10m -e SHENTU_LIVE_IPSET_NORESTORE=1 > moved2.txt 2>&1 || { cat moved2.txt; exit 1; }
+          cat moved2.txt
+          want closed "the jump moved first by number"
+          alone
+          grep -q 'jump:iptables: the jump to SHENTU moved first by rule number, since .*iptables-restore -w --noflush: exit status 1 refused by the test' moved2.txt || { echo "FAIL: the move by number not said, or not why"; exit 1; }
+          if grep -q 'one iptables-restore transaction' moved2.txt; then echo "FAIL: the transaction check passes on a move by number"; exit 1; fi
           t -e SHENTU_LIVE_IPSET_OP=unblock
           want open "unblocked"
 
