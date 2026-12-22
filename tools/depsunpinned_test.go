@@ -1,0 +1,107 @@
+package tools
+
+import (
+	"context"
+	"io/fs"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestRequirementsUnpinned(t *testing.T) {
+	for name, c := range map[string]struct {
+		body     string
+		pins     []pkg
+		unpinned int
+		refs     []string
+	}{
+		"pinned, as pip-compile writes": {"# by pip-compile\n--index-url https://pypi.example/simple\ndjango==3.2.0 \\\n    --hash=sha256:00 \\\n    --hash=sha256:11\n    # via -r requirements.in\nrequests[socks] == 2.25.1 ; python_version < \"3.12\"  # why\n", []pkg{{"django", "3.2.0"}, {"requests", "2.25.1"}}, 0, nil},
+		"byte order mark, ===":          {"\ufeffflask===2.0.0\r\n", []pkg{{"flask", "2.0.0"}}, 0, nil},
+		"ranges and no version":         {"flask>=2\nrequests\nurllib3~=2.0\ndjango==3.2.*\n", nil, 4, nil},
+		"git, URL, local, editable": {"git+https://git.example/a.git@v1#egg=a\nb @ https://files.example/b-1.0.zip\nhttps://files.example/c-1.0-py3-none-any.whl\n./d\n-e .\n--editable=./f\n",
+			nil, 6, nil},
+		"other files": {"-r base.txt\n-rdev.txt\n--requirement=../x.txt\n-c constraints.txt # pins\n--constraint https://files.example/c.txt\n-r base.txt\na==1.0\n",
+			[]pkg{{"a", "1.0"}}, 0, []string{"base.txt", "dev.txt", "../x.txt", "constraints.txt", "https://files.example/c.txt"}},
+		"a line joined, a comment not": {"a \\\n==1.0\n# b \\\nc==2.0\nd==3.0 \\", []pkg{{"a", "1.0"}, {"c", "2.0"}, {"d", "3.0"}}, 0, nil},
+	} {
+		pins, unpinned, refs, err := requirements([]byte(c.body))
+		if err != nil || !slices.Equal(pins, c.pins) || unpinned != c.unpinned || !slices.Equal(refs, c.refs) {
+			t.Errorf("%s: %v, %d unpinned, refs %q, %v", name, pins, unpinned, refs, err)
+		}
+	}
+}
+
+func TestPipfileUnpinned(t *testing.T) {
+	pins, unpinned, err := pipfileLocked([]byte(`{"_meta":{},"default":{"a":{"version":"==1.0"},"b":{"git":"https://git.example/b.git","ref":"0"},"c":{"path":".","editable":true}},"develop":{"d":{"version":"*"}}}`))
+	if err != nil || !slices.Equal(pins, []pkg{{"a", "1.0"}}) || unpinned != 3 {
+		t.Errorf("%v, %d unpinned, %v", pins, unpinned, err)
+	}
+}
+
+// deniedDirs is a host with folders this user may not list.
+type deniedDirs struct {
+	treeHost
+	denied []string
+}
+
+func (h deniedDirs) ReadDir(p string) ([]string, error) {
+	if slices.Contains(h.denied, p) {
+		return nil, &fs.PathError{Op: "open", Path: p, Err: fs.ErrPermission}
+	}
+	return h.treeHost.ReadDir(p)
+}
+
+// What a lock file does not pin, the files it takes in that are not read
+// and the folders that could not be are counted and said; a file with
+// nothing pinned is an error, not one without vulnerabilities.
+func TestAppVulnsNotPinned(t *testing.T) {
+	old := kevURL
+	kevURL = "https://kev.example.test/kev.json"
+	t.Cleanup(func() { kevURL = old })
+	scan := func(files map[string]string, denied ...string) (map[string]any, map[string]AppResult, string) {
+		withHost(t, deniedDirs{treeHost{files: files}, denied})
+		out, err := appVulnsIn(context.Background(), &http.Client{Transport: &pickyOSV{}}, []string{"/srv"}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]AppResult{}
+		rs, _ := out["files"].([]AppResult)
+		for _, r := range rs {
+			got[r.Path] = r
+		}
+		left, _ := out["lock_files_partial"].([]string)
+		return out, got, strings.Join(left, "\n")
+	}
+	out, got, left := scan(map[string]string{
+		"/srv/a/requirements.txt":     "a==1.0\nb>=2\nc\n-r base.txt\n-r sub/requirements.txt\n-c /srv/b/requirements.txt\n",
+		"/srv/a/base.txt":             "z==1.0\n",
+		"/srv/a/sub/requirements.txt": "d==1.0\n",
+		"/srv/b/requirements.txt":     "e\nf>=1\n",
+		"/srv/c/Pipfile.lock":         `{"_meta":{},"default":{"g":{"version":"==1.0"},"h":{"git":"https://git.example/h.git"}}}`,
+		"/srv/d/npm-shrinkwrap.json":  `{"lockfileVersion":3,"packages":{"node_modules/old":{"name":"real","version":"1.2.5"}}}`,
+		"/srv/shut/go.mod":            "module x\n\nrequire example.com/a v1.0.0\n",
+	}, "/srv/shut")
+	if r := got["/srv/a/requirements.txt"]; r.Error != "" || r.Packages != 1 || r.Unpinned != 2 || r.RefsLeft != 1 || len(r.Affected) != 1 {
+		t.Errorf("some pinned, one file of three not read: %+v", r)
+	}
+	if r := got["/srv/b/requirements.txt"]; r.Error != "not checked: none of its entries is pinned to a version" || r.Unread != "lock_unpinned" || r.Unpinned != 2 {
+		t.Errorf("nothing pinned: %+v", r)
+	}
+	if r := got["/srv/d/npm-shrinkwrap.json"]; len(r.Affected) != 1 || r.Affected[0].Package != "real" || !slices.Equal(r.Affected[0].InstalledAs, []string{"old"}) {
+		t.Errorf("npm-shrinkwrap.json: %+v", r)
+	}
+	want := "找 lock 檔時有 1 個資料夾讀不到，裡面沒有檢查：/srv/shut\n" +
+		"3 個項目沒有固定版本（或是 git、網址、本機路徑），沒有檢查，在 2 個檔案裡：/srv/a/requirements.txt、/srv/c/Pipfile.lock\n" +
+		"-r 或 -c 引用的 1 個檔案沒有檢查，引用它們的有 1 個檔案：/srv/a/requirements.txt"
+	if left != want {
+		t.Errorf("left out:\n%s\nwant:\n%s", left, want)
+	}
+	if p, _ := out["partial"].(string); !strings.HasSuffix(p, strings.ReplaceAll(want, "\n", "；")) {
+		t.Errorf("partial %q", p)
+	}
+	// Everything pinned and read: nothing said.
+	if out, _, left := scan(map[string]string{"/srv/a/requirements.txt": "a==1.0\n", "/srv/b/Pipfile.lock": `{"_meta":{},"default":{"g":{"version":"==1.0"}}}`}); left != "" || out["partial"] != nil {
+		t.Errorf("all pinned: %v", out["partial"])
+	}
+}

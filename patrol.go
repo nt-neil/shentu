@@ -348,11 +348,14 @@ func uncheckedVulns(what string, r map[string]any, err error, zh bool) string {
 		lines = append(lines, dt(zh, "vuln_ol7_ended"))
 	}
 	if p, ok := r["partial"]; ok {
-		// The images' lines are each their own, never cut away behind the
-		// site-packages' (N-244-1); containerd's store is under what this
+		// The images' and the lock files' lines are each their own, never cut
+		// away behind the site-packages' (N-244-1); containerd's store is under what this
 		// release does not check yet (the survey's).
 		rest := fmt.Sprint(p)
 		imgs, _ := r["docker_images_partial"].([]string)
+		if l, _ := r["lock_files_partial"].([]string); len(l) > 0 {
+			imgs = slices.Concat(imgs, l)
+		}
 		tail := imgs
 		if c, _ := r["docker_images_containerd"].(string); c != "" {
 			tail = append([]string{c}, imgs...)
@@ -809,7 +812,9 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 				if f.Unread == "lock_other" { // never checked, so none of its entries to keep
 					other++
 				} else if f.Error != "" { // OSV unreachable for this file: AppVulns says so per file, not as its error
-					failedApps[f.Path] = true
+					if f.Unread != "lock_unpinned" { // its entries of yesterday are no longer pinned: not kept
+						failedApps[f.Path] = true
+					}
 					partial = append(partial, "應用程式相依套件 "+f.Path+"（"+f.Error+"）")
 				}
 			}

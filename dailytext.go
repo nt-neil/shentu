@@ -62,6 +62,7 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"lock_noread":       {"the file could not be read", "檔案讀不到"},
 	"lock_format":       {"not in the format its name says, or empty", "格式和檔名不符，或是空的"},
 	"lock_conflict":     {"it has unresolved merge conflicts", "有還沒解完的合併衝突"},
+	"lock_unpinned":     {"none of its entries is pinned to a version", "沒有任何項目固定版本"},
 	"lock_other":        {"this kind of lock file is not supported yet", "目前不支援這種 lock 檔"},
 	"vuln_filemore":     {" and %d more", "（另外 %d 個）"},
 	"vuln_otherfiles":   {"- and %d more lock files not checked, with other errors", "- 另外還有 %d 個 lock 檔因為其他錯誤沒檢查"},

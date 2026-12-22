@@ -321,6 +321,15 @@ func TestUncheckedVulnsImageLines(t *testing.T) {
 			t.Errorf("%d site-packages notes: %q", n, s)
 		}
 	}
+	// What was left out of the lock files: each a line of its own as well.
+	left := []string{"找 lock 檔時有 1 個資料夾讀不到，裡面沒有檢查：/srv/shut", "3 個項目沒有固定版本（或是 git、網址、本機路徑），沒有檢查，在 2 個檔案裡：/srv/a/requirements.txt"}
+	r := map[string]any{"partial": strings.Join([]string{site, site, ctrd, cap, left[0], left[1]}, "；"), "docker_images_containerd": ctrd, "docker_images_partial": []string{cap}, "lock_files_partial": left}
+	s := uncheckedVulns(dt(true, "vuln_app"), r, nil, true)
+	for _, l := range append([]string{cap}, left...) {
+		if strings.Count(s, l) != 1 || !strings.Contains(s, fmt.Sprintf(dt(true, "vuln_partly"), l)) {
+			t.Errorf("not a line of its own: %q in %q", l, s)
+		}
+	}
 	risks := []tools.Risk{{Key: "unchecked:notyet:containerd", Severity: "info", Summary: ctrd}}
 	if s := notYetSection(risks, true); !strings.Contains(s, ctrd) {
 		t.Errorf("containerd under not checked yet: %q", s)
