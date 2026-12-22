@@ -126,8 +126,11 @@ Without systemd to confine them, the services confine themselves (`shentu --conf
 root, Shentu becomes the `shentu` account (made by service install, no login, it owns
 `/var/lib/shentu`), keeping only `CAP_DAC_READ_SEARCH` and `CAP_SYS_PTRACE` (and for the bot, at
 interaction 3 or 4, `CAP_NET_ADMIN` and `CAP_NET_RAW`), with no_new_privs, and checks all of it
-before it runs. It cannot write root's files. Commands typed as root (other than `setup`, `service`
-and `version`) run the same way, so the state stays the services'. Wider than on systemd: the
+before it runs. It cannot write root's files. Commands typed as root (other than `setup`, `service`,
+`budget` and `version`) run the same way, and so does what `setup` writes in `/var/lib/shentu`, so
+the state stays the services'. Service install refuses a `shentu` account that was there before and
+is not a locked system account, and a `state_dir` other than `/var/lib/shentu`; run again, it gives
+Shentu's files there that root owns back to the account. Wider than on systemd: the
 network families it may use are not limited, and `/tmp` is not private (`TMPDIR` is
 `/var/lib/shentu/tmp`). SSH logins come from the system log file, which local programs can write
 to, so `block_ip` takes them as unverified. `sudo shentu service uninstall` also removes

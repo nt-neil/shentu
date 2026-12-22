@@ -20,6 +20,8 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"dry_surface": {"\nAttack detection: --dry-run does not build the vulnerability surface (surface.json); `shentu patrol --daily` does.\n", "\n攻擊偵測：--dry-run 不會建立漏洞面（surface.json）；`shentu patrol --daily` 才會。\n"},
 	"det_err":     {"\nAttack detection: %s\n", "\n攻擊偵測：%s\n"},
 
+	"log_unwritten": {"\n\nNot recorded: actions and AI usage (%q); the monthly AI budget does not count them.\n",
+		"\n\n沒有記錄：操作紀錄和 AI 用量（%q）；每月的 AI 預算不會算進這些用量。\n"},
 	"ssh_failed": {"\n\nNot checked: SSH logins (%q).\n", "\n\n沒檢查到：SSH 登入（%q）。\n"},
 	"winblock_sweep": {"\n\nNot done: removing the expired Windows Firewall blocks (%q); each block's own scheduled task still removes it at its time.\n",
 		"\n\n沒做到：移除已到期的 Windows 防火牆封鎖（%q）；每筆封鎖到期時，它自己的排程工作仍會移除它。\n"},

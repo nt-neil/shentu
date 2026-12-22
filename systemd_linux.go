@@ -60,10 +60,10 @@ func patrolsOn(ctx context.Context) bool {
 }
 
 // enablePatrols turns on the patrol every 30 minutes and the daily report.
-func enablePatrols(ctx context.Context, _ *Config) error {
+func enablePatrols(ctx context.Context, cfg *Config) error {
 	switch linuxInit() {
 	case initOpenRC:
-		return installOpenRCPatrol(ctx)
+		return installOpenRCPatrol(ctx, cfg)
 	case initUnknown:
 		return errNoInit
 	}

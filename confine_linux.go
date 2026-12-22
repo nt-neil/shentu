@@ -3,9 +3,12 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -49,6 +52,7 @@ var (
 	capLastFile  = "/proc/sys/kernel/cap_last_cap"
 	selfStatus   = "/proc/self/status"
 	serviceState = "/var/lib/shentu"
+	xtablesLock  = "/run/xtables.lock"
 )
 
 // confineCaps is the set a command keeps: the patrol's, or with block_ip's.
@@ -105,22 +109,8 @@ func confineExec(keep uint64, args []string) error {
 	if err != nil {
 		return err
 	}
-	state := serviceState
-	tmp := filepath.Join(state, "tmp")
-	if err := os.Mkdir(tmp, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
-		return err
-	}
-	// The state folder may be the account's: tmp is opened as a folder,
-	// never through a link, and that opened folder is given, so nothing
-	// the account swaps in for the name meanwhile can be.
-	fd, err := syscall.Open(tmp, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
-	if err != nil {
-		return fmt.Errorf("%s is not a folder: %v", tmp, err)
-	}
-	err = syscall.Fchown(fd, uid, gid)
-	syscall.Close(fd)
-	if err != nil {
-		return err
+	if keep&(1<<capNetAdmin) != 0 {
+		makeXtablesLock()
 	}
 	b, err := os.ReadFile(capLastFile)
 	if err != nil {
@@ -173,14 +163,27 @@ func confineExec(keep uint64, args []string) error {
 	if err := step("no_new_privs", prctl(prSetNoNewPrivs, 1, 0)); err != nil {
 		return err
 	}
-	env := []string{confinedEnv + "=" + strconv.FormatUint(keep, 16), "TMPDIR=" + tmp, "HOME=" + state}
+	env := []string{confinedEnv + "=" + strconv.FormatUint(keep, 16), "TMPDIR=" + filepath.Join(serviceState, "tmp"), "HOME=" + serviceState}
 	for _, e := range os.Environ() {
 		k, _, _ := strings.Cut(e, "=")
-		if k != confinedEnv && k != "TMPDIR" && k != "HOME" && k != "USER" && k != "LOGNAME" {
+		if k != confinedEnv && k != "TMPDIR" && k != "HOME" && k != "XDG_CACHE_HOME" && k != "USER" && k != "LOGNAME" {
 			env = append(env, e)
 		}
 	}
 	return step("exec", syscall.Exec(exe, append([]string{exe}, args...), env))
+}
+
+// makeXtablesLock makes iptables' lock file as root does by running
+// iptables once: legacy iptables makes it when it is not there (none is
+// after a start until root ran it), which the shentu account may not do in
+// /run; one that is there it can open. /run is root's alone.
+func makeXtablesLock() {
+	f, err := os.OpenFile(xtablesLock, os.O_RDONLY|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "shentu: warning: %v: blocking an address may fail with iptables-legacy\n", err)
+		return
+	}
+	f.Close()
 }
 
 // confinedCheck reads /proc/self/status back in the process confineExec
@@ -225,7 +228,9 @@ func confinedCheck(keep uint64) string {
 // becomes the shentu account and runs <command>; a process confineExec
 // ran checks it holds; a command typed as root on a host whose services
 // run as the shentu account runs as that account too, so the state it
-// writes stays the services' (only setup, service and version stay root).
+// writes stays the services'. Setup, service and budget stay root: they
+// write /etc/shentu, crontab and OpenRC's files, and what setup writes in
+// the state folder it has runAsService write.
 func confineFirst(args []string) ([]string, error) {
 	if v := os.Getenv(confinedEnv); v != "" {
 		keep, err := strconv.ParseUint(v, 16, 64)
@@ -234,6 +239,11 @@ func confineFirst(args []string) ([]string, error) {
 		}
 		if why := confinedCheck(keep); why != "" {
 			return nil, errors.New("Shentu is not confined as it should be (" + why + "): nothing was run")
+		}
+		// Its TMPDIR, made here, as the account: root makes nothing in a
+		// folder that is the account's.
+		if err := os.Mkdir(filepath.Join(serviceState, "tmp"), 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+			return nil, fmt.Errorf("the %s account cannot write its state: %w; nothing was run (sudo shentu service install repairs it)", serviceUser, err)
 		}
 		hostenv.Confined = true
 		return args, nil
@@ -248,7 +258,7 @@ func confineFirst(args []string) ([]string, error) {
 		return args, nil
 	}
 	switch args[0] {
-	case "setup", "service", "version", "--version", "help", "--help", "-h":
+	case "setup", "service", "budget", "version", "--version", "help", "--help", "-h":
 		if explicit {
 			return nil, errors.New("shentu --confine " + args[0] + ": this command is run as root")
 		}
@@ -259,14 +269,31 @@ func confineFirst(args []string) ([]string, error) {
 
 // stateIsServices: /var/lib/shentu is the shentu account's, as service
 // install makes it where OpenRC runs the services.
-func stateIsServices() bool {
-	fi, err := os.Lstat(serviceState)
+func stateIsServices() bool { return ownedByServices(serviceState) }
+
+// servicesOwn: OpenRC runs the services, and dir is their account's.
+func servicesOwn(dir string) bool { return openrcHost() && ownedByServices(dir) }
+
+func ownedByServices(dir string) bool {
+	fi, err := os.Lstat(dir)
 	if err != nil || !fi.IsDir() {
 		return false
 	}
 	uid, _, err := lookupServiceUser()
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	return err == nil && ok && int(st.Uid) == uid
+}
+
+// runAsService runs this binary's command args as the shentu account
+// (shentu --confine), for what setup writes in that account's folder.
+var runAsService = func(ctx context.Context, stdin io.Reader, stdout io.Writer, args ...string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, exe, append([]string{"--confine"}, args...)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, os.Stderr
+	return cmd.Run()
 }
 
 // botBlocks: [bot] interaction is 3 or 4, so block_ip may change the

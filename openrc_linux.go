@@ -9,11 +9,14 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 
+	"github.com/nt-neil/shentu/internal/osutil"
 	"github.com/nt-neil/shentu/tools"
 )
 
@@ -45,6 +48,9 @@ var (
 	openrcRun     = obsdExec
 	openrcExePath = trustedExe
 	ipsetRemove   = tools.IPSetRemove
+	groupFile     = "/etc/group"
+	shadowFile    = "/etc/shadow"
+	systemIDMax   = 999 // login.defs' SYS_UID_MAX and SYS_GID_MAX
 )
 
 // linuxInit is what runs the services: systemd where its marker folder is
@@ -99,7 +105,7 @@ func serviceCommand(ctx context.Context, cfg *Config, _ *tools.Env, args []strin
 	case args[0] == "install" && bot:
 		return installOpenRCBot(ctx, cfg)
 	case args[0] == "install":
-		return installOpenRCPatrol(ctx)
+		return installOpenRCPatrol(ctx, cfg)
 	case args[0] == "uninstall" && bot:
 		return uninstallOpenRCBot(ctx)
 	case args[0] == "uninstall":
@@ -169,14 +175,112 @@ depend() {
 `
 }
 
+// serviceAccountCheck refuses a shentu account that is not one made for
+// Shentu's services: one a person or another service may use (someone else's
+// from before Shentu, say) could write Shentu's state, or run what it
+// starts. It must be a system account of its own group, with no other
+// account sharing its uid, no login shell and no password.
+func serviceAccountCheck(uid, gid int) error {
+	no := func(why string) error {
+		return fmt.Errorf("there is a %s account here already that is not one Shentu can use: %s. Nothing was changed; if nothing else uses it, remove it (deluser %s, or userdel %s) and run this again: Shentu makes its own", serviceUser, why, serviceUser, serviceUser)
+	}
+	if uid > systemIDMax || gid > systemIDMax {
+		return no(fmt.Sprintf("it is not a system account (uid %d, gid %d; system accounts are at most %d)", uid, gid, systemIDMax))
+	}
+	b, err := os.ReadFile(passwdFile)
+	if err != nil {
+		return err
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Split(l, ":")
+		if len(f) < 7 {
+			continue
+		}
+		if f[0] != serviceUser {
+			if f[2] == strconv.Itoa(uid) {
+				return no("the account " + f[0] + " has the same uid")
+			}
+			continue
+		}
+		if sh := path.Base(f[6]); sh != "nologin" && sh != "false" {
+			return no(fmt.Sprintf("it can log in (shell %q)", f[6]))
+		}
+	}
+	if b, err = os.ReadFile(groupFile); err != nil {
+		return err
+	}
+	own := false
+	for _, l := range strings.Split(string(b), "\n") {
+		if f := strings.Split(l, ":"); len(f) >= 3 && f[2] == strconv.Itoa(gid) {
+			if f[0] != serviceUser {
+				return no("its group is " + f[0])
+			}
+			own = true
+		}
+	}
+	if !own {
+		return no(fmt.Sprintf("its group (gid %d) is not in %s", gid, groupFile))
+	}
+	if b, err = os.ReadFile(shadowFile); err != nil {
+		return err
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if f := strings.Split(l, ":"); len(f) >= 2 && f[0] == serviceUser {
+			if !strings.HasPrefix(f[1], "!") && !strings.HasPrefix(f[1], "*") {
+				return no("its password is not locked")
+			}
+			return nil
+		}
+	}
+	return no("it is not in " + shadowFile)
+}
+
+// serviceStateDir refuses a state_dir that is not the services' own
+// folder: they write as the shentu account, and the folder set may be one
+// other programs use, which root must not give away.
+func serviceStateDir(cfg *Config) error {
+	if cfg == nil || cfg.StateDir == "" || filepath.Clean(cfg.StateDir) == serviceState {
+		return nil
+	}
+	return fmt.Errorf("state_dir is %s in the configuration, and where OpenRC runs them Shentu's services keep their state only in %s (as the %s account): nothing was installed. Remove the state_dir line (move the files there yourself if you need them) and run this again", cfg.StateDir, serviceState, serviceUser)
+}
+
+// serviceStateNames are what Shentu writes in its state folder, a file's
+// unfinished copy (<name>.tmp, <name>.*.tmp) and kept bad copy
+// (<name>.bad-*) aside; serviceStatePrefixes are the names that vary.
+var (
+	serviceStateNames = []string{
+		"state.json", "bot.json", "bot.lock", "log.jsonl", "budget.json", reservationsFile, reservationsLock,
+		"attacks.json", "attacks.lock", "baselines.json", "logcursor.json", surfaceFile, surfaceNoticeFile, detectLastFile,
+		autoIncidentFile, autoIncidentLock, "loginindex.json", "blockrate.json", "blockrate.lock", "codeindex.json", "audit.lock",
+		reportsDir, dispatchDir, "cache", "tmp",
+	}
+	serviceStatePrefixes = []string{"alas-", ".alas-", "codecalls-", ".codecalls-", ".codeindex-"}
+)
+
+func serviceStateName(name string) bool {
+	for _, p := range serviceStatePrefixes {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	for _, n := range serviceStateNames {
+		if rest, ok := strings.CutPrefix(name, n); ok && (rest == "" || strings.HasPrefix(rest, ".") && strings.HasSuffix(rest, ".tmp") || strings.HasPrefix(rest, ".bad-")) {
+			return true
+		}
+	}
+	return false
+}
+
 // ensureServiceUser makes the shentu account (no login, home
 // /var/lib/shentu) if it is not there, and gives it /var/lib/shentu: the
 // services and the commands typed as root then all write there as it
-// (confineFirst). Everything in the folder is given to it once, while the
-// folder is still root's alone (0700): once it is the account's, root
-// never walks it again, since the account could then swap a folder for a
-// link, or link a root's file in, in the middle of the walk, and have
-// root hand it that file. A folder owned by anyone else is refused.
+// (confineFirst). While the folder is still root's alone (0700) everything
+// in it is given at once. Once it is the account's, only files of
+// Shentu's that root owns are, as an earlier version's setup left them
+// there (the services cannot write those): by osutil.GiveFiles, which the
+// account cannot turn on another file by a link or a swapped folder. A
+// folder owned by anyone else is refused.
 func ensureServiceUser(ctx context.Context) error {
 	if _, _, err := lookupServiceUser(); err != nil {
 		if _, statErr := os.Stat(passwdFile); statErr != nil {
@@ -201,6 +305,9 @@ func ensureServiceUser(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := serviceAccountCheck(uid, gid); err != nil {
+		return err
+	}
 	if err := os.Mkdir(serviceState, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
@@ -213,7 +320,11 @@ func ensureServiceUser(ctx context.Context) error {
 	case !ok || !fi.IsDir():
 		return fmt.Errorf("%s is not a folder", serviceState)
 	case int(st.Uid) == uid:
-		return nil // the account's already: never walked again
+		given, err := osutil.GiveFiles(serviceState, serviceStateName, 0, uid, gid)
+		if len(given) > 0 {
+			fmt.Printf("Repaired %s: %d file(s) or folder(s) root owned are the %s account's now (%s).\n", serviceState, len(given), serviceUser, strings.Join(given, ", "))
+		}
+		return err
 	case st.Uid != 0 || fi.Mode().Perm()&0o077 != 0:
 		return fmt.Errorf("%s is owned by uid %d with mode %v, not root's alone (0700) nor the %s account's: refused; fix it by hand", serviceState, st.Uid, fi.Mode().Perm(), serviceUser)
 	}
@@ -264,7 +375,10 @@ func openrcCron(ctx context.Context) error {
 	return errors.New("no cron service was found (/etc/init.d/crond, cronie, dcron or fcron), and cron runs the patrol: install one, then run sudo shentu service install again")
 }
 
-func installOpenRCPatrol(ctx context.Context) error {
+func installOpenRCPatrol(ctx context.Context, cfg *Config) error {
+	if err := serviceStateDir(cfg); err != nil {
+		return err
+	}
 	exe, err := openrcExePath()
 	if err != nil {
 		return err
@@ -280,7 +394,8 @@ func installOpenRCPatrol(ctx context.Context) error {
 
 // uninstallOpenRCPatrol takes Shentu's lines out of root's crontab, and
 // what block_ip made with ipset: the blocks still in place end now, and
-// are counted. The shentu account and /var/lib/shentu stay.
+// are counted. The shentu account and /var/lib/shentu stay, and so does the
+// bot, which is said: it may block again.
 func uninstallOpenRCPatrol(ctx context.Context) error {
 	err := obsdSetBlock(ctx, "patrol", "")
 	n, ferr := ipsetRemove(ctx)
@@ -288,6 +403,9 @@ func uninstallOpenRCPatrol(ctx context.Context) error {
 		ferr = fmt.Errorf("the firewall: %w", ferr)
 	} else {
 		fmt.Printf("Shentu's ipset firewall chain and sets, where there were any, are removed: %d block(s) still in place ended now.\n", n)
+	}
+	if _, lerr := os.Lstat(openrcScript); lerr == nil {
+		fmt.Println("The Telegram bot is still installed: at interaction 3 or 4 it can block addresses again, which makes the chain and sets again. To remove it too: sudo shentu service uninstall --bot, then sudo shentu service uninstall once more.")
 	}
 	return errors.Join(err, ferr)
 }
@@ -298,6 +416,9 @@ func noBotToken() error {
 }
 
 func installOpenRCBot(ctx context.Context, cfg *Config) error {
+	if err := serviceStateDir(cfg); err != nil {
+		return err
+	}
 	exe, err := openrcExePath()
 	if err != nil {
 		return err

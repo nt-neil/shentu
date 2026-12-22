@@ -54,10 +54,14 @@ Chinese for the zh-TW pages; keep the two in step.
   `sudo shentu service uninstall` takes them out again, and with them `block_ip`'s ipset chain and
   sets (the blocks still in place end then, and it says how many). They run as a new `shentu`
   account with only the permissions the systemd services have, and check that before they run;
-  commands typed as root run as that account too. Wider than with systemd: the network families
+  commands typed as root run as that account too. Installing the services stops and says why where
+  a `shentu` account that can log in is there already, or `state_dir` is another folder. Wider than with systemd: the network families
   are not limited and `/tmp` is not private. SSH logins there are taken as unverified by `block_ip`
   (they come from the system log file). Tested in an Alpine 3.20 container booted with OpenRC; a
   real Alpine host and a restart are not tested yet. Other inits (SysV, runit) are still refused.
+- When Shentu's action log (`log.jsonl`, which also counts AI usage) cannot be written, the patrol's
+  report and `shentu usage` now say so. Before, nothing said it, and the monthly AI budget did not
+  count what was used.
 - Linux with neither systemd nor OpenRC running (a system with runit or SysV init, a container):
   the installer now stops before installing anything and says so. Before, it installed the program and
   its settings and then failed at the services, leaving a half-made install (tested on Alpine 3.20

@@ -2,7 +2,11 @@
 
 package main
 
-import "errors"
+import (
+	"context"
+	"errors"
+	"io"
+)
 
 // confineFirst: `shentu --confine` is for Linux with OpenRC (confine_linux.go).
 func confineFirst(args []string) ([]string, error) {
@@ -10,4 +14,13 @@ func confineFirst(args []string) ([]string, error) {
 		return nil, errors.New("shentu --confine is for Linux hosts where OpenRC runs Shentu's services")
 	}
 	return args, nil
+}
+
+// servicesOwn: the state folder is the account's that Shentu's services
+// run as; only where OpenRC runs them (confine_linux.go).
+func servicesOwn(string) bool { return false }
+
+// runAsService is never reached where servicesOwn is never true.
+func runAsService(context.Context, io.Reader, io.Writer, ...string) error {
+	return errors.New("Shentu's services have no account of their own here")
 }

@@ -3,7 +3,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -19,9 +22,11 @@ import (
 func withOpenRCFiles(t *testing.T) string {
 	t.Helper()
 	d := t.TempDir()
-	prev := []string{systemdMarker, openrcMarker, pid1Comm, openrcScript, openrcInitDir, passwdFile, selfStatus, serviceState}
+	prev := []string{systemdMarker, openrcMarker, pid1Comm, openrcScript, openrcInitDir, passwdFile, selfStatus, serviceState, groupFile, shadowFile, xtablesLock}
+	prevMax := systemIDMax
 	t.Cleanup(func() {
 		systemdMarker, openrcMarker, pid1Comm, openrcScript, openrcInitDir, passwdFile, selfStatus, serviceState = prev[0], prev[1], prev[2], prev[3], prev[4], prev[5], prev[6], prev[7]
+		groupFile, shadowFile, xtablesLock, systemIDMax = prev[8], prev[9], prev[10], prevMax
 		hostenv.Confined = false
 	})
 	systemdMarker, openrcMarker, pid1Comm = filepath.Join(d, "systemd"), filepath.Join(d, "openrc"), filepath.Join(d, "comm")
@@ -34,6 +39,10 @@ func withOpenRCFiles(t *testing.T) string {
 		}
 	}
 	orcWrite(t, passwdFile, "root:x:0:0:root:/root:/bin/sh\nshentu:x:"+strconv.Itoa(os.Getuid())+":"+strconv.Itoa(os.Getgid())+":Shentu:/var/lib/shentu:/sbin/nologin\n")
+	groupFile, shadowFile, xtablesLock = filepath.Join(d, "group"), filepath.Join(d, "shadow"), filepath.Join(d, "xtables.lock")
+	orcWrite(t, groupFile, "root:x:0:\nshentu:x:"+strconv.Itoa(os.Getgid())+":\n")
+	orcWrite(t, shadowFile, "root:*::0:::::\nshentu:!:19000:0:99999:7:::\n")
+	systemIDMax = max(os.Getuid(), os.Getgid(), systemIDMax) // a test user's uid is a person's
 	return d
 }
 
@@ -220,17 +229,32 @@ func TestOpenRCService(t *testing.T) {
 	if !strings.Contains(strings.Join(calls, "\n"), "rc-update add shentu-bot default") {
 		t.Errorf("not in the runlevel: %q", calls)
 	}
+	if out := stdout(t, func() error { return svc("uninstall") }); !strings.Contains(out, "bot is still installed") || !strings.Contains(out, "service uninstall --bot") {
+		t.Errorf("uninstall with the bot there does not say so: %q", out)
+	}
 	if err := svc("uninstall", "--bot"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(openrcScript); err == nil || !strings.Contains(strings.Join(calls, "\n"), "rc-update del shentu-bot default") {
 		t.Errorf("bot left: %v %q", err, calls)
 	}
-	if err := svc("uninstall"); err != nil {
-		t.Fatal(err)
+	if out := stdout(t, func() error { return svc("uninstall") }); strings.Contains(out, "bot is still installed") {
+		t.Errorf("the bot is gone: %q", out)
 	}
-	if strings.Contains(crontab, "shentu") || !strings.Contains(crontab, "run-parts /etc/periodic/15min") || removed != 1 {
+	if strings.Contains(crontab, "shentu") || !strings.Contains(crontab, "run-parts /etc/periodic/15min") || removed != 2 {
 		t.Errorf("uninstall: removed %d, crontab:\n%s", removed, crontab)
+	}
+	// Another state_dir: refused, nothing installed.
+	for _, args := range [][]string{{"install"}, {"install", "--bot"}} {
+		if err := serviceCommand(ctx, &Config{StateDir: "/srv/shentu"}, nil, args); err == nil || !strings.Contains(err.Error(), "state_dir is /srv/shentu") {
+			t.Errorf("%v with another state_dir: %v", args, err)
+		}
+	}
+	if err := enablePatrols(ctx, &Config{StateDir: "/srv/shentu"}); err == nil {
+		t.Error("setup with another state_dir")
+	}
+	if _, err := os.Lstat(openrcScript); err == nil || strings.Contains(crontab, "shentu") {
+		t.Error("installed with another state_dir")
 	}
 	obsdServiceRoot = func() bool { return false }
 	if err := svc("install"); err == nil {
@@ -250,7 +274,133 @@ func TestEnsureServiceUserState(t *testing.T) {
 		t.Skip("run as root")
 	}
 	orcWrite(t, passwdFile, "shentu:x:"+strconv.Itoa(os.Getuid()+1)+":"+strconv.Itoa(os.Getgid()+1)+"::/var/lib/shentu:/sbin/nologin\n")
+	orcWrite(t, groupFile, "shentu:x:"+strconv.Itoa(os.Getgid()+1)+":\n")
+	systemIDMax = max(os.Getuid(), os.Getgid()) + 1
 	if err := ensureServiceUser(context.Background()); err == nil || !strings.Contains(err.Error(), "refused") {
 		t.Errorf("another's: %v", err)
+	}
+}
+
+// An account named shentu that a person or another service may use is not
+// taken for the services.
+func TestServiceAccountCheck(t *testing.T) {
+	withOpenRCFiles(t)
+	systemIDMax = 999
+	good := [3]string{"shentu:x:101:102:Shentu:/var/lib/shentu:/sbin/nologin\n", "shentu:x:102:\n", "shentu:!:19000:0:99999:7:::\n"}
+	for _, c := range []struct {
+		name, passwd, group, shadow, want string
+		uid, gid                          int
+	}{
+		{"made by service install", good[0], good[1], good[2], "", 101, 102},
+		{"busybox's locked password", good[0], good[1], "shentu:*:19000::::::\n", "", 101, 102},
+		{"a person's uid", "shentu:x:1001:102::/home/shentu:/sbin/nologin\n", good[1], good[2], "not a system account", 1001, 102},
+		{"a login shell", "shentu:x:101:102::/home/shentu:/bin/sh\n", good[1], good[2], "can log in", 101, 102},
+		{"no shell named: /bin/sh", "shentu:x:101:102::/home/shentu:\n", good[1], good[2], "can log in", 101, 102},
+		{"another account's uid", good[0] + "www:x:101:103::/:/sbin/nologin\n", good[1], good[2], "www has the same uid", 101, 102},
+		{"another group", good[0], "docker:x:102:\n", good[2], "its group is docker", 101, 102},
+		{"no such group", good[0], "root:x:0:\n", good[2], "is not in", 101, 102},
+		{"a password", good[0], good[1], "shentu:$6$x:19000:0:99999:7:::\n", "password is not locked", 101, 102},
+		{"an empty password", good[0], good[1], "shentu::19000:0:99999:7:::\n", "password is not locked", 101, 102},
+		{"not in shadow", good[0], good[1], "root:*:::::::\n", "is not in", 101, 102},
+	} {
+		orcWrite(t, passwdFile, c.passwd)
+		orcWrite(t, groupFile, c.group)
+		orcWrite(t, shadowFile, c.shadow)
+		err := serviceAccountCheck(c.uid, c.gid)
+		if (c.want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", c.name, err, c.want)
+		}
+	}
+}
+
+func TestServiceStateName(t *testing.T) {
+	for n, want := range map[string]bool{
+		"log.jsonl": true, "state.json.tmp": true, "surface.json.123.tmp": true, "attacks.json.bad-17": true, "alas-0a.xml.gz": true,
+		"codecalls-0a.walk": true, "reports": true, "tmp": true, "bot.json": true,
+		"notes.txt": false, "log.jsonl.old": false, "state.jsonx": false, ".ssh": false, "tmpx": false,
+	} {
+		if serviceStateName(n) != want {
+			t.Errorf("%s: %v", n, !want)
+		}
+	}
+}
+
+// Where the state folder is the services' account's, what setup writes
+// there is written by a process of that account, never by setup itself;
+// where it is not, by setup.
+func TestSetupWritesAsService(t *testing.T) {
+	withOpenRCFiles(t)
+	var ran []string
+	var in []byte
+	prev := runAsService
+	t.Cleanup(func() { runAsService = prev })
+	runAsService = func(_ context.Context, stdin io.Reader, stdout io.Writer, args ...string) error {
+		ran = append(ran, strings.Join(args, " "))
+		switch args[0] {
+		case "bot":
+			if args[1] == "pair-confirmed" {
+				in, _ = io.ReadAll(stdin)
+			}
+		case "survey":
+			io.WriteString(stdout, `{"risks":[{"severity":"high","key":"k","summary":"from the account"}]}`)
+		}
+		return nil
+	}
+	ctx, cfg := context.Background(), &Config{StateDir: serviceState}
+	if servicesOwn(serviceState) {
+		t.Fatal("no OpenRC here")
+	}
+	if err := setupPair(ctx, cfg, confirmedPair{Chat: 7, Who: "@a"}); err != nil || len(ran) != 0 {
+		t.Fatalf("root's folder: %v %q", err, ran)
+	}
+	if _, err := os.Lstat(filepath.Join(serviceState, "bot.json")); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(filepath.Join(serviceState, "bot.json"))
+	os.Remove(filepath.Join(serviceState, "bot.lock"))
+	os.Remove(filepath.Join(serviceState, "log.jsonl"))
+
+	orcWrite(t, pid1Comm, "openrc-init\n")
+	if err := setupPair(ctx, cfg, confirmedPair{Chat: 7, Who: "@a"}); err != nil || !bytes.Contains(in, []byte(`"chat":7`)) {
+		t.Errorf("pair: %v %s", err, in)
+	}
+	if err := setupTOTP(ctx, cfg, nil); err != nil {
+		t.Error(err)
+	}
+	p, err := setupSurvey(ctx, cfg, nil)
+	if err != nil || len(p.Risks) != 1 || p.Risks[0].Summary != "from the account" {
+		t.Errorf("survey: %+v %v", p, err)
+	}
+	if err := setupReport(ctx, cfg, nil); err != nil {
+		t.Error(err)
+	}
+	if got := strings.Join(ran, ", "); got != "bot pair-confirmed, bot totp, survey, patrol --daily" {
+		t.Errorf("ran %q", got)
+	}
+	if es, _ := os.ReadDir(serviceState); len(es) != 0 {
+		t.Errorf("setup wrote %v itself", es)
+	}
+	runAsService = func(context.Context, io.Reader, io.Writer, ...string) error { return errors.New("exit status 1") }
+	if _, err := setupSurvey(ctx, cfg, nil); err == nil {
+		t.Error("a failed survey was taken")
+	}
+}
+
+// iptables-legacy's lock file is there before the account is taken on: made
+// when it is not, never through a link.
+func TestMakeXtablesLock(t *testing.T) {
+	d := withOpenRCFiles(t)
+	makeXtablesLock()
+	if fi, err := os.Lstat(xtablesLock); err != nil || fi.Mode() != 0o600 {
+		t.Fatalf("%v %v", fi, err)
+	}
+	makeXtablesLock() // there already
+	xtablesLock = filepath.Join(d, "linked.lock")
+	if err := os.Symlink(filepath.Join(d, "made"), xtablesLock); err != nil {
+		t.Fatal(err)
+	}
+	makeXtablesLock()
+	if _, err := os.Lstat(filepath.Join(d, "made")); err == nil {
+		t.Error("made through a link")
 	}
 }

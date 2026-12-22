@@ -367,9 +367,12 @@ func errText(msg string) string {
 }
 
 // auditLog is an append-only JSON-lines record of every tool call.
+// One that cannot be written is said on stderr (the services' log), once.
 type auditLog struct {
 	mu   sync.Mutex
 	path string
+	err  error // the state folder cannot be used
+	said bool
 }
 
 type logEntry struct {
@@ -392,25 +395,42 @@ type logEntry struct {
 
 func newAuditLog(stateDir string) *auditLog {
 	if err := ensureStateDir(stateDir); err != nil {
-		return &auditLog{}
+		return &auditLog{err: err}
 	}
 	return &auditLog{path: filepath.Join(stateDir, "log.jsonl")}
 }
 
 func (l *auditLog) write(e logEntry) {
-	if l == nil || l.path == "" {
+	if l == nil || l.path == "" && l.err == nil {
 		return
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	e.Time = time.Now().UTC()
-	f, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return
+	err := l.err
+	if err == nil {
+		b, _ := json.Marshal(e)
+		err = appendLog(l.path, append(b, '\n'))
 	}
-	defer f.Close()
-	b, _ := json.Marshal(e)
-	f.Write(append(b, '\n'))
+	if err != nil && !l.said {
+		l.said = true
+		fmt.Fprintln(os.Stderr, "shentu: warning: actions and model usage are not being recorded:", err)
+	}
+}
+
+func appendLog(p string, b []byte) error {
+	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	return errors.Join(err, f.Close())
+}
+
+// auditLogCheck is why log.jsonl in stateDir cannot be written, nil when it
+// can: the patrol's report and `shentu usage` say it.
+func auditLogCheck(stateDir string) error {
+	return appendLog(filepath.Join(stateDir, "log.jsonl"), nil)
 }
 
 var errNoAnswer = errors.New("the model returned an empty answer")

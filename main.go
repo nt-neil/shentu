@@ -179,6 +179,11 @@ func main() {
 	case "budget":
 		err = budgetCommand(cfg, args)
 	case "usage":
+		if privileged() {
+			if err := auditLogCheck(cfg.StateDir); err != nil {
+				fmt.Fprintln(os.Stderr, "shentu: warning: actions and model usage are not being recorded:", err)
+			}
+		}
 		fmt.Println(usageReport(cfg.StateDir, time.Now(), strings.Contains(cfg.Language, "中文") || strings.HasPrefix(strings.ToLower(cfg.Language), "zh")))
 	case "patrol":
 		fs := flag.NewFlagSet("patrol", flag.ExitOnError)

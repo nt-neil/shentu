@@ -740,6 +740,10 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 	if _, err := tools.SweepPfBlocks(ctx, time.Now()); err != nil {
 		sshUnchecked += fmt.Sprintf(dt(zh, "pfblock_sweep"), cutLine(mask(err.Error())))
 	}
+	if err := auditLogCheck(cfg.StateDir); err != nil {
+		fmt.Fprintln(os.Stderr, "shentu: warning: actions and model usage are not being recorded:", err)
+		sshUnchecked += fmt.Sprintf(dt(zh, "log_unwritten"), cutLine(mask(err.Error())))
+	}
 	unchecked := uncheckedSection(st.Profile.Risks, zh) + notYetSection(st.Profile.Risks, zh) + sshUnchecked // listed in every report, never pushed
 	if daily {
 		// Once a day: installed packages with vulnerabilities that are being exploited now.

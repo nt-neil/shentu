@@ -213,6 +213,12 @@ func botCommand(ctx context.Context, cfg *Config, env *tools.Env, args []string)
 		})
 	case "approve":
 		return botApprove(cfg, bufio.NewReader(os.Stdin), os.Stdout)
+	case "pair-confirmed": // setup's, as the services' account: who it is comes on stdin
+		var p confirmedPair
+		if err := json.NewDecoder(io.LimitReader(os.Stdin, 64<<10)).Decode(&p); err != nil || p.Chat == 0 {
+			return errors.New("shentu bot pair-confirmed is run by shentu setup; to pair, run shentu bot pair")
+		}
+		return pairConfirmed(cfg, p)
 	case "totp":
 		return botTOTP(cfg, bufio.NewReader(os.Stdin), os.Stdout)
 	case "resume":
@@ -224,6 +230,25 @@ func botCommand(ctx context.Context, cfg *Config, env *tools.Env, args []string)
 		return err
 	}
 	return errors.New("usage: shentu bot [pair|unpair|status|approve|totp|resume]")
+}
+
+// confirmedPair is the Telegram user setup paired: they sent its code and
+// the administrator said it is them.
+type confirmedPair struct {
+	Chat int64  `json:"chat"`
+	Who  string `json:"who"`
+}
+
+func pairConfirmed(cfg *Config, p confirmedPair) error {
+	err := withBotState(cfg.StateDir, func(s *botState) error {
+		s.ChatID, s.UserID, s.UserName, s.PairedAt, s.Pending, s.CodeHash, s.Paused = p.Chat, p.Chat, p.Who, time.Now(), nil, "", ""
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	newAuditLog(cfg.StateDir).write(logEntry{Actor: "setup", Tool: "bot_pair", Args: fmt.Sprintf("%s (id %d)", p.Who, p.Chat), Confirmed: true, OK: true})
+	return nil
 }
 
 // botPair writes a new code, waits for the bot service to receive it, then asks root.

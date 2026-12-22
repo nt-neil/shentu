@@ -234,6 +234,21 @@ jobs:
           docker run -d --name orc --network none --cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add NET_ADMIN -v "$PWD/pkg:/pkg:ro" -v "$PWD/src/.github/scripts:/t:ro" orc /sbin/init
           sleep 5
           docker exec orc sh /t/openrc-cases.sh
+      - name: the guided setup, and links left in the state folder
+        run: |
+          docker run --name orcs orc sh -c '
+            set -e
+            apk add -q iptables-legacy python3 openssl ca-certificates
+            for c in iptables ip6tables; do ln -sf "$(command -v xtables-legacy-multi)" "$(command -v $c)"; done'
+          docker commit orcs orcsetup > /dev/null
+          rc=0
+          for c in guided links; do
+            echo "=== $c"
+            docker run -d --name "orc-$c" --network none --cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add NET_ADMIN -v "$PWD/pkg:/pkg:ro" -v "$PWD/src/.github/scripts:/t:ro" orcsetup /sbin/init
+            sleep 5
+            docker exec "orc-$c" sh /t/openrc-setup-cases.sh "$c" || { echo "$c failed"; rc=1; }
+          done
+          exit $rc
 
   # Debian's other signed packages (S-470-1): grub's, shim's and fwupd's
   # signed images, whose advisories in OSV name their unsigned sources

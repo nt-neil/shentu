@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/nt-neil/shentu/hostenv"
@@ -12,7 +13,18 @@ import (
 func defaultConfigPath() string { return "/etc/shentu/shentu.toml" }
 
 // ensureStateDir creates the state directory, readable by its owner only.
-func ensureStateDir(dir string) error { return os.MkdirAll(dir, 0o700) }
+// Root is refused one that is the services' account's (OpenRC): that
+// account could leave a link there for root to write through. What needs
+// it runs as the account (runAsService).
+func ensureStateDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if os.Geteuid() == 0 && servicesOwn(dir) {
+		return fmt.Errorf("%s belongs to the account Shentu's services run as, so root does not write there", dir)
+	}
+	return nil
+}
 
 // privileged reports a process that may read everything Shentu checks.
 // As Shentu's own account under `shentu --confine` (OpenRC) it may too.
