@@ -69,6 +69,7 @@ guided)
 	ipset list shentu4 | grep -q '^203.0.113.9 timeout' || { ipset list; fail "not in the set"; }
 	iptables -S INPUT 1 | grep -q -- "-j SHENTU" || { iptables -S; fail "no jump"; }
 	[ "$(stat -c '%U %a' /run/xtables.lock)" = "root 600" ] || fail "xtables.lock"
+	grep -q "in one iptables-restore transaction" chat.txt || fail "the jump was not put in by iptables-restore"
 
 	echo "=== budget is written by root"
 	$S budget --tokens 2000000 || fail "budget"

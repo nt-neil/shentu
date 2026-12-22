@@ -261,7 +261,7 @@ jobs:
           docker run --name orcs orc sh -c '
             set -e
             apk add -q iptables-legacy python3 openssl ca-certificates
-            for c in iptables ip6tables; do ln -sf "$(command -v xtables-legacy-multi)" "$(command -v $c)"; done'
+            for c in iptables ip6tables iptables-restore ip6tables-restore; do ln -sf "$(command -v xtables-legacy-multi)" "$(command -v $c)"; done'
           docker commit orcs orcsetup > /dev/null
           rc=0
           # noip6 runs while the kernel has no ip6tables-legacy filter table; the
