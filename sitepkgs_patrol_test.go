@@ -91,3 +91,14 @@ func TestPatrolImageFinding(t *testing.T) {
 		t.Errorf("%+v", f)
 	}
 }
+
+// A global npm folder's package being exploited is said as installed
+// there, to be upgraded, not as a lock file's.
+func TestPatrolNpmGlobalFinding(t *testing.T) {
+	r := map[string]any{"files": []tools.AppResult{{Path: "/usr/lib/node_modules", Ecosystem: "npm", Kind: "node_modules",
+		Exploited: []tools.Exploit{{Package: "express", Version: "4.17.1", ID: "GHSA-test-express", CVE: "CVE-2026-90001", Name: "Test Bug"}}}}}
+	f := appVulnFindings(r)
+	if len(f) != 1 || f[0].Severity != "critical" || !strings.Contains(f[0].Summary, "/usr/lib/node_modules has express 4.17.1 installed") || !strings.Contains(f[0].zh, "請升級") {
+		t.Errorf("%+v", f)
+	}
+}
