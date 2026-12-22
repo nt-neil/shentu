@@ -153,3 +153,37 @@ func TestPortsUnread(t *testing.T) {
 		}
 	}
 }
+
+type bsdHost struct {
+	scriptHost
+	goos string
+}
+
+func (h bsdHost) Info() hostenv.SourceInfo { return hostenv.SourceInfo{GOOS: h.goos, Elevated: true} }
+
+// On FreeBSD and OpenBSD the ports are said not to be supported yet, once,
+// under the report's own heading for that: not as a file that could not be
+// read. An info line, it is never pushed.
+func TestPortsNotYetBSD(t *testing.T) {
+	for goos, name := range map[string]string{"freebsd": "FreeBSD", "openbsd": "OpenBSD"} {
+		withHost(t, bsdHost{scriptHost{memHost: memHost{}}, goos})
+		said := 0
+		for _, r := range Survey(context.Background(), &Env{}).Risks {
+			if r.Key == "services:unreadable" || strings.Contains(r.Summary, "/proc/net") {
+				t.Errorf("%s: %+v", goos, r)
+			}
+			if r.Key == notYetPrefix+"services" {
+				said++
+				if !NotYet(r) || r.Severity != "info" || !strings.HasPrefix(r.Summary, "listening ports are not checked on "+name+" yet") {
+					t.Errorf("%s: %+v", goos, r)
+				}
+			}
+		}
+		if said != 1 {
+			t.Errorf("%s: said %d times", goos, said)
+		}
+		if _, err := ListeningPorts(); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: the patrol's baseline: %v", goos, err)
+		}
+	}
+}

@@ -128,7 +128,9 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 
 	by := map[string]*Service{}
 	ports, portsUnread := surveyPorts()
-	if portsUnread != "" {
+	if why := portsNotYet(); why != "" {
+		p.Risks = append(p.Risks, Risk{notYetPrefix + "services", "info", why})
+	} else if portsUnread != "" {
 		// Not an empty, quiet-looking host (N-177-1): said once, for every
 		// check of what listens, in the survey and in the patrol's "not
 		// checked".

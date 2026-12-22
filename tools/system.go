@@ -78,6 +78,9 @@ func ListeningPorts() ([]Port, error) {
 // says that a socket without a process is the kernel's own (as root, with
 // every process read), not one whose owner could not be seen.
 func linuxPorts() (ports []Port, partial string, kernel bool, err error) {
+	if why := portsNotYet(); why != "" {
+		return nil, "", false, errors.New(why)
+	}
 	src := hostSource()
 	procs, owners := linux.Processes(src, nil)
 	ls := linux.Listeners(src, owners)
@@ -107,6 +110,16 @@ func linuxPorts() (ports []Port, partial string, kernel bool, err error) {
 	}
 	sort.Slice(ports, func(i, j int) bool { return ports[i].Port < ports[j].Port })
 	return ports, partial, src.Info().Elevated && len(procs.Value) > 0 && procs.Status == hostenv.StatusOK, nil
+}
+
+// portsNotYet says that this release does not read the listening ports of
+// this host's system ("" when it does): not a file missing or refused.
+func portsNotYet() string {
+	name := map[string]string{"freebsd": "FreeBSD", "openbsd": "OpenBSD"}[hostSource().Info().GOOS]
+	if name == "" {
+		return ""
+	}
+	return "listening ports are not checked on " + name + " yet: this release does not support reading them there, so which services are open to the network is not known"
 }
 
 // rawExe is the executable as /proc/PID/exe reads, " (deleted)" included.
