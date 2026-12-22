@@ -153,9 +153,9 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 				s.Public = true
 			}
 		}
-		cmds := cmdlines()
+		cmds, kernel := cmdlines()
 		p.Risks = append(p.Risks, vncRisks(ports, cmds, p.Firewall)...)
-		p.Risks = append(p.Risks, aiNoAuthRisks(ports, cmds, procEnviron, p.Firewall)...)
+		p.Risks = append(p.Risks, aiNoAuthRisks(ports, cmds, procEnviron, kernel, p.Firewall)...)
 	} else {
 		// Not an empty, quiet-looking host (N-177-1): said, in the survey and
 		// in the patrol's "not checked" (the port baseline is skipped too).
@@ -235,24 +235,37 @@ func hostRisksTail(ctx context.Context, src hostenv.Source) []Risk {
 	return append(phpRisks(ctx), ContainerdNotYet(src)...)
 }
 
-// cmdlines looks a process's command line up; the processes are read once,
-// at the first look.
-func cmdlines() func(pid int) string {
-	var by map[int]string
-	return func(pid int) string {
-		if by == nil {
-			by = map[int]string{}
-			procs, _ := linux.Processes(hostSource(), nil)
-			for _, pr := range procs.Value {
-				c := pr.RawCmdline
-				if c == "" { // read back from a fixture
-					c = pr.Cmdline
-				}
-				by[pr.PID] = c
-			}
+// cmdlines reads the processes once and looks their command lines up.
+// kernel says that a listener without a process is the kernel's own (NFS,
+// lockd): only so when this runs as root and could list the processes.
+func cmdlines() (look func(pid int) string, kernel bool) {
+	src := hostSource()
+	procs, _ := linux.Processes(src, nil)
+	by := serverCmdlines(procs.Value)
+	return func(pid int) string { return by[pid] }, src.Info().Elevated && len(procs.Value) > 0
+}
+
+// serverCmdlines is each process's command line; a worker Python's
+// multiprocessing started (uvicorn's --workers and --reload, which hold the
+// listening socket too) has the one of the process that started it.
+func serverCmdlines(procs []hostenv.Process) map[int]string {
+	by, parent := map[int]string{}, map[int]int{}
+	for _, pr := range procs {
+		c := pr.RawCmdline
+		if c == "" { // read back from a fixture
+			c = pr.Cmdline
 		}
-		return by[pid]
+		by[pr.PID] = c
+		if strings.Contains(c, "from multiprocessing.spawn import spawn_main") {
+			parent[pr.PID] = pr.PPID
+		}
 	}
+	for pid, pp := range parent {
+		if c := by[pp]; c != "" {
+			by[pid] = c
+		}
+	}
+	return by
 }
 
 // procEnviron is a process's environment, for checks that look whether a

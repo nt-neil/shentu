@@ -5,7 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
-- 沒有認證就提供服務的 AI 和 MCP 工具，在 127.0.0.1 以外的位址接受連線時現在會回報，判斷依據是程序的指令列和它的設定。目前檢查 mcp-python-interpreter（它沒有認證功能；CVE-2026-155815），以及沒設 G4F_API_KEY 或 --g4f-api-key 的 gpt4free API，或它的 `g4f mcp --http` 伺服器（CVE-2026-156570 原作者還沒有確認，所以只寫成有人回報，不當成事實）。開在所有位址或公開位址時回報為警告，只在內網位址時列為資訊，並寫明沒有判斷防火牆有沒有擋。只看金鑰有沒有設定，不會讀出金鑰或其他設定的值。
+- 沒有認證就提供服務的 AI 和 MCP 工具，在 127.0.0.1 以外的位址接受連線時現在會回報，判斷依據是程序的指令列和它的環境變數。目前檢查 mcp-python-interpreter（它沒有認證功能；CVE-2026-155815）和 gpt4free：它的 API（`api`、`dev`、`tray`，或沒有指定模式）在指令列和環境變數裡沒看到 G4F_API_KEY 或 --g4f-api-key 時回報，沒有金鑰可以設定的 `gui` 和 `mcp --http` 也會回報（CVE-2026-156570 原作者還沒有確認，所以只寫成有人回報，不當成事實）。gpt4free 的 cookies 資料夾裡的 `.env` 也能設定金鑰，這個檔案沒有檢查，內容會寫明。開在所有位址或公開位址時回報為警告，只在內網位址時列為資訊，並寫明沒有判斷防火牆有沒有擋。只看金鑰有沒有設定，不會讀出金鑰或其他環境變數的值。讀不到程式的埠（例如不是用 root 執行），以及 Docker 開放的埠後面的容器裡執行什麼，都沒有檢查，會各用一行資訊寫明。
 - VNC：VNC 伺服器（Xvnc、Xtigervnc、x11vnc、wayvnc 等），或 Docker 對外開放的容器 VNC 埠（5900 到 5999），在 127.0.0.1 以外的位址接受連線時，現在會回報。開在所有位址（0.0.0.0、::）或公開位址時回報為警告，只在內網位址（10.x、172.16-31.x、192.168.x）時列為資訊。不會判斷防火牆有沒有擋住這個埠，所以內容會照實寫明這一點，不會說一定連得到；Docker 的情況還會註明 ufw 的規則擋不到 Docker 開放出去的埠。建議改成只開在 127.0.0.1，再透過 SSH 通道連線；內容也會提到 Khoj 2.0.0 以前的 computer 容器（CVE-2026-156964），它開放的 VNC 用的是固定密碼。
 - nginx：CVE-2026-137663 和 CVE-2026-141135（都修在 1.31.11 和 1.30.9）現在會看設定判斷。設定裡用到子請求（ssi、add_before_body 或 add_after_body、auth_request、mirror、slice，或 proxy_cache_background_update 這類在快取過期時更新的設定），或在 HTTP/3 上用了 OCSP（listen ... quic 加上 ssl_stapling，或對用戶端憑證用 ssl_ocsp）時回報為警告；其他情況和原本一樣只列為資訊。
 - 現在也會在 Alpine（php83-apache2 的 `/usr/lib/apache2/mod_php83.so`）和 Windows（Apache 的 `LoadModule php_module` 指定的 `php8apache2_4.dll`）上找到 PHP 的 Apache 模組，模組裡的兩個 CVE 在這兩種系統上也會回報。

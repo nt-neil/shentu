@@ -10,11 +10,14 @@ Chinese for the zh-TW pages; keep the two in step.
 
 - AI and MCP tools that serve without authentication are now reported when they listen beyond
   127.0.0.1, from their process's command line and environment: mcp-python-interpreter (it has no
-  authentication; CVE-2026-155815) and gpt4free's API with no G4F_API_KEY or --g4f-api-key, or its
-  `g4f mcp --http` server (CVE-2026-156570, which upstream has not confirmed, is named as a report,
-  not as fact). All interfaces or a public address is a warning, a local network address an info
-  line, and whether a firewall blocks it is said to be unchecked. Only whether a key is set is
-  looked at; no key or other environment value is read out.
+  authentication; CVE-2026-155815) and gpt4free: its API (`api`, `dev`, `tray`, or no mode named) when
+  no G4F_API_KEY or --g4f-api-key is seen, and its `gui` and `mcp --http`, which have no key to set
+  (CVE-2026-156570, which upstream has not confirmed, is named as a report, not as fact). A key in the
+  `.env` file of gpt4free's cookies folder is not looked at, and the line says so. All interfaces or a
+  public address is a warning, a local network address an info line, and whether a firewall blocks it is
+  said to be unchecked. Only whether a key is set is looked at; no key or other environment value is
+  read out. Not checked, and said so in an info line: listeners whose program cannot be read (without
+  root), and what runs in the containers whose ports Docker publishes.
 - VNC: a VNC server (Xvnc, Xtigervnc, x11vnc, wayvnc and others) or a container's VNC port (5900 to
   5999) that Docker publishes is now reported when it listens on more than 127.0.0.1. All interfaces
   or a public address is a warning; a local network address (10.x, 172.16-31.x, 192.168.x) is an
