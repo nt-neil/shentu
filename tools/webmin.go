@@ -100,9 +100,10 @@ func webminDirRisk(dir string) []Risk {
 	const key = "webmin:CVE-2026-156569"
 	src, conf := hostSource(), hostenv.WebConf{Root: webConfRoot, Owner: int(webConfOwner)}
 	cfile, vfile := path.Join(dir, "miniserv.conf"), path.Join(dir, "version")
-	if _, err := hostenv.Stat(src, cfile); errors.Is(err, fs.ErrNotExist) {
-		return nil // no Webmin here
-	} else if err != nil {
+	switch _, err := hostenv.Stat(src, cfile); {
+	case errors.Is(err, fs.ErrNotExist) || errors.Is(err, hostenv.ErrNotRecorded) || errors.Is(err, hostenv.ErrNoStat):
+		return nil // no Webmin here, or a recording that says nothing of it
+	case err != nil:
 		return []Risk{{uncheckedPrefix + key, "info", "whether Webmin is installed, and whether CVE-2026-156569 (login without a password, no release fixes it yet) " +
 			"affects it, is unknown: " + cfile + " could not be looked at"}}
 	}
