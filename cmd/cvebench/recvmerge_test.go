@@ -12,7 +12,9 @@ import (
 func TestProductScanFiltersOwnFirst(t *testing.T) {
 	f := engine.Finding{RuleID: "php-sqli-yii-query", Path: "a.php", Line: 4}
 	s := productScan(func(string, []byte) ([]engine.Finding, bool, error) { return []engine.Finding{f}, false, nil },
-		func(string, []byte) (engine.CallsPart, error) { return engine.CallsPart{Found: []engine.Finding{f}}, nil },
+		func(string, []byte) (engine.CallsPart, error) {
+			return engine.CallsPart{Found: []engine.Finding{f}}, nil
+		},
 		func(fs []engine.Finding) ([]engine.Finding, int) { return nil, len(fs) })("a.php", nil)
 	if len(s.found) != 1 || s.ownMethod != 1 {
 		t.Errorf("found %v, %d left out; want the calls pass's finding, 1 left out", s.found, s.ownMethod)
