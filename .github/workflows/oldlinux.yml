@@ -41,6 +41,11 @@ jobs:
           mkdir -p out
           go build -trimpath -o out/hostfacts ./cmd/hostfacts
           go test -c -trimpath -o out/tools.test ./tools
+          # TEMPORARY: the same program with setup writing the state folder as root again
+          sed -i 's/^func servicesOwn(dir string) bool .*/func servicesOwn(string) bool { return false }/' confine_linux.go
+          git diff --stat --exit-code -- confine_linux.go && { echo "not reversed"; exit 1; }
+          go build -trimpath -o out/shentu-reversed .
+          git checkout -- confine_linux.go
           ls dist
           # the amd64 packages (rpm may name it amd64 or x86_64), one of each
           cp dist/shentu_linux_amd64.tar.gz out/ # install.sh's own job
@@ -248,6 +253,21 @@ jobs:
             sleep 5
             docker exec "orc-$c" sh /t/openrc-setup-cases.sh "$c" || { echo "$c failed"; rc=1; }
           done
+          exit $rc
+      - name: "TEMPORARY: both cases fail without the fix"
+        if: always()
+        run: |
+          cp -r pkg pkgrev && install -m 0755 bin/shentu-reversed pkgrev/shentu
+          rc=0
+          for c in guided links; do
+            echo "=== $c, reversed"
+            docker run -d --name "rev-$c" --network none --cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add NET_ADMIN -v "$PWD/pkgrev:/pkg:ro" -v "$PWD/src/.github/scripts:/t:ro" orcsetup /sbin/init
+            sleep 5
+            docker exec "rev-$c" sh /t/openrc-setup-cases.sh "$c" > "rev-$c.txt" 2>&1 && { echo "$c passed without the fix"; rc=1; }
+            cat "rev-$c.txt"
+          done
+          grep -q "FAIL: state files not the account's" rev-guided.txt || { echo "guided: another reason"; rc=1; }
+          grep -q "FAIL: setup changed what a link leads to" rev-links.txt || { echo "links: another reason"; rc=1; }
           exit $rc
 
   # Debian's other signed packages (S-470-1): grub's, shim's and fwupd's
