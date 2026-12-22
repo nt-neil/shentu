@@ -181,6 +181,10 @@ func TestAppVulnsOddNpmNames(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", path, g, w)
 		}
 	}
+	// Both of the folder's are said in one line, not in one for each check.
+	if p, _ := out["partial"].(string); strings.Count(p, nm) != 1 || !strings.Contains(p, nm+" 有 2 個套件的名稱或版本") {
+		t.Errorf("partial: %q", p)
+	}
 	for _, q := range f.queries {
 		if strings.HasPrefix(q, "_") || strings.HasPrefix(q, "a") {
 			t.Errorf("asked about %s", q)
@@ -276,23 +280,19 @@ func TestReadNpmGlobalOddNames(t *testing.T) {
 	npmFolders(t)
 	nm := filepath.Join(t.TempDir(), "node_modules")
 	npmPkg(t, nm, "minimist", "1.2.5")
-	for i, c := range [][2]string{{strings.Repeat("a", 5000), "1.0.0"}, {"a b", "1.0.0"}, {"x/../y", "1.0.0"}, {"ms", "any"}, {"ms", "2.1.3 x"}, {"ms", "2.1"}} {
+	npmPkg(t, nm, "qs", "v6.5.2")
+	for i, c := range [][2]string{{strings.Repeat("a", 5000), "1.0.0"}, {"a b", "1.0.0"}, {"x/../y", "1.0.0"}, {"ms", "any"}, {"ms", "2.1.3 x"}, {"ms", "2.1"}, {"_x", "0.0.1"}} {
 		d := filepath.Join(nm, "odd"+string(rune('a'+i)))
 		os.MkdirAll(d, 0o755)
 		os.WriteFile(filepath.Join(d, "package.json"), []byte(`{"name":"`+c[0]+`","version":"`+c[1]+`"}`), 0o644)
 	}
 	npmPkg(t, filepath.Join(nm, "odda", "node_modules"), "inner", "1.0.0")
 	r := readNpmGlobal(nm)
-	if !slices.Equal(r.pkgs, []pkg{{"inner", "1.0.0"}, {"minimist", "1.2.5"}}) || len(r.notes) != 1 || !strings.Contains(r.notes[0], "有 6 個套件的名稱或版本不符合 npm 的格式") {
+	if !slices.Equal(r.pkgs, []pkg{{"inner", "1.0.0"}, {"minimist", "1.2.5"}, {"qs", "v6.5.2"}}) || len(r.notes) != 1 || !strings.Contains(r.notes[0], "有 7 個套件的名稱或版本不符合 npm 的格式") {
 		t.Errorf("%+v", r)
 	}
 	if r.via[pkg{"inner", "1.0.0"}] != "odda" {
 		t.Errorf("via: %v", r.via)
-	}
-	for _, c := range [][2]string{{"JSONStream", "1.3.5"}, {"@scope/pkg.name", "1.0.0-rc.1+build.5"}, {"_x", "0.0.1"}} {
-		if !npmPkgOK(c[0], c[1]) {
-			t.Errorf("%v refused", c)
-		}
 	}
 }
 

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -39,19 +38,6 @@ var (
 	npmGlobalPkgsMax = 5000 // packages in one folder, dependencies included
 	npmGlobalDepth   = 8    // node_modules inside node_modules
 )
-
-// npmName and npmVersion are what a package.json's name and version must
-// look like to be asked about: the file says what whoever can write it wants,
-// and OSV fails the whole query for one name of thousands of characters, and
-// takes a version that is none for one every advisory affects (2026-12-22).
-var (
-	npmName    = regexp.MustCompile(`^(@[A-Za-z0-9~._-]+/)?[A-Za-z0-9~_-][A-Za-z0-9~._-]*$`)
-	npmVersion = regexp.MustCompile(`^\d{1,15}\.\d{1,15}\.\d{1,15}(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`)
-)
-
-func npmPkgOK(name, version string) bool {
-	return len(name) <= 214 && len(version) <= 256 && npmName.MatchString(name) && npmVersion.MatchString(version)
-}
 
 // npmMissing reports a folder that is not there: the one reason not to say
 // it was not checked. (Also a path the source of a replayed host has not.)
@@ -271,7 +257,7 @@ func readNpmGlobal(dir string) npmGlobalRead {
 				continue
 			}
 			owner := by
-			if k := (pkg{pj.Name, pj.Version}); !npmPkgOK(pj.Name, pj.Version) {
+			if k := (pkg{pj.Name, pj.Version}); !osvAskable("npm", k) { // here, so that such a name is no owner either, and counted once
 				odd++
 			} else {
 				r.pkgs = append(r.pkgs, k)
