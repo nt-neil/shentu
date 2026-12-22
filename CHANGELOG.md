@@ -45,7 +45,8 @@ Chinese for the zh-TW pages; keep the two in step.
   kernel's IPv6 filter module is not loaded. A block longer than ipset allows (about 596 hours) is
   refused, not cut short. Hosts with the bot: `shentu setup`
   (interaction 3 or 4) now also gives the bot service `CAP_NET_RAW`, which legacy iptables and
-  iptables' set match need; run `sudo shentu setup` again to get it. Hosts with nftables installed
+  iptables' set match need; run `sudo shentu setup` again to get it. The installer no longer says
+  `block_ip` will not work where iptables and ipset are installed. Hosts with nftables installed
   are unchanged.
 - Linux without systemd running (Alpine, a system with runit or SysV init, a container): the
   installer now stops before installing anything and says so. Before, it installed the program and

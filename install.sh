@@ -93,8 +93,10 @@ main() {
 		install -m 0644 "$SRC/packaging/$u" "/etc/systemd/system/$u"
 	done
 	systemctl daemon-reload
-	[ -x /usr/sbin/nft ] ||
-		echo "Note: nftables is not installed (/usr/sbin/nft), so block_ip will not work. Install it: sudo apt install nftables (Debian, Ubuntu) or sudo dnf install nftables (Rocky, Alma, RHEL)."
+	# block_ip uses nftables, or iptables with ipset where nftables is not installed.
+	if [ ! -x /usr/sbin/nft ] && ! { command -v iptables && command -v ipset; } > /dev/null 2>&1; then
+		echo "Note: block_ip will not work here: it needs nftables, or iptables with ipset. Install nftables: sudo apt install nftables (Debian, Ubuntu) or sudo dnf install nftables (Rocky, Alma, RHEL)."
+	fi
 
 	echo "Shentu installed."
 	# Piped into sh, stdin is the script itself; the guided setup reads the terminal instead.

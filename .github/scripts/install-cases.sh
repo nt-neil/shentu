@@ -36,5 +36,19 @@ no-service-reinstall) # S-515-2: services from an earlier install are left, and 
 	[ -e /etc/systemd/system/shentu-bot.service ] || fail "the bot's unit was taken away" 1
 	cat out.txt
 	;;
+block-note-ipset) # with iptables and ipset (no nftables) block_ip works: no note
+	systemd_host
+	if command -v apk > /dev/null; then apk add -q iptables ipset; else apt-get update -qq && apt-get install -y -qq --no-install-recommends iptables ipset > /dev/null; fi
+	[ ! -x /usr/sbin/nft ] || fail "nftables is installed" ipset
+	SHENTU_NO_SETUP=1 sh "$I" > out.txt 2>&1 || fail "it did not install" ipset
+	! grep -q "block_ip will not work" out.txt || fail "says block_ip will not work" ipset
+	cat out.txt
+	;;
+block-note-none) # with neither, the note says what block_ip needs
+	systemd_host
+	SHENTU_NO_SETUP=1 sh "$I" > out.txt 2>&1 || fail "it did not install" none
+	grep -q "it needs nftables, or iptables with ipset" out.txt || fail "no note" none
+	cat out.txt
+	;;
 *) echo "unknown case $2"; exit 2 ;;
 esac
