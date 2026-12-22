@@ -252,7 +252,7 @@ func surveyPorts() (ports []Port, unread string) {
 	}
 	if unowned > 0 {
 		said = append(said, fmt.Sprintf("cannot tell which programs listen on %d port(s) open beyond 127.0.0.1, so whether a database or another service that should not be open is among them is not checked: "+
-			"run this as root (sudo) to see them", unowned))
+			"if this did not run as root (sudo), run it so to see them", unowned))
 	}
 	return ports, strings.Join(said, "; ")
 }

@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,6 +21,16 @@ func (h procHost) Info() hostenv.SourceInfo {
 	i := h.Live.Info()
 	i.GOOS, i.Elevated = "linux", h.root
 	return i
+}
+
+// noExe is procHost whose processes' executables are refused.
+type noExe struct{ procHost }
+
+func (h noExe) Readlink(p string) (string, error) {
+	if strings.HasSuffix(p, "/exe") {
+		return "", fs.ErrPermission
+	}
+	return h.procHost.Readlink(p)
 }
 
 // Listeners that cannot be read, wholly or in part, are said once in the
@@ -109,5 +120,12 @@ func TestPortsUnread(t *testing.T) {
 	host(true, false, all)
 	if _, unread := survey(); unread != "" {
 		t.Errorf("the kernel's socket: %q", unread)
+	}
+	// As root but with a process that could not be read (a limited service, an
+	// LSM, hidepid): the owner may be that one.
+	host(true, false, all)
+	withHost(t, noExe{hostSource().(procHost)})
+	if _, unread := survey(); !strings.Contains(unread, "on 1 port(s)") {
+		t.Errorf("as root, a process unread: %q", unread)
 	}
 }

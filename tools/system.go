@@ -76,7 +76,7 @@ func ListeningPorts() ([]Port, error) {
 // linuxPorts is ListeningPorts from /proc/net, with the tables that were
 // read when another was not: partial then names the ones missing. kernel
 // says that a socket without a process is the kernel's own (as root, with
-// the processes listed), not one whose owner could not be seen.
+// every process read), not one whose owner could not be seen.
 func linuxPorts() (ports []Port, partial string, kernel bool, err error) {
 	src := hostSource()
 	procs, owners := linux.Processes(src, nil)
@@ -106,7 +106,7 @@ func linuxPorts() (ports []Port, partial string, kernel bool, err error) {
 		ports = append(ports, p)
 	}
 	sort.Slice(ports, func(i, j int) bool { return ports[i].Port < ports[j].Port })
-	return ports, partial, src.Info().Elevated && len(procs.Value) > 0, nil
+	return ports, partial, src.Info().Elevated && len(procs.Value) > 0 && procs.Status == hostenv.StatusOK, nil
 }
 
 // rawExe is the executable as /proc/PID/exe reads, " (deleted)" included.
