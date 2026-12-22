@@ -1,7 +1,7 @@
 #!/bin/sh
 # The guided setup where OpenRC runs the services, in an Alpine container
 # booted with OpenRC (as openrc-cases.sh's), run by oldlinux.yml's openrc
-# job as root: openrc-setup-cases.sh guided|links. Telegram and the model
+# job as root: openrc-setup-cases.sh guided|links|noip6. Telegram and the model
 # are openrc-fakes.py's, on this machine; the container has no network.
 #   guided  setup from the first question to the first report: nothing in
 #           the state folder is root's after it, and the patrol, the bot
@@ -9,6 +9,9 @@
 #           version left to root are given back by service install
 #   links   links to root's files left in the state folder, as the shentu
 #           account could: setup and service install change none of them
+#   noip6   a kernel without ip6tables' filter table: IPv4 is blocked and
+#           unblocked, an IPv6 block is refused with nothing left of it, and
+#           service uninstall does all the rest, then says IPv6 was not read
 set -u
 S=/usr/local/bin/shentu
 D=/var/lib/shentu
@@ -191,6 +194,40 @@ links)
 	ls -lan "$D" > d2.txt
 	diff d1.txt d2.txt || fail "root wrote in the folder"
 	;;
-*) fail "usage: openrc-setup-cases.sh guided|links" ;;
+noip6)
+	ip6tables -V | grep -q legacy || fail "not ip6tables-legacy"
+	ip6tables -S 2>&1 && fail "ip6tables has a filter table: this case shows nothing"
+	sed -i 's/^interaction = 1/interaction = 3/' /etc/shentu/shentu.toml
+	grep -q '^interaction = 3' /etc/shentu/shentu.toml || fail "interaction line"
+	$S service install || fail "service install"
+	ask() { printf '%s\n' "do $1" y exit | $S chat > chat.txt 2>&1 || { cat chat.txt; fail "chat"; }; cat chat.txt; }
+
+	echo "=== IPv4: blocked, unblocked, blocked"
+	ask 'block_ip {"ip":"203.0.113.9","ttl":"10m","reason":"ci","override_unverified":true}'
+	ipset list shentu4 | grep -q '^203.0.113.9 timeout' || fail "not in the set"
+	iptables -S INPUT 1 | grep -q -- "-j SHENTU" || { iptables -S; fail "no jump"; }
+	ask 'unblock_ip {"ip":"203.0.113.9"}'
+	ipset list shentu4 | grep '^203.0.113.9' && fail "still in the set"
+	ask 'block_ip {"ip":"203.0.113.9","ttl":"10m","reason":"ci","override_unverified":true}'
+	ipset list shentu4 | grep -q '^203.0.113.9 timeout' || fail "not in the set again"
+
+	echo "=== IPv6: refused, with nothing left of it"
+	ask 'block_ip {"ip":"2001:db8::9","ttl":"10m","reason":"ci","override_unverified":true}'
+	grep -q '"blocked":"2001:db8::9"' chat.txt && fail "said to be blocked"
+	grep -q "ip6tables" chat.txt || fail "no reason"
+	ipset list -n | grep shentu6 && fail "the IPv6 set was left"
+	ipset list shentu4 | grep -q '^203.0.113.9 timeout' || fail "the IPv4 block is gone"
+
+	echo "=== uninstall: IPv4 and the crontab done, IPv6 said, not 0"
+	$S service uninstall > un.txt 2>&1; rc=$?
+	cat un.txt
+	echo "uninstall ended with $rc"
+	[ $rc != 0 ] || fail "IPv6 was not read, and that is not in the exit status"
+	grep -q "ip6tables" un.txt || fail "IPv6 is not said"
+	crontab -l -u root | grep shentu && fail "root's crontab still has the patrol"
+	iptables -S | grep SHENTU && fail "the IPv4 chain or jump is there"
+	ipset list -n | grep shentu && fail "a set is there"
+	;;
+*) fail "usage: openrc-setup-cases.sh guided|links|noip6" ;;
 esac
 echo "all passed"

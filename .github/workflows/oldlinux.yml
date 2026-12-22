@@ -228,7 +228,7 @@ jobs:
       - name: OpenRC's services, installed, run and removed
         run: |
           mkdir pkg && tar -xzf bin/shentu_linux_amd64.tar.gz -C pkg
-          for m in ip_tables iptable_filter ip6_tables ip6table_filter nf_tables ip_set ip_set_hash_ip xt_set; do sudo modprobe "$m" || true; done
+          for m in ip_tables iptable_filter nf_tables ip_set ip_set_hash_ip xt_set; do sudo modprobe "$m" || true; done
           docker run --name orcb alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc sh -c '
             set -e
             apk add -q openrc busybox-openrc iptables ipset
@@ -247,7 +247,11 @@ jobs:
             for c in iptables ip6tables; do ln -sf "$(command -v xtables-legacy-multi)" "$(command -v $c)"; done'
           docker commit orcs orcsetup > /dev/null
           rc=0
-          for c in guided links; do
+          # noip6 runs while the kernel has no ip6tables-legacy filter table; the
+          # others have it (a container cannot load it itself).
+          sudo modprobe -r ip6table_filter || true
+          for c in noip6 guided links; do
+            [ "$c" = noip6 ] || sudo modprobe ip6table_filter
             echo "=== $c"
             docker run -d --name "orc-$c" --network none --cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add NET_ADMIN -v "$PWD/pkg:/pkg:ro" -v "$PWD/src/.github/scripts:/t:ro" orcsetup /sbin/init
             sleep 5
