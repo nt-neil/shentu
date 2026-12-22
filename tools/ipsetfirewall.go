@@ -47,6 +47,14 @@ var fwRun = func(ctx context.Context, bin string, args ...string) ([]byte, error
 	return exec.CommandContext(ctx, bin, args...).CombinedOutput()
 }
 
+// fwRestore runs iptables-restore (or ip6tables-restore) with in on its
+// standard input (tests replace it).
+var fwRestore = func(ctx context.Context, bin, in string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Stdin = strings.NewReader(in)
+	return cmd.CombinedOutput()
+}
+
 // firstFile is the first of paths that is there (a link followed), "" if none is.
 func firstFile(paths []string) string {
 	for _, p := range paths {
@@ -220,37 +228,73 @@ func ipsetEnsure(ctx context.Context, v6 bool) error {
 		return fail(err)
 	}
 	if !first {
-		// Put one first, then take out the others by number, from the last
-		// up: there is a jump at every moment, so the blocks already in
-		// the set hold even if a step fails (N-513r2-1).
-		ins := []string{"-w", "-I", "INPUT", "1", "-j", iptChain}
-		if out, err := fwRun(ctx, ipt, ins...); err != nil {
-			return fail(fwErr(ipt, ins, out, err))
-		}
-		if n == 0 {
+		inserted, err := jumpFirst(ctx, ipt, n)
+		if inserted && n == 0 {
 			undo = append(undo, []string{ipt, "-w", "-D", "INPUT", "-j", iptChain})
 		}
-		_, _, at, err := inputJumpsAt(ctx, ipt)
-		if err != nil {
-			return fail(err)
-		}
-		for i := len(at) - 1; i >= 0; i-- {
-			if at[i] == 1 {
-				continue
+		if err == nil {
+			if first, n, err = inputJumps(ctx, ipt); err == nil && (!first || n != 1) {
+				err = fmt.Errorf("the jump to %s is not INPUT's first rule, and its only jump, after it was put there", iptChain)
 			}
-			del := []string{"-w", "-D", "INPUT", strconv.Itoa(at[i])}
-			if out, err := fwRun(ctx, ipt, del...); err != nil {
-				return fail(fwErr(ipt, del, out, err))
-			}
-		}
-		if first, n, err = inputJumps(ctx, ipt); err == nil && (!first || n != 1) {
-			err = fmt.Errorf("the jump to %s is not INPUT's first rule, and its only jump, after it was put there", iptChain)
 		}
 		if err != nil {
 			return fail(err)
 		}
 	}
 	return nil
+}
+
+// jumpFirst makes the jump to Shentu's chain INPUT's first rule and its
+// only jump (n are there, none of them first). One iptables-restore
+// --noflush transaction deletes the old ones by their content and inserts
+// one first, committed together: packets never meet INPUT without the
+// jump (N-513r2-1), and no rule number read before is trusted
+// (S-513r3-1). By content alone, one command at a time, cannot do it: the
+// jumps are all alike, so `iptables -D INPUT -j SHENTU` takes the first,
+// the one just put there; telling them apart would need a match module
+// (comment) the bot may not load. Where iptables-restore is not there or
+// fails (it then changes nothing; 1.4's takes no -w), it is done by
+// number: one inserted first, then the others from the last up, each read
+// again by its number (iptables -S INPUT <n>) just before it is deleted
+// and left if it is no longer the jump. A moment is still left between
+// that read and the delete in which another program may insert a rule
+// above it: iptables has no delete-if-unchanged, so the rule deleted
+// would then be the one moved down into that number. inserted: a jump
+// was put in.
+func jumpFirst(ctx context.Context, ipt string, n int) (inserted bool, err error) {
+	if rs := firstFile([]string{ipt + "-restore"}); rs != "" {
+		in := "*filter\n" + strings.Repeat("-D INPUT -j "+iptChain+"\n", n) + "-I INPUT 1 -j " + iptChain + "\nCOMMIT\n"
+		if _, err := fwRestore(ctx, rs, in, "-w", "--noflush"); err == nil {
+			return true, nil
+		}
+	}
+	ins := []string{"-w", "-I", "INPUT", "1", "-j", iptChain}
+	if out, err := fwRun(ctx, ipt, ins...); err != nil {
+		return false, fwErr(ipt, ins, out, err)
+	}
+	_, _, at, err := inputJumpsAt(ctx, ipt)
+	if err != nil {
+		return true, err
+	}
+	for i := len(at) - 1; i >= 0; i-- {
+		if at[i] == 1 {
+			continue
+		}
+		k := strconv.Itoa(at[i])
+		read := []string{"-w", "-S", "INPUT", k}
+		out, err := fwRun(ctx, ipt, read...)
+		if err != nil {
+			return true, fwErr(ipt, read, out, err)
+		}
+		if l := strings.TrimSpace(string(out)); l != "-A INPUT -j "+iptChain {
+			return true, fmt.Errorf("INPUT's rule %s changed while shentu moved its jump (it is now %s): nothing more was deleted", k, firstLine(l, 200))
+		}
+		del := []string{"-w", "-D", "INPUT", k}
+		if out, err := fwRun(ctx, ipt, del...); err != nil {
+			return true, fwErr(ipt, del, out, err)
+		}
+	}
+	return true, nil
 }
 
 // ipsetMissing: ipset's answer says the set does not exist (any other

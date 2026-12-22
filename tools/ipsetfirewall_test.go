@@ -23,6 +23,34 @@ type fakeFw struct {
 	chains map[string][]string // "iptables:SHENTU", "iptables:INPUT": the rules after the chain's name
 	fail   string
 	calls  []string
+	onRead func(rule int) // run when a rule of INPUT is read by its number
+}
+
+// restore is iptables-restore --noflush: its -D and -I lines applied to a
+// copy, kept only if every one of them did (one transaction).
+func (f *fakeFw) restore(ctx context.Context, bin, in string, args ...string) ([]byte, error) {
+	b := filepath.Base(bin)
+	f.calls = append(f.calls, b+" "+strings.Join(args, " ")+" <<"+strings.ReplaceAll(in, "\n", ";"))
+	if f.fail != "" && strings.HasPrefix(b, f.fail) {
+		return []byte("iptables-restore: line 2 failed"), errors.New("exit status 1")
+	}
+	ipt := strings.TrimSuffix(b, "-restore")
+	keep := map[string][]string{}
+	for k, v := range f.chains {
+		keep[k] = append([]string{}, v...)
+	}
+	n := len(f.calls)
+	defer func() { f.calls = f.calls[:n] }() // its lines are not commands of their own
+	for _, l := range strings.Split(in, "\n") {
+		if l == "" || l == "*filter" || l == "COMMIT" {
+			continue
+		}
+		if _, err := f.run(ctx, ipt, append([]string{"-w"}, strings.Fields(l)...)...); err != nil {
+			f.chains = keep
+			return []byte("iptables-restore: line failed: " + l), err
+		}
+	}
+	return nil, nil
 }
 
 func (f *fakeFw) run(_ context.Context, bin string, args ...string) ([]byte, error) {
@@ -90,6 +118,16 @@ func (f *fakeFw) run(_ context.Context, bin string, args ...string) ([]byte, err
 			if !ok {
 				return nil, no
 			}
+			if k, err := strconv.Atoi(r); err == nil {
+				if f.onRead != nil {
+					f.onRead(k)
+					rules = f.chains[key]
+				}
+				if k < 1 || k > len(rules) {
+					return nil, no
+				}
+				return []byte("-A " + chain + " " + rules[k-1] + "\n"), nil
+			}
 			out := "-N " + chain + "\n"
 			if chain == "INPUT" {
 				out = "-P INPUT ACCEPT\n"
@@ -152,12 +190,13 @@ func withFakeFw(t *testing.T) *fakeFw {
 		}
 	}
 	f := &fakeFw{sets: map[string]map[string]int{}, family: map[string]string{}, chains: map[string][]string{}}
-	prev := []any{fwRun, iptablesPaths, ip6tablesPaths, ipsetPaths, firewallCmdPaths, ssPaths}
+	prev := []any{fwRun, iptablesPaths, ip6tablesPaths, ipsetPaths, firewallCmdPaths, ssPaths, fwRestore}
 	t.Cleanup(func() {
 		fwRun = prev[0].(func(context.Context, string, ...string) ([]byte, error))
+		fwRestore = prev[6].(func(context.Context, string, string, ...string) ([]byte, error))
 		iptablesPaths, ip6tablesPaths, ipsetPaths, firewallCmdPaths, ssPaths = prev[1].([]string), prev[2].([]string), prev[3].([]string), prev[4].([]string), prev[5].([]string)
 	})
-	fwRun = f.run
+	fwRun, fwRestore = f.run, f.restore
 	iptablesPaths, ip6tablesPaths, ipsetPaths = []string{filepath.Join(d, "iptables")}, []string{filepath.Join(d, "ip6tables")}, []string{filepath.Join(d, "ipset")}
 	firewallCmdPaths, ssPaths = []string{filepath.Join(d, "none")}, []string{filepath.Join(d, "none")}
 	return f
@@ -432,5 +471,67 @@ func TestIPSetForeignAndUnread(t *testing.T) {
 	}
 	if _, err := ipsetBlock(context.Background(), net.ParseIP("203.0.113.9").To4(), time.Hour); err == nil || !strings.Contains(err.Error(), "Operation not permitted") || len(f.sets) != 0 {
 		t.Errorf("unread block: %v %v", err, f.sets)
+	}
+}
+
+// S-513r3-1: with iptables-restore there, the jump is moved in one
+// transaction, the old ones deleted by their content, never by a number;
+// a restore that fails changes nothing, and it is done by number then,
+// each rule read again just before it is deleted: one that changed in
+// between is left, and said.
+func TestIPSetJumpFirst(t *testing.T) {
+	ip := net.ParseIP("203.0.113.9").To4()
+	input := []string{"-p tcp --dport 22 -j ACCEPT", "-j SHENTU", "-j SHENTU", "-j ACCEPT"}
+	f := withFakeFw(t)
+	if err := os.WriteFile(iptablesPaths[0]+"-restore", nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.chains["iptables:INPUT"] = append([]string{}, input...)
+	if _, err := ipsetBlock(context.Background(), ip, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(f.chains["iptables:INPUT"], ","); got != "-j SHENTU,-p tcp --dport 22 -j ACCEPT,-j ACCEPT" {
+		t.Errorf("INPUT is %s", got)
+	}
+	calls := strings.Join(f.calls, "\n")
+	if !strings.Contains(calls, "iptables-restore -w --noflush <<*filter;-D INPUT -j SHENTU;-D INPUT -j SHENTU;-I INPUT 1 -j SHENTU;COMMIT;") {
+		t.Errorf("not one transaction: %s", calls)
+	}
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, "iptables -w -D INPUT") || strings.HasPrefix(c, "iptables -w -I INPUT") {
+			t.Errorf("a step of its own: %s", c)
+		}
+	}
+
+	// The restore fails: by number, as before.
+	g := withFakeFw(t)
+	os.WriteFile(iptablesPaths[0]+"-restore", nil, 0o755)
+	g.fail = "iptables-restore"
+	g.chains["iptables:INPUT"] = append([]string{}, input...)
+	if _, err := ipsetBlock(context.Background(), ip, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(g.chains["iptables:INPUT"], ","); got != "-j SHENTU,-p tcp --dport 22 -j ACCEPT,-j ACCEPT" {
+		t.Errorf("by number: INPUT is %s", got)
+	}
+
+	// By number, a rule put in above while it is being moved: the rule now
+	// at the number read is not deleted, the block is refused, and a jump
+	// is still there.
+	h := withFakeFw(t)
+	h.chains["iptables:INPUT"] = append([]string{}, input...)
+	h.onRead = func(int) {
+		if h.onRead != nil {
+			h.onRead = nil
+			h.chains["iptables:INPUT"] = append([]string{"-s 198.51.100.7 -j ACCEPT"}, h.chains["iptables:INPUT"]...)
+		}
+	}
+	_, err := ipsetBlock(context.Background(), ip, time.Hour)
+	if err == nil || !strings.Contains(err.Error(), "changed while shentu moved its jump") || len(h.sets[ipset4]) != 0 {
+		t.Errorf("changed: %v %v", err, h.sets)
+	}
+	got := strings.Join(h.chains["iptables:INPUT"], ",")
+	if !strings.Contains(got, "-s 198.51.100.7 -j ACCEPT") || !strings.Contains(got, "-p tcp --dport 22 -j ACCEPT") || !strings.Contains(got, "-j SHENTU") {
+		t.Errorf("INPUT is %s", got)
 	}
 }

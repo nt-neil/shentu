@@ -152,6 +152,14 @@ jobs:
           want open "past the 45 s: the kernel ended it"
           t -e SHENTU_LIVE_IPSET_OP=block -e SHENTU_LIVE_IPSET_TTL=10m
           want closed "blocked again"
+          # S-513r3-1: an ACCEPT put above the jump, and a second jump below:
+          # the next block moves the jump first in one iptables-restore
+          # transaction, its only one.
+          docker exec tgt sh -c 'iptables -w -I INPUT 1 -p tcp --dport 8080 -j ACCEPT && iptables -w -A INPUT -j SHENTU'
+          want open "an ACCEPT above the jump"
+          t -e SHENTU_LIVE_IPSET_OP=block -e SHENTU_LIVE_IPSET_TTL=10m
+          want closed "the jump moved first"
+          docker exec tgt sh -c 'iptables -w -S INPUT; [ "$(iptables -w -S INPUT | sed -n 2p)" = "-A INPUT -j SHENTU" ] && [ "$(iptables -w -S INPUT | grep -c -- "-j SHENTU")" = 1 ]' || { echo "FAIL: the jump is not first, or not alone"; exit 1; }
           t -e SHENTU_LIVE_IPSET_OP=unblock
           want open "unblocked"
 
