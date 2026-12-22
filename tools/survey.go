@@ -153,7 +153,9 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 				s.Public = true
 			}
 		}
-		p.Risks = append(p.Risks, vncRisks(ports, cmdlines(), p.Firewall)...)
+		cmds := cmdlines()
+		p.Risks = append(p.Risks, vncRisks(ports, cmds, p.Firewall)...)
+		p.Risks = append(p.Risks, aiNoAuthRisks(ports, cmds, procEnviron, p.Firewall)...)
 	} else {
 		// Not an empty, quiet-looking host (N-177-1): said, in the survey and
 		// in the patrol's "not checked" (the port baseline is skipped too).
@@ -251,6 +253,12 @@ func cmdlines() func(pid int) string {
 		}
 		return by[pid]
 	}
+}
+
+// procEnviron is a process's environment, for checks that look whether a
+// variable is set; it is never output.
+func procEnviron(pid int) ([]byte, error) {
+	return hostenv.ReadFileMax(hostSource(), fmt.Sprintf("/proc/%d/environ", pid), 256<<10)
 }
 
 func hasPublic(s []Service) bool {
