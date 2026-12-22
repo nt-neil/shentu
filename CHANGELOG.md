@@ -16,9 +16,11 @@ Chinese for the zh-TW pages; keep the two in step.
 - requirements.txt and Pipfile.lock: entries without a version to check (a requirements.txt line
   without `==`, a git, URL, local or editable install) are now counted and said as not checked, and
   a file with nothing pinned is listed as not checked; before, it looked like a file with no
-  vulnerabilities. Files a requirements.txt takes in with `-r` or `-c` are still not read unless they
-  are named requirements.txt themselves; that is said too. npm-shrinkwrap.json is now checked like
-  package-lock.json. Folders that could not be read while looking for lock files are named.
+  vulnerabilities. Files a requirements.txt takes in with `-r` or `-c` are still not read unless
+  they are named requirements.txt themselves; that is said too. npm-shrinkwrap.json is now checked
+  like package-lock.json. Folders that could not be read while looking for lock files are named, and
+  so are those with folders below the 6th level, which are not looked into. A Pipfile.lock's own
+  categories are now checked besides `default` and `develop`.
 - Vulnerability checks against OSV: one malformed entry no longer spoils the rest. Packages whose name
   or version is not one of their ecosystem's (an empty name, a git URL, a branch such as dev-master)
   are left out, counted and said as not checked; before, an empty or very long name made the whole

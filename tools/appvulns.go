@@ -103,7 +103,10 @@ var (
 var skipDirs = map[string]bool{"node_modules": true, ".git": true, "vendor": true, "venv": true, ".venv": true,
 	"__pycache__": true, "site-packages": true, ".cache": true, "proc": true}
 
-// FindLockfiles walks roots (at most 6 levels deep) through the host source
+// lockDepth is how many folders below a root are looked into.
+const lockDepth = 6
+
+// FindLockfiles walks roots (at most lockDepth levels deep) through the host source
 // and returns up to 100 lock files.
 func FindLockfiles(roots []string) []Lockfile {
 	out, _, _, _, _ := findLockfiles(roots)
@@ -113,11 +116,11 @@ func FindLockfiles(roots []string) []Lockfile {
 // findLockfiles is FindLockfiles, the lock files of kinds not read
 // (otherLocks: apart, so that they take no place of those that are), the
 // ones skipped as no regular file (S-257-3), the roots left at the limit
-// with at least one more lock file in them, and the folders that could not
-// be read. Of a requirements.txt's refs, those not among out are kept.
-func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCount, cut, unread []string) {
+// with at least one more lock file in them, and what the walk did not look
+// into. Of a requirements.txt's refs, those not among out are kept.
+func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCount, cut []string, left lockLeft) {
 	src := hostSource()
-	noRead := map[string]bool{}
+	seen := map[string]bool{} // left's own
 	defer func() {
 		hp, found := hostPaths(), map[string]bool{}
 		for _, l := range out {
@@ -144,15 +147,22 @@ func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCou
 				if !st.Mode.IsDir() && p != root {
 					p = hp.Dir(p) // its entries cannot be looked at
 				}
-				if !noRead[p] {
-					noRead[p] = true
-					unread = append(unread, p)
+				if !seen[p] {
+					seen[p] = true
+					left.unread = append(left.unread, p)
 				}
 				return nil
 			}
 			name := filepath.Base(p)
 			if st.Mode.IsDir() {
-				if skipDirs[name] || strings.Count(p, hp.Sep)-base > 6 {
+				if skipDirs[name] {
+					return filepath.SkipDir
+				}
+				if strings.Count(p, hp.Sep)-base > lockDepth {
+					if up := hp.Dir(p); !seen[up] {
+						seen[up] = true
+						left.deep = append(left.deep, up)
+					}
 					return filepath.SkipDir
 				}
 				return nil
@@ -209,15 +219,19 @@ func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCou
 			return nil
 		})
 	}
-	return out, other, skipped, cut, unread
+	return out, other, skipped, cut, left
 }
+
+// lockLeft is what the search for lock files did not look into: folders
+// that could not be read, and those at lockDepth with folders below them.
+type lockLeft struct{ unread, deep []string }
 
 // lockNotes says what was left out of the lock files read, each a line of
 // its own in the daily report; lockUnpinned's files are listed there
 // already.
-func lockNotes(files []Lockfile, unread []string) (notes []string) {
-	if len(unread) > 0 {
-		notes = append(notes, fmt.Sprintf("找 lock 檔時有 %d 個資料夾讀不到，裡面沒有檢查：%s", len(unread), someOf(unread)))
+func lockNotes(files []Lockfile, left lockLeft) (notes []string) {
+	if len(left.unread) > 0 {
+		notes = append(notes, fmt.Sprintf("找 lock 檔時有 %d 個資料夾讀不到，裡面沒有檢查：%s", len(left.unread), someOf(left.unread)))
 	}
 	var some, refs []string
 	unpinned, nref := 0, 0
@@ -234,6 +248,9 @@ func lockNotes(files []Lockfile, unread []string) (notes []string) {
 	}
 	if nref > 0 {
 		notes = append(notes, fmt.Sprintf("-r 或 -c 引用的 %d 個檔案沒有檢查，引用它們的有 %d 個檔案：%s", nref, len(refs), someOf(refs)))
+	}
+	if len(left.deep) > 0 {
+		notes = append(notes, fmt.Sprintf("找 lock 檔只看到第 %d 層資料夾，這些路徑底下更深的沒有檢查：%s", lockDepth, someOf(left.deep)))
 	}
 	return notes
 }
@@ -325,9 +342,9 @@ func AppVulns(ctx context.Context, hc *http.Client, roots []string) (map[string]
 }
 
 func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system bool) (map[string]any, error) {
-	files, other, skipped, cut, unread := findLockfiles(roots)
+	files, other, skipped, cut, notRead := findLockfiles(roots)
 	nLock := len(files) + len(other)
-	left := lockNotes(files, unread)
+	left := lockNotes(files, notRead)
 	siteDirs, siteNotes := findSitePackages(roots, system)
 	// every site-packages folder found: findSitePackages' own word, never
 	// told from partial's length, which other notes add to (N-279-1)
@@ -664,7 +681,8 @@ func parsePipfileLock(b []byte) ([]pkg, error) {
 }
 
 // pipfileLocked reads a Pipfile.lock, and how many of its entries have no
-// version: a git, URL or local install.
+// version: a git, URL or local install. Besides default and develop, every
+// key but _meta is a category of the Pipfile's own, in the same format.
 func pipfileLocked(b []byte) (out []pkg, unpinned int, err error) {
 	var l map[string]json.RawMessage
 	if err := json.Unmarshal(b, &l); err != nil {
@@ -673,12 +691,11 @@ func pipfileLocked(b []byte) (out []pkg, unpinned int, err error) {
 	if l["_meta"] == nil && l["default"] == nil && l["develop"] == nil {
 		return nil, 0, errLockFormat
 	}
-	for _, section := range []string{"default", "develop"} {
+	delete(l, "_meta")
+	for _, section := range l {
 		var deps map[string]struct{ Version string }
-		if l[section] != nil {
-			if err := json.Unmarshal(l[section], &deps); err != nil {
-				return nil, 0, err
-			}
+		if err := json.Unmarshal(section, &deps); err != nil {
+			return nil, 0, err
 		}
 		for name, d := range deps {
 			if v := strings.TrimPrefix(d.Version, "=="); v != "" && v != d.Version {

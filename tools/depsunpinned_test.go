@@ -35,8 +35,9 @@ func TestRequirementsUnpinned(t *testing.T) {
 }
 
 func TestPipfileUnpinned(t *testing.T) {
-	pins, unpinned, err := pipfileLocked([]byte(`{"_meta":{},"default":{"a":{"version":"==1.0"},"b":{"git":"https://git.example/b.git","ref":"0"},"c":{"path":".","editable":true}},"develop":{"d":{"version":"*"}}}`))
-	if err != nil || !slices.Equal(pins, []pkg{{"a", "1.0"}}) || unpinned != 3 {
+	pins, unpinned, err := pipfileLocked([]byte(`{"_meta":{"hash":{"sha256":"00"},"pipfile-spec":6,"requires":{"python_version":"3.12"},"sources":[{"name":"pypi"}]},"docs":{"sphinx":{"version":"==7.0.0"},"theme":{"path":"./theme"}},"default":{"a":{"version":"==1.0"},"b":{"git":"https://git.example/b.git","ref":"0"},"c":{"path":".","editable":true}},"develop":{"d":{"version":"*"}}}`))
+	slices.SortFunc(pins, func(a, b pkg) int { return strings.Compare(a.Name, b.Name) })
+	if err != nil || !slices.Equal(pins, []pkg{{"a", "1.0"}, {"sphinx", "7.0.0"}}) || unpinned != 4 {
 		t.Errorf("%v, %d unpinned, %v", pins, unpinned, err)
 	}
 }
@@ -101,6 +102,18 @@ func TestAppVulnsNotPinned(t *testing.T) {
 	}
 	if p, _ := out["partial"].(string); !strings.HasSuffix(p, strings.ReplaceAll(want, "\n", "；")) {
 		t.Errorf("partial %q", p)
+	}
+	// Below the 6th folder nothing is looked into: said where folders are
+	// left there, but not for the kinds never looked into.
+	_, got, left = scan(map[string]string{
+		"/srv/1/2/3/4/5/6/requirements.txt":     "a==1.0\n",
+		"/srv/1/2/3/4/5/6/7/requirements.txt":   "b==1.0\n",
+		"/srv/1/2/3/4/5/6/8/9/requirements.txt": "c==1.0\n",
+		"/srv/1/2/3/4/5/x/node_modules/p/q.js":  "",
+		"/srv/1/2/3/4/5/y/z.txt":                "",
+	})
+	if len(got) != 1 || got["/srv/1/2/3/4/5/6/requirements.txt"].Packages != 1 || left != "找 lock 檔只看到第 6 層資料夾，這些路徑底下更深的沒有檢查：/srv/1/2/3/4/5/6" {
+		t.Errorf("past the 6th folder: %v, left out %q", got, left)
 	}
 	// Everything pinned and read: nothing said.
 	if out, _, left := scan(map[string]string{"/srv/a/requirements.txt": "a==1.0\n", "/srv/b/Pipfile.lock": `{"_meta":{},"default":{"g":{"version":"==1.0"}}}`}); left != "" || out["partial"] != nil {
