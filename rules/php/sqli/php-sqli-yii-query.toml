@@ -19,10 +19,16 @@ sinks = ["->createCommand("]
 arg = 1
 
 [[args]]
-sinks = ["->where(", "->andWhere(", "->orWhere(", "->having(", "->addCondition("]
+sinks = ["->where(", "->andWhere(", "->orWhere(", "->having("]
 arg = 1
 whole = true
 bound_keys = true   # where($c) where every value of $c sits under a string literal key: bound parameters (Yii hash format, CakePHP conditions)
+
+# Yii 1 CDbCriteria::addCondition joins an array's values as SQL text: no bound_keys there
+[[args]]
+sinks = ["->addCondition("]
+arg = 1
+whole = true
 
 [[args]]
 sinks = ["->addOrderBy(", "->groupBy("]

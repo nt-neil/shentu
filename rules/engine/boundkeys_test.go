@@ -25,6 +25,11 @@ func TestBoundKeys(t *testing.T) {
 		{"nested OR", "    $c = ['OR' => ['t LIKE ' . $in]];\n    return $q->where($c);", true},
 		{"nested OR write", "    $c = [];\n    $c['OR'] = ['t LIKE ' . $in];\n    return $q->where($c);", true},
 		{"append", "    $c = ['a' => 1];\n    $c[] = 'x = ' . $in;\n    return $q->where($c);", true},
+		{"addCondition joins values as SQL", "    $c = ['a' => 'x = ' . $in];\n    return $q->addCondition($c);", true},
+		{"expression object in a variable", "    $e = new Expression('x = ' . $in);\n    $c = ['a' => $e];\n    return $q->where($c);", true},
+		{"expression call in a variable", "    $e = $q->newExpr('x = ' . $in);\n    $c = [];\n    $c['a'] = $e;\n    return $q->where($c);", true},
+		{"literal continued on the next line", "    $c = ['a' => 1]\n        + $_GET;\n    return $q->where($c);", true},
+		{"value continued on the next line", "    $c = ['a' => 1];\n    $c['b'] = 'x'\n        . $in;\n    return $q->where($c);", false},
 		{"param", "", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {

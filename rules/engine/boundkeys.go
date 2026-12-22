@@ -14,7 +14,7 @@ func (a *analysis) boundKeysArg(arg []Token) bool {
 		return false
 	}
 	if lit, ok := arrLitInner(arg); ok {
-		return boundElems(lit)
+		return a.boundElems(lit)
 	}
 	if len(arg) != 1 || arg[0].Kind != Var || arg[0].Text == "$this" {
 		return false
@@ -59,7 +59,7 @@ func (a *analysis) boundKeysArg(arg []Token) bool {
 				if !(c == j+2 && t[j+1].Kind == Str && len(t[j+1].Parts) == 0 && t[c+1].op("=")) {
 					return false // $c[] =, $c[$k] =, $c[0] =, $c['a']['b'] =, $c['a'] .=
 				}
-				if !boundValue(stmtRest(t, c+2)) {
+				if !a.boundValue(stmtToSemi(t, c+2)) {
 					return false
 				}
 				writes++
@@ -70,9 +70,9 @@ func (a *analysis) boundKeysArg(arg []Token) bool {
 			if !t[j].op("=") {
 				return false
 			}
-			rest := stmtRest(t, j+1)
+			rest := stmtToSemi(t, j+1)
 			lit, ok := arrLitInner(rest)
-			if !ok || !boundElems(lit) {
+			if !ok || !a.boundElems(lit) {
 				return false
 			}
 			writes++
@@ -98,7 +98,7 @@ func arrLitInner(e []Token) ([]Token, bool) {
 	return nil, false
 }
 
-func boundElems(inner []Token) bool {
+func (a *analysis) boundElems(inner []Token) bool {
 	for _, e := range splitTop(inner, isComma) {
 		if len(e) == 0 {
 			continue
@@ -106,7 +106,7 @@ func boundElems(inner []Token) bool {
 		if !(len(e) >= 3 && e[0].Kind == Str && len(e[0].Parts) == 0 && e[1].op("=>")) {
 			return false // no key, a number key, a computed key, ...$a
 		}
-		if !boundValue(e[2:]) {
+		if !a.boundValue(e[2:]) {
 			return false
 		}
 	}
@@ -114,8 +114,9 @@ func boundElems(inner []Token) bool {
 }
 
 // boundValue: a value no array literal (a nested condition group: 'OR' => [...])
-// and no expression object (new Expression(...), ->newExpr(...)).
-func boundValue(v []Token) bool {
+// and no expression object (new Expression(...), ->newExpr(...)), nor a
+// variable the file assigns one ($e = new Expression(...); 'a' => $e).
+func (a *analysis) boundValue(v []Token) bool {
 	if len(v) == 0 {
 		return false
 	}
@@ -123,11 +124,55 @@ func boundValue(v []Token) bool {
 		return false
 	}
 	for _, tk := range v {
-		if tk.word("new") || tk.Kind == Ident && strings.Contains(strings.ToLower(tk.Text), "expr") {
+		if exprTok(tk) || tk.Kind == Var && tk.Text != "$this" && a.mayHoldExpr(tk.Text) {
 			return false
 		}
 	}
 	return true
 }
 
-var whereSink = map[string]bool{"where": true, "andwhere": true, "orwhere": true, "having": true, "addcondition": true}
+func exprTok(tk Token) bool {
+	return tk.word("new") || tk.Kind == Ident && strings.Contains(strings.ToLower(tk.Text), "expr")
+}
+
+// mayHoldExpr reports whether the file assigns variable name an object or an
+// expression anywhere: new, or a value naming expr.
+func (a *analysis) mayHoldExpr(name string) bool {
+	t := a.ftoks
+	if newBound(t, name) {
+		return true
+	}
+	for i := 0; i+1 < len(t); i++ {
+		if t[i].Kind == Var && t[i].Text == name && isAssignOp(t[i+1]) {
+			for _, tk := range stmtToSemi(t, i+2) {
+				if exprTok(tk) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// stmtToSemi returns the expression starting at t[i] up to the ";" that ends
+// its statement, line breaks included ($c = ['a' => 1]
+// + $other;), or up to a bracket closing outside it.
+func stmtToSemi(t []Token, i int) []Token {
+	depth := 0
+	for j := i; j < len(t); j++ {
+		switch {
+		case isOpen(t[j]):
+			depth++
+		case isClose(t[j]):
+			if depth == 0 {
+				return t[i:j]
+			}
+			depth--
+		case depth == 0 && t[j].op(";"):
+			return t[i:j]
+		}
+	}
+	return t[i:]
+}
+
+var whereSink = map[string]bool{"where": true, "andwhere": true, "orwhere": true, "having": true}
