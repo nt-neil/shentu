@@ -58,6 +58,10 @@ type scanResult struct {
 	// such case: app_code_audit has files waiting for their calls pass, where
 	// it marks nothing and counts 0; here every pass runs to an end.
 	HeldByCut int
+	// OwnMethod: findings of files on their own the project left out, each
+	// sink call a method of its own of a library it never names
+	// (engine.Project.FilterOwn, as app_code_audit).
+	OwnMethod int
 }
 
 // showChecked (-show-checked) keeps in Findings what app_code_audit moves
@@ -146,6 +150,7 @@ func scan(eng *engine.Engine, root string, scanPath string) scanResult {
 			continue
 		}
 		sc := scanOne(rel, src)
+		r.OwnMethod += sc.ownMethod
 		allWhole = allWhole && sc.whole
 		for _, f := range sc.across {
 			across[engine.CheckedKey(f.RuleID, f.Path, f.Line)] = true

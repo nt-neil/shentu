@@ -221,6 +221,16 @@ func markdown(results []caseResult, rs []rules.Rule, now time.Time, scanNote str
 		fmt.Fprintf(&b, "\n## Receivers held back\n\n%d of %d PHP cases: a file of the release was left out (a skipped folder, too deep, too big, not read), so no method sink counted as the project's own (receivers).\n\n| case | incomplete (vulnerable / fixed) |\n|---|---|\n", len(held), php)
 		b.WriteString(strings.Join(held, "\n") + "\n")
 	}
+	var ownLeft []string
+	for _, r := range results {
+		if n, m := r.Vuln.OwnMethod, r.FixedScan.OwnMethod; n+m > 0 {
+			ownLeft = append(ownLeft, fmt.Sprintf("| %s | %d / %d |", r.ID, n, m))
+		}
+	}
+	if len(ownLeft) > 0 {
+		fmt.Fprintf(&b, "\n## Own methods left out\n\n%d case(s): findings of files on their own whose every sink call was a method of the project's own of a library it never names (receivers), left out once the project was indexed.\n\n| case | findings left out (vulnerable / fixed) |\n|---|---|\n", len(ownLeft))
+		b.WriteString(strings.Join(ownLeft, "\n") + "\n")
+	}
 	b.WriteString("\n## Cases\n\n")
 	b.WriteString("| case | package | releases | class | group | rule | vulnerable | fixed | in fix files | findings | unfinished files | scan time | calls cut | cuts by cause | at sink line (vulnerable / fixed) | at caller line (vulnerable / fixed) |\n")
 	b.WriteString("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")

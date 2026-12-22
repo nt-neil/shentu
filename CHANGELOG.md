@@ -20,6 +20,33 @@ Chinese for the zh-TW pages; keep the two in step.
   like one with no packages. yarn.lock, pnpm-lock.yaml, bun.lock, bun.lockb, uv.lock, pdm.lock and
   Cargo.lock, which are not supported yet, are listed the same way; before, nothing said so.
   At the limit of 100 lock files, the paths with more of them are named.
+- PHP: a value `printf` or `sprintf` writes only as a number (`%d`, `%u`, `%f`, `%x`, `%e` and the
+  other numeric conversions, with any flags) no longer counts as input in the text, when the whole
+  format is written in the code. The format may also be given through `__()`, `_x()`, `esc_html__()`,
+  `esc_attr__()`, `_n()` or `_nx()`, when their strings agree and their other arguments are literals (the
+  count of `_n()` and `_nx()` may be anything), or be a variable of the function that is only ever set in
+  ways the scan follows (not through a reference, `global` or `extract()`).
+  `printf('%d items', $_POST['n'])` and `mysqli_query($c, sprintf('... WHERE p > %05.2f', $_GET['p']))` are no
+  longer reported. A value also written with `%s` or `%c`, a format that holds input or a part not
+  written out, a translation given other values (Laravel's `__('%d :name', ['name' => $x])`), a spread
+  (`...$a`) and a placeholder PHP does not take still count as before.
+- `python-ldapi-filter`: Flask's `request.authorization` (the Basic auth user name and password as the
+  client sent them) is now read as input, so `'(uid=' + request.authorization.username + ')'` in an
+  LDAP search filter is reported. Also reported now: python-ldap's `search`, `search_s`, `search_st`,
+  `search_ext` and `search_ext_s` with the filter given as `filterstr=`, and `search(base, ldap.SCOPE_...,
+  filter)`. `escape_rdn()` no longer counts as escaping a filter: it escapes a DN and leaves `*`, `(` and
+  `)` as they are.
+- New rule `php-sqli-adodb-pg-insert-id` (CVE-2025-46337): request input passed to ADOdb's
+  `pg_insert_id()` as the table or column name is reported. ADOdb before 5.22.9 put both into the SQL
+  unescaped. The rule does not read the installed ADOdb version, so a project already on 5.22.9 or
+  later still sees it (as info). The fix is to upgrade, or to check the names against a fixed list.
+- PHP: an SQL or NoSQL finding on a method such as `->where()` or `->find()` is no longer reported when the
+  project itself declares that method and nothing in it names the library the rule is about (Yii, Joomla,
+  CodeIgniter, Drupal, Doctrine, MongoDB). Files checked on their own now follow this too, not only calls
+  followed across files. How many were left out is in `injection_findings_own_method`. Limit: when only part of a
+  project is audited and the library comes from code outside it, such a finding may be missing. With a
+  `composer.json`, `composer.lock` or `vendor/` in a folder above, nothing is left out; without one, audit
+  the project's top folder.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)
