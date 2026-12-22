@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"net"
 	"os"
 	"os/exec"
@@ -135,7 +136,9 @@ func TestIPSetLive(t *testing.T) {
 
 // TestIPSetLivePeer blocks (SHENTU_LIVE_IPSET_OP=block, for
 // SHENTU_LIVE_IPSET_TTL) or unblocks SHENTU_LIVE_IPSET_PEER and leaves the
-// firewall so: the workflow then checks the peer's packets.
+// firewall so: the workflow then checks the peer's packets. With
+// SHENTU_LIVE_IPSET_NORESTORE set, iptables-restore is taken for failing,
+// so a jump not first is moved by number.
 func TestIPSetLivePeer(t *testing.T) {
 	liveIPSet(t)
 	peer := os.Getenv("SHENTU_LIVE_IPSET_PEER")
@@ -147,6 +150,12 @@ func TestIPSetLivePeer(t *testing.T) {
 		ttl, err := time.ParseDuration(os.Getenv("SHENTU_LIVE_IPSET_TTL"))
 		if err != nil {
 			t.Fatal(err)
+		}
+		if os.Getenv("SHENTU_LIVE_IPSET_NORESTORE") != "" { // the move by number, on this machine's iptables
+			defer func(r func(context.Context, string, string, ...string) ([]byte, error)) { fwRestore = r }(fwRestore)
+			fwRestore = func(context.Context, string, string, ...string) ([]byte, error) {
+				return []byte("refused by the test"), errors.New("exit status 1")
+			}
 		}
 		r, err := ipsetBlock(context.Background(), net.ParseIP(peer).To4(), ttl)
 		if err != nil {
