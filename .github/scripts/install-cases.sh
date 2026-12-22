@@ -8,7 +8,7 @@ I=$1
 fail() { echo "FAIL ($2): $1"; [ -f out.txt ] && cat out.txt; exit 1; }
 left() { for f in /usr/local/bin/shentu /usr/bin/shentu /etc/shentu /var/lib/shentu /etc/systemd/system/shentu-patrol.service; do [ -e "$f" ] && echo "$f"; done; true; }
 systemd_host() {
-	mkdir -p /run/systemd/system /etc/systemd/system
+	mkdir -p /run/systemd/system /etc/systemd/system /usr/local/sbin # Alpine has no /usr/local/sbin
 	printf '#!/bin/sh\nexit 0\n' > /usr/local/sbin/systemctl && chmod 755 /usr/local/sbin/systemctl
 }
 case $2 in
