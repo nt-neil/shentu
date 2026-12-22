@@ -37,7 +37,7 @@ when = ["SUBTREE", "LEVEL", "BASE", "search_scope=", "attributes=", "search_filt
 sinks = [".search("]
 arg = 3
 name = "filterstr"
-when = ["ldap.SCOPE_", "filterstr="]
+when = ["ldap.SCOPE_BASE", "ldap.SCOPE_ONELEVEL", "ldap.SCOPE_SUBTREE", "ldap.SCOPE_SUBORDINATE", "filterstr="]
 
 # Flask's request.authorization holds the Basic auth credentials as the client sent them.
 [[samples]]
