@@ -25,9 +25,15 @@ main() {
 	# without its services.
 	NO_SERVICE=""
 	if [ "$OS" = linux ]; then
-		if [ "${SHENTU_NO_SERVICE:-}" = 1 ]; then
-			NO_SERVICE=1
-		elif [ ! -d /run/systemd/system ]; then
+		case "${SHENTU_NO_SERVICE:-}" in
+			"" | 0 | [Nn][Oo] | [Ff][Aa][Ll][Ss][Ee]) ;;
+			1 | [Yy][Ee][Ss] | [Tt][Rr][Uu][Ee]) NO_SERVICE=1 ;;
+			*)
+				echo "SHENTU_NO_SERVICE is \"$SHENTU_NO_SERVICE\": set it to 1, yes or true to install Shentu without its services, or leave it unset. Nothing was installed." >&2
+				exit 1
+				;;
+		esac
+		if [ -z "$NO_SERVICE" ] && [ ! -d /run/systemd/system ]; then
 			echo "This system does not run systemd, so Shentu's services (its patrols and its bot) cannot be installed here. Nothing was installed." >&2
 			echo "To install Shentu without its services, run the installer again with SHENTU_NO_SERVICE=1 (for example: curl -fsSL https://github.com/$REPO/releases/latest/download/install.sh | sudo SHENTU_NO_SERVICE=1 sh), then have your own scheduler run /usr/local/bin/shentu patrol every 30 minutes and /usr/local/bin/shentu patrol --daily once a day, as root." >&2
 			exit 1
