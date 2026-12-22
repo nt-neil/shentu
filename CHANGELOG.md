@@ -10,10 +10,14 @@ Chinese for the zh-TW pages; keep the two in step.
 
 - PHP: a value `printf` or `sprintf` writes only as a number (`%d`, `%u`, `%f`, `%x`, `%e` and the
   other numeric conversions, with any flags) no longer counts as input in the text, when the whole
-  format is written in the code (or is a WordPress translation of such a format, whose strings agree).
+  format is written in the code. The format may also be given through `__()`, `_x()`, `esc_html__()`,
+  `esc_attr__()`, `_n()` or `_nx()`, when their strings agree and their other arguments are literals (the
+  count of `_n()` and `_nx()` may be anything), or be a variable of the function that is only ever set in
+  ways the scan follows (not through a reference, `global` or `extract()`).
   `printf('%d items', $_POST['n'])` and `mysqli_query($c, sprintf('... WHERE p > %05.2f', $_GET['p']))` are no
   longer reported. A value also written with `%s` or `%c`, a format that holds input or a part not
-  written out, a spread (`...$a`) and a placeholder PHP does not take still count as before.
+  written out, a translation given other values (Laravel's `__('%d :name', ['name' => $x])`), a spread
+  (`...$a`) and a placeholder PHP does not take still count as before.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)

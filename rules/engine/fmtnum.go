@@ -12,7 +12,22 @@ const numConv = "bdeEfFgGouxX"
 // fmtTransl are the WordPress translation calls whose result is the format
 // itself, translated: the strings they are given (the first two of _n and
 // _nx, singular and plural) are read as the format.
+// Their other arguments (_x's context, the text domain) must be literals:
+// Laravel's __ takes the values to put into the format next
+// (__(':n items', ['n' => $in])), so a call with anything else is not known.
+// _n's and _nx's count only picks one of the strings and may be anything.
 var fmtTransl = map[string]int{"__": 1, "_x": 1, "esc_html__": 1, "esc_attr__": 1, "_n": 2, "_nx": 2}
+
+// fmtCount are the translation calls of fmtTransl whose argument after the
+// strings is a count.
+var fmtCount = map[string]bool{"_n": true, "_nx": true}
+
+// litArg reports whether arg is a string literal with nothing inside it, or a
+// number.
+func litArg(arg []Token) bool {
+	arg = stripParens(arg)
+	return len(arg) == 1 && (arg[0].Kind == Str && len(arg[0].Parts) == 0 || arg[0].Kind == Num)
+}
 
 // numArgs reports, for a PHP printf or sprintf call's arguments (the format
 // first), which hold nothing of the input in the text: the format, known in
@@ -43,12 +58,20 @@ func (a *analysis) numArgs(st state, args [][]Token) []bool {
 		if len(targs) < k {
 			return nil
 		}
+		for j, ta := range targs[k:] {
+			if !litArg(ta) && !(j == 0 && fmtCount[format[0].Text]) {
+				return nil // __('%d :name', ['name' => $in]): Laravel's __ puts the values into the format
+			}
+		}
 		texts = targs[:k]
 	} else {
 		texts = [][]Token{format}
 	}
 	var out []bool
 	for _, text := range texts {
+		if v := stripParens(text); len(v) == 1 && v[0].Kind == Var && a.arrUnsure(v[0].Text) {
+			return nil // a format variable written some way its literal does not follow: a reference, global, extract()
+		}
 		f := a.formatText(st, text)
 		if strings.IndexByte(f, 0) >= 0 {
 			return nil
