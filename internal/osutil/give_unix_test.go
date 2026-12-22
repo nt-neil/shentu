@@ -83,6 +83,21 @@ func TestGiveFiles(t *testing.T) {
 	if err != nil || !slices.Equal(given, []string{"log.jsonl"}) {
 		t.Errorf("gone before the open: %q %v", given, err)
 	}
+	// from below 0: whoever's it is, and its time is kept.
+	old := time.Now().Add(-48 * time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(filepath.Join(d, "reports", "a.txt"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	given, err = GiveFiles(d, nil, -1, os.Getuid(), os.Getgid())
+	if err != nil || !slices.Equal(given, []string{"log.jsonl", "mine.txt", "reports/a.txt", "reports"}) {
+		t.Errorf("anyone's: %q %v", given, err)
+	}
+	if fi, err := os.Stat(filepath.Join(d, "reports", "a.txt")); err != nil || !fi.ModTime().Equal(old) {
+		t.Errorf("its time: %v %v", fi, err)
+	}
+	if !same(filepath.Join(out, "passwd"), target) || !same(filepath.Join(out, "dir", "x"), inOut) || !same(filepath.Join(d, "state.json"), two) {
+		t.Error("anyone's: a link's target or a second name was changed")
+	}
 	// Errors quote the names the account chose.
 	if err := (&giver{dir: d}).fail("open", "a\x1b[2Jb", os.ErrPermission); strings.ContainsRune(err.Error(), 0x1b) || !strings.Contains(err.Error(), `a\x1b[2Jb`) {
 		t.Errorf("not quoted: %q", err)

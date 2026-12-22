@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/syslog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -264,23 +265,113 @@ func confineFirst(args []string) ([]string, error) {
 		}
 		return args, nil
 	}
+	if geteuid() == 0 {
+		if err := stateProblem(); err != nil {
+			if !explicit && args[0] == "patrol" { // a schedule of the administrator's own, whose output may go nowhere
+				toSyslog("shentu patrol did not run: " + err.Error())
+			}
+			return nil, err
+		}
+	}
 	return nil, confineExec(confineCaps(args[0] != "patrol" && botBlocks()), args)
 }
 
-// servicesOwn: OpenRC runs the services here, and dir is not root's: it
-// is the shentu account's, as service install makes it. The owner alone is
-// asked, not whether that account is still there: with it deleted, the
-// folder is no more root's to write in than before (its uid may be
-// another's by now), and shentu --confine says what to do.
-func servicesOwn(dir string) bool { return openrcHost() && notRoots(dir) }
-
-func notRoots(dir string) bool {
-	fi, err := os.Lstat(dir)
+// servicesOwn: OpenRC runs the services here, and dir is their folder
+// (serviceState, by whatever path) and not root's: the shentu account's,
+// as service install makes it. The owner alone is asked, not whether that
+// account is still there: with it deleted, the folder is no more root's to
+// write in than before (its uid may be another's by now). A link in its
+// place is not root's either: root does not write through it. A state_dir
+// elsewhere is never the services' (serviceStateDir), so whoever owns it,
+// it is used as before.
+func servicesOwn(dir string) bool {
+	if !openrcHost() {
+		return false
+	}
+	if filepath.Clean(dir) != serviceState {
+		a, err := os.Stat(dir)
+		if err != nil {
+			return false
+		}
+		b, err := os.Stat(serviceState)
+		if err != nil || !os.SameFile(a, b) {
+			return false
+		}
+	}
+	fi, err := os.Lstat(serviceState)
 	if err != nil {
 		return false
 	}
 	st, ok := fi.Sys().(*syscall.Stat_t)
-	return !ok || st.Uid != 0
+	return !ok || st.Uid != 0 || fi.Mode()&os.ModeSymlink != 0
+}
+
+// stateProblem is why the services cannot keep their state in
+// serviceState, with what to do; nil when it is the shentu account's.
+func stateProblem() error {
+	fi, err := os.Lstat(serviceState)
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("there is no %s; nothing was run: sudo shentu service install makes it", serviceState)
+	}
+	if err != nil {
+		return err
+	}
+	if fi.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s is a link; nothing was run: Shentu keeps its state only in a real folder there, and root does not write through a link. Stop Shentu (its bot, and cron while a patrol may start), put the folder itself back in the link's place, and run sudo shentu service install", serviceState)
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok || !fi.IsDir() {
+		return fmt.Errorf("%s is not a folder", serviceState)
+	}
+	uid, _, uerr := lookupServiceUser()
+	switch {
+	case uerr == nil && int(st.Uid) == uid:
+		return nil
+	case st.Uid == 0:
+		return fmt.Errorf("%s is root's, not the %s account's; nothing was run: sudo shentu service install gives it to that account", serviceState, serviceUser)
+	}
+	return errors.New(stateSteps(st.Uid, fi.Mode().Perm()))
+}
+
+// stateSteps says how to give the folder, some other account's or open to
+// one, back to the services. Each command is a line of its own indented by
+// four spaces (CI runs them as they are printed). Everything of Shentu's
+// is stopped first, so nothing is still at work in the folder when service
+// install gives it, whole, to the account there is now.
+func stateSteps(owner uint32, perm os.FileMode) string {
+	cron := openrcCronName()
+	if cron == "" {
+		cron = "crond"
+	}
+	var cmds []string
+	_, err := os.Lstat(openrcScript)
+	bot := err == nil
+	if bot {
+		cmds = append(cmds, "rc-service shentu-bot stop")
+	}
+	cmds = append(cmds, "rc-service "+cron+" stop",
+		"while pgrep -x shentu > /dev/null; do sleep 1; done",
+		"chown -h root:root "+serviceState,
+		"chmod 700 "+serviceState,
+		"shentu service install")
+	if bot {
+		cmds = append(cmds, "shentu service start --bot")
+	}
+	return fmt.Sprintf("%s belongs to uid %d (mode %v), which is neither root's alone (0700) nor the %s account Shentu's services run as (that account may have been deleted or made again): nothing was run. To repair it, run these as root, in this order:\n    %s\nIf you run the patrol as root from a schedule of your own, without Shentu's services, run \"rc-service %s start\" in place of \"shentu service install\".",
+		serviceState, owner, perm, serviceUser, strings.Join(cmds, "\n    "), cron)
+}
+
+// toSyslog writes msg to the system log, a line at a time (the services'
+// own output is sent there by their crontab lines).
+var toSyslog = func(msg string) {
+	w, err := syslog.New(syslog.LOG_ERR|syslog.LOG_DAEMON, "shentu")
+	if err != nil {
+		return // it is on stderr too
+	}
+	defer w.Close()
+	for _, l := range strings.Split(msg, "\n") {
+		w.Err(l)
+	}
 }
 
 // geteuid is os.Geteuid; tests replace it.

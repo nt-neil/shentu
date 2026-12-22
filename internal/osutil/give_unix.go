@@ -19,14 +19,15 @@ import (
 // giveDepth bounds how deep GiveFiles goes into a folder.
 const giveDepth = 8
 
-// GiveFiles gives uid and gid what from owns in dir, for root to call on a
+// GiveFiles gives uid and gid what from owns in dir (from below 0: what
+// anyone does), for root to call on a
 // folder another account can write to while it runs: the entries of dir
-// whose name known accepts, and everything in the folders among them.
+// whose name known accepts (nil: all), and everything in the folders among them.
 // Every step is by descriptor (openat, O_NOFOLLOW), so a link is never
 // followed and a folder swapped for one leads nowhere. A file is not
 // chowned: the account could make its name a hard link to someone else's
 // file in between. It is copied into a new file (O_EXCL), which is given
-// and renamed over it: only an inode made here ever changes owner. A
+// and renamed over it, its time kept: only an inode made here ever changes owner. A
 // folder has no hard links and is given through its descriptor, after
 // what is in it. Links, devices, files with more than one name and
 // anything from does not own are left, and one gone by the time it is
@@ -114,7 +115,7 @@ func (g *giver) sub(fd int, name, p string, depth int) error {
 	if err := unix.Fstat(sfd, &st); err != nil {
 		return g.fail("stat", p, err)
 	}
-	if int(st.Uid) != g.from {
+	if g.from >= 0 && int(st.Uid) != g.from {
 		return nil
 	}
 	if err := unix.Fchown(sfd, g.uid, g.gid); err != nil {
@@ -138,7 +139,11 @@ func (g *giver) file(fd int, name, p string) (err error) {
 	if err := unix.Fstat(sfd, &st); err != nil {
 		return g.fail("stat", p, err)
 	}
-	if uint32(st.Mode)&unix.S_IFMT != unix.S_IFREG || int(st.Uid) != g.from || uint64(st.Nlink) != 1 {
+	fi, err := src.Stat()
+	if err != nil {
+		return g.fail("stat", p, err)
+	}
+	if uint32(st.Mode)&unix.S_IFMT != unix.S_IFREG || g.from >= 0 && int(st.Uid) != g.from || uint64(st.Nlink) != 1 {
 		return nil
 	}
 	b := make([]byte, 8)
@@ -154,6 +159,10 @@ func (g *giver) file(fd int, name, p string) (err error) {
 	_, err = io.Copy(dst, src)
 	if err == nil {
 		err = dst.Sync()
+	}
+	if err == nil {
+		tv := unix.NsecToTimeval(fi.ModTime().UnixNano())
+		err = unix.Futimes(dfd, []unix.Timeval{tv, tv}) // some caches go by it
 	}
 	if err == nil {
 		err = unix.Fchown(dfd, g.uid, g.gid)

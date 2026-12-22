@@ -278,8 +278,48 @@ func TestEnsureServiceUserState(t *testing.T) {
 	orcWrite(t, passwdFile, "shentu:x:"+strconv.Itoa(os.Getuid()+1)+":"+strconv.Itoa(os.Getgid()+1)+"::/var/lib/shentu:/sbin/nologin\n")
 	orcWrite(t, groupFile, "shentu:x:"+strconv.Itoa(os.Getgid()+1)+":\n")
 	systemIDMax = max(os.Getuid(), os.Getgid()) + 1
-	if err := ensureServiceUser(context.Background()); err == nil || !strings.Contains(err.Error(), "refused") {
+	if err := ensureServiceUser(context.Background()); err == nil || !strings.Contains(err.Error(), "neither root's alone") {
 		t.Errorf("another's: %v", err)
+	}
+	// A link in its place: refused, nothing done through it.
+	real := serviceState + "-moved"
+	if err := os.Rename(serviceState, real); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, serviceState); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureServiceUser(context.Background()); err == nil || !strings.Contains(err.Error(), "is a link") {
+		t.Errorf("a link: %v", err)
+	}
+}
+
+// What to do is said as commands, in order, for what is installed here.
+func TestStateSteps(t *testing.T) {
+	withOpenRCFiles(t)
+	cmds := func(s string) string {
+		var out []string
+		for _, l := range strings.Split(s, "\n") {
+			if c, ok := strings.CutPrefix(l, "    "); ok {
+				out = append(out, c)
+			}
+		}
+		return strings.Join(out, "; ")
+	}
+	d := serviceState
+	want := "rc-service crond stop; while pgrep -x shentu > /dev/null; do sleep 1; done; chown -h root:root " + d + "; chmod 700 " + d + "; shentu service install"
+	s := stateSteps(101, 0o700)
+	if got := cmds(s); got != want {
+		t.Errorf("no bot:\n%s\n%s", got, want)
+	}
+	if !strings.Contains(s, "uid 101") || !strings.Contains(s, "schedule of your own") {
+		t.Errorf("%s", s)
+	}
+	orcWrite(t, openrcScript, "")
+	orcWrite(t, filepath.Join(openrcInitDir, "cronie"), "")
+	want = "rc-service shentu-bot stop; " + strings.Replace(want, "crond", "cronie", 1) + "; shentu service start --bot"
+	if got := cmds(stateSteps(101, 0o700)); got != want {
+		t.Errorf("with the bot, cronie:\n%s\n%s", got, want)
 	}
 }
 
@@ -423,6 +463,10 @@ func TestRootAtServices(t *testing.T) {
 	prev := geteuid
 	t.Cleanup(func() { geteuid = prev })
 	geteuid = func() int { return 0 }
+	var logged []string
+	prevLog := toSyslog
+	t.Cleanup(func() { toSyslog = prevLog })
+	toSyslog = func(s string) { logged = append(logged, s) }
 	if err := ensureStateDir(serviceState); err != nil || rootAtServices(serviceState) {
 		t.Fatalf("not an OpenRC host: %v", err)
 	}
@@ -445,6 +489,22 @@ func TestRootAtServices(t *testing.T) {
 	refused("the account's")
 	orcWrite(t, passwdFile, "root:x:0:0:root:/root:/bin/sh\n")
 	refused("the account deleted")
+	if len(logged) != 1 || !strings.Contains(logged[0], "did not run") || !strings.Contains(logged[0], "schedule of your own") {
+		t.Errorf("the patrol of a schedule of one's own did not say so in the system log: %q", logged)
+	}
+	// A state_dir elsewhere is not the services', whoever owns it.
+	other := t.TempDir()
+	if err := ensureStateDir(other); err != nil || rootAtServices(other) {
+		t.Errorf("a state_dir elsewhere: %v", err)
+	}
+	// The services' folder by another path is.
+	alias := filepath.Join(other, "alias")
+	if err := os.Symlink(serviceState, alias); err != nil {
+		t.Fatal(err)
+	}
+	if !rootAtServices(alias) {
+		t.Error("a link to the services' folder")
+	}
 	if es, _ := os.ReadDir(serviceState); len(es) != 0 {
 		t.Errorf("root wrote %v", es)
 	}
@@ -469,6 +529,14 @@ func TestRootAtServices(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("budget waits on a FIFO")
+	}
+	// budget says it is not known, and why: not 0 used, 100%.
+	cfg := &Config{StateDir: serviceState}
+	cfg.Budget.MonthlyTokens = 1000
+	for _, zh := range []bool{false, true} {
+		if l := budgetLine(cfg, time.Now(), zh); !strings.Contains(l, "not a regular file") || strings.Contains(l, "100%") || strings.Contains(l, "0 /") {
+			t.Errorf("%q", l)
+		}
 	}
 }
 
