@@ -33,8 +33,8 @@ func TestLXDAffected(t *testing.T) {
 		}
 		byID[c.id] = c
 	}
-	if len(lxdCVEs) != 25 {
-		t.Errorf("%d CVEs, want 25 (11 Critical, 14 High)", len(lxdCVEs))
+	if len(lxdCVEs) != 27 {
+		t.Errorf("%d CVEs, want 27 (11 Critical, 16 High)", len(lxdCVEs))
 	}
 	for _, c := range []struct {
 		v, id    string
@@ -58,6 +58,13 @@ func TestLXDAffected(t *testing.T) {
 		{"5.21.9", "CVE-2026-140084", true, "5.21.10"},
 		{"5.0.13", "CVE-2026-140084", false, ""}, // 5.21's fine-grained users only
 		{"6.5.0", "CVE-2026-140084", false, ""},
+		{"6.10.1", "CVE-2026-140085", true, "6.10.2"},
+		{"6.10.2", "CVE-2026-140085", false, ""},
+		{"5.21.9", "CVE-2026-140085", false, ""}, // from 6.10 only
+		{"4.0.15", "CVE-2026-140086", true, "4.0.16"},
+		{"5.0.11", "CVE-2026-140086", true, "5.0.12"},
+		{"5.21.9", "CVE-2026-140086", true, "5.21.10"},
+		{"5.21.10", "CVE-2026-140086", false, ""},
 	} {
 		v, _ := lxdVer(c.v)
 		if hit, fix := lxdAffected(v, byID[c.id]); hit != c.affected || fix != c.fix {
@@ -109,7 +116,7 @@ func TestLXDRisk(t *testing.T) {
 	}
 	r = run("5.21.9", sock(0o660, 1001), nil)
 	if len(r) != 1 || r[0].Severity != "warning" || !strings.Contains(r[0].Summary, "group lxd-users not in group lxd (alice, bob, carol)") ||
-		!strings.Contains(r[0].Summary, "CVE-2026-127156, CVE-2026-140084 (fixed in 5.21.10)") || !strings.Contains(r[0].Summary, "below 5.21.12") {
+		!strings.Contains(r[0].Summary, "CVE-2026-127156, CVE-2026-140084, CVE-2026-140086 (fixed in 5.21.10)") || !strings.Contains(r[0].Summary, "below 5.21.12") {
 		t.Errorf("5.21.9, lxd-user for lxd-users: %+v", r)
 	}
 	if r := run("5.21.9", sock(0o660, 1002), nil); len(r) != 1 || r[0].Severity != "info" {
@@ -138,6 +145,14 @@ func TestLXDRisk(t *testing.T) {
 	if r := run("6.10.3", nil, public); len(r) != 1 || r[0].Severity != "warning" || !strings.Contains(r[0].Summary, "tcp6/8443") ||
 		!strings.Contains(r[0].Summary, "CVE-2026-153031") {
 		t.Errorf("6.10.3, API on the network: %+v", r)
+	}
+	// The one that needs only a local account is said so where it applies.
+	if r := run("6.10.1", nil, nil); len(r) != 1 || r[0].Severity != "info" || !strings.Contains(r[0].Summary, "most of them need a user LXD restricts") ||
+		!strings.Contains(r[0].Summary, "CVE-2026-140085 needs no such user: on Ubuntu, any local account may become root when LXD next starts. Run snap refresh lxd") {
+		t.Errorf("6.10.1: %+v", r)
+	}
+	if r := run("6.10.3", nil, nil); len(r) != 1 || strings.Contains(r[0].Summary, "140085") || !strings.Contains(r[0].Summary, "To fix, run snap refresh lxd") {
+		t.Errorf("6.10.3: %+v", r)
 	}
 	if r := run("6.5.0", nil, nil); len(r) != 1 || !strings.Contains(r[0].Summary, "no fix in this release's branch") ||
 		!strings.Contains(r[0].Summary, "--channel=6/stable") || !strings.Contains(r[0].Summary, "6.10.4 or later") {
@@ -196,6 +211,23 @@ func TestLXDAPI(t *testing.T) {
 	}
 	if api, unknown := lxdAPI(ports[2:], cmd, true); len(api) != 0 || unknown != "" {
 		t.Errorf("a proxy device only: %v %q", api, unknown)
+	}
+	// LXD's other services listen in the same process.
+	lxd := func(ports ...int) (out []Port) {
+		for _, n := range ports {
+			out = append(out, Port{Proto: "tcp", Addr: "0.0.0.0", Port: n, PID: 10, Process: "lxd"})
+		}
+		return out
+	}
+	if api, unknown := lxdAPI(lxd(53, 179), cmd, true); len(api) != 0 || unknown != "" {
+		t.Errorf("DNS and BGP: %v %q", api, unknown)
+	}
+	if api, unknown := lxdAPI(lxd(9100, 9000), cmd, true); len(api) != 0 || !strings.Contains(unknown, "(tcp/9000, tcp/9100), which may be its API or another of its services") ||
+		!strings.Contains(unknown, "lxc config get core.https_address") {
+		t.Errorf("metrics and buckets, or the API moved: %v %q", api, unknown)
+	}
+	if api, unknown := lxdAPI(lxd(8443, 9100), cmd, true); strings.Join(api, " ") != "tcp/8443" || !strings.Contains(unknown, "tcp/9100") {
+		t.Errorf("the API and metrics: %v %q", api, unknown)
 	}
 	unowned := []Port{{Proto: "tcp", Addr: "0.0.0.0", Port: 8443}}
 	if api, unknown := lxdAPI(unowned, nil, false); len(api) != 0 || !strings.Contains(unknown, "as root") {

@@ -16,10 +16,15 @@ import (
 // discourse.ubuntu.com/t/93377 and the GHSAs of canonical/lxd it links): the
 // Critical ones and the High ones. Each GHSA gives its ranges by branch,
 // ">= 4.0; >= 5.0; >= 5.21; >= 6.10", fixed in "4.0.18, 5.0.14, 5.21.12,
-// 6.10.4": one lxdBranch per pair. They need a user of LXD's API whom LXD
+// 6.10.4": one lxdBranch per pair. Most need a user of LXD's API whom LXD
 // restricts (a confined project, a restricted TLS client, a migration peer);
 // root and the lxd group have full access to LXD anyway. Not in OSV, and the
 // snap is not a distribution package: the package scan does not see them.
+//
+// Not listed: the Critical and High ones of 2026-11-26 and CVE-2026-141355
+// of 2026-12-03. Each is fixed in every branch it affects at or below the
+// versions advised here, so the same advice covers them. The Moderate ones
+// are not listed either; most are fixed in 6.10 only.
 
 // lxdBranch is one branch of an advisory: versions from start are fixed in
 // fix.
@@ -46,12 +51,19 @@ var lxdCVEs = []lxdCVE{
 	// The GHSA's range is "<=5.21.9", but its subject is fine-grained
 	// project users "on LXD 5.21", which older branches do not have.
 	{"CVE-2026-140084", []lxdBranch{{"5.21", "5.21.10"}}},
+	// High.
+	{lxdLocalCVE, []lxdBranch{{"6.10", "6.10.2"}}},
+	{"CVE-2026-140086", []lxdBranch{{"4.0", "4.0.16"}, {"5.0", "5.0.12"}, {"5.21", "5.21.10"}, {"6.10", "6.10.2"}}},
 	{"CVE-2026-153052", lxdAll4}, {"CVE-2026-153055", lxdAll4}, {"CVE-2026-153049", lxdAll4}, {"CVE-2026-153057", lxdAll4},
 	{"CVE-2026-153039", lxdAll4}, {"CVE-2026-127165", lxdAll4}, {"CVE-2026-153038", lxdAll4}, {"CVE-2026-153048", lxdAll4},
 	{"CVE-2026-135364", lxdFrom5}, {"CVE-2026-153040", lxdFrom5},
 	{"CVE-2026-135362", lxdFrom521}, {"CVE-2026-135366", lxdFrom521}, {"CVE-2026-135371", lxdFrom521},
 	{"CVE-2026-153031", []lxdBranch{{"6.10", "6.10.4"}}},
 }
+
+// lxdLocalCVE needs no user of LXD at all: on Ubuntu, LXD runs pro as root
+// with HOME=/tmp/ at each start, and Python loads code from there.
+const lxdLocalCVE = "CVE-2026-140085"
 
 // lxdOldest is the oldest branch the advisories cover; older ones (3.0)
 // get no fixes, so whether they are affected cannot be told.
@@ -171,8 +183,15 @@ func lxdAPIPorts() (api []string, unknown string) {
 // lxdAPI is lxdAPIPorts of these ports and command lines. A proxy device's
 // process is lxd too, but as "lxd forkproxy" (lxd/device/proxy.go:332 of
 // 5.21): its port is an instance's, not the API.
+//
+// LXD's other listeners are the same process, and their addresses are in its
+// database, not read: metrics (9100 by default, a certificate of its own
+// unless core.metrics_authentication is off), storage buckets (9000), DNS and
+// BGP. Only 8443, the API's default port, is taken for the API; 53 and 179
+// are not it; any other may be either, which is said, not judged.
 func lxdAPI(ports []Port, cmd map[int]string, kernel bool) (api []string, unknown string) {
 	unseen := false
+	var other []string
 	for _, p := range ports {
 		if ip := net.ParseIP(p.Addr); !strings.HasPrefix(p.Proto, "tcp") || ip != nil && ip.IsLoopback() {
 			continue
@@ -184,13 +203,24 @@ func lxdAPI(ports []Port, cmd map[int]string, kernel bool) (api []string, unknow
 		case len(f) == 0:
 			unseen = true
 		case len(f) > 1 && f[1] == "forkproxy":
-		default:
+		case p.Port == 53 || p.Port == 179: // DNS, BGP
+		case p.Port == 8443:
 			api = append(api, fmt.Sprintf("%s/%d", p.Proto, p.Port))
+		default:
+			other = append(other, fmt.Sprintf("%s/%d", p.Proto, p.Port))
 		}
 	}
 	sort.Strings(api)
+	if len(other) > 0 {
+		sort.Strings(other)
+		unknown = "LXD listens beyond 127.0.0.1 (" + strings.Join(dedupe(other), ", ") + "), which may be its API or another of its services (metrics, storage buckets, DNS, BGP); " +
+			"lxc config get core.https_address and lxc config get cluster.https_address show where its API listens"
+	}
 	if unseen {
-		unknown = "which program listens on some ports could not be read, so LXD's API may be among them (run this as root, with sudo, to see it)"
+		if unknown != "" {
+			unknown += "; "
+		}
+		unknown += "which program listens on some ports could not be read, so LXD's API may be among them (run this as root, with sudo, to see it)"
 	}
 	return dedupe(api), unknown
 }
@@ -240,7 +270,7 @@ func groupMembers(src hostenv.Source, gid int) (name string, members []string, e
 // users of lxd-user's socket are not restricted.
 func lxdRestricted(src hostenv.Source, api []string) (who []string, unknown, full string) {
 	if len(api) > 0 {
-		who = append(who, "LXD's API listens beyond 127.0.0.1 ("+strings.Join(api, ", ")+"), so remote clients may use it, restricted ones among them (their certificates are not read)")
+		who = append(who, "LXD listens beyond 127.0.0.1 on its API's default port ("+strings.Join(api, ", ")+"), so remote clients may use it, restricted ones among them (their certificates are not read)")
 	}
 	st, err := hostenv.Stat(src, lxdUserSocket)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -348,6 +378,11 @@ func lxdRisk(apiPorts func() (api []string, unknown string)) []Risk {
 	}
 	cves := strings.Join(parts, "; ")
 	in := "LXD " + raw + " (snap) is in the range of " + cves
+	if strings.Contains(cves, lxdLocalCVE) {
+		advice = lxdLocalCVE + " needs no such user: on Ubuntu, any local account may become root when LXD next starts. " + strings.ToUpper(advice[:1]) + advice[1:]
+	} else {
+		advice = "To fix, " + advice
+	}
 	api, apiUnknown := apiPorts()
 	who, unknown, full := lxdRestricted(src, api)
 	if apiUnknown != "" {
@@ -355,10 +390,10 @@ func lxdRisk(apiPorts func() (api []string, unknown string)) []Risk {
 	}
 	switch {
 	case len(who) > 0:
-		return []Risk{{key, "warning", in + ". They let a user LXD restricts take over the host or other projects, and here " + strings.Join(who, "; ") + ". To fix, " + advice}}
+		return []Risk{{key, "warning", in + ". Most of them let a user LXD restricts take over the host or other projects, and here " + strings.Join(who, "; ") + ". " + advice}}
 	case unknown != "":
-		return []Risk{{uncheckedPrefix + key, "info", in + ", but whether LXD has users it restricts here, which they need, is unknown: " + unknown + ". To fix, " + advice}}
+		return []Risk{{uncheckedPrefix + key, "info", in + ", but whether LXD has users it restricts here, which most of them need, is unknown: " + unknown + ". " + advice}}
 	}
-	return []Risk{{key, "info", in + ", but they need a user LXD restricts (a confined project, a restricted remote client), and none shows here: " +
-		"LXD's API does not listen beyond 127.0.0.1, and " + full + ". To fix, " + advice}}
+	return []Risk{{key, "info", in + ", but most of them need a user LXD restricts (a confined project, a restricted remote client), and none shows here: " +
+		"LXD's API does not listen beyond 127.0.0.1, and " + full + ". " + advice}}
 }
