@@ -55,6 +55,18 @@ Chinese for the zh-TW pages; keep the two in step.
   2.680, `pam_conv` alone is a warning of its own: a login request can give root (webmin.com/security),
   and there the advice is to upgrade to 2.680 first. A version or `miniserv.conf` that cannot be read
   is said to be not checked. `miniserv.users`, which holds password hashes, is not read.
+- AI and MCP tools that serve without authentication are now reported when they listen beyond
+  127.0.0.1, from their process's command line and environment: mcp-python-interpreter (it has no
+  authentication; CVE-2026-155815) and gpt4free: its API (`api`, `dev`, `tray`, or no mode named) when
+  no G4F_API_KEY or --g4f-api-key is seen, and its `gui` and `mcp --http`, which have no key to set
+  (CVE-2026-156570, which upstream has not confirmed, is named as a report, not as fact). A key in the
+  `.env` file of gpt4free's cookies folder is not looked at, and the line says so. All interfaces or a
+  public address is a warning, a local network address an info line, and whether a firewall blocks it is
+  said to be unchecked. Only whether a key is set is looked at; no key or other environment value is
+  read out. Not checked, and said so in an info line: listeners whose program cannot be read (without
+  root), and what runs in the containers whose ports Docker publishes. On macOS a process's
+  environment cannot be read, so whether G4F_API_KEY is set there is said to be unknown, and the
+  containers of Docker Desktop are not seen. Windows, FreeBSD and OpenBSD are not covered.
 - VNC: a VNC server (Xvnc, Xtigervnc, x11vnc, wayvnc, KasmVNC, krfb, gnome-remote-desktop's VNC, QEMU
   with `-vnc` and others) or a container's VNC port (5900 to 5999) that Docker publishes is now reported
   when it listens on more than 127.0.0.1. All interfaces or a public address is a warning; a local
@@ -62,7 +74,8 @@ Chinese for the zh-TW pages; keep the two in step.
   (100.64.0.0/10) is an info line. Whether a firewall blocks the port is not looked at, and the line
   says so instead of saying it can be reached; for Docker it adds that ufw's rules do not filter
   published ports. When the program on such a port cannot be read, as without root, the line says it was
-  not checked. Not seen: containers' ports when Docker runs with `userland-proxy: false`. The advice is
+  not checked. Not seen: containers' ports when Docker runs with `userland-proxy: false`, macOS's own
+  Screen Sharing, and Docker Desktop's containers. Windows, FreeBSD and OpenBSD are not covered. The advice is
   to listen on 127.0.0.1 and use an SSH tunnel; Khoj's computer container before 2.0.0 (CVE-2026-156964)
   is named as one that publishes VNC with a fixed password.
 - LXD (snap): the Critical and High advisories of 2026-12-01 and 2026-12-18 (27 CVEs, CVSS up to

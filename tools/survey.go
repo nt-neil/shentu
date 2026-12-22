@@ -153,7 +153,9 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 				s.Public = true
 			}
 		}
-		p.Risks = append(p.Risks, vncRisks(ports, cmdlines(), p.Firewall)...)
+		cmds, kernel := cmdlines()
+		p.Risks = append(p.Risks, vncRisks(ports, cmds, p.Firewall)...)
+		p.Risks = append(p.Risks, aiNoAuthRisks(ports, cmds, procEnviron, kernel, p.Firewall)...)
 	} else {
 		// Not an empty, quiet-looking host (N-177-1): said, in the survey and
 		// in the patrol's "not checked" (the port baseline is skipped too).
@@ -235,24 +237,59 @@ func hostRisksTail(ctx context.Context, src hostenv.Source) []Risk {
 	return append(phpRisks(ctx), ContainerdNotYet(src)...)
 }
 
-// cmdlines looks a process's command line up; the processes are read once,
-// at the first look.
-func cmdlines() func(pid int) string {
-	var by map[int]string
-	return func(pid int) string {
-		if by == nil {
-			by = map[int]string{}
-			procs, _ := linux.Processes(hostSource(), nil)
-			for _, pr := range procs.Value {
-				c := pr.RawCmdline
-				if c == "" { // read back from a fixture
-					c = pr.Cmdline
-				}
-				by[pr.PID] = c
-			}
-		}
-		return by[pid]
+// cmdlines reads the processes once and looks their command lines up.
+// kernel says that a listener without a process is the kernel's own (NFS,
+// lockd): only so when this runs as root and could read every process. On
+// macOS netstat gives every socket's owner, root or not.
+func cmdlines() (look func(pid int) string, kernel bool) {
+	if onMac() {
+		by := serverCmdlines(macProcList(context.Background()).Value)
+		return func(pid int) string { return by[pid] }, true
 	}
+	src := hostSource()
+	procs, _ := linux.Processes(src, nil)
+	by := serverCmdlines(procs.Value)
+	return func(pid int) string { return by[pid] }, src.Info().Elevated && len(procs.Value) > 0 && procs.Status == hostenv.StatusOK
+}
+
+// serverCmdlines is each process's command line; a worker Python's
+// multiprocessing started (uvicorn's --workers and --reload, which hold the
+// listening socket too) has the one of the process that started it, or none,
+// which reads as not seen, when that is gone (its parent is then init or a
+// service manager) or could not be read.
+func serverCmdlines(procs []hostenv.Process) map[int]string {
+	by, parent := map[int]string{}, map[int]int{}
+	for _, pr := range procs {
+		c := pr.RawCmdline
+		if c == "" { // read back from a fixture
+			c = pr.Cmdline
+		}
+		by[pr.PID] = c
+		if strings.Contains(c, "from multiprocessing.spawn import spawn_main") {
+			parent[pr.PID] = pr.PPID
+		}
+	}
+	for pid, pp := range parent {
+		for range len(parent) { // a worker's own worker
+			up, ok := parent[pp]
+			if !ok {
+				break
+			}
+			pp = up
+		}
+		by[pid] = ""
+		if f := strings.Fields(by[pp]); len(f) > 0 && parent[pp] == 0 && isPython(f[0]) {
+			by[pid] = by[pp]
+		}
+	}
+	return by
+}
+
+// procEnviron is a process's environment, for checks that look whether a
+// variable is set; it is never output. Only Linux has the file: on macOS
+// this is an error, and whether a variable is set is said to be unknown.
+func procEnviron(pid int) ([]byte, error) {
+	return hostenv.ReadFileMax(hostSource(), fmt.Sprintf("/proc/%d/environ", pid), 256<<10)
 }
 
 func hasPublic(s []Service) bool {
