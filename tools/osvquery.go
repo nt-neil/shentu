@@ -75,7 +75,8 @@ func osvSplit(eco string, pkgs []pkg) (ok []pkg, odd int) {
 type osvAsker struct {
 	hc    *http.Client
 	extra int  // requests spent on narrowing a refused batch
-	down  bool // a batch had no answer for any of it: OSV itself fails
+	ok    bool // some query was answered
+	down  bool // osvMaxBlind requests in a row had no answer: OSV itself fails
 }
 
 const (
@@ -165,22 +166,23 @@ func (a *osvAsker) lookup(ctx context.Context, eco string, pkgs []pkg, version f
 func (a *osvAsker) batch(ctx context.Context, qs []osvQuery) ([]osvAnswer, error) {
 	answers, err := a.post(ctx, qs)
 	if err == nil || a.down || !osvRefusal(err) {
+		a.ok = a.ok || err == nil
 		return answers, err
 	}
-	answered, blind := false, 0
+	answered, blind, short := false, 0, false // short: the extra requests ran out
 	var narrow func(qs []osvQuery) ([]osvAnswer, error)
 	narrow = func(qs []osvQuery) ([]osvAnswer, error) { // qs together is refused
 		out := make([]osvAnswer, 0, len(qs))
 		if len(qs) > 1 {
 			for _, half := range [][]osvQuery{qs[:len(qs)/2], qs[len(qs)/2:]} {
-				if a.extra >= osvMaxExtra || !answered && blind >= osvMaxBlind {
+				if short = short || a.extra >= osvMaxExtra; short || !answered && blind >= osvMaxBlind {
 					break
 				}
 				a.extra++
 				got, err := a.post(ctx, half)
 				switch {
 				case err == nil:
-					answered = true
+					answered, a.ok = true, true
 				case !osvRefusal(err):
 					return nil, err
 				default:
@@ -201,8 +203,11 @@ func (a *osvAsker) batch(ctx context.Context, qs []osvQuery) ([]osvAnswer, error
 	if nerr != nil {
 		return nil, nerr
 	}
-	if !answered {
-		a.down = true
+	// Nothing here answered: OSV fails, not these packages. But once the extra
+	// requests ran out that was not found out, and an OSV that answered before
+	// is not down: these are said as not checked, what was found is kept.
+	if !answered && !(short && a.ok) {
+		a.down = blind >= osvMaxBlind
 		return nil, err
 	}
 	return answers, nil

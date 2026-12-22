@@ -142,8 +142,24 @@ func TestOSVLookupRefused(t *testing.T) {
 	if _, _, err := ask(o); err == nil || o.calls != 1 {
 		t.Errorf("HTTP 503 was narrowed: %d calls, %v", o.calls, err)
 	}
-	// More refused ones than may be narrowed: the rest is said as refused,
-	// never as without advisories.
+	// A batch of one refused package is an error, but no proof that OSV is down.
+	a := &osvAsker{hc: &http.Client{Transport: &pickyOSV{refuse: []string{"p0"}, code: 400}}}
+	if _, err := a.lookup(context.Background(), "npm", pkgs[:1], nil); err == nil || a.down {
+		t.Errorf("one refused package: down %v, %v", a.down, err)
+	}
+	if got, err := a.lookup(context.Background(), "npm", pkgs[:3], nil); err != nil || len(got.refused) != 1 || len(got.ids[2]) != 1 {
+		t.Errorf("the next file: %v, %v", got, err)
+	}
+	// An OSV that never answers is an error for every file, also once the
+	// extra requests ran out.
+	a = &osvAsker{hc: &http.Client{Transport: &pickyOSV{refuse: []string{"*"}, code: 500}}}
+	for i := range 60 {
+		if got, err := a.lookup(context.Background(), "npm", pkgs[:3], nil); err == nil || a.extra > osvMaxExtra {
+			t.Fatalf("file %d with OSV failing: %v, %d extra requests, no error", i, got, a.extra)
+		}
+	}
+	// More refused ones than may be narrowed, over two batches: what was found
+	// is kept and the rest is said as refused, never as without advisories.
 	var many []string
 	for i := 0; i < 700; i += 2 {
 		many = append(many, fmt.Sprintf("p%d", i))
@@ -156,6 +172,9 @@ func TestOSVLookupRefused(t *testing.T) {
 		if len(ids) == 0 && !slices.Contains(got.refused, pkgs[i]) {
 			t.Fatalf("%s has no advisories and is not said", pkgs[i].Name)
 		}
+	}
+	if len(got.refused) == len(pkgs) {
+		t.Error("nothing found was kept")
 	}
 }
 
