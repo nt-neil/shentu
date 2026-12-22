@@ -164,8 +164,8 @@ func lxdAPIPorts() (api []string, unknown string) {
 			cmd[p.PID] = p.Cmdline
 		}
 	}
-	// As root with the processes listed, a socket without one is the kernel's.
-	return lxdAPI(ports, cmd, src.Info().Elevated && len(procs.Value) > 0)
+	// As root with every process read, a socket without one is the kernel's.
+	return lxdAPI(ports, cmd, src.Info().Elevated && len(procs.Value) > 0 && procs.Status == hostenv.StatusOK)
 }
 
 // lxdAPI is lxdAPIPorts of these ports and command lines. A proxy device's
