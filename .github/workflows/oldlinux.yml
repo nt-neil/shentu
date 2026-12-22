@@ -42,7 +42,7 @@ jobs:
           go build -trimpath -o out/hostfacts ./cmd/hostfacts
           go test -c -trimpath -o out/tools.test ./tools
           # TEMPORARY: the same program with setup writing the state folder as root again
-          sed -i 's/^func servicesOwn(dir string) bool .*/func servicesOwn(string) bool { return false }/' confine_linux.go
+          sed -i 's/^func servicesOwn(dir string) bool {$/&\n\treturn false/' confine_linux.go
           git diff --stat --exit-code -- confine_linux.go && { echo "not reversed"; exit 1; }
           go build -trimpath -o out/shentu-reversed .
           git checkout -- confine_linux.go
