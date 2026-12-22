@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
-	"path"
 	"regexp"
 	"slices"
 	"sort"
