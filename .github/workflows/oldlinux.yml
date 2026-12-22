@@ -196,7 +196,7 @@ jobs:
             [ ! -e /etc/systemd/system/shentu-patrol.service ] || { echo "FAIL: a service was installed"; exit 1; }'
       - name: install.sh's cases, each in a fresh container
         run: |
-          for c in no-service-words no-service-other; do
+          for c in no-service-words no-service-other no-service-reinstall; do
             echo "=== $c"
             docker run --rm -v "$PWD/pkg:/pkg:ro" -v "$PWD/src/.github/scripts:/t:ro" "${{ matrix.image }}" sh /t/install-cases.sh /pkg/install.sh "$c"
           done
@@ -204,7 +204,7 @@ jobs:
         run: |
           mkdir base && git -C src show 139c96b12420e81ff0995d944d257352bf75e349:install.sh > base/install.sh
           cp -R pkg/shentu pkg/packaging base/
-          for c in no-service-words no-service-other; do
+          for c in no-service-words no-service-other no-service-reinstall; do
             echo "=== $c"
             if docker run --rm -v "$PWD/base:/pkg:ro" -v "$PWD/src/.github/scripts:/t:ro" "${{ matrix.image }}" sh /t/install-cases.sh /pkg/install.sh "$c"; then echo "REVERSE FAIL: $c passed on the base"; exit 1; fi
           done

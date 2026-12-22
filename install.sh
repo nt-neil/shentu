@@ -81,6 +81,11 @@ main() {
 	[ -f /etc/shentu/env ] || install -m 0600 /dev/null /etc/shentu/env
 	if [ -n "$NO_SERVICE" ]; then
 		echo "Shentu installed without its services (SHENTU_NO_SERVICE=1)."
+		# Its services from an earlier install are left as they are (S-515-2).
+		if [ -e /etc/systemd/system/shentu-patrol.service ] || [ -e /etc/systemd/system/shentu-bot.service ]; then
+			echo "Shentu's services were already installed here and are left as they are: the patrols run the new binary from their next run, but a bot that is running keeps the old one until it is restarted: sudo systemctl restart shentu-bot"
+			return
+		fi
 		echo "Next: have your own scheduler run /usr/local/bin/shentu patrol every 30 minutes and /usr/local/bin/shentu patrol --daily once a day, as root; settings are in /etc/shentu/shentu.toml."
 		return
 	fi

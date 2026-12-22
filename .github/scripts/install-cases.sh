@@ -28,5 +28,13 @@ no-service-other) # S-515-1: any other value stops it before anything is install
 	l=$(left); [ -z "$l" ] || fail "left behind: $l" on
 	cat out.txt
 	;;
+no-service-reinstall) # S-515-2: services from an earlier install are left, and the bot's restart is said
+	systemd_host
+	touch /etc/systemd/system/shentu-patrol.service /etc/systemd/system/shentu-bot.service
+	SHENTU_NO_SERVICE=1 SHENTU_NO_SETUP=1 sh "$I" > out.txt 2>&1 || fail "it did not install" 1
+	grep -q "systemctl restart shentu-bot" out.txt || fail "the bot's restart is not said" 1
+	[ -e /etc/systemd/system/shentu-bot.service ] || fail "the bot's unit was taken away" 1
+	cat out.txt
+	;;
 *) echo "unknown case $2"; exit 2 ;;
 esac
