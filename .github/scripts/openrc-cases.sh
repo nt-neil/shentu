@@ -5,7 +5,7 @@
 # (/pkg). The container has its own network namespace, with no network.
 set -u
 S=/usr/local/bin/shentu
-fail() { echo "FAIL: $*"; exit 1; }
+fail() { echo "FAIL: $*"; echo "--- the system log, last lines"; tail -n 30 /var/log/messages 2> /dev/null; exit 1; }
 status() { # the bot's /proc status lines: Uid, Gid, Groups, the capability sets, NoNewPrivs
 	for p in /proc/[0-9]*; do
 		[ "$(cat "$p/comm" 2>/dev/null)" = shentu ] && tr '\0' ' ' < "$p/cmdline" | grep -q ' bot' && { echo "pid ${p#/proc/}"; grep -E '^(Uid|Gid|Groups|CapEff|CapPrm|CapBnd|CapAmb|NoNewPrivs):' "$p/status"; return; }
@@ -54,6 +54,14 @@ echo "=== the bot under supervise-daemon"
 echo "TG_BOT_TOKEN=$(date +%s):orcfake$$" >> /etc/shentu/env
 sed -i 's/^# telegram_token = "\${TG_BOT_TOKEN}".*/telegram_token = "${TG_BOT_TOKEN}"/' /etc/shentu/shentu.toml
 grep -q '^telegram_token' /etc/shentu/shentu.toml || fail "token line"
+# interaction 1 reads no messages (the bot exits at once): 2 answers questions.
+sed -i 's/^interaction = 1/interaction = 2/' /etc/shentu/shentu.toml
+grep -q '^interaction = 2' /etc/shentu/shentu.toml || fail "interaction line"
+# No network here: Telegram's name is this machine, and what is sent to its
+# port 443 is dropped, so the bot waits on its first call (about 70 s, then
+# it ends and supervise-daemon starts it again) instead of ending at once.
+echo '127.0.0.1 api.telegram.org' >> /etc/hosts
+iptables -w -A OUTPUT -o lo -p tcp --dport 443 -j DROP || fail "the drop rule for Telegram's port"
 $S service install --bot || fail "service install --bot"
 sleep 3
 rc-update show default | grep -q shentu-bot || fail "the bot is not in the default runlevel"
@@ -67,7 +75,7 @@ want "NoNewPrivs:	1"
 cat st.txt
 
 echo "=== interaction 3: CAP_NET_ADMIN and CAP_NET_RAW too"
-sed -i 's/^interaction = 1/interaction = 3/' /etc/shentu/shentu.toml
+sed -i 's/^interaction = 2/interaction = 3/' /etc/shentu/shentu.toml
 $S service install --bot || fail "service install --bot again"
 sleep 3
 want "CapBnd:	0000000000083004"
