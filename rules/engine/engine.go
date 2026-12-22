@@ -643,7 +643,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 		return vias[r.rule.ID]
 	}
 	stored := map[string]map[loc][]StoreSite{} // rule id: the writes of stored input each line is reached through alone (storekeys.go)
-	meths := map[string]map[loc][]string{} // rule id: the method of each sink call (recvmerge.go)
+	meths := map[string]map[loc][]string{}     // rule id: the method of each sink call (recvmerge.go)
 	methsOf := func(r *crule) map[loc][]string {
 		if meths[r.rule.ID] == nil {
 			meths[r.rule.ID] = map[loc][]string{}
