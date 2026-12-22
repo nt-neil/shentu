@@ -164,20 +164,24 @@ func lxdSnapVersion(src hostenv.Source) (v, why string) {
 // lxdAPIPorts are the ports LXD's API listens on beyond loopback; unknown
 // says why that could not be told in full.
 func lxdAPIPorts() (api []string, unknown string) {
-	ports, err := ListeningPorts()
+	// Not ListeningPorts, an error when a table could not be read: what the
+	// others show is judged.
+	ports, partial, kernel, err := linuxPorts()
 	if err != nil {
 		return nil, "the listening sockets could not be read"
 	}
-	src := hostSource()
-	procs, _ := linux.Processes(src, nil)
+	procs, _ := linux.Processes(hostSource(), nil)
 	cmd := map[int]string{}
 	for _, p := range procs.Value {
 		if cmd[p.PID] = p.RawCmdline; cmd[p.PID] == "" { // read back from a fixture
 			cmd[p.PID] = p.Cmdline
 		}
 	}
-	// As root with every process read, a socket without one is the kernel's.
-	return lxdAPI(ports, cmd, src.Info().Elevated && len(procs.Value) > 0 && procs.Status == hostenv.StatusOK)
+	api, unknown = lxdAPI(ports, cmd, kernel)
+	if partial != "" {
+		unknown = strings.TrimPrefix(unknown+"; the listening sockets could be read only in part, so LXD's API may be among the rest", "; ")
+	}
+	return api, unknown
 }
 
 // lxdAPI is lxdAPIPorts of these ports and command lines. A proxy device's

@@ -168,3 +168,30 @@ func TestSurveyPortOwnerUnread(t *testing.T) {
 		}
 	}
 }
+
+// LXD's API is looked for in the tables that could be read: IPv6's refused do
+// not hide it on IPv4, and where it is not seen that is said to be unknown.
+func TestLXDAPIPortsInPart(t *testing.T) {
+	write, lines := portChecksHost(t)
+	write("52/comm", "lxd\n") // the process that has socket 1
+	write("52/cmdline", "lxd\x00--logfile\x00/var/snap/lxd/common/lxd/logs/lxd.log\x00")
+	write("52/status", "Name:\tlxd\nPPid:\t1\nUid:\t0\t0\t0\t0\n")
+	ipv6, all := []string{"tcp6", "udp6"}, []string{"tcp", "tcp6", "udp", "udp6"}
+	for _, c := range []struct {
+		addr, api, unknown string
+		denied             []string
+	}{
+		{"00000000", "tcp/8443", "", nil},
+		{"00000000", "tcp/8443", "only in part", ipv6},
+		{"0100007F", "", "", nil}, // 127.0.0.1
+		{"0100007F", "", "only in part", ipv6},
+		{"00000000", "", "could not be read", all},
+	} {
+		write("net/tcp", procTCPHeader+"   0: "+c.addr+":20FB 00000000:0000 0A 00000000:00000000 00:00000000 00000000    0        0 1 1\n")
+		lines(c.denied, "") // makes it the host
+		api, unknown := lxdAPIPorts()
+		if strings.Join(api, " ") != c.api || (unknown == "") != (c.unknown == "") || !strings.Contains(unknown, c.unknown) {
+			t.Errorf("%s, %v denied: %v %q, want %q %q", c.addr, c.denied, api, unknown, c.api, c.unknown)
+		}
+	}
+}

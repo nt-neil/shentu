@@ -295,7 +295,8 @@ func (h lxdProcs) Readlink(p string) (string, error) {
 func TestLXDAPIPortsUnseen(t *testing.T) {
 	const hdr = "  sl  local_address rem_address   st\n"
 	files := memHost{
-		"/proc/net/tcp":   hdr + "   0: 00000000:20FB 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 7 1\n",
+		"/proc/net/tcp":  hdr + "   0: 00000000:20FB 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 7 1\n",
+		"/proc/net/tcp6": hdr, "/proc/net/udp": hdr, "/proc/net/udp6": hdr,
 		"/proc/42/status": "Name:\tsshd\nPPid:\t1\nUid:\t0\t0\t0\t0\n", "/proc/42/cmdline": "/usr/sbin/sshd\x00-D\x00",
 	}
 	for _, c := range []struct {
