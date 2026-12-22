@@ -5,7 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
-- VNC：VNC 伺服器（Xvnc、Xtigervnc、x11vnc、wayvnc、KasmVNC、krfb、gnome-remote-desktop 的 VNC、加了 `-vnc` 的 QEMU 等），或 Docker 對外開放的容器 VNC 埠（5900 到 5999），在 127.0.0.1 以外的位址接受連線時，現在會回報。開在所有位址（0.0.0.0、::）或公開位址時回報為警告，只在內網位址（10.x、172.16-31.x、192.168.x）或 Tailscale、電信商內網的位址（100.64.0.0/10）時列為資訊。不會判斷防火牆有沒有擋住這個埠，所以內容會照實寫明這一點，不會說一定連得到；Docker 的情況還會註明 ufw 的規則擋不到 Docker 開放出去的埠。這些埠上的程式讀不到時（例如不是用 root 執行），會寫明沒有檢查。Docker 設定 `userland-proxy: false` 時，查不到容器開放的埠。建議改成只開在 127.0.0.1，再透過 SSH 通道連線；內容也會提到 Khoj 2.0.0 以前的 computer 容器（CVE-2026-156964），它開放的 VNC 用的是固定密碼。
+- VNC：VNC 伺服器（Xvnc、Xtigervnc、x11vnc、wayvnc、KasmVNC、krfb、gnome-remote-desktop 的 VNC、加了 `-vnc` 的 QEMU 等），或 Docker 對外開放的容器 VNC 埠（5900 到 5999），在 127.0.0.1 以外的位址接受連線時，現在會回報。開在所有位址（0.0.0.0、::）或公開位址時回報為警告，只在內網位址（10.x、172.16-31.x、192.168.x）或 Tailscale 這類內網的位址（100.64.0.0/10）時列為資訊。不會判斷防火牆有沒有擋住這個埠，所以內容會照實寫明這一點，不會說一定連得到；Docker 的情況還會註明 ufw 的規則擋不到 Docker 開放出去的埠。這些埠上的程式讀不到時（例如不是用 root 執行），會寫明沒有檢查。Docker 設定 `userland-proxy: false` 時，查不到容器開放的埠。建議改成只開在 127.0.0.1，再透過 SSH 通道連線；內容也會提到 Khoj 2.0.0 以前的 computer 容器（CVE-2026-156964），它開放的 VNC 用的是固定密碼。
 - nginx：CVE-2026-137663 和 CVE-2026-141135（都修在 1.31.11 和 1.30.9）現在會看設定判斷。設定裡用到子請求（ssi、add_before_body 或 add_after_body、auth_request、mirror、slice，或 proxy_cache_background_update 這類在快取過期時更新的設定），或在 HTTP/3 上用了 OCSP（listen ... quic 加上 ssl_stapling，或對用戶端憑證用 ssl_ocsp）時回報為警告；其他情況和原本一樣只列為資訊。
 - 現在也會在 Alpine（php83-apache2 的 `/usr/lib/apache2/mod_php83.so`）和 Windows（Apache 的 `LoadModule php_module` 指定的 `php8apache2_4.dll`）上找到 PHP 的 Apache 模組，模組裡的兩個 CVE 在這兩種系統上也會回報。
 - PHP 8.2：php.net 對 8.2 的安全修補到 2026-12-31 為止。從 2027-01-01 起，不是從發行版安裝的 PHP 8.2 會和 8.1 以前的版本一樣，回報為 php.net 已經不再修補的版本。比 8.2.37 舊的仍會有 CVE 警告，建議改成升到仍有修補的版本，不再建議升到 8.2.37。發行版的 8.2 仍以發行版的安全公告為準。
