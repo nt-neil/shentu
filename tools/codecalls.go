@@ -389,24 +389,38 @@ func cleanRoots(roots []string) []string {
 // libraryAbove reports whether a folder above one of roots, up to the top of
 // the file system, holds a composer.json, composer.lock or vendor: the audit
 // then reads part of a project (its app/ or public/), and what libraries the
-// project has is not known. Only their being there is looked at, from where
-// the root's links lead. What cannot be told counts as there.
+// project has is not known. Only their being there is looked at, above the
+// root as written and above where its links lead (/srv/p/app a link to
+// /data/app: the composer.json is in /srv/p). What cannot be told counts as
+// there.
 func libraryAbove(src hostenv.Source, roots []string) bool {
 	hp := hostenv.PathFor(src)
 	for _, root := range roots {
-		dir, err := watchRoot(src, root)
+		if !hp.IsAbs(root) {
+			abs, err := filepath.Abs(root)
+			if err != nil || !onThisMachine(src) {
+				return true
+			}
+			root = abs
+		}
+		real, err := watchRoot(src, root)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // no such root: nothing to audit
 		}
-		if err != nil {
+		if err != nil || libraryOver(src, hp, root) || real != root && libraryOver(src, hp, real) {
 			return true
 		}
-		for up := hp.Dir(dir); up != dir; up = hp.Dir(dir) {
-			dir = up
-			for _, name := range []string{"composer.json", "composer.lock", "vendor"} {
-				if _, err := hostenv.Lstat(src, hp.Join(dir, name)); !errors.Is(err, fs.ErrNotExist) {
-					return true
-				}
+	}
+	return false
+}
+
+// libraryOver is libraryAbove for one path, taken as it is written.
+func libraryOver(src hostenv.Source, hp hostenv.PathOps, dir string) bool {
+	for up := hp.Dir(dir); up != dir; up = hp.Dir(dir) {
+		dir = up
+		for _, name := range []string{"composer.json", "composer.lock", "vendor"} {
+			if _, err := hostenv.Lstat(src, hp.Join(dir, name)); !errors.Is(err, fs.ErrNotExist) {
+				return true
 			}
 		}
 	}

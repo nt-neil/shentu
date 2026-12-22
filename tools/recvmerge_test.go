@@ -125,6 +125,70 @@ func TestAppCodeAuditOwnMethodPartOfProject(t *testing.T) {
 	}
 }
 
+// A folder reached through a link has two folders above it, as written and
+// where the link leads; a library file above either one keeps the finding.
+func TestAppCodeAuditOwnMethodThroughLink(t *testing.T) {
+	if onWindows() {
+		t.Skip("symbolic links there need a privilege")
+	}
+	const comp = `{"require": {"yiisoft/yii2": "~2.0"}}`
+	for _, c := range []struct {
+		name string
+		comp string // where composer.json is; "" nowhere
+		scan string
+		want bool // reported
+	}{
+		{"composer.json beside the link", "srv/p/composer.json", "srv/p/app/src", true},
+		{"composer.json beside the link, folders below it", "srv/p/composer.json", "srv/p/app/src/a/b", true},
+		{"composer.json further up than the link", "srv/composer.json", "srv/p/app/src/a/b", true},
+		{"composer.json where the link leads", "data/composer.json", "srv/p/app/src/a/b", true},
+		{"none on either side", "", "srv/p/app/src", false},
+		{"none on either side, folders below the link", "", "srv/p/app/src/a/b", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			k := newKeptAudit(t, nil)
+			code := "data/app" + strings.TrimPrefix(c.scan, "srv/p/app")
+			files := map[string]string{code + "/a.php": ownWhere["a.php"], code + "/q.php": ownWhere["q.php"], "srv/p/README": ""}
+			if c.comp != "" {
+				files[c.comp] = comp
+			}
+			for n, b := range files {
+				p := filepath.Join(k.dir, n)
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(b), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink(filepath.Join(k.dir, "data", "app"), filepath.Join(k.dir, "srv", "p", "app")); err != nil {
+				t.Fatal(err)
+			}
+			useAboveHost(t, k.dir, nil)
+			res := AppCodeAudit(context.Background(), []string{filepath.Join(k.dir, c.scan)}, nil)
+			got := slices.ContainsFunc(res.Findings, func(f CodeFinding) bool { return f.Rule == ownWhereRule })
+			if res.Files != 2 || got != c.want || (res.InjectionOwnMethod == 0) != c.want {
+				t.Errorf("%d files, reported %v, %d left out; want 2, reported %v", res.Files, got, res.InjectionOwnMethod, c.want)
+			}
+		})
+	}
+}
+
+// A root written relative to the working folder is looked above all the same.
+func TestLibraryAboveRelativeRoot(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "p", "app"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "p", "composer.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(filepath.Join(dir, "p"))
+	if !libraryAbove(&hostenv.Live{}, []string{"app"}) {
+		t.Error("the composer.json above app is not seen")
+	}
+}
+
 // The audit leaves the file's own finding out once the project is indexed,
 // counts it, and does the same from the results it kept (the second audit
 // does not scan a.php on its own again).
