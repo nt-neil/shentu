@@ -3,10 +3,14 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/nt-neil/shentu/hostenv"
 	"github.com/nt-neil/shentu/rules/engine"
 )
 
@@ -20,11 +24,113 @@ var ownWhere = map[string]string{
 	"a.php": "<?php\nrequire 'q.php';\n$q = new Q();\n$q->where(\"id = \" . $_GET['id']);\n",
 }
 
+// aboveHost is this machine with no library file (libraryAbove) outside dir,
+// wherever the tests run, but for those of errs: nil, there; else the error.
+type aboveHost struct {
+	*hostenv.Live
+	dir  string
+	errs map[string]error
+}
+
+func (h aboveHost) Lstat(p string) (hostenv.FileStat, error) {
+	if err, ok := h.errs[p]; ok {
+		return hostenv.FileStat{Mode: 0o644}, err
+	}
+	if n := filepath.Base(p); (n == "composer.json" || n == "composer.lock" || n == "vendor") && !strings.HasPrefix(p, h.dir+string(filepath.Separator)) {
+		return hostenv.FileStat{}, &fs.PathError{Op: "lstat", Path: p, Err: fs.ErrNotExist}
+	}
+	return h.Live.Lstat(p)
+}
+
+func useAboveHost(t *testing.T, dir string, errs map[string]error) {
+	old := hostSource
+	hostSource = func() hostenv.Source { return aboveHost{&hostenv.Live{}, dir, errs} }
+	t.Cleanup(func() { hostSource = old })
+}
+
+// An audit of part of a project does not leave out what the whole project's
+// would report: with a composer.json, composer.lock or vendor/ above the
+// folder audited, or one that cannot be told, the files are not taken to name
+// every library.
+func TestAppCodeAuditOwnMethodPartOfProject(t *testing.T) {
+	const yii, other = `{"require": {"yiisoft/yii2": "~2.0"}}`, `{"require": {"monolog/monolog": "^3"}}`
+	for _, c := range []struct {
+		name  string
+		files map[string]string // besides app/a.php and app/q.php
+		scan  string            // the folder audited
+		link  string            // a link to app/ there, audited instead
+		above string            // errs: this file in the folder above the test's
+		err   error
+		want  bool // reported
+	}{
+		{name: "nothing above", scan: "app"},
+		{name: "the whole project, composer.json names the library", files: map[string]string{"composer.json": yii}, scan: ".", want: true},
+		{name: "the whole project, composer.json names another", files: map[string]string{"composer.json": other}, scan: "."},
+		{name: "composer.json above", files: map[string]string{"composer.json": yii}, scan: "app", want: true},
+		{name: "composer.json above names another library: not read", files: map[string]string{"composer.json": other}, scan: "app", want: true},
+		{name: "composer.lock above", files: map[string]string{"composer.lock": "{}"}, scan: "app", want: true},
+		{name: "vendor/ above", files: map[string]string{"vendor/x/y/z.php": "<?php\n"}, scan: "app", want: true},
+		{name: "composer.json in the folder audited names the library", files: map[string]string{"app/composer.json": yii}, scan: "app", want: true},
+		{name: "composer.json in the folder audited names another", files: map[string]string{"app/composer.json": other}, scan: "app"},
+		{name: "a link to the folder: above is where it leads", files: map[string]string{"composer.json": yii}, link: "www", want: true},
+		{name: "a link to the folder, nothing above", link: "www"},
+		{name: "further up, outside the app paths", scan: "app", above: "composer.json", want: true},
+		{name: "above cannot be read", scan: "app", above: "composer.json", err: fs.ErrPermission, want: true},
+		{name: "vendor above cannot be read", scan: "app", above: "vendor", err: fs.ErrPermission, want: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			k := newKeptAudit(t, nil)
+			files := map[string]string{"proj/app/a.php": ownWhere["a.php"], "proj/app/q.php": ownWhere["q.php"]}
+			for n, b := range c.files {
+				files["proj/"+n] = b
+			}
+			for n, b := range files {
+				p := filepath.Join(k.dir, filepath.FromSlash(n))
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(b), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var errs map[string]error
+			if c.above != "" {
+				errs = map[string]error{filepath.Join(filepath.Dir(k.dir), c.above): c.err}
+			}
+			useAboveHost(t, k.dir, errs)
+			root := filepath.Join(k.dir, "proj", c.scan)
+			if c.link != "" {
+				if onWindows() {
+					t.Skip("a root that is a link is not followed there (watchRoot)")
+				}
+				root = filepath.Join(k.dir, c.link)
+				if err := os.Symlink(filepath.Join(k.dir, "proj", "app"), root); err != nil {
+					t.Fatal(err)
+				}
+				root += string(filepath.Separator) + "." // cleaned by the audit
+			}
+			res := AppCodeAudit(context.Background(), []string{root}, nil)
+			if c.link != "" && res.Files == 0 {
+				// the walk does not follow a root that is a link; what is above it is told all the same
+				if got := libraryAbove(hostSource(), cleanRoots([]string{root})); got != c.want {
+					t.Errorf("libraryAbove = %v, want %v", got, c.want)
+				}
+				return
+			}
+			got := slices.ContainsFunc(res.Findings, func(f CodeFinding) bool { return f.Rule == ownWhereRule })
+			if got != c.want || (res.InjectionOwnMethod == 0) != c.want {
+				t.Errorf("reported %v, %d left out; want reported %v", got, res.InjectionOwnMethod, c.want)
+			}
+		})
+	}
+}
+
 // The audit leaves the file's own finding out once the project is indexed,
 // counts it, and does the same from the results it kept (the second audit
 // does not scan a.php on its own again).
 func TestAppCodeAuditOwnMethod(t *testing.T) {
 	k := newKeptAudit(t, ownWhere)
+	useAboveHost(t, k.dir, nil)
 	for i := range 2 {
 		k.mu.Lock()
 		k.own = nil
@@ -48,6 +154,7 @@ func TestAppCodeAuditOwnMethod(t *testing.T) {
 // finding is left out before the two are merged, not after.
 func TestAppCodeAuditOwnMethodFilterBeforeMerge(t *testing.T) {
 	k := newKeptAudit(t, ownWhere)
+	useAboveHost(t, k.dir, nil)
 	calls := projectScan
 	projectScan = func(pr *engine.Project, p string, b []byte, skip map[string]bool) (engine.CallsPart, error) {
 		res, err := calls(pr, p, b, skip)

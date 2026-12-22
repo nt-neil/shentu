@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/nt-neil/shentu/hostenv"
 	"github.com/nt-neil/shentu/rules/engine"
 )
 
@@ -383,6 +384,33 @@ func cleanRoots(roots []string) []string {
 		out[i] = clean(r)
 	}
 	return out
+}
+
+// libraryAbove reports whether a folder above one of roots, up to the top of
+// the file system, holds a composer.json, composer.lock or vendor: the audit
+// then reads part of a project (its app/ or public/), and what libraries the
+// project has is not known. Only their being there is looked at, from where
+// the root's links lead. What cannot be told counts as there.
+func libraryAbove(src hostenv.Source, roots []string) bool {
+	hp := hostenv.PathFor(src)
+	for _, root := range roots {
+		dir, err := watchRoot(src, root)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // no such root: nothing to audit
+		}
+		if err != nil {
+			return true
+		}
+		for up := hp.Dir(dir); up != dir; up = hp.Dir(dir) {
+			dir = up
+			for _, name := range []string{"composer.json", "composer.lock", "vendor"} {
+				if _, err := hostenv.Lstat(src, hp.Join(dir, name)); !errors.Is(err, fs.ErrNotExist) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // pathCmp orders paths the way filepath.WalkDir visits them: name by name,
