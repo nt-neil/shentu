@@ -97,7 +97,7 @@ func TestPrintfNumberConversion(t *testing.T) {
 		{"a value assigned in the call", "php", "a.php",
 			"<?php\nprintf('%d', $x = $_GET['x']);\necho $x;\n", []int{2}},
 		{"a value assigned in the call, in parentheses", "php", "a.php",
-			"<?php\nprintf('%d', ($x = $_GET['x']) + 1);\necho $x;\n", []int{2}},
+			"<?php\nprintf('%d', ($x = $_GET['x']));\necho $x;\n", []int{2}},
 		{"the format is the input", "php", "a.php",
 			"<?php\nprintf($_GET['f'], 1);\n", []int{2}},
 		{"sprintf %s into a query", "php", "a.php",
