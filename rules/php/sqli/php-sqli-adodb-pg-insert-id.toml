@@ -1,0 +1,37 @@
+id = "php-sqli-adodb-pg-insert-id"
+lang = "php"
+class = "sqli"
+cwe = "CWE-89"
+severity = "high"
+title = "Request input passed to ADOdb's pg_insert_id() as a table or column name (ADOdb before 5.22.9)"
+sources = ["$_GET", "$_POST", "$_REQUEST", "$_COOKIE", "filter_input(", "->filterInput(", "->filter_input(", "->get_param(", "request("]
+# ADOdb's PostgreSQL drivers (postgres64, 7, 8, 9) built 'SELECT last_value FROM <table>_<column>_seq'
+# from both arguments unescaped before 5.22.9, which escapes the sequence name.
+sinks = ["->pg_insert_id("]
+# a method sink of a project that never names the library and declares a method of that name is its own (Project.ownMethodOnly)
+receivers = ["ADOdb", "ADOConnection", "ADONewConnection", "NewADOConnection", "adodb/adodb-php"]
+sanitizers = ["pg_escape_identifier", "intval", "(int)"]
+fix = "Upgrade ADOdb to 5.22.9 or later, which escapes the sequence name; until then, escape each name with pg_escape_identifier() before passing it to pg_insert_id()."
+refs = ["CVE-2025-46337"]
+
+[[samples]]
+kind = "vulnerable"
+note = "the column name comes from the request; before 5.22.9 it went into the SQL as is"
+code = '''
+<?php
+$db = ADONewConnection('postgres9');
+$db->Connect($host, $user, $password, 'shop');
+$db->Execute('INSERT INTO orders (note) VALUES (?)', array($_POST['note']));
+$id = $db->pg_insert_id('orders', $_GET['key']);
+'''
+
+[[samples]]
+kind = "safe"
+note = "table and column names written in the code"
+code = '''
+<?php
+$db = ADONewConnection('postgres9');
+$db->Connect($host, $user, $password, 'shop');
+$db->Execute('INSERT INTO orders (note) VALUES (?)', array($_POST['note']));
+$id = $db->pg_insert_id('orders', 'id');
+'''
