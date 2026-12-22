@@ -127,7 +127,8 @@ func fmtNum(f string, nargs int) []bool {
 
 // textArgs leaves out of a PHP sprintf or printf call's arguments the values
 // its format writes only as numbers (numArgs); other calls' are returned as
-// they are.
+// they are. A value also assigned there (printf('%d', $x = $_GET['x'])) stays:
+// $x holds the input as it was sent.
 func (a *analysis) textArgs(st state, name string, args [][]Token) [][]Token {
 	if name != "sprintf" && name != "printf" {
 		return args
@@ -138,7 +139,7 @@ func (a *analysis) textArgs(st state, name string, args [][]Token) [][]Token {
 	}
 	var out [][]Token
 	for k, arg := range args {
-		if !num[k] {
+		if !num[k] || slices.ContainsFunc(arg, isAssignOp) {
 			out = append(out, arg)
 		}
 	}
