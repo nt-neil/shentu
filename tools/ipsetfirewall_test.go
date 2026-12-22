@@ -530,11 +530,56 @@ func TestIPSetJumpFirst(t *testing.T) {
 	k := withFakeFw(t)
 	os.WriteFile(iptablesPaths[0]+"-restore", nil, 0o755)
 	k.chains["iptables:INPUT"] = []string{"-j SHENTU", "-p tcp --dport 22 -j ACCEPT", "-j SHENTU"}
-	if _, err := ipsetBlock(context.Background(), ip, time.Hour); err != nil {
+	r, err = ipsetBlock(context.Background(), ip, time.Hour)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(k.chains["iptables:INPUT"], ","); got != "-j SHENTU,-p tcp --dport 22 -j ACCEPT" {
 		t.Errorf("two, first ours: INPUT is %s", got)
+	}
+	if r["jump"] != "iptables: the extra jumps to SHENTU below the first taken out in one iptables-restore transaction" {
+		t.Errorf("two, first ours: jump: %v", r["jump"])
+	}
+
+	// The other cannot be taken out: the block works without that, so it
+	// is made, and the result says so; no jump is added each time
+	// (S-525r2-1).
+	two := []string{"-j SHENTU", "-p tcp --dport 22 -j ACCEPT", "-j SHENTU"}
+	l := withFakeFw(t)
+	l.fail = "iptables -w -D INPUT"
+	l.chains["iptables:INPUT"] = append([]string{}, two...)
+	for range 2 {
+		r, err = ipsetBlock(context.Background(), ip, time.Hour)
+		if err != nil || l.sets[ipset4]["203.0.113.9"] != 3600 {
+			t.Fatalf("clean-up failed: %v %v", err, l.sets)
+		}
+		if j, _ := r["jump"].(string); !strings.HasPrefix(j, "iptables: the extra jumps to SHENTU below the first were not all taken out (1 left; ") || !strings.Contains(j, "iptables -w -D INPUT 3") || !strings.Contains(j, "iptables-restore is not installed") {
+			t.Errorf("clean-up failed: jump: %v", r["jump"])
+		}
+		if got := strings.Join(l.chains["iptables:INPUT"], ","); got != strings.Join(two, ",") {
+			t.Errorf("clean-up failed: INPUT is %s", got)
+		}
+	}
+
+	// A rule put above the first meanwhile: the jump is not first any
+	// more, so the block is refused, and the jump stays.
+	m := withFakeFw(t)
+	m.chains["iptables:INPUT"] = append([]string{}, two...)
+	m.onRead = func(int) {
+		m.onRead = nil
+		m.chains["iptables:INPUT"] = append([]string{"-j ACCEPT"}, m.chains["iptables:INPUT"]...)
+	}
+	if _, err := ipsetBlock(context.Background(), ip, time.Hour); err == nil || !strings.Contains(err.Error(), "no longer INPUT's first rule") || len(m.sets[ipset4]) != 0 {
+		t.Errorf("one above meanwhile: %v %v", err, m.sets)
+	}
+	if got := strings.Join(m.chains["iptables:INPUT"], ","); got != "-j ACCEPT,"+strings.Join(two, ",") {
+		t.Errorf("one above meanwhile: INPUT is %s", got)
+	}
+
+	// No jump yet: one is added, not moved (S-525r2-2).
+	o := withFakeFw(t)
+	if r, err = ipsetBlock(context.Background(), ip, time.Hour); err != nil || r["jump"] != "iptables: the jump to SHENTU added as INPUT's first rule by rule number, since "+iptablesPaths[0]+"-restore is not installed" {
+		t.Errorf("first block: jump: %v %v (INPUT %v)", r["jump"], err, o.chains["iptables:INPUT"])
 	}
 
 	// By number, a rule put in above while it is being moved: the rule now
