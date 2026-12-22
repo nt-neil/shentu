@@ -487,11 +487,15 @@ func TestIPSetJumpFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.chains["iptables:INPUT"] = append([]string{}, input...)
-	if _, err := ipsetBlock(context.Background(), ip, time.Hour); err != nil {
+	r, err := ipsetBlock(context.Background(), ip, time.Hour)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(f.chains["iptables:INPUT"], ","); got != "-j SHENTU,-p tcp --dport 22 -j ACCEPT,-j ACCEPT" {
 		t.Errorf("INPUT is %s", got)
+	}
+	if r["jump"] != "iptables: the jump to SHENTU moved first in one iptables-restore transaction" {
+		t.Errorf("jump: %v", r["jump"])
 	}
 	calls := strings.Join(f.calls, "\n")
 	if !strings.Contains(calls, "iptables-restore -w --noflush <<*filter;-D INPUT -j SHENTU;-D INPUT -j SHENTU;-I INPUT 1 -j SHENTU;COMMIT;") {
@@ -508,11 +512,29 @@ func TestIPSetJumpFirst(t *testing.T) {
 	os.WriteFile(iptablesPaths[0]+"-restore", nil, 0o755)
 	g.fail = "iptables-restore"
 	g.chains["iptables:INPUT"] = append([]string{}, input...)
-	if _, err := ipsetBlock(context.Background(), ip, time.Hour); err != nil {
+	r, err = ipsetBlock(context.Background(), ip, time.Hour)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(g.chains["iptables:INPUT"], ","); got != "-j SHENTU,-p tcp --dport 22 -j ACCEPT,-j ACCEPT" {
 		t.Errorf("by number: INPUT is %s", got)
+	}
+	// Said, with why (S-525-1).
+	if j, _ := r["jump"].(string); !strings.HasPrefix(j, "iptables: the jump to SHENTU moved first by rule number, since ") || !strings.Contains(j, "iptables-restore -w --noflush") {
+		t.Errorf("by number: jump: %v", r["jump"])
+	}
+
+	// The first rule is Shentu's jump, and another is below (a move by
+	// number cut short, S-525-2): the other is taken out; INPUT's other
+	// rules stay.
+	k := withFakeFw(t)
+	os.WriteFile(iptablesPaths[0]+"-restore", nil, 0o755)
+	k.chains["iptables:INPUT"] = []string{"-j SHENTU", "-p tcp --dport 22 -j ACCEPT", "-j SHENTU"}
+	if _, err := ipsetBlock(context.Background(), ip, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(k.chains["iptables:INPUT"], ","); got != "-j SHENTU,-p tcp --dport 22 -j ACCEPT" {
+		t.Errorf("two, first ours: INPUT is %s", got)
 	}
 
 	// By number, a rule put in above while it is being moved: the rule now
@@ -526,8 +548,8 @@ func TestIPSetJumpFirst(t *testing.T) {
 			h.chains["iptables:INPUT"] = append([]string{"-s 198.51.100.7 -j ACCEPT"}, h.chains["iptables:INPUT"]...)
 		}
 	}
-	_, err := ipsetBlock(context.Background(), ip, time.Hour)
-	if err == nil || !strings.Contains(err.Error(), "changed while shentu moved its jump") || len(h.sets[ipset4]) != 0 {
+	_, err = ipsetBlock(context.Background(), ip, time.Hour)
+	if err == nil || !strings.Contains(err.Error(), "changed while shentu moved its jump") || !strings.Contains(err.Error(), "iptables-restore is not installed") || len(h.sets[ipset4]) != 0 {
 		t.Errorf("changed: %v %v", err, h.sets)
 	}
 	got := strings.Join(h.chains["iptables:INPUT"], ",")

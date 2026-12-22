@@ -143,8 +143,9 @@ func fwErr(bin string, args []string, out []byte, err error) error {
 
 // ipsetEnsure makes the set for this family, the chain, its rule and the
 // jump to it, each only when it is not there. If one step fails, what this
-// call made is taken away again: nothing is left half made.
-func ipsetEnsure(ctx context.Context, v6 bool) error {
+// call made is taken away again: nothing is left half made. moved is set
+// to how the jump was put first, when it was not.
+func ipsetEnsure(ctx context.Context, v6 bool, moved *string) error {
 	set, family, paths, name := ipset4, "inet", iptablesPaths, "iptables"
 	if v6 {
 		set, family, paths, name = ipset6, "inet6", ip6tablesPaths, "ip6tables"
@@ -227,8 +228,11 @@ func ipsetEnsure(ctx context.Context, v6 bool) error {
 	if err != nil {
 		return fail(err)
 	}
-	if !first {
-		inserted, err := jumpFirst(ctx, ipt, n)
+	// Two or more jumps with the first Shentu's (a move by number cut
+	// short, S-525-2): the others are taken out the same way.
+	if !first || n > 1 {
+		inserted, how, err := jumpFirst(ctx, ipt, n)
+		*moved = name + ": " + how
 		if inserted && n == 0 {
 			undo = append(undo, []string{ipt, "-w", "-D", "INPUT", "-j", iptChain})
 		}
@@ -261,20 +265,28 @@ func ipsetEnsure(ctx context.Context, v6 bool) error {
 // above it: iptables has no delete-if-unchanged, so the rule deleted
 // would then be the one moved down into that number. inserted: a jump
 // was put in.
-func jumpFirst(ctx context.Context, ipt string, n int) (inserted bool, err error) {
+func jumpFirst(ctx context.Context, ipt string, n int) (inserted bool, how string, err error) {
+	why := ipt + "-restore is not installed"
 	if rs := firstFile([]string{ipt + "-restore"}); rs != "" {
 		in := "*filter\n" + strings.Repeat("-D INPUT -j "+iptChain+"\n", n) + "-I INPUT 1 -j " + iptChain + "\nCOMMIT\n"
-		if _, err := fwRestore(ctx, rs, in, "-w", "--noflush"); err == nil {
-			return true, nil
+		out, err := fwRestore(ctx, rs, in, "-w", "--noflush")
+		if err == nil {
+			return true, "the jump to " + iptChain + " moved first in one iptables-restore transaction", nil
 		}
+		why = fwErr(rs, []string{"-w", "--noflush"}, out, err).Error()
+	}
+	// Said, not kept quiet: why the move went by number (S-525-1).
+	how = "the jump to " + iptChain + " moved first by rule number, since " + why
+	fail := func(inserted bool, err error) (bool, string, error) {
+		return inserted, how, fmt.Errorf("%w (moving it by number, since %s)", err, why)
 	}
 	ins := []string{"-w", "-I", "INPUT", "1", "-j", iptChain}
 	if out, err := fwRun(ctx, ipt, ins...); err != nil {
-		return false, fwErr(ipt, ins, out, err)
+		return fail(false, fwErr(ipt, ins, out, err))
 	}
 	_, _, at, err := inputJumpsAt(ctx, ipt)
 	if err != nil {
-		return true, err
+		return fail(true, err)
 	}
 	for i := len(at) - 1; i >= 0; i-- {
 		if at[i] == 1 {
@@ -284,17 +296,17 @@ func jumpFirst(ctx context.Context, ipt string, n int) (inserted bool, err error
 		read := []string{"-w", "-S", "INPUT", k}
 		out, err := fwRun(ctx, ipt, read...)
 		if err != nil {
-			return true, fwErr(ipt, read, out, err)
+			return fail(true, fwErr(ipt, read, out, err))
 		}
 		if l := strings.TrimSpace(string(out)); l != "-A INPUT -j "+iptChain {
-			return true, fmt.Errorf("INPUT's rule %s changed while shentu moved its jump (it is now %s): nothing more was deleted", k, firstLine(l, 200))
+			return fail(true, fmt.Errorf("INPUT's rule %s changed while shentu moved its jump (it is now %s): nothing more was deleted", k, firstLine(l, 200)))
 		}
 		del := []string{"-w", "-D", "INPUT", k}
 		if out, err := fwRun(ctx, ipt, del...); err != nil {
-			return true, fwErr(ipt, del, out, err)
+			return fail(true, fwErr(ipt, del, out, err))
 		}
 	}
-	return true, nil
+	return true, how, nil
 }
 
 // ipsetMissing: ipset's answer says the set does not exist (any other
@@ -400,7 +412,8 @@ func ipsetBlock(ctx context.Context, ip net.IP, ttl time.Duration) (map[string]a
 	if err := ipsetTTL(ttl); err != nil {
 		return nil, err
 	}
-	if err := ipsetEnsure(ctx, ip.To4() == nil); err != nil {
+	var moved string // how the jump was put first, when it was not
+	if err := ipsetEnsure(ctx, ip.To4() == nil, &moved); err != nil {
 		var ce *codedError
 		if !errors.As(err, &ce) {
 			err = coded(BlockStateError, err)
@@ -437,6 +450,9 @@ func ipsetBlock(ctx context.Context, ip net.IP, ttl time.Duration) (map[string]a
 	}
 	r := map[string]any{"blocked": ip.String(), "until": time.Now().Add(time.Duration(secs) * time.Second), "backend": "ipset", "ends": ipsetEnds,
 		"set": set, "chain": iptChain, "undo": "unblock_ip " + ip.String(), "connections_cut": true}
+	if moved != "" {
+		r["jump"] = moved
+	}
 	if why, err := ssKill(ctx, ip); err != nil {
 		r["connections_cut"] = false
 		r["connections_why"] = why
