@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -145,6 +146,45 @@ func TestAppVulnsNpmGlobal(t *testing.T) {
 	}
 	if !strings.Contains(partial, nm+" 有 1 個套件是 symlink") || !strings.Contains(partial, nm+" 有 1 個套件的 package.json 讀不到") {
 		t.Errorf("partial: %q", partial)
+	}
+}
+
+// Packages with names or versions that are not asked about do not move the
+// advisories to a neighbour: each is said of its own package, with the global
+// package that brings it, in a lock file and in a global folder.
+func TestAppVulnsOddNpmNames(t *testing.T) {
+	npmFolders(t)
+	noSystemSitePackages(t)
+	root := t.TempDir()
+	os.WriteFile(filepath.Join(root, "package-lock.json"), []byte(`{"lockfileVersion":3,"packages":{"":{"name":"app"},
+		"node_modules/_a":{"version":"0.0.1"},"node_modules/ansi":{"version":"git+ssh://git@example.com/a.git#abc"},
+		"node_modules/minimist":{"version":"1.2.5"},"node_modules/ms":{"version":"2.1.3"}}}`), 0o644)
+	nm := filepath.Join(root, ".npm-global", "lib", "node_modules")
+	npmPkg(t, nm, "_x", "0.0.1")
+	npmPkg(t, nm, "a b", "1.0.0")
+	npmPkg(t, filepath.Join(npmPkg(t, nm, "mkdirp", "0.5.1"), "node_modules"), "minimist", "1.2.5")
+	npmPkg(t, nm, "ms", "2.1.3")
+	f := &npmFeeds{vulns: map[string][]string{"minimist@1.2.5": {"GHSA-xvch-5gv4-984h"}}}
+	out, err := appVulnsIn(context.Background(), &http.Client{Transport: f}, []string{root}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]AppHit{}
+	for _, r := range out["files"].([]AppResult) {
+		got[r.Path] = r.Affected
+	}
+	want := AppHit{Package: "minimist", Version: "1.2.5", IDs: []string{"GHSA-xvch-5gv4-984h"}}
+	inGlobal := want
+	inGlobal.Via = "mkdirp"
+	for path, w := range map[string]AppHit{filepath.Join(root, "package-lock.json"): want, nm: inGlobal} {
+		if g := got[path]; len(g) != 1 || fmt.Sprint(g[0]) != fmt.Sprint(w) {
+			t.Errorf("%s: %+v, want %+v", path, g, w)
+		}
+	}
+	for _, q := range f.queries {
+		if strings.HasPrefix(q, "_") || strings.HasPrefix(q, "a") {
+			t.Errorf("asked about %s", q)
+		}
 	}
 }
 
