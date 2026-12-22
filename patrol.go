@@ -414,7 +414,7 @@ func uncheckedVulns(what string, r map[string]any, err error, zh bool) string {
 			for n := min(len(paths), max(uncheckedFiles-listed, 0)); ; n-- {
 				names := make([]string, n)
 				for i, p := range paths[:n] {
-					names[i] = mask(p)
+					names[i] = onePath(mask(p))
 				}
 				line, more := fmt.Sprintf(dt(zh, "vuln_file"), e, strings.Join(names, ", ")), ""
 				if n < len(paths) {
@@ -450,6 +450,16 @@ const (
 	uncheckedErrors  = 10 // distinct error lines
 	maxUncheckedLine = 200
 )
+
+// onePath is a path as a report line shows it: quoted when a name in it holds
+// a line break or another character that would not show as itself, so that a
+// folder's name cannot add a line of its own.
+func onePath(p string) string {
+	if q := fmt.Sprintf("%q", p); q != `"`+p+`"` {
+		return q
+	}
+	return p
+}
 
 // cutLine keeps a report line to maxUncheckedLine bytes.
 func cutLine(s string) string { return hostenv.CutString(s, maxUncheckedLine) }
