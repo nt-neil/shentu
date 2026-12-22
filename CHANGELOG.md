@@ -20,11 +20,11 @@ Chinese for the zh-TW pages; keep the two in step.
   group; lxd-user gives them a confined project, while the main socket's group has full access
   anyway). Otherwise it is an info line. The advice names the fixed version and says to run snap
   refresh lxd and, if the version stays below it, to wait for the channel to receive it.
-  CVE-2026-140085 (6.10 before 6.10.2) needs only a local account on Ubuntu, and the line says so. A
-  proxy device's port, DNS (53) and BGP (179) are not taken for LXD's API; another port of LXD's may
-  be its API, metrics or storage buckets, which is said to be unknown. When the listeners' programs
-  (without root), the sockets or the account files cannot be read, it is said to be unknown. The deb
-  package (Ubuntu 18.04's 3.0) is not checked here.
+  CVE-2026-140085 (6.10 before 6.10.2) needs only a local account on Ubuntu, so there it is a
+  warning by itself. A proxy device's port, DNS (53) and BGP (179) are not taken for LXD's API;
+  another port of LXD's may be its API, metrics or storage buckets, which is said to be unknown.
+  When the listeners' programs (without root), the sockets or the account files cannot be read, it
+  is said to be unknown. The deb package (Ubuntu 18.04's 3.0) is not checked here.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)

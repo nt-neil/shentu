@@ -378,10 +378,13 @@ func lxdRisk(apiPorts func() (api []string, unknown string)) []Risk {
 	}
 	cves := strings.Join(parts, "; ")
 	in := "LXD " + raw + " (snap) is in the range of " + cves
+	// A restricted user makes it a warning; what any local account can use
+	// asks for less, so it is one by itself.
+	local := false
 	if strings.Contains(cves, lxdLocalCVE) {
-		advice = lxdLocalCVE + " needs no such user: on Ubuntu, any local account may become root when LXD next starts. " + strings.ToUpper(advice[:1]) + advice[1:]
-	} else {
-		advice = "To fix, " + advice
+		in += ", and " + lxdLocalCVE + " needs only a local account (on Ubuntu, any local user may become root when LXD next starts)"
+		_, osr := hostPlatform()
+		local = osr["NAME"] == "" || osr["NAME"] == "Ubuntu" // LXD runs pro there only; unread is not "elsewhere"
 	}
 	api, apiUnknown := apiPorts()
 	who, unknown, full := lxdRestricted(src, api)
@@ -390,10 +393,18 @@ func lxdRisk(apiPorts func() (api []string, unknown string)) []Risk {
 	}
 	switch {
 	case len(who) > 0:
-		return []Risk{{key, "warning", in + ". Most of them let a user LXD restricts take over the host or other projects, and here " + strings.Join(who, "; ") + ". " + advice}}
+		return []Risk{{key, "warning", in + ". Most of them let a user LXD restricts take over the host or other projects, and here " + strings.Join(who, "; ") + ". To fix, " + advice}}
 	case unknown != "":
-		return []Risk{{uncheckedPrefix + key, "info", in + ", but whether LXD has users it restricts here, which most of them need, is unknown: " + unknown + ". " + advice}}
+		k, sev := uncheckedPrefix+key, "info"
+		if local {
+			k, sev = key, "warning"
+		}
+		return []Risk{{k, sev, in + ", but whether LXD has users it restricts here, which most of them need, is unknown: " + unknown + ". To fix, " + advice}}
 	}
-	return []Risk{{key, "info", in + ", but most of them need a user LXD restricts (a confined project, a restricted remote client), and none shows here: " +
-		"LXD's API does not listen beyond 127.0.0.1, and " + full + ". " + advice}}
+	sev := "info"
+	if local {
+		sev = "warning"
+	}
+	return []Risk{{key, sev, in + ", but most of them need a user LXD restricts (a confined project, a restricted remote client), and none shows here: " +
+		"LXD's API does not listen beyond 127.0.0.1, and " + full + ". To fix, " + advice}}
 }

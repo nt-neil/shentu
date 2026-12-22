@@ -146,10 +146,31 @@ func TestLXDRisk(t *testing.T) {
 		!strings.Contains(r[0].Summary, "CVE-2026-153031") {
 		t.Errorf("6.10.3, API on the network: %+v", r)
 	}
-	// The one that needs only a local account is said so where it applies.
-	if r := run("6.10.1", nil, nil); len(r) != 1 || r[0].Severity != "info" || !strings.Contains(r[0].Summary, "most of them need a user LXD restricts") ||
-		!strings.Contains(r[0].Summary, "CVE-2026-140085 needs no such user: on Ubuntu, any local account may become root when LXD next starts. Run snap refresh lxd") {
-		t.Errorf("6.10.1: %+v", r)
+	// The one that needs only a local account is a warning by itself, but
+	// not where it is known not to apply.
+	onOS := func(version, osr string, api []string, unknown string) []Risk {
+		f := files(version)
+		if osr != "" {
+			f["/etc/os-release"] = osr
+		}
+		withHost(t, lxdHost{f, nil})
+		return lxdRisk(func() ([]string, string) { return api, unknown })
+	}
+	const ubuntu, debian = "NAME=\"Ubuntu\"\nID=ubuntu\n", "NAME=\"Debian GNU/Linux\"\nID=debian\n"
+	for _, c := range []struct{ osr, unknown, key, sev string }{
+		{ubuntu, "", "lxd:snap", "warning"},
+		{ubuntu, "some ports", "lxd:snap", "warning"},
+		{"", "", "lxd:snap", "warning"}, // which system it is could not be read
+		{debian, "", "lxd:snap", "info"},
+		{debian, "some ports", uncheckedPrefix + "lxd:snap", "info"},
+	} {
+		if r := onOS("6.10.1", c.osr, nil, c.unknown); len(r) != 1 || r[0].Key != c.key || r[0].Severity != c.sev ||
+			!strings.Contains(r[0].Summary, "CVE-2026-140085 needs only a local account (on Ubuntu, any local user may become root when LXD next starts)") {
+			t.Errorf("6.10.1 on %q, unknown %q: %+v", c.osr, c.unknown, r)
+		}
+	}
+	if r := onOS("6.10.2", ubuntu, nil, ""); len(r) != 1 || r[0].Severity != "info" {
+		t.Errorf("6.10.2, 140085 fixed: %+v", r)
 	}
 	if r := run("6.10.3", nil, nil); len(r) != 1 || strings.Contains(r[0].Summary, "140085") || !strings.Contains(r[0].Summary, "To fix, run snap refresh lxd") {
 		t.Errorf("6.10.3: %+v", r)
