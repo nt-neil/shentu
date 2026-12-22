@@ -113,6 +113,10 @@ func attackGate(ip net.IP, override bool) (gateVerdict, error) {
 	return gateRefuse, coded(BlockWeak, fmt.Errorf("refusing to block %s: its attempts only reached a route or could not be judged (%s): not enough to block", ip, detect.Printable(strings.Join(weak, ", "))))
 }
 
+// cgnat is the shared address space of RFC 6598: carriers' networks, and
+// networks such as Tailscale's.
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
 // internalAddr says why ip is an internal address (private, CGNAT,
 // unique local, site-local, link-local, loopback, reserved or broadcast,
 // an IPv4 one embedded in an IPv6 form included), "" when it is not.
@@ -148,7 +152,7 @@ func internalAddr(ip net.IP) string {
 		return "a link-local address"
 	case a.IsPrivate():
 		return "a private address (RFC 1918 or unique local)"
-	case netip.MustParsePrefix("100.64.0.0/10").Contains(a):
+	case cgnat.Contains(a):
 		return "a carrier-grade NAT address (100.64.0.0/10)"
 	case a.Is4() && (a == netip.MustParseAddr("255.255.255.255") || netip.MustParsePrefix("240.0.0.0/4").Contains(a) ||
 		netip.MustParsePrefix("198.18.0.0/15").Contains(a) || netip.MustParsePrefix("192.0.0.0/24").Contains(a) ||
