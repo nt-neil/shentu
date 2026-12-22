@@ -5,6 +5,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
+- Webmin：現在會檢查 CVE-2026-156569（2.680 以前都受影響，目前還沒有修補版），讀的是 Webmin 自己在 `/etc/webmin` 的檔案。版本在範圍內、開了 PAM 對話式登入（`pam_conv`），而且有使用者用 PAM 登入（套件安裝的 root 就是）時回報為警告，因為這時任何連得到它的人都能不用密碼登入。建議是關掉 `pam_conv`，或只讓信任的位址連到 Webmin，不是升級。其他情況列為資訊，寫明設定缺了什麼。`miniserv.users` 只看密碼欄是不是「x」，不會讀出密碼欄的內容。
 - nginx：CVE-2026-137663 和 CVE-2026-141135（都修在 1.31.11 和 1.30.9）現在會看設定判斷。設定裡用到子請求（ssi、add_before_body 或 add_after_body、auth_request、mirror、slice，或 proxy_cache_background_update 這類在快取過期時更新的設定），或在 HTTP/3 上用了 OCSP（listen ... quic 加上 ssl_stapling，或對用戶端憑證用 ssl_ocsp）時回報為警告；其他情況和原本一樣只列為資訊。
 - 現在也會在 Alpine（php83-apache2 的 `/usr/lib/apache2/mod_php83.so`）和 Windows（Apache 的 `LoadModule php_module` 指定的 `php8apache2_4.dll`）上找到 PHP 的 Apache 模組，模組裡的兩個 CVE 在這兩種系統上也會回報。
 - PHP 8.2：php.net 對 8.2 的安全修補到 2026-12-31 為止。從 2027-01-01 起，不是從發行版安裝的 PHP 8.2 會和 8.1 以前的版本一樣，回報為 php.net 已經不再修補的版本。比 8.2.37 舊的仍會有 CVE 警告，建議改成升到仍有修補的版本，不再建議升到 8.2.37。發行版的 8.2 仍以發行版的安全公告為準。
