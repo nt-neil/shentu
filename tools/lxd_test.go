@@ -211,3 +211,56 @@ func TestLXDAPI(t *testing.T) {
 		t.Error("lxd's command line unread: nothing said")
 	}
 }
+
+// lxdProcs is a Linux host with one listener, on 8443, whose process is not
+// seen; root says whether this runs as root, exe is what reading the one
+// process's executable gives.
+type lxdProcs struct {
+	memHost
+	root bool
+	exe  error
+}
+
+func (h lxdProcs) Info() hostenv.SourceInfo {
+	return hostenv.SourceInfo{GOOS: "linux", Elevated: h.root}
+}
+func (h lxdProcs) ReadDir(p string) ([]string, error) {
+	if p == "/proc" {
+		return []string{"42"}, nil
+	}
+	return nil, os.ErrNotExist
+}
+func (h lxdProcs) Readlink(p string) (string, error) {
+	if p == "/proc/42/exe" && h.exe == nil {
+		return "/usr/sbin/sshd", nil
+	}
+	return "", h.exe
+}
+
+// A listener without a process is the kernel's only when this runs as root
+// and read every process: else LXD's API may be behind it, which is said.
+func TestLXDAPIPortsUnseen(t *testing.T) {
+	const hdr = "  sl  local_address rem_address   st\n"
+	files := memHost{
+		"/proc/net/tcp":   hdr + "   0: 00000000:20FB 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 7 1\n",
+		"/proc/42/status": "Name:\tsshd\nPPid:\t1\nUid:\t0\t0\t0\t0\n", "/proc/42/cmdline": "/usr/sbin/sshd\x00-D\x00",
+	}
+	for _, c := range []struct {
+		name string
+		root bool
+		exe  error
+		said bool
+	}{
+		{"root, every process read", true, nil, false},
+		{"root, a process not read", true, fs.ErrPermission, true},
+		{"not root", false, nil, true},
+	} {
+		withHost(t, lxdProcs{files, c.root, c.exe})
+		if ports, err := ListeningPorts(); err != nil || len(ports) != 1 || ports[0].Port != 8443 || ports[0].PID != 0 {
+			t.Fatalf("%s: ports %+v, %v", c.name, ports, err)
+		}
+		if api, unknown := lxdAPIPorts(); len(api) != 0 || (unknown != "") != c.said {
+			t.Errorf("%s: %v %q", c.name, api, unknown)
+		}
+	}
+}
