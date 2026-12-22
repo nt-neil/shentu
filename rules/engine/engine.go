@@ -164,6 +164,7 @@ type argCond struct {
 	notLiteral     bool   // the argument must not be what literal accepts
 	fixedExt       bool   // the argument does not count when it ends with a fixed extension (fixedExtEnd)
 	notArray       bool   // the argument does not count when it is an array on every path (val.arr)
+	boundKeys      bool   // an array whose every value sits under a string literal key (boundkeys.go)
 	key            string // the value under this key of an object argument (keyValue)
 	keys           bool   // an array, object or dict literal argument counts by its keys (keysVal)
 	minLen         int    // literal: the shortest string that counts
@@ -347,7 +348,7 @@ func compileRule(r rules.Rule) (*crule, error) {
 		}
 	}
 	for _, a := range r.Args {
-		ac := &argCond{arg: a.Arg, name: a.Name, whole: a.Whole, leading: a.Leading, literal: a.Literal, notLiteral: a.NotLiteral, fixedExt: a.FixedExt, notArray: a.NotArray, namedAll: a.NamedAll, hostKeys: a.HostKeys, recvNames: a.ReceiverNames, identPh: a.IdentPlaceholder, key: a.Key, keys: a.Keys, minLen: a.MinLen, unlessAt: a.UnlessAt, whenAt: a.WhenAt,
+		ac := &argCond{arg: a.Arg, name: a.Name, whole: a.Whole, leading: a.Leading, literal: a.Literal, notLiteral: a.NotLiteral, fixedExt: a.FixedExt, notArray: a.NotArray, boundKeys: a.BoundKeys, namedAll: a.NamedAll, hostKeys: a.HostKeys, recvNames: a.ReceiverNames, identPh: a.IdentPlaceholder, key: a.Key, keys: a.Keys, minLen: a.MinLen, unlessAt: a.UnlessAt, whenAt: a.WhenAt,
 			unlessImports: a.UnlessImports, importsNot: a.UnlessImportsNot, markup: a.Markup, handle: a.Handle}
 		if a.Handle > 0 {
 			ac.handleRecv = a.Receiver

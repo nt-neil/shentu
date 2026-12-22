@@ -8,6 +8,12 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- `php-sqli-yii-query`: a condition array built in the function only under string keys written in
+  the code (`$c = ['post.status' => 1]; $c['post.author_id'] = $q; ->where($c)`) is no longer
+  reported: the query builder binds its values. An element without a key (SQL text, or the operator
+  format `['like', 'name', $q]`), a key that is not written in the code, `$c[] =`, a nested group
+  (`'OR' => [...]`), an expression object, `array_merge(...)` and an array passed in from another
+  function are still reported.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)

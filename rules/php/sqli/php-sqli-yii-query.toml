@@ -22,6 +22,7 @@ arg = 1
 sinks = ["->where(", "->andWhere(", "->orWhere(", "->having(", "->addCondition("]
 arg = 1
 whole = true
+bound_keys = true   # where($c) where every value of $c sits under a string literal key: bound parameters (Yii hash format, CakePHP conditions)
 
 [[args]]
 sinks = ["->addOrderBy(", "->groupBy("]
@@ -76,6 +77,40 @@ class SearchController extends Controller
     {
         $rows = Post::find()->where(['status' => Yii::$app->request->get('status')])->andWhere(['like', 'title', Yii::$app->request->get('q')])->all();
         return $this->render('index', ['rows' => $rows]);
+    }
+}
+'''
+
+[[samples]]
+kind = "safe"
+note = "a condition array built only under literal keys binds its values (bound_keys)"
+code = '''
+<?php
+class PostController extends Controller
+{
+    public function actionList()
+    {
+        $cond = ['post.status' => 1];
+        $cond['post.author_id'] = Yii::$app->request->get('author');
+        $rows = Post::find()->andWhere($cond)->all();
+        return $this->render('list', ['rows' => $rows]);
+    }
+}
+'''
+
+[[samples]]
+kind = "vulnerable"
+note = "an element without a key is SQL text: the array no longer binds every value"
+code = '''
+<?php
+class PostController extends Controller
+{
+    public function actionList()
+    {
+        $cond = ['post.status' => 1];
+        $cond[] = "post.title LIKE '%" . Yii::$app->request->get('q') . "%'";
+        $rows = Post::find()->where($cond)->all();
+        return $this->render('list', ['rows' => $rows]);
     }
 }
 '''

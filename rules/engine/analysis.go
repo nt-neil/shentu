@@ -3090,6 +3090,9 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 		if cond != nil && len(cond.context) > 0 {
 			return a.contextTaint(st, t[i], arg, cond.context, cond.markup)
 		}
+		if cond != nil && cond.boundKeys && a.php && a.boundKeysArg(arg) {
+			return false // ->where(['status' => $in]): the values go in as bound parameters
+		}
 		v := a.argVal(st, arg, whole)
 		value := arg
 		if _, ok := a.argName(arg); ok {
