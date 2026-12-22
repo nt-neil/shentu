@@ -1998,6 +1998,8 @@ func (a *analysis) argsTaint(st state, inner []Token, fn string) bool {
 		args = args[:min(len(args), 1)]
 	case "apply_filters":
 		args = args[min(len(args), 1):min(len(args), 2)]
+	case "sprintf":
+		args = a.textArgs(st, fn, args) // sprintf('%d', $n): a number, nothing of the input (fmtnum.go)
 	}
 	for _, arg := range args {
 		if a.argVal(st, arg, false).taint {
@@ -3126,6 +3128,9 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 				}
 			}
 			break
+		}
+		if a.php && !s.member {
+			args = a.textArgs(st, t[i].Text, args) // printf('%d', $n): a number, nothing of the input (fmtnum.go)
 		}
 		for _, arg := range args {
 			if reaches(arg) {
