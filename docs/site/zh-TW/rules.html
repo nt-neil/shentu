@@ -37,7 +37,7 @@
   <label>語言 <select id="fl"><option value="">全部</option><option value="php">PHP</option><option value="python">Python</option><option value="js">JavaScript / TypeScript</option></select></label>
   <label>類別 <select id="fc"><option value="">全部</option><option value="cmdi">命令注入</option><option value="code-eval">程式碼執行</option><option value="crlf">CRLF 換行注入</option><option value="deserialization">不安全的反序列化</option><option value="file-upload">危險的檔案上傳</option><option value="hardcoded-secret">寫死的憑證</option><option value="ldapi">LDAP 注入</option><option value="nosqli">NoSQL 注入</option><option value="open-redirect">開放重新導向</option><option value="path-traversal">路徑穿越</option><option value="sqli">SQL 注入</option><option value="ssrf">伺服器端請求偽造（SSRF）</option><option value="verify-off">跳過簽章或憑證驗證</option><option value="weak-crypto">弱加密</option><option value="xss">跨站腳本（XSS）</option><option value="xxe">XML 外部實體（XXE）</option></select></label>
   <label>嚴重度 <select id="fs"><option value="">全部</option><option value="critical">極危</option><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></label>
-  <p class="count" aria-live="polite"><strong id="shown">140</strong> / 140 條規則</p>
+  <p class="count" aria-live="polite"><strong id="shown">141</strong> / 141 條規則</p>
 </form>
 <section class="routes">
   <h2>路由模型</h2>
@@ -649,6 +649,24 @@ add_shortcode(&#39;team_grid&#39;, function ($atts) {
 
 <section class="group" data-lang="php" data-class="sqli">
   <h2><span class="g-lang">PHP</span> SQL 注入</h2>
+  
+  <details class="rule" id="php-sqli-adodb-pg-insert-id" data-rule-id="php-sqli-adodb-pg-insert-id" data-lang="php" data-class="sqli" data-sev="high" data-text="php-sqli-adodb-pg-insert-id CWE-89 Request input passed to ADOdb&#39;s pg_insert_id() as a table or column name (ADOdb before 5.22.9; the installed version is not checked)">
+    <summary><span class="sev high"><i aria-hidden="true">高</i><b>高</b></span><span class="head"><code class="rid">php-sqli-adodb-pg-insert-id</code> <span class="cwe">CWE-89</span><span class="title">Request input passed to ADOdb&#39;s pg_insert_id() as a table or column name (ADOdb before 5.22.9; the installed version is not checked)</span></span></summary>
+    
+    <div class="samples">
+      <div class="sample bad-s"><h3 class="bad">會報出</h3><p class="note">the column name comes from the request; before 5.22.9 it went into the SQL as is</p><pre><code>&lt;?php
+$db = ADONewConnection(&#39;postgres9&#39;);
+$db-&gt;Connect($host, $user, $password, &#39;shop&#39;);
+$db-&gt;Execute(&#39;INSERT INTO orders (note) VALUES (?)&#39;, array($_POST[&#39;note&#39;]));
+$id = $db-&gt;pg_insert_id(&#39;orders&#39;, $_GET[&#39;key&#39;]);</code></pre></div>
+      <div class="sample good-s"><h3 class="good">修正後</h3><p class="note">table and column names written in the code</p><pre><code>&lt;?php
+$db = ADONewConnection(&#39;postgres9&#39;);
+$db-&gt;Connect($host, $user, $password, &#39;shop&#39;);
+$db-&gt;Execute(&#39;INSERT INTO orders (note) VALUES (?)&#39;, array($_POST[&#39;note&#39;]));
+$id = $db-&gt;pg_insert_id(&#39;orders&#39;, &#39;id&#39;);</code></pre></div>
+    </div>
+    <p class="fix"><strong>修法</strong> Upgrade ADOdb to 5.22.9 or later, which escapes the sequence name. Until then, check each table and column name against a fixed list of the names the code uses before passing it to pg_insert_id(). The rule does not read the installed ADOdb version, so a project already on 5.22.9 or later is still shown this.</p>
+  </details>
   
   <details class="rule" id="php-sqli-codeigniter-query" data-rule-id="php-sqli-codeigniter-query" data-lang="php" data-class="sqli" data-sev="high" data-text="php-sqli-codeigniter-query CWE-89 CodeIgniter request input written into SQL text, a raw where() or order_by()">
     <summary><span class="sev high"><i aria-hidden="true">高</i><b>高</b></span><span class="head"><code class="rid">php-sqli-codeigniter-query</code> <span class="cwe">CWE-89</span><span class="title">CodeIgniter request input written into SQL text, a raw where() or order_by()</span></span></summary>

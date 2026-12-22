@@ -36,6 +36,10 @@ Chinese for the zh-TW pages; keep the two in step.
   `search_ext` and `search_ext_s` with the filter given as `filterstr=`, and `search(base, ldap.SCOPE_...,
   filter)`. `escape_rdn()` no longer counts as escaping a filter: it escapes a DN and leaves `*`, `(` and
   `)` as they are.
+- New rule `php-sqli-adodb-pg-insert-id` (CVE-2025-46337): request input passed to ADOdb's
+  `pg_insert_id()` as the table or column name is reported. ADOdb before 5.22.9 put both into the SQL
+  unescaped. The rule does not read the installed ADOdb version, so a project already on 5.22.9 or
+  later still sees it (as info). The fix is to upgrade, or to check the names against a fixed list.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)
