@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -288,7 +289,7 @@ func TestLockfileUnread(t *testing.T) {
 	if len(got["ok"].Affected) != 1 || !strings.Contains(got["large"].Error, "larger than 20 MiB") {
 		t.Errorf("beside a large one: %+v", got)
 	}
-	if os.Geteuid() != 0 && !strings.Contains(got["denied"].Error, "could not be read") {
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 && !strings.Contains(got["denied"].Error, "could not be read") {
 		t.Errorf("unreadable: %+v", got["denied"])
 	}
 }
