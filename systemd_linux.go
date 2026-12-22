@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -25,6 +26,12 @@ func reloadPatrols(context.Context) error { return nil }
 // startOllama installs Ollama with its official script if needed, and
 // starts it.
 func startOllama(ctx context.Context, in *bufio.Reader, yes bool) error {
+	if _, err := exec.LookPath("ollama"); err != nil && !systemdHost() {
+		return errors.New("installing a local model automatically needs systemd: install and start Ollama yourself, then run sudo shentu setup --local again (or use an API key: shentu setup --provider anthropic)")
+	}
+	if !systemdHost() {
+		return nil
+	}
 	if _, err := exec.LookPath("ollama"); err != nil {
 		fmt.Println("Ollama (the local model runtime) is not installed.")
 		fmt.Println("It will be installed with its official script: curl -fsSL https://ollama.com/install.sh | sh")
@@ -45,11 +52,21 @@ func startOllama(ctx context.Context, in *bufio.Reader, yes bool) error {
 }
 
 func patrolsOn(ctx context.Context) bool {
+	if openrcHost() {
+		cur, err := obsdCrontab(ctx)
+		return err == nil && slices.Contains(strings.SplitAfter(cur, "\n"), blockBegin("patrol")+"\n")
+	}
 	return exec.CommandContext(ctx, "systemctl", "is-enabled", "--quiet", "shentu-patrol.timer").Run() == nil
 }
 
 // enablePatrols turns on the patrol every 30 minutes and the daily report.
 func enablePatrols(ctx context.Context, _ *Config) error {
+	switch linuxInit() {
+	case initOpenRC:
+		return installOpenRCPatrol(ctx)
+	case initUnknown:
+		return errNoInit
+	}
 	out, err := exec.CommandContext(ctx, "systemctl", "enable", "--now", "shentu-patrol.timer", "shentu-daily.timer").CombinedOutput()
 	if err != nil {
 		return errors.New(strings.TrimSpace(string(out)))
@@ -59,7 +76,15 @@ func enablePatrols(ctx context.Context, _ *Config) error {
 
 // botActions lets the bot service change the firewall, or not: the
 // drop-in setup writes for interaction 3 and 4.
-func botActions(enable bool) error { return writeActionDropIn(enable) }
+// Where OpenRC runs the bot, shentu --confine gives it CAP_NET_ADMIN and
+// CAP_NET_RAW at interaction 3 or 4, read from the configuration when it
+// starts: restartBot follows.
+func botActions(enable bool) error {
+	if !systemdHost() {
+		return nil
+	}
+	return writeActionDropIn(enable)
+}
 
 // netAdminDropIn is the systemd drop-in (tests replace it).
 var netAdminDropIn = "/etc/systemd/system/shentu-bot.service.d/actions.conf"
@@ -85,11 +110,21 @@ func writeActionDropIn(enable bool) error {
 
 // disableBot stops the bot service and keeps it off.
 func disableBot(ctx context.Context) {
+	if openrcHost() {
+		uninstallOpenRCBot(ctx)
+		return
+	}
 	exec.CommandContext(ctx, "systemctl", "disable", "--now", "shentu-bot").Run()
 }
 
 // restartBot (re)starts the bot service so it reads the levels just saved.
-func restartBot(ctx context.Context, _ *Config) error {
+func restartBot(ctx context.Context, cfg *Config) error {
+	switch linuxInit() {
+	case initOpenRC:
+		return installOpenRCBot(ctx, cfg)
+	case initUnknown:
+		return errNoInit
+	}
 	exec.CommandContext(ctx, "systemctl", "daemon-reload").Run()
 	exec.CommandContext(ctx, "systemctl", "enable", "shentu-bot").Run()
 	if out, err := exec.CommandContext(ctx, "systemctl", "restart", "shentu-bot").CombinedOutput(); err != nil {
@@ -98,8 +133,17 @@ func restartBot(ctx context.Context, _ *Config) error {
 	return nil
 }
 
-// How the bot is (re)started: the shentu-bot systemd service.
-const (
-	botRestartHint = "Start the service: sudo systemctl restart shentu-bot"
-	botRunningHint = "The bot service must be running (systemctl start shentu-bot)"
+// How the bot is (re)started: the shentu-bot systemd service, or OpenRC's.
+var (
+	botRestartHint = map[bool]string{true: "Start the service: sudo systemctl restart shentu-bot", false: "Start the service: sudo shentu service start --bot"}[!openrcHost()]
+	botRunningHint = map[bool]string{true: "The bot service must be running (systemctl start shentu-bot)", false: "The bot service must be running (sudo shentu service start --bot)"}[!openrcHost()]
 )
+
+// systemdHost: systemd runs the services here.
+func systemdHost() bool { return linuxInit() == initSystemd }
+
+func init() {
+	if openrcHost() { // the bot gets CAP_NET_ADMIN from shentu --confine, when it starts
+		netAdminFix = "run `sudo shentu setup` with [bot] interaction 3 or 4, then restart the bot (sudo shentu service stop --bot, then sudo shentu service start --bot)"
+	}
+}

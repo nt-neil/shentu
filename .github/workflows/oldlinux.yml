@@ -209,6 +209,41 @@ jobs:
             if docker run --rm -v "$PWD/base:/pkg:ro" -v "$PWD/src/.github/scripts:/t:ro" "${{ matrix.image }}" sh /t/install-cases.sh /pkg/install.sh "$c"; then echo "REVERSE FAIL: $c passed on the base"; exit 1; fi
           done
 
+  # OpenRC's services (platform gap 2), in an Alpine container booted with
+  # OpenRC: busybox init is PID 1 and runs openrc, as on an Alpine host
+  # (rc_sys docker). install.sh, shentu service install, the patrol as
+  # root's crontab runs it, the bot under supervise-daemon as the shentu
+  # account (its /proc status read back), started again after it is
+  # killed, and uninstall with Shentu's ipset chain and sets. The container
+  # has its own network namespace and no network; the modules its iptables
+  # and ipset use are loaded on the runner.
+  openrc:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: src
+      - name: OpenRC's services, installed, run and removed
+        run: |
+          mkdir pkg && tar -xzf bin/shentu_linux_amd64.tar.gz -C pkg
+          for m in ip_tables iptable_filter nf_tables ip_set ip_set_hash_ip xt_set; do sudo modprobe "$m" || true; done
+          docker run --name orcb alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc sh -c '
+            set -e
+            apk add -q openrc busybox-openrc iptables ipset
+            sed -i "s/^#*rc_sys=.*/rc_sys=\"docker\"/" /etc/rc.conf
+            printf "%s\n" "::sysinit:/sbin/openrc sysinit" "::sysinit:/sbin/openrc boot" "::wait:/sbin/openrc default" "::shutdown:/sbin/openrc shutdown" > /etc/inittab
+            rc-update add syslog boot' # alpine:3.20
+          docker commit orcb orc > /dev/null
+          docker run -d --name orc --network none --cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add NET_ADMIN -v "$PWD/pkg:/pkg:ro" -v "$PWD/src/.github/scripts:/t:ro" orc /sbin/init
+          sleep 5
+          docker exec orc sh /t/openrc-cases.sh
+
   # Debian's other signed packages (S-470-1): grub's, shim's and fwupd's
   # signed images, whose advisories in OSV name their unsigned sources
   # (grub2, shim, fwupd). Installed as an EFI host has them, and what dpkg

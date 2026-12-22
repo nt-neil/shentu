@@ -111,6 +111,29 @@ also carries a signed build provenance, which you can check with the GitHub CLI:
 on amd64 and arm64. Tested end to end on Ubuntu 24.04, Debian 12 and Rocky 9 (arm64). `block_ip` needs
 nftables, which many cloud images leave out: `apt install nftables` or `dnf install nftables`.
 
+### Linux with OpenRC (Alpine)
+
+Where OpenRC runs the services instead of systemd (Alpine; Gentoo and Artix are expected to work
+the same but are not tested), `install.sh` installs Shentu and the guided setup turns its services
+on, or `sudo shentu service install` (the patrol and the daily report, in root's crontab) and
+`sudo shentu service install --bot` (`/etc/init.d/shentu-bot`, which supervise-daemon starts again
+30 seconds after it ends). `sudo shentu service status [--bot]` says what is installed;
+`sudo shentu service uninstall [--bot]` takes it out. Cron must run: service install adds and
+starts `crond`. Other inits (SysV, runit) are refused; `SHENTU_NO_SERVICE=1` installs Shentu
+without services there.
+
+Without systemd to confine them, the services confine themselves (`shentu --confine`): started as
+root, Shentu becomes the `shentu` account (made by service install, no login, it owns
+`/var/lib/shentu`), keeping only `CAP_DAC_READ_SEARCH` and `CAP_SYS_PTRACE` (and for the bot, at
+interaction 3 or 4, `CAP_NET_ADMIN` and `CAP_NET_RAW`), with no_new_privs, and checks all of it
+before it runs. It cannot write root's files. Commands typed as root (other than `setup`, `service`
+and `version`) run the same way, so the state stays the services'. Wider than on systemd: the
+network families it may use are not limited, and `/tmp` is not private (`TMPDIR` is
+`/var/lib/shentu/tmp`). SSH logins come from the system log file, which local programs can write
+to, so `block_ip` takes them as unverified. `sudo shentu service uninstall` also removes
+`block_ip`'s ipset chain and sets: blocks still in place end then, and it says how many (nftables'
+`inet shentu` table is left: `nft delete table inet shentu` removes it). Not tested yet: a real Alpine host, its boot order, and a restart.
+
 ### Windows Server
 
 Windows Server 2022 and 2025 are supported from v0.3.0 (amd64; arm64 is built too), verified on GitHub-hosted windows-2022/2025 runners. Windows Server 2019 is best effort: expected to work (the

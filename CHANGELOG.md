@@ -48,8 +48,18 @@ Chinese for the zh-TW pages; keep the two in step.
   iptables' set match need; run `sudo shentu setup` again to get it. The installer no longer says
   `block_ip` will not work where iptables and ipset are installed. Hosts with nftables installed
   are unchanged.
-- Linux without systemd running (Alpine, a system with runit or SysV init, a container): the
-  installer now stops before installing anything and says so. Before, it installed the program and
+- Linux with OpenRC (Alpine): Shentu's services can now be installed. The guided setup, or
+  `sudo shentu service install` (and `--bot`), puts the patrol and the daily report in root's
+  crontab and the bot in `/etc/init.d/shentu-bot`, which is started again 30 seconds after it ends;
+  `sudo shentu service uninstall` takes them out again, and with them `block_ip`'s ipset chain and
+  sets (the blocks still in place end then, and it says how many). They run as a new `shentu`
+  account with only the permissions the systemd services have, and check that before they run;
+  commands typed as root run as that account too. Wider than with systemd: the network families
+  are not limited and `/tmp` is not private. SSH logins there are taken as unverified by `block_ip`
+  (they come from the system log file). Tested in an Alpine 3.20 container booted with OpenRC; a
+  real Alpine host and a restart are not tested yet. Other inits (SysV, runit) are still refused.
+- Linux with neither systemd nor OpenRC running (a system with runit or SysV init, a container):
+  the installer now stops before installing anything and says so. Before, it installed the program and
   its settings and then failed at the services, leaving a half-made install (tested on Alpine 3.20
   and Debian 12). `SHENTU_NO_SERVICE=1` now installs Shentu without its services, for you to run
   `shentu patrol` and `shentu patrol --daily` from your own scheduler. `yes` and `true` work as `1`
