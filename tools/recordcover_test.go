@@ -179,6 +179,7 @@ var hostReadsBypass = map[string]struct {
 	"tools/imagepkgs.go: err := filepath.WalkDir(d, func(p string, e fs.DirEntry, err error) error {":                                                                                  {1, "Docker's and containerd's image stores: not recorded (known issue)"},
 	"tools/overlay_linux.go: st, ok := fi.Sys().(*syscall.Stat_t)":                                                                                                                     {1, "an overlay layer's whiteout and opaque marks of the image stores: not recorded (known issue)"},
 	"tools/overlay_linux.go: if n, err := syscall.Getxattr(p, a, buf); err == nil && n == 1 && buf[0] == 'y' {":                                                                        {1, "an overlay layer's whiteout and opaque marks of the image stores: not recorded (known issue)"},
+	"tools/lxd.go: var lxdUserSocket = \"/var/snap/lxd/common/lxd-user/unix.socket\"":                                                                                                  {1, "a path whose file name (unix.socket) matches the pattern; it is read through hostSource (hostenv.Stat)"},
 }
 
 var hostReadRe = regexp.MustCompile(`\bos\.(ReadFile|Open|OpenFile|ReadDir|Stat|Lstat|Readlink|DirFS)\(|\bexec\.(Command|CommandContext|LookPath)\(|\bfilepath\.(Walk|WalkDir|Glob|EvalSymlinks)\(|\bioutil\.|\bsyscall\.|\bunix\.`)
