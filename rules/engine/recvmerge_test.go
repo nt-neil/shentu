@@ -20,6 +20,7 @@ func TestFilterOwnMethodSinks(t *testing.T) {
 	a := "<?php\nrequire 'q.php';\n$q = new Q();\n$q->where(\"id = \" . $_GET['id']);\n"
 	both := "<?php\nrequire 'q.php';\n$q = new Q();\n$q->where(\"id = \" . $_GET['id'])->having(\"n = \" . $_GET['n']);\n"
 	lib := "<?php\nrequire 'q.php';\nfunction find($id) {\n  $q = new Q();\n  $q->where(\"id = \" . $id);\n}\n"
+	unknown := "<?php\nfunction find($q) {\n  $id = $_GET['id'];\n  $q->where(\"id = \" . $id);\n}\n"
 	const yii, ci = "php-sqli-yii-query", "php-sqli-codeigniter-query"
 	for _, c := range []struct {
 		name    string
@@ -34,6 +35,13 @@ func TestFilterOwnMethodSinks(t *testing.T) {
 		{"a file that cannot be read: the index is not complete", map[string]string{"a.php": a, "q.php": q, "gone.php": ""}, false, []string{yii}},
 		{"one line, two sinks, having() not the project's", map[string]string{"a.php": both, "q.php": qWhere}, false, []string{yii}},
 		{"one line, two sinks, both the project's", map[string]string{"a.php": both, "q.php": q}, false, nil},
+		// A deliberate trade-off, so that a change to it is seen: the project
+		// is judged as a whole (ownMethodOnly), not the receiver. $q may be of
+		// a library that code outside the files scanned provides; as the files
+		// name none and a class of theirs declares where(), nothing is reported.
+		{"the receiver's class is not known, no framework named: left out", map[string]string{"a.php": unknown, "q.php": q}, false, nil},
+		{"the receiver's class is not known, a framework named", map[string]string{"a.php": unknown, "q.php": q, "composer.json": `{"require": {"yiisoft/yii2": "~2.0"}}`}, false, []string{yii}},
+		{"the receiver's class is not known, no class declares where()", map[string]string{"a.php": unknown}, false, []string{yii}},
 		// codeigniter-query yields ->where( to yii-query; yii-query left out,
 		// the line is CodeIgniter's again, and the project names CodeIgniter.
 		{"the rule a finding yielded to is left out", map[string]string{"a.php": a, "q.php": q, "m.php": "<?php\nclass M extends CI_Model {\n}\n"}, false, []string{ci}},
