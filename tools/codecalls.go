@@ -28,7 +28,7 @@ import (
 // a part at a time and the summary tells how far that has got.
 
 // callStateVersion changes whenever callState or what it means changes.
-const callStateVersion = "2" // 2: findings capped per rule and file
+const callStateVersion = "3" // 2: findings capped per rule and file; 3: the own pass keeps Sinks
 
 type callState struct {
 	Version string                `json:"v"`
@@ -67,6 +67,9 @@ type passResult struct {
 	Reason string           `json:"r,omitempty"` // unfinishedReason; "" when it ran to the end
 	Cause  string           `json:"c,omitempty"` // engine.CutOf(err), when Reason is limit or calls
 	Gen    bool             `json:"g,omitempty"` // the file is minified or bundled JavaScript
+	// Sinks: of the file-alone pass, Found's engine.Finding.Sinks by index,
+	// which no finding's JSON holds (engine.Project.FilterOwn).
+	Sinks []*engine.OwnSinks `json:"s,omitempty"`
 	// Whole: the calls pass ran to its end with nothing cut (engine.WholePass,
 	// no rule left out as too slow, and no finding dropped by the per-file cap:
 	// Found would not show every line it reports); false for the file-alone
@@ -393,4 +396,31 @@ func pathCmp(a, b, sep string) int {
 		}
 	}
 	return len(as) - len(bs)
+}
+
+// keepSinks is found's engine.Finding.Sinks, by index, for passResult.Sinks.
+func keepSinks(found []engine.Finding) []*engine.OwnSinks {
+	var s []*engine.OwnSinks
+	for i, f := range found {
+		if f.Sinks() != nil {
+			if s == nil {
+				s = make([]*engine.OwnSinks, len(found))
+			}
+			s[i] = f.Sinks()
+		}
+	}
+	return s
+}
+
+// found is Found with each finding's Sinks given back. Without them (a
+// result of another length) a finding is never left out by FilterOwn.
+func (k *passResult) found() []engine.Finding {
+	if len(k.Sinks) != len(k.Found) {
+		return k.Found
+	}
+	fs := slices.Clone(k.Found)
+	for i := range fs {
+		fs[i].SetSinks(k.Sinks[i])
+	}
+	return fs
 }

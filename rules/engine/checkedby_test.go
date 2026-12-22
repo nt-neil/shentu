@@ -17,6 +17,7 @@ func auditPathChecked(t *testing.T, e *Engine, pr *Project, path string, src []b
 	if err != nil && !errors.Is(err, ErrCalls) {
 		t.Fatal(err)
 	}
+	own, _ = pr.FilterOwn(own) // as app_code_audit, before the merge
 	part, err := pr.ScanCallsPart(path, src, nil)
 	if err != nil && !errors.Is(err, ErrCalls) {
 		t.Fatal(err)

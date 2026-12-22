@@ -236,7 +236,8 @@ func TestLaravelProjectYields(t *testing.T) {
 }
 
 // auditPath scans a file of a project as tools/codeaudit.go does: the file on
-// its own (Engine.ScanTimed), then what the project adds (Project.ScanCallsPart),
+// its own (Engine.ScanTimed), less what the project leaves out of it
+// (Project.FilterOwn), then what the project adds (Project.ScanCallsPart),
 // one finding per rule, file and line.
 func auditPath(t *testing.T, e *Engine, pr *Project, path string, src []byte) []Finding {
 	t.Helper()
@@ -244,6 +245,7 @@ func auditPath(t *testing.T, e *Engine, pr *Project, path string, src []byte) []
 	if err != nil {
 		t.Fatal(err)
 	}
+	own, _ = pr.FilterOwn(own)
 	part, err := pr.ScanCallsPart(path, src, nil)
 	if err != nil {
 		t.Fatal(err)

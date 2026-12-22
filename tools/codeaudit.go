@@ -173,6 +173,10 @@ type CodeAudit struct {
 	// cvebench's HeldByCut counts those too (it has no waiting files: every
 	// file's pass runs to an end there).
 	InjectionCheckedHeld int `json:"injection_findings_checked_held,omitempty"`
+	// InjectionOwnMethod: the findings of files on their own left out because
+	// each sink call was a method of the project's own of a library it never
+	// names (engine.Project.FilterOwn): counted, never listed.
+	InjectionOwnMethod int `json:"injection_findings_own_method,omitempty"`
 	// Reference-tier findings under test and example folders, counted apart
 	// as the injection findings there are.
 	ReferenceTestPaths int `json:"reference_findings_in_test_paths"`
@@ -1074,6 +1078,14 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 			}()
 		}
 		wg.Wait()
+		// The files' own findings wait for the project: indexed, it leaves out
+		// those its pass would (engine.Project.FilterOwn), before they merge
+		// with what that pass finds.
+		type ownFound struct {
+			found []engine.Finding
+			gen   bool
+		}
+		var owns []ownFound
 		for i, p := range files {
 			switch r := out[i]; {
 			case r.unread:
@@ -1086,12 +1098,12 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 			default:
 				k := r.kept
 				if k == nil {
-					k = &passResult{Found: r.found, Over: r.over, Ref: r.ref, Reason: unfinishedReason(r.err), Cause: engine.CutOf(r.err).String(), Gen: r.gen}
+					k = &passResult{Found: r.found, Sinks: keepSinks(r.found), Over: r.over, Ref: r.ref, Reason: unfinishedReason(r.err), Cause: engine.CutOf(r.err).String(), Gen: r.gen}
 					if !r.timed && k.Reason != "panic" {
 						st.entry(p, hash[p]).Own = k
 					}
 				}
-				addNew(k.Found, k.Gen)
+				owns = append(owns, ownFound{k.found(), k.Gen})
 				addOver(p, k.Over, k.Ref, k.Gen)
 				if k.Reason != "" { // "calls": its own calls were cut short
 					partial = append(partial, UnfinishedFile{p, k.Reason, k.Cause})
@@ -1113,6 +1125,12 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 			pr := eng.NewProject(code, read, engine.ProjectOptions{CacheFile: codeIndexFile(), MaxTime: left,
 				MaxHeap: budget.heap, MaxTokens: budget.projectTokens(), Packages: pkgs, Incomplete: incomplete, IncompleteLangs: incompleteLangs})
 			st.useDigests(pr, []string{"php", "python", "js"})
+			for _, o := range owns {
+				kept, n := pr.FilterOwn(o.found)
+				res.InjectionOwnMethod += n
+				addNew(kept, o.gen)
+			}
+			owns = nil
 			order := make([]string, 0, len(files))
 			var retry []string
 			for _, p := range files {
@@ -1231,6 +1249,9 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 			}
 		} else {
 			reason = "no time was left for it"
+		}
+		for _, o := range owns { // no project: as found
+			addNew(o.found, o.gen)
 		}
 		marked := 0
 		if len(waiting) > 0 || covered < len(files) {
