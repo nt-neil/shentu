@@ -217,9 +217,14 @@ func ensureServiceUser(ctx context.Context) error {
 	case st.Uid != 0 || fi.Mode().Perm()&0o077 != 0:
 		return fmt.Errorf("%s is owned by uid %d with mode %v, not root's alone (0700) nor the %s account's: refused; fix it by hand", serviceState, st.Uid, fi.Mode().Perm(), serviceUser)
 	}
-	// Root's alone: nobody else could have put anything in it. Folders and
-	// files with one link are given; links and anything else are left.
-	return filepath.WalkDir(serviceState, func(p string, d fs.DirEntry, err error) error {
+	// Root's alone (0700): nobody else can reach into it. Folders and files
+	// with one link are listed first, then given from the last listed up:
+	// children before their folder, the top folder last, so the account
+	// cannot reach into the tree until every change in it is made (a
+	// folder given first would let it swap what is below for a link while
+	// root still walks). Links and anything else are left.
+	var give []string
+	err = filepath.WalkDir(serviceState, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -227,12 +232,20 @@ func ensureServiceUser(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		st, ok := fi.Sys().(*syscall.Stat_t)
-		if !ok || !(fi.IsDir() || fi.Mode().IsRegular() && st.Nlink == 1) {
-			return nil
+		if st, ok := fi.Sys().(*syscall.Stat_t); ok && (fi.IsDir() || fi.Mode().IsRegular() && st.Nlink == 1) {
+			give = append(give, p)
 		}
-		return os.Lchown(p, uid, gid)
+		return nil
 	})
+	if err != nil {
+		return err
+	}
+	for i := len(give) - 1; i >= 0; i-- {
+		if err := os.Lchown(give[i], uid, gid); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // openrcCron starts cron and keeps it on: busybox's crond on Alpine,

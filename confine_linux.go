@@ -110,10 +110,16 @@ func confineExec(keep uint64, args []string) error {
 	if err := os.Mkdir(tmp, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
-	if fi, err := os.Lstat(tmp); err != nil || !fi.IsDir() {
-		return fmt.Errorf("%s is not a folder", tmp)
+	// The state folder may be the account's: tmp is opened as a folder,
+	// never through a link, and that opened folder is given, so nothing
+	// the account swaps in for the name meanwhile can be.
+	fd, err := syscall.Open(tmp, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return fmt.Errorf("%s is not a folder: %v", tmp, err)
 	}
-	if err := os.Lchown(tmp, uid, gid); err != nil {
+	err = syscall.Fchown(fd, uid, gid)
+	syscall.Close(fd)
+	if err != nil {
 		return err
 	}
 	b, err := os.ReadFile(capLastFile)
