@@ -670,7 +670,7 @@ func appVulnFindings(r map[string]any) []finding {
 	for _, f := range apps {
 		text := "f_kev_app"
 		switch f.Kind {
-		case "site-packages":
+		case "site-packages", "node_modules":
 			text = "f_kev_site"
 		case "image":
 			text = "f_kev_image"
