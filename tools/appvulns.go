@@ -94,14 +94,15 @@ var skipDirs = map[string]bool{"node_modules": true, ".git": true, "vendor": tru
 // FindLockfiles walks roots (at most 6 levels deep) through the host source
 // and returns up to 100 lock files.
 func FindLockfiles(roots []string) []Lockfile {
-	out, _, _ := findLockfiles(roots)
+	out, _, _, _ := findLockfiles(roots)
 	return out
 }
 
 // findLockfiles is FindLockfiles, the lock files of kinds not read
-// (otherLocks: apart, so that they take no place of those that are), and the
-// ones skipped as no regular file (S-257-3).
-func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCount) {
+// (otherLocks: apart, so that they take no place of those that are), the
+// ones skipped as no regular file (S-257-3), and the roots left at the limit
+// with at least one more lock file in them.
+func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCount, cut []string) {
 	src := hostSource()
 	for _, root := range roots {
 		hp := hostPaths() // the host's spelling (S-272-2)
@@ -131,6 +132,10 @@ func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCou
 				}
 				return nil
 			}
+			if len(out) == maxLockfiles { // one more than is read: how many more is not counted
+				cut = append(cut, root)
+				return filepath.SkipAll
+			}
 			l := Lockfile{Path: p, Ecosystem: lp.eco}
 			if st.Size > maxLockfile {
 				l.unread = lockTooLarge
@@ -141,13 +146,10 @@ func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCou
 			}
 			l.pkgs = uniq(l.pkgs)
 			out = append(out, l)
-			if len(out) >= 100 {
-				return filepath.SkipAll
-			}
 			return nil
 		})
 	}
-	return out, other, skipped
+	return out, other, skipped, cut
 }
 
 // readAt reads, through src, the regular file at p a walk's Lstat saw (st):
@@ -161,8 +163,8 @@ func readAt(src hostenv.Source, p string, max int64, st hostenv.FileStat) ([]byt
 	return b, err == nil
 }
 
-// maxLockfile is the largest lock file read.
-const maxLockfile = 20 << 20
+// maxLockfile is the largest lock file read, maxLockfiles how many are.
+const maxLockfile, maxLockfiles = 20 << 20, 100
 
 // errLockFormat: a file that is not what its name says, an empty one
 // included (its tool writes a header even when nothing is locked).
@@ -224,13 +226,17 @@ func AppVulns(ctx context.Context, hc *http.Client, roots []string) (map[string]
 }
 
 func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system bool) (map[string]any, error) {
-	files, other, skipped := findLockfiles(roots)
+	files, other, skipped, cut := findLockfiles(roots)
 	nLock := len(files) + len(other)
 	siteDirs, siteNotes := findSitePackages(roots, system)
 	// every site-packages folder found: findSitePackages' own word, never
 	// told from partial's length, which other notes add to (N-279-1)
 	walked := len(siteNotes) == 0
-	partial := append([]string(nil), siteNotes...)
+	var partial []string
+	if len(cut) > 0 { // first: the daily report cuts a long line at its end
+		partial = append(partial, fmt.Sprintf("lock 檔最多檢查 %d 個，已達上限，這些路徑還有沒看的：%s", maxLockfiles, strings.Join(cut, "、")))
+	}
+	partial = append(partial, siteNotes...)
 	if note := skipped.noteZh("沒有檢查"); note != "" { // lock files no regular file (S-257-3)
 		partial = append(partial, note)
 	}

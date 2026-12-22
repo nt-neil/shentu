@@ -19,6 +19,7 @@ Chinese for the zh-TW pages; keep the two in step.
   is empty, damaged, over 20 MiB or cannot be read is listed as not checked, where it used to look
   like one with no packages. yarn.lock, pnpm-lock.yaml, bun.lock, bun.lockb, uv.lock, pdm.lock and
   Cargo.lock, which are not supported yet, are listed the same way; before, nothing said so.
+  At the limit of 100 lock files, the paths with more of them are named.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)
