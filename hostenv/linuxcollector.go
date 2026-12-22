@@ -634,12 +634,18 @@ func (LinuxCollector) Processes(src Source, users map[string]string) (Obs[[]Proc
 	return OK(out), owners
 }
 
+// ProcNetUnread starts the Detail of Listeners' partial fact when a table
+// of /proc/net was not read in full: listeners are missing from it, where
+// the other partial fact only lacks their owners.
+const ProcNetUnread = "/proc/net not fully read"
+
 // Listeners reads /proc/net/{tcp,tcp6,udp,udp6}: TCP sockets in LISTEN and
 // bound UDP sockets, one per proto/address/port, in table order. owners
 // maps socket inode to pid (from Processes).
 func (LinuxCollector) Listeners(src Source, owners map[string]int) Obs[[]Listener] {
 	var out []Listener
 	var firstErr error
+	var bad []string // tables not read in full
 	read, unowned := 0, 0
 	seen := map[string]bool{}
 	for _, proto := range []string{"tcp", "tcp6", "udp", "udp6"} {
@@ -668,23 +674,23 @@ func (LinuxCollector) Listeners(src Source, owners map[string]int) Obs[[]Listene
 		switch {
 		case err == nil:
 			read++
-		case errors.Is(err, fs.ErrNotExist): // no IPv6 is fine
+		case errors.Is(err, fs.ErrNotExist) && strings.HasSuffix(proto, "6"): // no IPv6 is fine
 		default:
 			if rows > 0 { // the rows before the error count; the fact is partial
 				read++
 			}
-			if firstErr == nil {
+			if bad = append(bad, proto); firstErr == nil || errors.Is(firstErr, fs.ErrNotExist) {
 				firstErr = err
 			}
 		}
 	}
 	switch {
-	case read == 0 && firstErr != nil:
+	case read == 0 && !errors.Is(firstErr, fs.ErrNotExist):
 		return unknownFrom[[]Listener]("/proc/net", firstErr)
 	case read == 0:
 		return Unknown[[]Listener](ReasonNotInstalled, "/proc/net tables missing")
 	case firstErr != nil:
-		return Partial(out, Classify(firstErr), "/proc/net not fully read: "+firstErr.Error())
+		return Partial(out, Classify(firstErr), ProcNetUnread+" ("+strings.Join(bad, ", ")+"): "+firstErr.Error())
 	case unowned > 0 && !src.Info().Elevated:
 		return Partial(out, ReasonPermission, fmt.Sprintf("owner of %d sockets not visible without root", unowned))
 		// As root an ownerless socket belongs to the kernel (NFS, WireGuard):

@@ -8,6 +8,13 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ## v0.6.0 (unreleased)
 
+- Listening ports on Linux: when the tables in `/proc/net` cannot be read, wholly or in part (IPv4's
+  but not IPv6's), the survey and the daily report now say once that what is open to the network was
+  not checked, or only in part, and the patrol leaves its list of known ports as it was. Before, the
+  host looked as if nothing listened. What can be read is still checked. Without root, ports whose
+  program cannot be seen are said too, and `listening_ports` names the tables that are missing. On
+  FreeBSD and OpenBSD, which have no `/proc/net`, the survey now says the listening ports were not
+  checked; before, it showed none.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)

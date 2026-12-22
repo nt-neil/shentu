@@ -127,36 +127,37 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 	p.OS, p.Kernel = plat.PrettyName, plat.Kernel
 
 	by := map[string]*Service{}
-	if ports, err := ListeningPorts(); err == nil {
-		for _, pt := range ports {
-			name := pt.Process
-			if name == "" {
-				name = "unknown"
-			}
-			if strings.HasPrefix(name, "php-fpm") {
-				name = "php-fpm"
-			}
-			s := by[name]
-			if s == nil {
-				role := roles[name]
-				if name == "php-fpm" {
-					role = "app (PHP)"
-				}
-				if role == "" {
-					role = "other"
-				}
-				s = &Service{Name: name, Role: role}
-				by[name] = s
-			}
-			s.Ports = append(s.Ports, fmt.Sprintf("%s/%d", pt.Proto, pt.Port))
-			if ip := net.ParseIP(pt.Addr); ip != nil && !ip.IsLoopback() {
-				s.Public = true
-			}
+	ports, portsUnread := surveyPorts()
+	if portsUnread != "" {
+		// Not an empty, quiet-looking host (N-177-1): said once, for every
+		// check of what listens, in the survey and in the patrol's "not
+		// checked".
+		p.Risks = append(p.Risks, Risk{"services:unreadable", "info", portsUnread})
+	}
+	for _, pt := range ports {
+		name := pt.Process
+		if name == "" {
+			name = "unknown"
 		}
-	} else {
-		// Not an empty, quiet-looking host (N-177-1): said, in the survey and
-		// in the patrol's "not checked" (the port baseline is skipped too).
-		p.Risks = append(p.Risks, Risk{"services:unreadable", "info", "cannot tell the listening services, and new listening ports are not checked: " + Cut(err.Error(), 200)})
+		if strings.HasPrefix(name, "php-fpm") {
+			name = "php-fpm"
+		}
+		s := by[name]
+		if s == nil {
+			role := roles[name]
+			if name == "php-fpm" {
+				role = "app (PHP)"
+			}
+			if role == "" {
+				role = "other"
+			}
+			s = &Service{Name: name, Role: role}
+			by[name] = s
+		}
+		s.Ports = append(s.Ports, fmt.Sprintf("%s/%d", pt.Proto, pt.Port))
+		if ip := net.ParseIP(pt.Addr); ip != nil && !ip.IsLoopback() {
+			s.Public = true
+		}
 	}
 	for _, s := range by {
 		sort.Strings(s.Ports)
@@ -222,6 +223,38 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 	p.Cooling = sudoCooling(sudo)
 	p.Risks = append(p.Risks, rebootRisks(hostenv.Reboot(src, plat.Family, plat.Kernel))...)
 	return p
+}
+
+// surveyPorts are the listening ports the survey judges, and what to say
+// when they are not all of them ("" when they are): the tables that could
+// be read are still judged.
+func surveyPorts() (ports []Port, unread string) {
+	if onMac() || onWindows() {
+		ports, err := ListeningPorts()
+		if err != nil {
+			return nil, "cannot tell the listening services, so what is open to the network and new listening ports are not checked: " + Cut(err.Error(), 200)
+		}
+		return ports, ""
+	}
+	ports, partial, kernel, err := linuxPorts()
+	if err != nil {
+		return nil, "cannot tell the listening services, so what is open to the network and new listening ports are not checked: " + Cut(err.Error(), 200)
+	}
+	var said []string
+	if partial != "" {
+		said = append(said, "cannot tell all the listening services, so what is open to the network is checked only in part, and new listening ports are not checked: "+Cut(partial, 200))
+	}
+	unowned := 0
+	for _, p := range ports {
+		if ip := net.ParseIP(p.Addr); p.PID == 0 && !kernel && !(ip != nil && ip.IsLoopback()) {
+			unowned++
+		}
+	}
+	if unowned > 0 {
+		said = append(said, fmt.Sprintf("cannot tell which programs listen on %d port(s) open beyond 127.0.0.1, so whether a database or another service that should not be open is among them is not checked: "+
+			"run this as root (sudo) to see them", unowned))
+	}
+	return ports, strings.Join(said, "; ")
 }
 
 // hostRisksTail are the survey's PHP risks and containerd's store not
