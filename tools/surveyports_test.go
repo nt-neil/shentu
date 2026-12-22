@@ -146,3 +146,25 @@ func TestSurveyPortChecksUnread(t *testing.T) {
 		}
 	}
 }
+
+// As root a listener without a process is the kernel's own (NFS, lockd), and
+// nothing is said of it; but not when a process could not be read: the
+// listener may be that one's, and the AI tools' check says that it did not
+// look.
+func TestSurveyPortOwnerUnread(t *testing.T) {
+	write, lines := portChecksHost(t)
+	write("net/tcp", procTCPHeader+"   0: 00000000:1F40 00000000:0000 0A 00000000:00000000 00:00000000 00000000    0        0 9 1\n")
+	if got := lines(nil, ""); len(got) != 0 {
+		t.Errorf("every process read, the kernel's socket: %v", got)
+	}
+	for _, shut := range []string{"/proc/52/exe", "/proc/52/status", "/proc/52/fd"} {
+		got := lines(nil, shut)
+		r := got[uncheckedPrefix+"exposed:noauth"]
+		if r.Severity != "info" || !strings.Contains(r.Summary, "(tcp/8000) was not checked") {
+			t.Errorf("%s refused: %+v", shut, got)
+		}
+		if r := got["services:unreadable"]; len(got) != 2 || !strings.Contains(r.Summary, "on 1 port(s)") {
+			t.Errorf("%s refused: %+v", shut, got)
+		}
+	}
+}
