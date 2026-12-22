@@ -102,3 +102,15 @@ func TestPatrolNpmGlobalFinding(t *testing.T) {
 		t.Errorf("%+v", f)
 	}
 }
+
+// A dependency another global package brings along is updated with that
+// package: npm's own with npm.
+func TestPatrolNpmGlobalDependency(t *testing.T) {
+	r := map[string]any{"files": []tools.AppResult{{Path: "/usr/lib/node_modules", Ecosystem: "npm", Kind: "node_modules",
+		Exploited: []tools.Exploit{{Package: "tar", Version: "6.2.1", ID: "GHSA-test-tar", CVE: "CVE-2026-90002", Name: "Test Bug", Via: "npm"}}}}}
+	f := appVulnFindings(r)
+	if len(f) != 1 || f[0].Severity != "critical" || !strings.Contains(f[0].Summary, "as a dependency of npm") || !strings.Contains(f[0].Summary, "update npm itself") ||
+		!strings.Contains(f[0].zh, "請更新 npm 本身") {
+		t.Errorf("%+v", f)
+	}
+}

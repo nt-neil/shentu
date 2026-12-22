@@ -11,10 +11,14 @@ Chinese for the zh-TW pages; keep the two in step.
 - `app_vulns`: globally installed npm packages (`npm install -g`) are now checked against OSV, as
   the Python packages in site-packages are. They come with no lock file, so they were not checked
   before. The folders read are the system's (`/usr/lib/node_modules`, `/usr/local/lib/node_modules`,
-  Homebrew's) and, under the app paths, nvm's and `~/.npm-global`; each package's `package.json`
-  gives its name and version, and the packages it brings along in its own `node_modules` are
-  checked too. One being exploited (CISA KEV) is pushed by the patrol. Linked packages (`npm link`),
-  unreadable `package.json` files and folders past the limits are listed in `partial`.
+  Homebrew's; one that is a symlink, as on Fedora, is followed to a folder only root can write to) and,
+  under the app paths, nvm's and `~/.npm-global`; each package's `package.json` gives its name and
+  version, and the packages it brings along in its own `node_modules` are checked too: for those the
+  advice is to update the package that brings them, such as npm itself. One being exploited (CISA KEV)
+  is pushed by the patrol. Linked packages (`npm link`), names and versions that are not npm's,
+  unreadable folders and `package.json` files and folders past the limits are listed in `partial`.
+  Not covered: the global folders of Linuxbrew, fnm, volta, asdf, pnpm and yarn, and Windows'
+  `%APPDATA%\npm`.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)
