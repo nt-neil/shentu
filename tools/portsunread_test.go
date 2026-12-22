@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -23,22 +24,39 @@ func (h procHost) Info() hostenv.SourceInfo {
 	return i
 }
 
-// noExe is procHost whose processes' executables are refused.
-type noExe struct{ procHost }
+// shutHost is procHost with one file of its processes refused.
+type shutHost struct {
+	procHost
+	file string
+}
 
-func (h noExe) Readlink(p string) (string, error) {
-	if strings.HasSuffix(p, "/exe") {
+func (h shutHost) Readlink(p string) (string, error) {
+	if strings.HasSuffix(p, h.file) {
 		return "", fs.ErrPermission
 	}
 	return h.procHost.Readlink(p)
+}
+
+func (h shutHost) ReadDir(p string) ([]string, error) {
+	if strings.HasSuffix(p, h.file) {
+		return nil, fs.ErrPermission
+	}
+	return h.procHost.ReadDir(p)
+}
+
+func (h shutHost) ReadFile(p string) ([]byte, error) {
+	if strings.HasSuffix(p, h.file) {
+		return nil, fs.ErrPermission
+	}
+	return h.procHost.ReadFile(p)
 }
 
 // Listeners that cannot be read, wholly or in part, are said once in the
 // survey, given to the listening_ports tool, and never become the patrol's
 // baseline.
 func TestPortsUnread(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root reads every file")
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs files that refuse to be read")
 	}
 	const hdr = "  sl  local_address rem_address   st\n"
 	const mysql = "   0: 00000000:0CEA 00000000:0000 0A 00000000:00000000 00:00000000 00000000   33        0 7 1\n"
@@ -123,9 +141,11 @@ func TestPortsUnread(t *testing.T) {
 	}
 	// As root but with a process that could not be read (a limited service, an
 	// LSM, hidepid): the owner may be that one.
-	host(true, false, all)
-	withHost(t, noExe{hostSource().(procHost)})
-	if _, unread := survey(); !strings.Contains(unread, "on 1 port(s)") {
-		t.Errorf("as root, a process unread: %q", unread)
+	for file, owned := range map[string]bool{"/42/exe": false, "/42/status": false, "/42/fd": true, "/42/fd/3": true} {
+		host(true, owned, all)
+		withHost(t, shutHost{hostSource().(procHost), file})
+		if _, unread := survey(); !strings.Contains(unread, "on 1 port(s)") {
+			t.Errorf("as root, %s refused: %q", file, unread)
+		}
 	}
 }

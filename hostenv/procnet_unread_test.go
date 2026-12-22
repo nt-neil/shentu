@@ -3,6 +3,7 @@ package hostenv
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -10,8 +11,8 @@ import (
 // A /proc/net table that cannot be read is said by name; only IPv6's may be
 // missing.
 func TestListenersTableUnread(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root reads every file")
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs files that refuse to be read")
 	}
 	const hdr = "  sl  local_address rem_address   st\n"
 	const mysql = "   0: 00000000:0CEA 00000000:0000 0A 00000000:00000000 00:00000000 00000000   33        0 7 1\n"

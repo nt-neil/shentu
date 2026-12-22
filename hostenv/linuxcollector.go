@@ -582,7 +582,7 @@ func (LinuxCollector) Processes(src Source, users map[string]string) (Obs[[]Proc
 		return unknownFrom[[]Process]("/proc", err), owners
 	}
 	var out []Process
-	hidden := 0
+	hidden, shut := 0, 0 // shut: a process whose status or open files are refused, its executable not
 	for _, n := range names {
 		if !numeric(n) {
 			continue
@@ -591,6 +591,9 @@ func (LinuxCollector) Processes(src Source, users map[string]string) (Obs[[]Proc
 		dir := "/proc/" + n
 		sb, err := src.ReadFile(dir + "/status")
 		if err != nil {
+			if errors.Is(err, fs.ErrPermission) { // hidepid=1
+				shut++
+			}
 			continue // exited while we looked
 		}
 		st := ParseProcStatus(sb)
@@ -619,17 +622,27 @@ func (LinuxCollector) Processes(src Source, users map[string]string) (Obs[[]Proc
 			hidden++
 		}
 		// ENOENT on exe is a kernel thread: nothing to know.
-		if fds, err := src.ReadDir(dir + "/fd"); err == nil {
-			for _, fd := range fds {
-				if t, err := src.Readlink(dir + "/fd/" + fd); err == nil && strings.HasPrefix(t, "socket:[") {
-					owners[strings.TrimSuffix(strings.TrimPrefix(t, "socket:["), "]")] = pid
+		fds, fdErr := src.ReadDir(dir + "/fd")
+		for _, fd := range fds {
+			t, err := src.Readlink(dir + "/fd/" + fd)
+			if err != nil {
+				if errors.Is(err, fs.ErrPermission) {
+					fdErr = err
 				}
+			} else if strings.HasPrefix(t, "socket:[") {
+				owners[strings.TrimSuffix(strings.TrimPrefix(t, "socket:["), "]")] = pid
 			}
+		}
+		if errors.Is(fdErr, fs.ErrPermission) && !errors.Is(err, fs.ErrPermission) {
+			shut++
 		}
 		out = append(out, p)
 	}
 	if hidden > 0 { // even as root: hidepid, an LSM or a rootkit can hide them
 		return Partial(out, ReasonPermission, fmt.Sprintf("%d processes' executables unreadable", hidden)), owners
+	}
+	if shut > 0 { // root without CAP_DAC_READ_SEARCH, or hidepid
+		return Partial(out, ReasonPermission, fmt.Sprintf("%d processes' status or open files unreadable", shut)), owners
 	}
 	return OK(out), owners
 }
