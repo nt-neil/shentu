@@ -228,7 +228,7 @@ jobs:
       - name: OpenRC's services, installed, run and removed
         run: |
           mkdir pkg && tar -xzf bin/shentu_linux_amd64.tar.gz -C pkg
-          for m in ip_tables iptable_filter nf_tables ip_set ip_set_hash_ip xt_set; do sudo modprobe "$m" || true; done
+          for m in ip_tables iptable_filter ip6_tables ip6table_filter nf_tables ip_set ip_set_hash_ip xt_set; do sudo modprobe "$m" || true; done
           docker run --name orcb alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc sh -c '
             set -e
             apk add -q openrc busybox-openrc iptables ipset
