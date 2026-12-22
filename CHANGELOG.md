@@ -10,10 +10,12 @@ Chinese for the zh-TW pages; keep the two in step.
 
 - Webmin: CVE-2026-156569 (up to 2.680; no release fixes it yet) is now checked, from Webmin's own
   files in `/etc/webmin`. A Webmin in the range is a warning when it accepts PAM conversation logins
-  (`pam_conv`) for users who log in through PAM, as the packages' root does: anyone who reaches it can
-  then log in without a password. The advice is to turn `pam_conv` off or let only trusted addresses
-  reach Webmin, not to upgrade. Otherwise it is an info line saying what the configuration lacks. Of
-  `miniserv.users` only the password field is looked at, for "x"; no password hash is read out.
+  (`pam_conv`) from users only PAM knows (`pamany`): anyone who reaches it can then log in without a
+  password. The advice is to turn `pamany` or `pam_conv` off, or to let only trusted addresses reach
+  Webmin, not to upgrade. Otherwise it is an info line saying what the configuration lacks. Before
+  2.680, `pam_conv` alone is a warning of its own: a login request can give root (webmin.com/security),
+  and there the advice is to upgrade to 2.680 first. A version or `miniserv.conf` that cannot be read
+  is said to be not checked. `miniserv.users`, which holds password hashes, is not read.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)
