@@ -147,5 +147,9 @@ func TestPortsUnread(t *testing.T) {
 		if _, unread := survey(); !strings.Contains(unread, "on 1 port(s)") {
 			t.Errorf("as root, %s refused: %q", file, unread)
 		}
+		// the ports are all there: the patrol's baseline goes on with them
+		if ports, err := ListeningPorts(); err != nil || len(ports) != 1 {
+			t.Errorf("as root, %s refused: a baseline of %v, %v", file, ports, err)
+		}
 	}
 }

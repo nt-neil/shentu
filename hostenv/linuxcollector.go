@@ -610,7 +610,17 @@ func (LinuxCollector) Processes(src Source, users map[string]string) (Obs[[]Proc
 		if sb, err := src.ReadFile(dir + "/stat"); err == nil {
 			p.StartTicks, _ = ParseProcStartTicks(sb)
 		}
+		// refused: err is a refusal, and not of a process that ended while we
+		// looked (the kernel can give EACCES then too, not only ENOENT, ESRCH).
+		refused := func(err error) bool {
+			if !errors.Is(err, fs.ErrPermission) {
+				return false
+			}
+			_, err = src.ReadFile(dir + "/status")
+			return err == nil || errors.Is(err, fs.ErrPermission)
+		}
 		exe, err := src.Readlink(dir + "/exe")
+		exeShut := refused(err)
 		switch {
 		case err == nil:
 			p.ExeKnown, p.ExeExists = true, true
@@ -618,7 +628,7 @@ func (LinuxCollector) Processes(src Source, users map[string]string) (Obs[[]Proc
 				exe, p.ExeExists = t, false
 			}
 			p.Exe, p.InTemp = exe, InTempDir(exe)
-		case errors.Is(err, fs.ErrPermission):
+		case exeShut:
 			hidden++
 		}
 		// ENOENT on exe is a kernel thread: nothing to know.
@@ -633,7 +643,7 @@ func (LinuxCollector) Processes(src Source, users map[string]string) (Obs[[]Proc
 				owners[strings.TrimSuffix(strings.TrimPrefix(t, "socket:["), "]")] = pid
 			}
 		}
-		if errors.Is(fdErr, fs.ErrPermission) && !errors.Is(err, fs.ErrPermission) {
+		if !exeShut && refused(fdErr) {
 			shut++
 		}
 		out = append(out, p)
