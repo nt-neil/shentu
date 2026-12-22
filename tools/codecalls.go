@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/nt-neil/shentu/hostenv"
 	"github.com/nt-neil/shentu/rules/engine"
 )
 
@@ -28,7 +29,7 @@ import (
 // a part at a time and the summary tells how far that has got.
 
 // callStateVersion changes whenever callState or what it means changes.
-const callStateVersion = "2" // 2: findings capped per rule and file
+const callStateVersion = "3" // 2: findings capped per rule and file; 3: the own pass keeps Sinks
 
 type callState struct {
 	Version string                `json:"v"`
@@ -67,6 +68,9 @@ type passResult struct {
 	Reason string           `json:"r,omitempty"` // unfinishedReason; "" when it ran to the end
 	Cause  string           `json:"c,omitempty"` // engine.CutOf(err), when Reason is limit or calls
 	Gen    bool             `json:"g,omitempty"` // the file is minified or bundled JavaScript
+	// Sinks: of the file-alone pass, Found's engine.Finding.Sinks by index,
+	// which no finding's JSON holds (engine.Project.FilterOwn).
+	Sinks []*engine.OwnSinks `json:"s,omitempty"`
 	// Whole: the calls pass ran to its end with nothing cut (engine.WholePass,
 	// no rule left out as too slow, and no finding dropped by the per-file cap:
 	// Found would not show every line it reports); false for the file-alone
@@ -382,6 +386,47 @@ func cleanRoots(roots []string) []string {
 	return out
 }
 
+// libraryAbove reports whether a folder above one of roots, up to the top of
+// the file system, holds a composer.json, composer.lock or vendor: the audit
+// then reads part of a project (its app/ or public/), and what libraries the
+// project has is not known. Only their being there is looked at, above the
+// root as written and above where its links lead (/srv/p/app a link to
+// /data/app: the composer.json is in /srv/p). What cannot be told counts as
+// there.
+func libraryAbove(src hostenv.Source, roots []string) bool {
+	hp := hostenv.PathFor(src)
+	for _, root := range roots {
+		if !hp.IsAbs(root) {
+			abs, err := filepath.Abs(root)
+			if err != nil || !onThisMachine(src) {
+				return true
+			}
+			root = abs
+		}
+		real, err := watchRoot(src, root)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // no such root: nothing to audit
+		}
+		if err != nil || libraryOver(src, hp, root) || real != root && libraryOver(src, hp, real) {
+			return true
+		}
+	}
+	return false
+}
+
+// libraryOver is libraryAbove for one path, taken as it is written.
+func libraryOver(src hostenv.Source, hp hostenv.PathOps, dir string) bool {
+	for up := hp.Dir(dir); up != dir; up = hp.Dir(dir) {
+		dir = up
+		for _, name := range []string{"composer.json", "composer.lock", "vendor"} {
+			if _, err := hostenv.Lstat(src, hp.Join(dir, name)); !errors.Is(err, fs.ErrNotExist) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // pathCmp orders paths the way filepath.WalkDir visits them: name by name,
 // a folder before what it holds (split at the host's separator: \ for a
 // Windows host).
@@ -393,4 +438,31 @@ func pathCmp(a, b, sep string) int {
 		}
 	}
 	return len(as) - len(bs)
+}
+
+// keepSinks is found's engine.Finding.Sinks, by index, for passResult.Sinks.
+func keepSinks(found []engine.Finding) []*engine.OwnSinks {
+	var s []*engine.OwnSinks
+	for i, f := range found {
+		if f.Sinks() != nil {
+			if s == nil {
+				s = make([]*engine.OwnSinks, len(found))
+			}
+			s[i] = f.Sinks()
+		}
+	}
+	return s
+}
+
+// found is Found with each finding's Sinks given back. Without them (a
+// result of another length) a finding is never left out by FilterOwn.
+func (k *passResult) found() []engine.Finding {
+	if len(k.Sinks) != len(k.Found) {
+		return k.Found
+	}
+	fs := slices.Clone(k.Found)
+	for i := range fs {
+		fs[i].SetSinks(k.Sinks[i])
+	}
+	return fs
 }

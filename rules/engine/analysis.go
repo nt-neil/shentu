@@ -177,6 +177,11 @@ type analysis struct {
 	// text sink. span is the call about to be reported.
 	sinkSpans map[loc][]string
 	span      string
+	// sinkMeths: per line reported, like sinkSpans, the method each sink call
+	// named when it was a method sink ("" for any other); meth is the one about
+	// to be reported. Project.FilterOwn reads them (recvmerge.go).
+	sinkMeths map[loc][]string
+	meth      string
 	guards    []map[string]bool // per enclosing loop: keys a rejecting check validated
 	depth     int
 	nested    int  // functions defined inside the one analysed: their returns are not its returns
@@ -256,8 +261,8 @@ func (a *analysis) report(line int) { a.reportSink(loc{a.file, line}, false) }
 // reportSink reports a sink reached at line; emb tells whether the input was
 // embedded in a larger string, which a summary keeps for library mode.
 func (a *analysis) reportSink(l loc, emb bool) {
-	sp := a.span
-	a.span = ""
+	sp, m := a.span, a.meth
+	a.span, a.meth = "", ""
 	if a.summ != nil {
 		a.summ.lines[l] = true
 		if emb {
@@ -267,6 +272,9 @@ func (a *analysis) reportSink(l loc, emb bool) {
 	}
 	if a.sinkSpans != nil {
 		a.sinkSpans[l] = append(a.sinkSpans[l], sp)
+	}
+	if a.sinkMeths != nil {
+		a.sinkMeths[l] = append(a.sinkMeths[l], m)
 	}
 	if a.via != nil && a.viaAt.line > 0 && l.path != a.file && !slices.Contains(a.via[l], a.viaAt) {
 		a.via[l] = append(a.via[l], a.viaAt)
@@ -3145,6 +3153,9 @@ func (a *analysis) sinkWith(st state, t []Token, i int, s *pat, cond *argCond) b
 	}
 	if tainted {
 		a.span = spanText(t, i, end, open)
+		if s.member && i+1 < len(t) {
+			a.meth = t[i+1].Text // the method sink the project's pass would weigh against the receivers
+		}
 		a.reportSink(loc{a.file, t[i].Line}, emb)
 	} else if a.summ == nil {
 		a.evidence(loc{a.file, t[i].Line}, stop)

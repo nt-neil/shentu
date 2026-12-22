@@ -180,7 +180,7 @@ func TestScanCountsCutCallsPass(t *testing.T) {
 		return productScan(func(string, []byte) ([]engine.Finding, bool, error) { return nil, false, nil },
 			func(rel string, _ []byte) (engine.CallsPart, error) {
 				return engine.CallsPart{Cut: rel == "app/views.py"}, nil
-			}), func() bool { return false }, true
+			}, nil), func() bool { return false }, true
 	}
 	r := scan(testEngine(t), dir, pathProduct)
 	if r.CallsCut != 1 || r.Unfinished != 0 || r.Clock != 0 {

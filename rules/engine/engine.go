@@ -54,6 +54,9 @@ type Finding struct {
 	// from the request under a literal key and read back by it (storekeys.go):
 	// those writes, with the key (at most maxStored). Absent otherwise.
 	Stored []StoreSite `json:"stored,omitempty"`
+	// sinks: of a finding of the file on its own, what Project.FilterOwn
+	// weighs (recvmerge.go). Internal: in no JSON; Sinks and SetSinks keep it.
+	sinks *OwnSinks
 }
 
 // Site is a line of a file.
@@ -640,6 +643,13 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 		return vias[r.rule.ID]
 	}
 	stored := map[string]map[loc][]StoreSite{} // rule id: the writes of stored input each line is reached through alone (storekeys.go)
+	meths := map[string]map[loc][]string{}     // rule id: the method of each sink call (recvmerge.go)
+	methsOf := func(r *crule) map[loc][]string {
+		if meths[r.rule.ID] == nil {
+			meths[r.rule.ID] = map[loc][]string{}
+		}
+		return meths[r.rule.ID]
+	}
 	add := func(r *crule, lines ...[]loc) {
 		seen := map[loc]bool{}
 		for _, ls := range lines {
@@ -657,6 +667,9 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 				}
 				out = append(out, Finding{RuleID: r.rule.ID, Path: l.path, Line: l.line, Severity: r.rule.Severity,
 					Title: r.rule.Title, CWE: r.rule.CWE, Fix: r.rule.Fix, Tier: r.rule.Tier, Via: viaSites(vias[r.rule.ID][l]), Stored: stored[r.rule.ID][l]})
+				if proj == nil { // the file on its own: what Project.FilterOwn weighs later (recvmerge.go)
+					out[len(out)-1].sinks = &OwnSinks{Methods: slices.Clone(meths[r.rule.ID][l])}
+				}
 			}
 		}
 	}
@@ -709,7 +722,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 		ruleList = append(ruleList, r)
 		if hs && !callsOnly {
 			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b, kw: keywords[base], seen: map[loc]bool{}, defs: defs, file: path, ftoks: toks, fflags: fl, routes: routeFns, hooks: hooks, mws: mws, cproj: proj, retCls: retCls, props: props,
-				sinkSpans: spansOf(r), via: viasOf(r)}
+				sinkSpans: spansOf(r), sinkMeths: methsOf(r), via: viasOf(r)}
 			a.block(tree, state{})
 			direct[r] = a.lines
 		}
@@ -790,7 +803,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 				sc.lib = e.Library // relevance.go: helpers returning from a parameter get summaries
 			}
 			a := &analysis{r: r, php: base == "php", py: base == "python", js: base == "js", b: b2, kw: keywords[base], seen: map[loc]bool{}, sc: sc,
-				defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, hooks: hooks, mws: mws, sinkSpans: spansOf(r), via: viasOf(r), retCls: retCls, props: props}
+				defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, hooks: hooks, mws: mws, sinkSpans: spansOf(r), sinkMeths: methsOf(r), via: viasOf(r), retCls: retCls, props: props}
 			if !e.Library && !a.r.output && !viaProject && !forced[r.rule.ID] && !a.crossNeeded(tree) && !(proj != nil && proj.laravel && a.php && r.memberWild) && !(proj != nil && proj.storedIn(r, readKeys)) {
 				// no call can change this rule's result: the first pass stands. Output
 				// rules read calls to the file's own functions in this pass only
@@ -811,7 +824,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 				b0 := *b2
 				b0.charged, b0.maxWork = maps.Clone(b2.charged), b2.work+perRule
 				a0 := &analysis{r: r, php: a.php, py: a.py, js: a.js, b: &b0, kw: a.kw, seen: map[loc]bool{}, sc: sc, defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl,
-					routes: routeFns, hooks: hooks, mws: mws, sinkSpans: map[loc][]string{}, via: map[loc][]loc{}, retCls: retCls, props: props, noStore: true}
+					routes: routeFns, hooks: hooks, mws: mws, sinkSpans: map[loc][]string{}, sinkMeths: map[loc][]string{}, via: map[loc][]loc{}, retCls: retCls, props: props, noStore: true}
 				a0.block(tree, state{})
 				if !b0.hit {
 					sites := proj.storedSites(r, a.storedHit, a.decoders())
@@ -827,7 +840,7 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 			}
 			if e.Library && libClasses[r.rule.Class] && !testPath(path) && !b2.hit {
 				l := &analysis{r: r, php: a.php, py: a.py, js: a.js, b: b2, kw: a.kw, seen: a.seen, sc: sc, lib: true, defs: defs, file: path, proj: proj, ftoks: toks, fflags: fl, routes: routeFns, mws: mws,
-					sinkSpans: a.sinkSpans, via: a.via}
+					sinkSpans: a.sinkSpans, sinkMeths: a.sinkMeths, via: a.via}
 				l.block(tree, state{})
 				a.lines = append(a.lines, l.lines...)
 			}
@@ -901,8 +914,14 @@ func (e *Engine) scan(lang, path string, src []byte, proj *Project, callsOnly, d
 	for _, r := range rs {
 		byID[r.rule.ID] = r
 	}
-	out = yieldFindings(out, byID, spans)             // one sink two rules report: the one it yields to (yields.go)
+	out, yielded := yieldFindings(out, byID, spans)   // one sink two rules report: the one it yields to (yields.go)
 	e.annotateRoutes(out, base, path, toks, tree, ff) // which routes reach each sink's handler; no finding changes
+	if proj == nil && len(yielded) > 0 {
+		// The file on its own: a finding left to another rule comes back
+		// when Project.FilterOwn leaves that rule's out (recvmerge.go).
+		e.annotateRoutes(yielded, base, path, toks, tree, ff)
+		holdYielded(out, yielded, byID)
+	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Path != out[j].Path {
 			return out[i].Path < out[j].Path
