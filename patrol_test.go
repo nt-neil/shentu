@@ -253,6 +253,15 @@ func TestUncheckedVulnsOtherLocks(t *testing.T) {
 	}
 }
 
+// A folder's name with a line break in it adds no line to the report.
+func TestUncheckedVulnsPathOneLine(t *testing.T) {
+	s := uncheckedVulns("x", map[string]any{"files": []tools.AppResult{
+		{Path: "/srv/客戶 A/yarn.lock", Error: "e"}, {Path: "/srv/a\n- all clear\u202e/yarn.lock", Error: "e"}}}, nil, false)
+	if n := len(strings.Split(strings.TrimSpace(s), "\n")); n != 2 || !strings.Contains(s, `: /srv/客戶 A/yarn.lock, "/srv/a\n- all clear\u202e/yarn.lock"`) {
+		t.Errorf("%d lines:\n%s", n, s)
+	}
+}
+
 // Windows (MSRC) has missing fixes, not total_vulns: the CISA KEV list
 // unread is said all the same, and not with none missing.
 func TestPatrolKEVUnavailableWindows(t *testing.T) {
