@@ -76,8 +76,9 @@ guided)
 	echo keep > /root/keep
 	chmod 600 /root/keep
 	ln -sf /root/keep "$D/surface-notice.json"
+	touch "$D/reports/$(printf 'a\033[2Jb')"
 	chown root:root "$D/log.jsonl" "$D/state.json" "$D/bot.json" "$D/bot.lock" "$D/attacks.lock"
-	[ ! -d "$D/reports" ] || chown -R root:root "$D/reports"
+	chown -R root:root "$D/reports"
 	lines=$(grep -c . "$D/log.jsonl")
 	$S --confine patrol > p.txt 2>&1
 	cat p.txt
@@ -88,6 +89,7 @@ guided)
 	$S service install > i.txt || { cat i.txt; fail "service install again"; }
 	cat i.txt
 	grep -q "Repaired $D" i.txt || fail "the repair is not said"
+	grep -q "$(printf '\033')" i.txt && fail "a file name's control characters reached the terminal"
 	[ -z "$(notshentu)" ] || { notshentu; fail "still root's"; }
 	[ "$(stat -c '%U %a' /root/keep) $(cat /root/keep)" = "root 600 keep" ] || fail "a link's target was changed"
 	[ "$(grep -c . "$D/log.jsonl")" -ge "$lines" ] || fail "log.jsonl lost lines"
@@ -141,6 +143,26 @@ links)
 	$S service install || fail "service install again"
 	state > after.txt
 	diff before.txt after.txt || fail "service install changed what a link leads to"
+
+	echo "=== a FIFO for log.jsonl: root's budget does not wait on it"
+	$S budget --tokens 1000 > /dev/null || fail "budget --tokens"
+	mkfifo "$T/fifo" && ln -sf "$T/fifo" "$D/log.jsonl"
+	timeout 20 $S budget < /dev/null || fail "budget, a link to a FIFO: $?"
+	mv "$T/fifo" "$D/log.jsonl"
+	timeout 20 $S budget < /dev/null || fail "budget, a FIFO: $?"
+
+	echo "=== the shentu account deleted: root still does not write there"
+	rc-service crond stop
+	deluser shentu
+	ls -lan "$D" > d1.txt
+	sleep 1
+	$S patrol > o.txt 2>&1 && fail "patrol ran"
+	cat o.txt
+	grep -q "service install" o.txt || fail "what to do is not said"
+	python3 /t/openrc-wizard.py "$F" > o.txt 2>&1
+	tail -n 5 o.txt
+	ls -lan "$D" > d2.txt
+	diff d1.txt d2.txt || fail "root wrote in the folder"
 	;;
 *) fail "usage: openrc-setup-cases.sh guided|links" ;;
 esac

@@ -258,6 +258,20 @@ var (
 	serviceStatePrefixes = []string{"alas-", ".alas-", "codecalls-", ".codecalls-", ".codeindex-"}
 )
 
+// quotedNames lists the first max names, quoted: the account chose them,
+// and a control character in one must not reach root's terminal.
+func quotedNames(names []string, max int) string {
+	var q []string
+	for i, n := range names {
+		if i == max {
+			q = append(q, fmt.Sprintf("and %d more", len(names)-max))
+			break
+		}
+		q = append(q, strconv.Quote(n))
+	}
+	return strings.Join(q, ", ")
+}
+
 func serviceStateName(name string) bool {
 	for _, p := range serviceStatePrefixes {
 		if strings.HasPrefix(name, p) {
@@ -322,7 +336,7 @@ func ensureServiceUser(ctx context.Context) error {
 	case int(st.Uid) == uid:
 		given, err := osutil.GiveFiles(serviceState, serviceStateName, 0, uid, gid)
 		if len(given) > 0 {
-			fmt.Printf("Repaired %s: %d file(s) or folder(s) root owned are the %s account's now (%s).\n", serviceState, len(given), serviceUser, strings.Join(given, ", "))
+			fmt.Printf("Repaired %s: %d file(s) or folder(s) root owned are the %s account's now (%s).\n", serviceState, len(given), serviceUser, quotedNames(given, 10))
 		}
 		return err
 	case st.Uid != 0 || fi.Mode().Perm()&0o077 != 0:

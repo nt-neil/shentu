@@ -11,7 +11,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/nt-neil/shentu/hostenv"
 )
@@ -346,6 +348,9 @@ func TestSetupWritesAsService(t *testing.T) {
 		}
 		return nil
 	}
+	if os.Geteuid() == 0 {
+		t.Skip("run as root: the folder is root's")
+	}
 	ctx, cfg := context.Background(), &Config{StateDir: serviceState}
 	if servicesOwn(serviceState) {
 		t.Fatal("no OpenRC here")
@@ -402,5 +407,73 @@ func TestMakeXtablesLock(t *testing.T) {
 	makeXtablesLock()
 	if _, err := os.Lstat(filepath.Join(d, "made")); err == nil {
 		t.Error("made through a link")
+	}
+}
+
+// Root where the folder is the services': it does not write there, reads
+// log.jsonl only when it is a regular file, and types no command as
+// itself, also after the shentu account was deleted (the owner is a bare
+// uid then).
+func TestRootAtServices(t *testing.T) {
+	withOpenRCFiles(t)
+	if os.Geteuid() == 0 {
+		t.Skip("run as root: the folder is root's")
+	}
+	t.Setenv(confinedEnv, "")
+	prev := geteuid
+	t.Cleanup(func() { geteuid = prev })
+	geteuid = func() int { return 0 }
+	if err := ensureStateDir(serviceState); err != nil || rootAtServices(serviceState) {
+		t.Fatalf("not an OpenRC host: %v", err)
+	}
+	orcWrite(t, pid1Comm, "openrc-init\n")
+	refused := func(when string) {
+		t.Helper()
+		if err := ensureStateDir(serviceState); err == nil || !strings.Contains(err.Error(), "not root's") {
+			t.Errorf("%s: %v", when, err)
+		}
+		if err := withBotState(serviceState, func(*botState) error { return nil }); err == nil {
+			t.Errorf("%s: bot.json written", when)
+		}
+		if _, err := confineFirst([]string{"patrol"}); err == nil {
+			t.Errorf("%s: patrol ran as root", when)
+		}
+		if args, err := confineFirst([]string{"budget"}); err != nil || len(args) != 1 {
+			t.Errorf("%s: budget: %v %v", when, args, err)
+		}
+	}
+	refused("the account's")
+	orcWrite(t, passwdFile, "root:x:0:0:root:/root:/bin/sh\n")
+	refused("the account deleted")
+	if es, _ := os.ReadDir(serviceState); len(es) != 0 {
+		t.Errorf("root wrote %v", es)
+	}
+	if rootAtServices(filepath.Join(serviceState, "none")) {
+		t.Error("no folder yet")
+	}
+
+	log := filepath.Join(serviceState, "log.jsonl")
+	if err := syscall.Mkfifo(log, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, _, _, err := monthUsageStrict(serviceState, time.Now())
+		usageSummary(serviceState, time.Now())
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("a FIFO for log.jsonl was read as no use")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("budget waits on a FIFO")
+	}
+}
+
+func TestQuotedNames(t *testing.T) {
+	if got := quotedNames([]string{"log.jsonl", "reports/a\x1b]0;x\a", "c"}, 2); got != `"log.jsonl", "reports/a\x1b]0;x\a", and 1 more` {
+		t.Errorf("%s", got)
 	}
 }

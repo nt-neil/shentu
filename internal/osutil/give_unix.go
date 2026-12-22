@@ -6,8 +6,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -29,17 +29,23 @@ const giveDepth = 8
 // and renamed over it: only an inode made here ever changes owner. A
 // folder has no hard links and is given through its descriptor, after
 // what is in it. Links, devices, files with more than one name and
-// anything from does not own are left. given is what was, by path in dir.
+// anything from does not own are left, and one gone by the time it is
+// opened (a temporary file of a program still running) is passed over.
+// given is what was, by path in dir: names the account chose, to be quoted
+// where they are printed, as the errors' are.
 func GiveFiles(dir string, known func(name string) bool, from, uid, gid int) (given []string, err error) {
 	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, &fs.PathError{Op: "open", Path: dir, Err: err}
+		return nil, fmt.Errorf("open %q: %w", dir, err)
 	}
 	defer unix.Close(fd)
 	g := giver{dir: dir, from: from, uid: uid, gid: gid}
 	err = g.folder(fd, "", known, 0)
 	return g.given, err
 }
+
+// giveListed runs between a name's stat and its open (tests).
+var giveListed = func(string) {}
 
 type giver struct {
 	dir            string
@@ -48,7 +54,7 @@ type giver struct {
 }
 
 func (g *giver) fail(op, rel string, err error) error {
-	return &fs.PathError{Op: op, Path: filepath.Join(g.dir, rel), Err: err}
+	return fmt.Errorf("%s %q: %w", op, filepath.Join(g.dir, rel), err)
 }
 
 func (g *giver) folder(fd int, rel string, known func(string) bool, depth int) error {
@@ -78,6 +84,7 @@ func (g *giver) folder(fd int, rel string, known func(string) bool, depth int) e
 			}
 			return g.fail("stat", p, err)
 		}
+		giveListed(p)
 		switch uint32(st.Mode) & unix.S_IFMT {
 		case unix.S_IFDIR:
 			err = g.sub(fd, name, p, depth)
@@ -93,6 +100,9 @@ func (g *giver) folder(fd int, rel string, known func(string) bool, depth int) e
 
 func (g *giver) sub(fd int, name, p string, depth int) error {
 	sfd, err := unix.Openat(fd, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err == unix.ENOENT {
+		return nil
+	}
 	if err != nil {
 		return g.fail("open", p, err)
 	}
@@ -116,6 +126,9 @@ func (g *giver) sub(fd int, name, p string, depth int) error {
 
 func (g *giver) file(fd int, name, p string) (err error) {
 	sfd, err := unix.Openat(fd, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err == unix.ENOENT {
+		return nil
+	}
 	if err != nil {
 		return g.fail("open", p, err)
 	}

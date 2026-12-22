@@ -13,15 +13,15 @@ import (
 func defaultConfigPath() string { return "/etc/shentu/shentu.toml" }
 
 // ensureStateDir creates the state directory, readable by its owner only.
-// Root is refused one that is the services' account's (OpenRC): that
-// account could leave a link there for root to write through. What needs
+// Root is refused one that is not root's where OpenRC runs the services:
+// the account whose it is could leave a link there for root to write through. What needs
 // it runs as the account (runAsService).
 func ensureStateDir(dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	if os.Geteuid() == 0 && servicesOwn(dir) {
-		return fmt.Errorf("%s belongs to the account Shentu's services run as, so root does not write there", dir)
+	if rootAtServices(dir) {
+		return fmt.Errorf("%s is not root's (it belongs to the account Shentu's services run as), so root does not write there", dir)
 	}
 	return nil
 }

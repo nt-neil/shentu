@@ -4,8 +4,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -35,7 +33,7 @@ func usageSummary(stateDir string, now time.Time) [3]map[string]*usageRow {
 	for i := range out {
 		out[i] = map[string]*usageRow{}
 	}
-	f, err := os.Open(filepath.Join(stateDir, "log.jsonl"))
+	f, err := openLog(stateDir)
 	if err != nil {
 		return out
 	}

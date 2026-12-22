@@ -254,7 +254,7 @@ func confineFirst(args []string) ([]string, error) {
 		if len(args) == 0 {
 			return nil, errors.New("usage: shentu --confine <command> [arguments]")
 		}
-	} else if os.Geteuid() != 0 || len(args) == 0 || !openrcHost() || !stateIsServices() {
+	} else if len(args) == 0 || !rootAtServices(serviceState) {
 		return args, nil
 	}
 	switch args[0] {
@@ -267,22 +267,27 @@ func confineFirst(args []string) ([]string, error) {
 	return nil, confineExec(confineCaps(args[0] != "patrol" && botBlocks()), args)
 }
 
-// stateIsServices: /var/lib/shentu is the shentu account's, as service
-// install makes it where OpenRC runs the services.
-func stateIsServices() bool { return ownedByServices(serviceState) }
+// servicesOwn: OpenRC runs the services here, and dir is not root's: it
+// is the shentu account's, as service install makes it. The owner alone is
+// asked, not whether that account is still there: with it deleted, the
+// folder is no more root's to write in than before (its uid may be
+// another's by now), and shentu --confine says what to do.
+func servicesOwn(dir string) bool { return openrcHost() && notRoots(dir) }
 
-// servicesOwn: OpenRC runs the services, and dir is their account's.
-func servicesOwn(dir string) bool { return openrcHost() && ownedByServices(dir) }
-
-func ownedByServices(dir string) bool {
+func notRoots(dir string) bool {
 	fi, err := os.Lstat(dir)
-	if err != nil || !fi.IsDir() {
+	if err != nil {
 		return false
 	}
-	uid, _, err := lookupServiceUser()
 	st, ok := fi.Sys().(*syscall.Stat_t)
-	return err == nil && ok && int(st.Uid) == uid
+	return !ok || st.Uid != 0
 }
+
+// geteuid is os.Geteuid; tests replace it.
+var geteuid = os.Geteuid
+
+// rootAtServices: this process is root, and dir is the services'.
+func rootAtServices(dir string) bool { return geteuid() == 0 && servicesOwn(dir) }
 
 // runAsService runs this binary's command args as the shentu account
 // (shentu --confine), for what setup writes in that account's folder.

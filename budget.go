@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/nt-neil/shentu/internal/osutil"
 	"github.com/nt-neil/shentu/tools"
 )
 
@@ -89,13 +90,29 @@ func monthUsageStrict(stateDir string, now time.Time) (cost float64, tokens, lon
 	return cost, tokens, long, err
 }
 
+// maxRootLog is the largest log.jsonl root reads in a folder the services'
+// account owns.
+const maxRootLog = 1 << 30
+
+// openLog opens log.jsonl. Root in a folder that is the services'
+// account's (`shentu budget` where OpenRC runs them) opens only a regular
+// file of a bounded size, not through a link: a FIFO left for it would
+// hold root there.
+func openLog(stateDir string) (*os.File, error) {
+	p := filepath.Join(stateDir, "log.jsonl")
+	if rootAtServices(stateDir) {
+		return osutil.OpenRegular(p, maxRootLog)
+	}
+	return os.Open(p)
+}
+
 // monthScan is monthUsageStrict that, in the same read of log.jsonl, also
 // adds up the model use of the dispatches in started (dispatch id -> when
 // its reservation started) since then: S-R-2, one read for both, so what
 // is taken off a reservation is always use the month's sum saw.
 func monthScan(stateDir string, now time.Time, started map[string]time.Time) (cost float64, tokens, long int, spent map[string]spentUse, err error) {
 	spent = map[string]spentUse{}
-	f, err := os.Open(filepath.Join(stateDir, "log.jsonl"))
+	f, err := openLog(stateDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, 0, 0, spent, nil
 	}

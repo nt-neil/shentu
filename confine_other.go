@@ -20,6 +20,9 @@ func confineFirst(args []string) ([]string, error) {
 // run as; only where OpenRC runs them (confine_linux.go).
 func servicesOwn(string) bool { return false }
 
+// rootAtServices: root, in a folder of that account's.
+func rootAtServices(string) bool { return false }
+
 // runAsService is never reached where servicesOwn is never true.
 func runAsService(context.Context, io.Reader, io.Writer, ...string) error {
 	return errors.New("Shentu's services have no account of their own here")
