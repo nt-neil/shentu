@@ -238,8 +238,13 @@ func hostRisksTail(ctx context.Context, src hostenv.Source) []Risk {
 
 // cmdlines reads the processes once and looks their command lines up.
 // kernel says that a listener without a process is the kernel's own (NFS,
-// lockd): only so when this runs as root and could read every process.
+// lockd): only so when this runs as root and could read every process. On
+// macOS netstat gives every socket's owner, root or not.
 func cmdlines() (look func(pid int) string, kernel bool) {
+	if onMac() {
+		by := serverCmdlines(macProcList(context.Background()).Value)
+		return func(pid int) string { return by[pid] }, true
+	}
 	src := hostSource()
 	procs, _ := linux.Processes(src, nil)
 	by := serverCmdlines(procs.Value)
@@ -272,7 +277,7 @@ func serverCmdlines(procs []hostenv.Process) map[int]string {
 			pp = up
 		}
 		by[pid] = ""
-		if f := strings.Fields(by[pp]); len(f) > 0 && parent[pp] == 0 && (strings.HasPrefix(path.Base(f[0]), "python") || strings.HasPrefix(path.Base(f[0]), "pypy")) {
+		if f := strings.Fields(by[pp]); len(f) > 0 && parent[pp] == 0 && isPython(f[0]) {
 			by[pid] = by[pp]
 		}
 	}
@@ -280,7 +285,8 @@ func serverCmdlines(procs []hostenv.Process) map[int]string {
 }
 
 // procEnviron is a process's environment, for checks that look whether a
-// variable is set; it is never output.
+// variable is set; it is never output. Only Linux has the file: on macOS
+// this is an error, and whether a variable is set is said to be unknown.
 func procEnviron(pid int) ([]byte, error) {
 	return hostenv.ReadFileMax(hostSource(), fmt.Sprintf("/proc/%d/environ", pid), 256<<10)
 }

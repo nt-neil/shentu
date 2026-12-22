@@ -1,7 +1,9 @@
 package tools
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -237,5 +239,69 @@ func TestServerCmdlines(t *testing.T) {
 	}
 	if by[1] != "/sbin/init" || by[9] != "" || by[10] != "" || by[11] != "" {
 		t.Errorf("workers whose server is not seen: %v", by)
+	}
+}
+
+// macAIHost is a macOS host, not root, that answers netstat and ps only.
+type macAIHost struct{ scriptHost }
+
+func (macAIHost) Info() hostenv.SourceInfo { return hostenv.SourceInfo{GOOS: "darwin"} }
+
+// On macOS the processes come from ps, wherever this runs: the tools and
+// QEMU's VNC are found, other listeners are not said to be unread, and only
+// a key that may be in the environment, which is not read there, is unknown.
+func TestAINoAuthMac(t *testing.T) {
+	const py = "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python"
+	var tcp, ps, args string
+	add := func(pid int, local, name, exe, cmd string) {
+		if local != "" {
+			tcp += fmt.Sprintf("tcp4       0      0  %s  *.*  LISTEN  0  0  131072  131072  %s:%d  00100 00000006 00000000\n", local, name, pid)
+		}
+		ps += fmt.Sprintf("%5d     1   501 alice    01:00:00 %s\n", pid, exe)
+		args += fmt.Sprintf("%5d %s\n", pid, cmd)
+	}
+	add(1, "*.22", "launchd", "/sbin/launchd", "/sbin/launchd")
+	add(600, "*.7000", "ControlCenter", "/System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter", "/System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter")
+	add(700, "*.8000", "Python", py, py+" /opt/homebrew/bin/mcp-python-interpreter --dir /tmp/w")
+	add(701, "*.1337", "Python", py, py+" -m g4f api")
+	add(702, "*.8080", "Python", py, py+" /opt/homebrew/bin/g4f gui")
+	add(703, "127.0.0.1.8765", "Python", py, py+" /opt/homebrew/bin/g4f mcp --http")
+	add(704, "*.5901", "qemu-system-aarc", "/opt/homebrew/bin/qemu-system-aarch64", "/opt/homebrew/bin/qemu-system-aarch64 -vnc :1")
+	out := func(s string) hostenv.CmdResult { return hostenv.CmdResult{Stdout: []byte(s)} }
+	cmds := map[string]hostenv.CmdResult{
+		"/usr/sbin/netstat -anv -p tcp":                       out(tcp),
+		"/usr/sbin/netstat -anv -p udp":                       out(""),
+		"/bin/ps -axww -o pid=,ppid=,uid=,user=,etime=,comm=": out(ps),
+		"/bin/ps -axww -o pid=,args=":                         out(args),
+	}
+	exposed := func() map[string]string {
+		withHost(t, macAIHost{scriptHost{memHost: memHost{}, cmds: cmds}})
+		m := map[string]string{}
+		for _, r := range Survey(context.Background(), &Env{}).Risks {
+			if strings.HasPrefix(strings.TrimPrefix(r.Key, uncheckedPrefix), "exposed:") {
+				m[r.Key] = r.Summary
+			}
+		}
+		return m
+	}
+	m := exposed()
+	for key, has := range map[string]string{
+		"exposed:noauth:mcp-python-interpreter:0.0.0.0:8000":     "it has no authentication",
+		"exposed:noauth:gpt4free:0.0.0.0:8080":                   "it has no authentication",
+		uncheckedPrefix + "exposed:noauth:gpt4free:0.0.0.0:1337": "whether it requires a key (G4F_API_KEY or --g4f-api-key) is unknown: its environment could not be read",
+		"exposed:vnc:qemu": "all interfaces (tcp/5901)",
+	} {
+		if !strings.Contains(m[key], has) {
+			t.Errorf("%s: %q", key, m[key])
+		}
+	}
+	if len(m) != 4 {
+		t.Errorf("other lines on macOS: %v", m)
+	}
+
+	// ps failing is said, once.
+	delete(cmds, "/bin/ps -axww -o pid=,ppid=,uid=,user=,etime=,comm=")
+	if m := exposed(); len(m) != 2 || !strings.Contains(m[uncheckedPrefix+"exposed:noauth"], "could not be read") || !strings.Contains(m[uncheckedPrefix+"exposed:vnc"], "could not be read") {
+		t.Errorf("without ps: %v", m)
 	}
 }

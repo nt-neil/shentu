@@ -110,6 +110,13 @@ func g4fServer(prog string, module bool, args []string) *aiServer {
 	return nil
 }
 
+// isPython reports whether exe is a Python interpreter; a macOS framework
+// build's is ".../Python.app/Contents/MacOS/Python".
+func isPython(exe string) bool {
+	b := path.Base(exe)
+	return strings.HasPrefix(b, "python") || strings.HasPrefix(b, "pypy") || b == "Python"
+}
+
 // progOf is the program a command line runs: with a Python interpreter the
 // module (-m) or the script, else the executable; and the arguments that
 // are the program's. A path or name among those is not what runs.
@@ -117,7 +124,7 @@ func progOf(args []string) (prog string, module bool, rest []string) {
 	if len(args) == 0 {
 		return "", false, nil
 	}
-	if b := path.Base(args[0]); !strings.HasPrefix(b, "python") && !strings.HasPrefix(b, "pypy") {
+	if !isPython(args[0]) {
 		return args[0], false, args[1:]
 	}
 	for i := 1; i < len(args); i++ {
