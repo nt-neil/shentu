@@ -676,6 +676,10 @@ func appVulnFindings(r map[string]any) []finding {
 			text = "f_kev_image"
 		}
 		for _, e := range f.Exploited {
+			if len(e.InstalledAs) > 0 {
+				out = append(out, newFinding("kev:"+f.Path+":"+e.Package+":"+e.CVE, "critical", e, "f_kev_app_alias", f.Path, e.Package, e.Version, strings.Join(e.InstalledAs, ", "), e.CVE, e.Name))
+				continue
+			}
 			out = append(out, newFinding("kev:"+f.Path+":"+e.Package+":"+e.CVE, "critical", e, text, f.Path, e.Package, e.Version, e.CVE, e.Name))
 		}
 	}
