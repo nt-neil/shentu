@@ -392,7 +392,11 @@ func uncheckedVulns(what string, r map[string]any, err error, zh bool) string {
 			if f.Error == "" {
 				continue
 			}
-			e := hostenv.CutString(mask(f.Error), 80)
+			e := f.Error
+			if f.Unread != "" {
+				e = dt(zh, f.Unread)
+			}
+			e = hostenv.CutString(mask(e), 80)
 			if _, seen := byErr[e]; !seen {
 				order = append(order, e)
 			}
@@ -405,17 +409,24 @@ func uncheckedVulns(what string, r map[string]any, err error, zh bool) string {
 				continue
 			}
 			paths := byErr[e]
-			show := paths[:min(len(paths), max(uncheckedFiles-listed, 0))]
-			listed += len(show)
-			names := make([]string, len(show))
-			for i, p := range show {
-				names[i] = mask(p)
+			// As many paths as the line has room for, the count of the
+			// others never cut away with them.
+			for n := min(len(paths), max(uncheckedFiles-listed, 0)); ; n-- {
+				names := make([]string, n)
+				for i, p := range paths[:n] {
+					names[i] = onePath(mask(p))
+				}
+				line, more := fmt.Sprintf(dt(zh, "vuln_file"), e, strings.Join(names, ", ")), ""
+				if n < len(paths) {
+					more = fmt.Sprintf(dt(zh, "vuln_filemore"), len(paths)-n)
+				}
+				if n > 1 && len(line)+len(more) > maxUncheckedLine {
+					continue
+				}
+				listed += n
+				lines = append(lines, hostenv.CutString(line, maxUncheckedLine-len(more))+more)
+				break
 			}
-			line := fmt.Sprintf(dt(zh, "vuln_file"), e, strings.Join(names, ", "))
-			if more := len(paths) - len(show); more > 0 {
-				line += fmt.Sprintf(dt(zh, "vuln_filemore"), more)
-			}
-			lines = append(lines, cutLine(line))
 		}
 		if skipped > 0 {
 			lines = append(lines, fmt.Sprintf(dt(zh, "vuln_otherfiles"), skipped))
@@ -439,6 +450,16 @@ const (
 	uncheckedErrors  = 10 // distinct error lines
 	maxUncheckedLine = 200
 )
+
+// onePath is a path as a report line shows it: quoted when a name in it holds
+// a line break or another character that would not show as itself, so that a
+// folder's name cannot add a line of its own.
+func onePath(p string) string {
+	if q := fmt.Sprintf("%q", p); q != `"`+p+`"` {
+		return q
+	}
+	return p
+}
 
 // cutLine keeps a report line to maxUncheckedLine bytes.
 func cutLine(s string) string { return hostenv.CutString(s, maxUncheckedLine) }
@@ -783,14 +804,20 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 		}
 		if err == nil {
 			apps, _ = r["files"].([]tools.AppResult)
+			other := 0
 			for _, f := range apps {
-				if f.Error != "" { // OSV unreachable for this file: AppVulns says so per file, not as its error
+				if f.Unread == "lock_other" { // never checked, so none of its entries to keep
+					other++
+				} else if f.Error != "" { // OSV unreachable for this file: AppVulns says so per file, not as its error
 					failedApps[f.Path] = true
 					partial = append(partial, "應用程式相依套件 "+f.Path+"（"+f.Error+"）")
 				}
 			}
+			if other > 0 {
+				partial = append(partial, fmt.Sprintf("應用程式相依套件：%d 個目前不支援的 lock 檔（yarn.lock、pnpm-lock.yaml 這類）沒有檢查", other))
+			}
 			if p, _ := r["partial"].(string); p != "" {
-				partial = append(partial, "已安裝的 Python 套件只查了一部分（"+p+"）")
+				partial = append(partial, "應用程式相依套件只查了一部分（"+p+"）")
 			}
 			all = append(all, appVulnFindings(r)...)
 		}

@@ -35,10 +35,11 @@ func TestDailyTextVerbs(t *testing.T) {
 // names and abbreviations, not sentences. Words that are English only as
 // part of a command, a setting or a file name are in reportPhrases, whole.
 var reportWords = map[string]bool{
-	"Agent": true, "AI": true, "token": true, "tokens": true, "KiB": true, "L1": true, "L2": true, "L3": true, "IP": true,
+	"Agent": true, "AI": true, "token": true, "tokens": true, "KiB": true, "MiB": true, "L1": true, "L2": true, "L3": true, "IP": true,
 	"SSH": true, "DNS": true, "CISA": true, "KEV": true, "OSV": true, "root": true, "LocalSystem": true, "Linux": true,
 	"WordPress": true, "Python": true, "Docker": true, "Telegram": true, "Windows": true, "macOS": true, "Slack": true, "Discord": true, "webhook": true, "bot": true,
 	"sshd": true, "RDP": true, "DNSSEC": true, "PAM": true, "UID": true, "pid": true, "rootkit": true, "webshell": true, "journald": true,
+	"npm": true,
 }
 
 // reportPhrases are settings, file names and commands said outside a

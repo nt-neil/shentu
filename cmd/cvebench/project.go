@@ -65,6 +65,9 @@ type scanned struct {
 	whole  bool
 	errs   []error
 	timed  bool
+	// ownMethod: the file's own findings the project left out
+	// (engine.Project.FilterOwn)
+	ownMethod int
 }
 
 // projectScanner returns the scan of one file for the path, following calls
@@ -104,6 +107,14 @@ func projectScanner(eng *engine.Engine, files []string, read func(string) ([]byt
 		return nil, nil, false
 	}
 	noSkip := reflect.Zero(calls.Type().In(2)) // every rule in this pass
+	var filter func([]engine.Finding) ([]engine.Finding, int)
+	if fo := proj.MethodByName("FilterOwn"); fo.IsValid() { // as app_code_audit, once the project is indexed
+		filter = func(fs []engine.Finding) ([]engine.Finding, int) {
+			o := fo.Call([]reflect.Value{reflect.ValueOf(fs)})
+			kept, _ := o[0].Interface().([]engine.Finding)
+			return kept, int(o[1].Int())
+		}
+	}
 	return productScan(func(rel string, src []byte) ([]engine.Finding, bool, error) {
 		o := own.Call([]reflect.Value{reflect.ValueOf(engine.LangOf(rel)), reflect.ValueOf(rel), reflect.ValueOf(src)})
 		fs, _ := o[0].Interface().([]engine.Finding)
@@ -114,16 +125,20 @@ func projectScanner(eng *engine.Engine, files []string, read func(string) ([]byt
 		part, _ := c[0].Interface().(engine.CallsPart)
 		err, _ := c[1].Interface().(error)
 		return part, err
-	}), namesIncomplete, true
+	}, filter), namesIncomplete, true
 }
 
 // productScan is the product path's scan of one file: own is the file on its
 // own (ScanTimed), calls what following calls across files finds
-// (ScanCallsPart), merged as app_code_audit does.
-func productScan(own func(string, []byte) ([]engine.Finding, bool, error), calls func(string, []byte) (engine.CallsPart, error)) func(string, []byte) scanned {
+// (ScanCallsPart), merged as app_code_audit does: filter (nil: none) first
+// leaves out of own's findings those the project's pass would.
+func productScan(own func(string, []byte) ([]engine.Finding, bool, error), calls func(string, []byte) (engine.CallsPart, error), filter func([]engine.Finding) ([]engine.Finding, int)) func(string, []byte) scanned {
 	return func(rel string, src []byte) scanned {
 		var s scanned
 		fs, timed, err := own(rel, src)
+		if filter != nil {
+			fs, s.ownMethod = filter(fs)
+		}
 		s.timed = timed
 		s.errs = append(s.errs, err)
 		part, err := calls(rel, src)

@@ -42,7 +42,7 @@ func TestNotRegularSaid(t *testing.T) {
 		t.Errorf("index.php not audited")
 	}
 
-	if ls, skipped := findLockfiles([]string{r}); len(ls) != 0 || skipped.noteZh("沒有檢查") != "1 個檔案不是一般檔案（FIFO、裝置檔，或 cloud、HSM 的 placeholder），沒有檢查："+r+"/app/package-lock.json" {
+	if ls, _, skipped, _ := findLockfiles([]string{r}); len(ls) != 0 || skipped.noteZh("沒有檢查") != "1 個檔案不是一般檔案（FIFO、裝置檔，或 cloud、HSM 的 placeholder），沒有檢查："+r+"/app/package-lock.json" {
 		t.Errorf("lock files %+v, note %q", ls, skipped.noteZh("沒有檢查"))
 	}
 
