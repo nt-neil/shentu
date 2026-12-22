@@ -232,6 +232,36 @@ func TestUncheckedVulnsBounded(t *testing.T) {
 	}
 }
 
+// Many projects with a lock file of a kind not read are one line that ends
+// with the count of those not named; a broken lock file is still named.
+func TestUncheckedVulnsOtherLocks(t *testing.T) {
+	files := []tools.AppResult{{Path: "/srv/broken/package-lock.json", Error: "not checked: x", Unread: "lock_format"}}
+	for i := range 40 {
+		files = append(files, tools.AppResult{Path: fmt.Sprintf("/srv/projects/customer-%02d/current/yarn.lock", i), Error: "not checked: y", Unread: "lock_other"})
+	}
+	for zh, want := range map[bool][2]string{false: {"not supported yet", " more"}, true: {"目前不支援這種 lock 檔", " 個）"}} {
+		s := uncheckedVulns("x", map[string]any{"files": files}, nil, zh)
+		lines := strings.Split(strings.TrimSpace(s), "\n")
+		if len(lines) != 3 || !strings.Contains(lines[1], "/srv/broken/package-lock.json") {
+			t.Fatalf("zh %t:\n%s", zh, s)
+		}
+		l := lines[2]
+		named := strings.Count(l, "yarn.lock")
+		if named == 0 || !strings.Contains(l, want[0]) || !strings.HasSuffix(l, want[1]) || !strings.Contains(l, fmt.Sprint(40-named)+" ") || len(l) > maxUncheckedLine+8 {
+			t.Errorf("zh %t: %d named: %s", zh, named, l)
+		}
+	}
+}
+
+// A folder's name with a line break in it adds no line to the report.
+func TestUncheckedVulnsPathOneLine(t *testing.T) {
+	s := uncheckedVulns("x", map[string]any{"files": []tools.AppResult{
+		{Path: "/srv/客戶 A/yarn.lock", Error: "e"}, {Path: "/srv/a\n- all clear\u202e/yarn.lock", Error: "e"}}}, nil, false)
+	if n := len(strings.Split(strings.TrimSpace(s), "\n")); n != 2 || !strings.Contains(s, `: /srv/客戶 A/yarn.lock, "/srv/a\n- all clear\u202e/yarn.lock"`) {
+		t.Errorf("%d lines:\n%s", n, s)
+	}
+}
+
 // Windows (MSRC) has missing fixes, not total_vulns: the CISA KEV list
 // unread is said all the same, and not with none missing.
 func TestPatrolKEVUnavailableWindows(t *testing.T) {
