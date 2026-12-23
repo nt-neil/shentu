@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/nt-neil/shentu/tools"
 	"golang.org/x/sys/unix"
@@ -50,7 +52,19 @@ func disableBot(ctx context.Context) error {
 		return err
 	}
 	for _, j := range botJobs {
-		if _, err := launchctl(ctx, "print", "system/"+j.label); err == nil {
+		// Only launchd's own answer that it is gone counts: print fails for other reasons too.
+		for i := 0; ; i++ {
+			out, err := launchctl(ctx, "print", "system/"+j.label)
+			if err != nil && strings.Contains(string(out), "Could not find service") {
+				break
+			}
+			if i < 10 {
+				time.Sleep(300 * time.Millisecond)
+				continue
+			}
+			if err != nil {
+				return fmt.Errorf("launchctl print %s: %v %s", j.label, err, strings.TrimSpace(string(out)))
+			}
 			return platformNote{en: "the service " + j.label + " is still loaded", zh: "服務 " + j.label + " 還沒有移除"}
 		}
 	}

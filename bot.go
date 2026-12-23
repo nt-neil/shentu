@@ -25,16 +25,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math/big"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/BurntSushi/toml"
 	"github.com/nt-neil/shentu/internal/netfail"
 	"github.com/nt-neil/shentu/internal/osutil"
 	"github.com/nt-neil/shentu/tools"
@@ -62,6 +65,7 @@ type botState struct {
 	UserID      int64        `json:"user_id,omitempty"`
 	UserName    string       `json:"user_name,omitempty"`
 	PairedAt    time.Time    `json:"paired_at,omitempty"`
+	OffAt       time.Time    `json:"off_at,omitempty"` // when Shentu itself removed the pairing (unpairNotTelegram)
 	CodeHash    string       `json:"code_hash,omitempty"`
 	CodeExpires time.Time    `json:"code_expires,omitempty"`
 	CodeTries   int          `json:"code_tries,omitempty"`
@@ -167,6 +171,126 @@ func botToken(cfg *Config) string {
 	return ""
 }
 
+// respawned: what runs the bot's service there starts it again also after it
+// ended without an error (daemon(8); cron). systemd, launchd and Windows do not.
+var respawned = runtime.GOOS == "freebsd" || runtime.GOOS == "openbsd"
+
+// unpairNotTelegram removes the bot's pairing where the settings say for
+// certain that the channel is not Telegram and that the bot has no token of
+// its own; in doubt (err) nothing is changed. The bot does this when it
+// starts, and every patrol.
+func unpairNotTelegram(cfg *Config, actor string) (kind, who string, err error) {
+	if kind, err = channelNotTelegram(configPath(), cfg); err != nil {
+		return "", "", err
+	}
+	var st botState // read without its lock: most often there is nothing to do
+	if b, err := os.ReadFile(filepath.Join(cfg.StateDir, "bot.json")); err != nil {
+		return "", "", err
+	} else if json.Unmarshal(b, &st) == nil && st.UserID == 0 && st.ChatID == 0 && st.Pending == nil && st.CodeHash == "" {
+		return kind, "", nil
+	}
+	newAuditLog(cfg.StateDir).write(logEntry{Actor: actor, Tool: "bot_off", Args: "the notification channel is " + kind + ", not Telegram, and [bot] telegram_token is not set: removing the paired account", OK: true})
+	if who, err = unpairBot(cfg, actor); err != nil {
+		return kind, "", fmt.Errorf("could not remove the paired account: %w; run: %s", err, asAdmin("shentu bot unpair"))
+	}
+	if who != "" {
+		err = withBotState(cfg.StateDir, func(s *botState) error { s.OffAt = time.Now(); return nil })
+	}
+	return kind, who, err
+}
+
+// botUnpairedSection says in the daily report that the pairing was removed
+// in the last day.
+func botUnpairedSection(cfg *Config, now time.Time) string {
+	var st botState
+	if b, err := os.ReadFile(filepath.Join(cfg.StateDir, "bot.json")); err != nil || json.Unmarshal(b, &st) != nil || st.OffAt.IsZero() || now.Sub(st.OffAt) > 25*time.Hour {
+		return ""
+	}
+	return fmt.Sprintf(dt(isZh(cfg), "bot_unpaired"), botStopCmd())
+}
+
+// botWithoutToken ends a bot that has no token: without an error, so that it
+// is not started again, where it is certain that it is to have none.
+func botWithoutToken(ctx context.Context, cfg *Config) error {
+	noToken := errors.New("no Telegram bot token: set [bot] telegram_token or a telegram:// notify url")
+	if _, err := os.Lstat(filepath.Join(cfg.StateDir, "bot.json")); errors.Is(err, fs.ErrNotExist) {
+		return noToken // no bot ran here
+	}
+	kind, who, err := unpairNotTelegram(cfg, "bot")
+	if err != nil {
+		return fmt.Errorf("%w (%v)", noToken, err)
+	}
+	fmt.Println("shentu bot: the notification channel is " + kind + ", not Telegram, and [bot] telegram_token is not set.")
+	if who != "" {
+		fmt.Println("shentu bot: removed the paired account " + who + ".")
+	}
+	fmt.Println("shentu bot: stopped. To use it again, choose Telegram in: " + asAdmin("shentu setup"))
+	for respawned { // ending would start it again: wait for a token instead
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(30 * time.Second):
+		}
+		if c, err := loadConfig(configPath()); err == nil && botToken(c) != "" {
+			return nil
+		}
+	}
+	return nil
+}
+
+// channelNotTelegram names the notification channel ("none" without one), or
+// says why the files do not show for certain that it is not Telegram and
+// that the bot has no token of its own. It reads them as written: in cfg a
+// ${VAR} that is not set looks like no setting.
+func channelNotTelegram(path string, cfg *Config) (string, error) {
+	var f struct {
+		Notify struct {
+			URL *string `toml:"url"`
+		} `toml:"notify"`
+		Bot struct {
+			TelegramToken *string `toml:"telegram_token"`
+		} `toml:"bot"`
+	}
+	read := false
+	for _, p := range []string{path, filepath.Join(filepath.Dir(path), "setup.toml")} {
+		b, err := os.ReadFile(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err == nil {
+			_, err = toml.Decode(string(b), &f)
+		}
+		if err != nil {
+			return "", fmt.Errorf("cannot read %s: %w", p, err)
+		}
+		read = true
+	}
+	if !read {
+		return "", errors.New("no configuration file at " + path)
+	}
+	if f.Bot.TelegramToken != nil {
+		return "", errors.New("[bot] telegram_token is there but empty")
+	}
+	if f.Notify.URL == nil || *f.Notify.URL == "" {
+		if cfg.Notify.URL != "" {
+			return "", errors.New("[notify] url is changing")
+		}
+		return "none", nil
+	}
+	for _, m := range envRef.FindAllStringSubmatch(*f.Notify.URL, -1) {
+		if os.Getenv(m[1]) == "" {
+			return "", errors.New("[notify] url uses " + m[1] + ", which is not set")
+		}
+	}
+	if u, err := url.Parse(cfg.Notify.URL); err == nil {
+		switch u.Scheme {
+		case "ntfy", "http", "https":
+			return u.Scheme, nil
+		}
+	}
+	return "", errors.New("[notify] url is not one Shentu knows")
+}
+
 // botCommand runs `shentu bot`, `shentu bot pair`, `shentu bot unpair` or `shentu bot status`.
 func botCommand(ctx context.Context, cfg *Config, env *tools.Env, args []string) error {
 	sub := ""
@@ -181,7 +305,7 @@ func botCommand(ctx context.Context, cfg *Config, env *tools.Env, args []string)
 	case "":
 		token := botToken(cfg)
 		if token == "" {
-			return errors.New("no Telegram bot token: set [bot] telegram_token or a telegram:// notify url")
+			return botWithoutToken(ctx, cfg)
 		}
 		b := &bot{cfg: cfg, env: env, token: token, api: telegramBotAPI, hc: &http.Client{Timeout: 70 * time.Second}, log: audit, archive: newDispatchStore(cfg)}
 		return b.run(ctx)
@@ -453,12 +577,15 @@ func (b *bot) run(ctx context.Context) error {
 	me, _, _ := strings.Cut(b.token, ":") // the bot's id
 	for ctx.Err() == nil {
 		b.deleteDue(ctx)
-		var offset int64
+		var offset, handled int64
 		withBotState(b.cfg.StateDir, func(s *botState) error {
 			// Another bot's offset may be past all of this one's updates: it
 			// would answer nothing. From 0, Telegram gives those not confirmed.
-			if s.OffsetBot == me {
+			switch s.OffsetBot {
+			case me:
 				offset = s.Offset
+			case "": // written before v0.6.0: this bot's or another's
+				handled = s.Offset
 			}
 			return nil
 		})
@@ -488,7 +615,11 @@ func (b *bot) run(ctx context.Context) error {
 		}
 		backoff = time.Second
 		for _, u := range ups {
-			b.handle(ctx, u)
+			// Close below the old offset it was this bot's: Telegram gives the
+			// last answer (100 updates at most) again, handled before.
+			if u.UpdateID >= handled || u.UpdateID < handled-100 {
+				b.handle(ctx, u)
+			}
 			withBotState(b.cfg.StateDir, func(s *botState) error { s.Offset, s.OffsetBot = u.UpdateID+1, me; return nil })
 		}
 	}

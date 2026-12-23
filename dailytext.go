@@ -93,6 +93,8 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"disp_extra":    {"- archive lines with fields this version does not know: %d (read; those fields are ignored)\n", "- 派遣紀錄裡有這個版本不認得的欄位：%d 行（照常讀入，不認得的欄位略過）\n"},
 	"disp_repaired": {"- `shentu dispatch repair` ran %d times: %d unreadable archive lines moved out (%d of them new to *.jsonl.bad), %d empty lines dropped (%s)\n", "- `shentu dispatch repair` 執行了 %d 次：移出 %d 行讀不到的派遣紀錄（其中 %d 行是新放進 *.jsonl.bad 的），刪掉 %d 行空白行（%s）\n"},
 
+	"bot_unpaired": {"\nTelegram bot: the notification channel is no longer Telegram, so the paired account was removed. The bot's service may still be on; to turn it off: `%s`\n", "\nTelegram bot：通知管道已經不是 Telegram，所以已解除原本帳號的配對。bot 服務可能還開著，要停用請執行：`%s`\n"},
+
 	"auto_head":       {"\nAutomatic incident checks (L3 alerts, read-only, last day):\n", "\n自動事件調查（L3 警報，只讀不改，過去一天）：\n"},
 	"auto_nobudget":   {"- none are made: no monthly token budget is set ([budget] monthly_tokens; monthly_cost alone does not stop a local model, which reports no cost)\n", "- 一次都不會做：沒有設定每月 token 預算（[budget] monthly_tokens；只設 monthly_cost 擋不住本機模型，因為本機模型不回報費用）\n"},
 	"auto_longlines":  {"- log.jsonl lines longer than %d KiB skipped when adding up the month's AI use: %d\n", "- 加總本月 AI 用量時，略過超過 %d KiB 的 log.jsonl 行：%d 行\n"},

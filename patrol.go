@@ -736,6 +736,12 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 	if err := ensureStateDir(cfg.StateDir); err != nil {
 		return err
 	}
+	if !dryRun && botToken(cfg) == "" {
+		// In doubt nothing is changed, and most hosts have no bot: no error to say.
+		if kind, who, _ := unpairNotTelegram(cfg, "patrol"); who != "" {
+			fmt.Println("shentu patrol: the notification channel is " + kind + ", not Telegram: removed the account paired with the bot, " + who + ".")
+		}
+	}
 	st := loadState(cfg.StateDir)
 	// block_ip's login index is caught up last, after the checks, their
 	// report and the detector's alerts (deferred before finishDetect, so it
@@ -844,6 +850,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 		unchecked += detectSection(dr.sum, zh)
 		unchecked += dispatchDaily(cfg, time.Now())
 		unchecked += autoIncidentSection(cfg, time.Now())
+		unchecked += botUnpairedSection(cfg, time.Now())
 	} else if dr.sum.Err != "" {
 		unchecked += fmt.Sprintf(dt(zh, "det_err"), dr.sum.Err)
 	}

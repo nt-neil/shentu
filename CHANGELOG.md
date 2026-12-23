@@ -939,10 +939,24 @@ Chinese for the zh-TW pages; keep the two in step.
   channel; before this release it stayed partly on. The same goes for choosing notifications only for
   the Telegram bot: to ask it questions again later, run setup again and pair the account again.
   Where the bot cannot be turned off, setup says so with the commands to run, and does not end as
-  done. A Telegram bot set up in place of another one now answers; it could stay silent before.
+  done; on FreeBSD and OpenBSD it gives the command that removes the bot's service. When the new
+  channel cannot be set up and you do not try again, the previous one is kept. A Telegram bot set up in place of another one now answers; it could stay silent before.
 
 ### Upgrade notes
 
+- If you ever changed the notification channel from Telegram to another one, or to none: before this
+  release the Telegram channel was not fully turned off. If you no longer use the Telegram bot, run
+  these two commands after updating (restarting the bot is not enough):
+  - Linux: `sudo shentu bot unpair`, then `sudo systemctl disable --now shentu-bot`
+  - macOS: `sudo /usr/local/shentu/bin/shentu bot unpair`, then
+    `sudo /usr/local/shentu/bin/shentu service uninstall --bot`
+  - FreeBSD, OpenBSD (as root): `/usr/local/shentu/bin/shentu bot unpair`, then
+    `/usr/local/shentu/bin/shentu service uninstall --bot`
+  - Windows (as an administrator): `shentu bot unpair`, then `shentu service uninstall --bot`
+
+  Where patrols run, the next one also removes the pairing by itself when the settings clearly have no
+  Telegram channel and no bot token, and the daily report says so; the bot's service is left for you to
+  turn off.
 - `shentu setup` now stops, changing nothing, where the configuration folder (`/etc/shentu`, or the
   folder of `SHENTU_CONFIG`) is a link, is not root's, or group or others may write to it, and where
   `env`, `llm.toml` or `setup.toml` in it is a link. Fix: `sudo chown root /etc/shentu && sudo chmod
