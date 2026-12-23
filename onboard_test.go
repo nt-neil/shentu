@@ -53,7 +53,9 @@ func TestWaitForStart(t *testing.T) {
 // Setup run again with another channel: the first report goes to the new one,
 // not to the one the env file had when setup started; and what setup runs gets the new one from the environment.
 func TestSetupChangedChannel(t *testing.T) {
-	dir := t.TempDir()
+	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	dir := filepath.Join(tmp, "etc")
+	settingsDir(t, dir)
 	t.Setenv("SHENTU_CONFIG", filepath.Join(dir, "shentu.toml"))
 	t.Setenv("NOTIFY_URL", "")
 	os.WriteFile(filepath.Join(dir, "shentu.toml"), nil, 0o644)
