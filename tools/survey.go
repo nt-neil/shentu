@@ -127,37 +127,43 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 	p.OS, p.Kernel = plat.PrettyName, plat.Kernel
 
 	by := map[string]*Service{}
-	if ports, err := ListeningPorts(); err == nil {
-		for _, pt := range ports {
-			name := pt.Process
-			if name == "" {
-				name = "unknown"
-			}
-			if strings.HasPrefix(name, "php-fpm") {
-				name = "php-fpm"
-			}
-			s := by[name]
-			if s == nil {
-				role := roles[name]
-				if name == "php-fpm" {
-					role = "app (PHP)"
-				}
-				if role == "" {
-					role = "other"
-				}
-				s = &Service{Name: name, Role: role}
-				by[name] = s
-			}
-			s.Ports = append(s.Ports, fmt.Sprintf("%s/%d", pt.Proto, pt.Port))
-			if ip := net.ParseIP(pt.Addr); ip != nil && !ip.IsLoopback() {
-				s.Public = true
-			}
-		}
-	} else {
-		// Not an empty, quiet-looking host (N-177-1): said, in the survey and
-		// in the patrol's "not checked" (the port baseline is skipped too).
-		p.Risks = append(p.Risks, Risk{"services:unreadable", "info", "cannot tell the listening services, and new listening ports are not checked: " + Cut(err.Error(), 200)})
+	ports, portsUnread := surveyPorts()
+	if why := portsNotYet(); why != "" {
+		p.Risks = append(p.Risks, Risk{notYetPrefix + "services", "info", why})
+	} else if portsUnread != "" {
+		// Not an empty, quiet-looking host (N-177-1): said once, for every
+		// check of what listens, in the survey and in the patrol's "not
+		// checked".
+		p.Risks = append(p.Risks, Risk{"services:unreadable", "info", portsUnread})
 	}
+	for _, pt := range ports {
+		name := pt.Process
+		if name == "" {
+			name = "unknown"
+		}
+		if strings.HasPrefix(name, "php-fpm") {
+			name = "php-fpm"
+		}
+		s := by[name]
+		if s == nil {
+			role := roles[name]
+			if name == "php-fpm" {
+				role = "app (PHP)"
+			}
+			if role == "" {
+				role = "other"
+			}
+			s = &Service{Name: name, Role: role}
+			by[name] = s
+		}
+		s.Ports = append(s.Ports, fmt.Sprintf("%s/%d", pt.Proto, pt.Port))
+		if ip := net.ParseIP(pt.Addr); ip != nil && !ip.IsLoopback() {
+			s.Public = true
+		}
+	}
+	cmds, kernel := cmdlines()
+	p.Risks = append(p.Risks, vncRisks(ports, cmds, p.Firewall)...)
+	p.Risks = append(p.Risks, aiNoAuthRisks(ports, cmds, procEnviron, kernel, p.Firewall)...)
 	for _, s := range by {
 		sort.Strings(s.Ports)
 		s.Ports = dedupe(s.Ports)
@@ -186,6 +192,8 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 	p.Risks = append(p.Risks, sshRisks(p.SSH, unread)...)
 	p.Risks = append(p.Risks, apacheH2Risk(ctx, apacheConfGlob)...)
 	p.Risks = append(p.Risks, nginxRisks(ctx)...)
+	p.Risks = append(p.Risks, webminRisk()...)
+	p.Risks = append(p.Risks, lxdRisk(lxdAPIPorts)...)
 	if p.Firewall == "none detected" && hasPublic(p.Services) {
 		what := "no host firewall detected (nftables, ufw, firewalld); fine only if a cloud firewall covers this server"
 		if HostGOOS == "darwin" {
@@ -224,12 +232,99 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 	return p
 }
 
+// surveyPorts are the listening ports the survey judges, and what to say
+// when they are not all of them ("" when they are): the tables that could
+// be read are still judged.
+func surveyPorts() (ports []Port, unread string) {
+	if onMac() || onWindows() {
+		ports, err := ListeningPorts()
+		if err != nil {
+			return nil, "cannot tell the listening services, so what is open to the network and new listening ports are not checked: " + Cut(err.Error(), 200)
+		}
+		return ports, ""
+	}
+	ports, partial, kernel, err := linuxPorts()
+	if err != nil {
+		return nil, "cannot tell the listening services, so what is open to the network and new listening ports are not checked: " + Cut(err.Error(), 200)
+	}
+	var said []string
+	if partial != "" {
+		said = append(said, "cannot tell all the listening services, so what is open to the network is checked only in part, and new listening ports are not checked: "+Cut(partial, 200))
+	}
+	unowned := 0
+	for _, p := range ports {
+		if ip := net.ParseIP(p.Addr); p.PID == 0 && !kernel && !(ip != nil && ip.IsLoopback()) {
+			unowned++
+		}
+	}
+	if unowned > 0 {
+		said = append(said, fmt.Sprintf("cannot tell which programs listen on %d port(s) open beyond 127.0.0.1, so whether a database or another service that should not be open is among them is not checked: "+
+			"if this did not run as root (sudo), run it so to see them", unowned))
+	}
+	return ports, strings.Join(said, "; ")
+}
+
 // hostRisksTail are the survey's PHP risks and containerd's store not
 // checked yet: a function of its own so a test can call it without
 // surveying the machine it runs on (S-244-4: a lost call would drop
 // containerd from the daily report with no test failing).
 func hostRisksTail(ctx context.Context, src hostenv.Source) []Risk {
 	return append(phpRisks(ctx), ContainerdNotYet(src)...)
+}
+
+// cmdlines reads the processes once and looks their command lines up.
+// kernel says that a listener without a process is the kernel's own (NFS,
+// lockd): only so when this runs as root and could read every process. On
+// macOS netstat gives every socket's owner, root or not.
+func cmdlines() (look func(pid int) string, kernel bool) {
+	if onMac() {
+		by := serverCmdlines(macProcList(context.Background()).Value)
+		return func(pid int) string { return by[pid] }, true
+	}
+	src := hostSource()
+	procs, _ := linux.Processes(src, nil)
+	by := serverCmdlines(procs.Value)
+	return func(pid int) string { return by[pid] }, src.Info().Elevated && len(procs.Value) > 0 && procs.Status == hostenv.StatusOK
+}
+
+// serverCmdlines is each process's command line; a worker Python's
+// multiprocessing started (uvicorn's --workers and --reload, which hold the
+// listening socket too) has the one of the process that started it, or none,
+// which reads as not seen, when that is gone (its parent is then init or a
+// service manager) or could not be read.
+func serverCmdlines(procs []hostenv.Process) map[int]string {
+	by, parent := map[int]string{}, map[int]int{}
+	for _, pr := range procs {
+		c := pr.RawCmdline
+		if c == "" { // read back from a fixture
+			c = pr.Cmdline
+		}
+		by[pr.PID] = c
+		if strings.Contains(c, "from multiprocessing.spawn import spawn_main") {
+			parent[pr.PID] = pr.PPID
+		}
+	}
+	for pid, pp := range parent {
+		for range len(parent) { // a worker's own worker
+			up, ok := parent[pp]
+			if !ok {
+				break
+			}
+			pp = up
+		}
+		by[pid] = ""
+		if f := strings.Fields(by[pp]); len(f) > 0 && parent[pp] == 0 && isPython(f[0]) {
+			by[pid] = by[pp]
+		}
+	}
+	return by
+}
+
+// procEnviron is a process's environment, for checks that look whether a
+// variable is set; it is never output. Only Linux has the file: on macOS
+// this is an error, and whether a variable is set is said to be unknown.
+func procEnviron(pid int) ([]byte, error) {
+	return hostenv.ReadFileMax(hostSource(), fmt.Sprintf("/proc/%d/environ", pid), 256<<10)
 }
 
 func hasPublic(s []Service) bool {
