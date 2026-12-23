@@ -133,6 +133,22 @@ func sharedKeyFinding(k tools.SharedKey) finding {
 		[]any{k.Fingerprint, strings.Join(k.Users, ", ")}, []any{k.Fingerprint, strings.Join(k.Users, "、")})
 }
 
+// npmAliasFinding is an exploited package pinned under npm aliases; under
+// its own name too, it says so: upgrading the alias alone leaves that copy.
+func npmAliasFinding(path string, e tools.Exploit) finding {
+	text, aliases := "f_kev_app_alias", e.InstalledAs
+	if aliases[0] == e.Package {
+		text, aliases = "f_kev_app_both", aliases[1:]
+	}
+	en, zh := strings.Join(aliases, ", "), strings.Join(aliases, "、")
+	if e.MoreAliases > 0 {
+		en += fmt.Sprintf(" and %d more", e.MoreAliases)
+		zh += fmt.Sprintf(" 等 %d 個", len(aliases)+e.MoreAliases)
+	}
+	return newFindingIn("kev:"+path+":"+e.Package+":"+e.CVE, "critical", e, text,
+		[]any{path, e.Package, e.Version, en, e.CVE, e.Name}, []any{path, e.Package, e.Version, zh, e.CVE, e.Name})
+}
+
 func preloadFinding(libs []string) finding {
 	return newFindingIn("preload:"+strings.Join(libs, ","), "critical", libs, "f_preload",
 		[]any{strings.Join(libs, ", ")}, []any{strings.Join(libs, "、")})
@@ -698,7 +714,7 @@ func appVulnFindings(r map[string]any) []finding {
 		}
 		for _, e := range f.Exploited {
 			if len(e.InstalledAs) > 0 {
-				out = append(out, newFinding("kev:"+f.Path+":"+e.Package+":"+e.CVE, "critical", e, "f_kev_app_alias", f.Path, e.Package, e.Version, strings.Join(e.InstalledAs, ", "), e.CVE, e.Name))
+				out = append(out, npmAliasFinding(f.Path, e))
 				continue
 			}
 			if e.Via != "" {
