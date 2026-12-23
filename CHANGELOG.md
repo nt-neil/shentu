@@ -9,10 +9,10 @@ Chinese for the zh-TW pages; keep the two in step.
 ## v0.6.0 (unreleased)
 
 - npm aliases in package-lock.json ("old-minimist": "npm:minimist@1.2.5") are now checked under the
-  package's real name and version; before, OSV was asked about the alias, which it does not know, so
-  a vulnerable package went unreported. The result gives the alias too (`installed_as`), so it can
-  be found in package.json. This covers package-lock.json only (lockfileVersion 1 to 3); yarn.lock
-  and pnpm-lock.yaml are not supported yet.
+  package's real name and version; before, OSV was asked about the alias, so a vulnerable package
+  could go unreported. The alias is given too, so it can be found in the lock file; where the same
+  version is installed under its own name as well, both are said. This covers package-lock.json only
+  (lockfileVersion 1 to 3); yarn.lock and pnpm-lock.yaml are not supported yet.
 - requirements.txt and Pipfile.lock: entries without a version to check (a requirements.txt line
   without `==`, a git, URL, local or editable install) are now counted and said as not checked, and
   a file with nothing pinned is listed as not checked; before, it looked like a file with no
