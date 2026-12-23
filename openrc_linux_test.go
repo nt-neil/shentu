@@ -307,7 +307,7 @@ func TestStateSteps(t *testing.T) {
 		return strings.Join(out, "; ")
 	}
 	d := serviceState
-	want := "rc-service crond stop; while pgrep -x shentu > /dev/null; do sleep 1; done; chown -h root:root " + d + "; chmod 700 " + d + "; shentu service install"
+	want := "rc-service crond stop; while pidof shentu > /dev/null; do sleep 1; done; chown -h root:root " + d + "; chmod 700 " + d + "; shentu service install"
 	s := stateSteps(101, 0o700)
 	if got := cmds(s); got != want {
 		t.Errorf("no bot:\n%s\n%s", got, want)

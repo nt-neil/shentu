@@ -350,7 +350,7 @@ func stateSteps(owner uint32, perm os.FileMode) string {
 		cmds = append(cmds, "rc-service shentu-bot stop")
 	}
 	cmds = append(cmds, "rc-service "+cron+" stop",
-		"while pgrep -x shentu > /dev/null; do sleep 1; done",
+		"while pidof shentu > /dev/null; do sleep 1; done", // not pgrep -x: busybox 1.36's misses what was started by its full path
 		"chown -h root:root "+serviceState,
 		"chmod 700 "+serviceState,
 		"shentu service install")

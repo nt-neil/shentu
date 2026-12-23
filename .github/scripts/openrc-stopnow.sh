@@ -5,7 +5,7 @@
 # becoming the shentu account: one lost there leaves a bot nothing supervises.
 # Run as root with the bot installed; the bot is stopped when it ends.
 n=$1; left=0; i=0
-running() { # the pids whose program is shentu, from /proc: busybox's pgrep -x misses one started by its full path (1.36)
+running() { # the pids whose program is shentu, from /proc: busybox 1.36's pgrep -x misses one started by its full path
 	for d in /proc/[0-9]*; do
 		[ "$(cat "$d/comm" 2> /dev/null)" = shentu ] && [ "$(readlink "$d/exe")" = /usr/local/bin/shentu ] && echo "${d#/proc/}"
 	done

@@ -112,15 +112,17 @@ func main() {
 	if len(os.Args) < 2 {
 		os.Exit(printUsage("", os.Stdout, os.Stderr))
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
 	// shentu --confine, and commands typed as root where OpenRC runs the
-	// services as Shentu's account (confine_linux.go): before anything.
+	// services as Shentu's account (confine_linux.go): before anything, the
+	// signals too. It runs this binary again, which knows nothing of a
+	// SIGTERM caught here before that: the bot would go on after a stop.
 	all, err := confineFirst(os.Args[1:])
 	if err != nil {
 		fatal(err)
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	cmd, args := all[0], all[1:]
 	// Before the config: help and a mistyped command need none.
 	if cmd == "help" || cmd == "--help" || cmd == "-h" || !knownCommand(cmd) {

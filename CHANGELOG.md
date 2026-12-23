@@ -96,8 +96,10 @@ Chinese for the zh-TW pages; keep the two in step.
   commands typed as root run as that account too. Installing the services stops and says why where
   a `shentu` account that can log in is there already, or `state_dir` is another folder. Wider than with systemd: the network families
   are not limited and `/tmp` is not private. SSH logins there are taken as unverified by `block_ip`
-  (they come from the system log file). Tested in an Alpine 3.20 container booted with OpenRC; a
-  real Alpine host and a restart are not tested yet. Other inits (SysV, runit) are still refused.
+  (they come from the system log file). From Alpine 3.25 the default kernel works only with iptables'
+  nf_tables build (Alpine's own `iptables` package); legacy iptables was tested in a container only.
+  Tested in an Alpine 3.20 container booted with OpenRC; a real Alpine host and a restart are not
+  tested yet. Other inits (SysV, runit) are still refused.
 - When Shentu's action log (`log.jsonl`, which also counts AI usage) cannot be written, the patrol's
   report and `shentu usage` now say so. Before, nothing said it, and the monthly AI budget did not
   count what was used. When it cannot be read, `shentu budget` now says that and why; before, it

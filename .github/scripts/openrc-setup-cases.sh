@@ -122,6 +122,9 @@ guided)
 	cat o.txt
 	sed -n 's/^    //p' o.txt > steps.sh
 	[ "$(grep -c . steps.sh)" = 7 ] || { cat steps.sh; fail "not the seven steps"; }
+	grep '^while ' steps.sh > wait.sh || fail "no step that waits"
+	echo "$(command -v pidof) is $(readlink -f "$(command -v pidof)")"
+	timeout 5 sh wait.sh || fail "the waiting step waits with nothing of Shentu's running: $(pidof shentu)"
 	timeout 120 sh -e steps.sh || fail "the steps ended with $?"
 	[ "$(id -u shentu)" != "$old" ] || fail "the same uid: this case shows nothing"
 	[ "$(stat -c '%U %a' "$D")" = "shentu 700" ] && [ -z "$(notshentu)" ] || { notshentu; fail "not the account's again"; }
@@ -131,6 +134,10 @@ guided)
 	grep "not being recorded" p.txt && fail "not recorded after the steps"
 	rc-service crond status | grep -q started || fail "crond is not back"
 	rc-service shentu-bot status | grep -q started || fail "the bot is not back"
+	sleep 2
+	timeout 5 sh wait.sh && fail "the waiting step does not wait for the bot"
+	rc-service shentu-bot stop
+	timeout 10 sh wait.sh || fail "the waiting step goes on after the bot ended"
 	;;
 links)
 	echo "=== a shentu account that is a person's: refused, nothing installed"
