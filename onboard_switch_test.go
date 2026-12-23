@@ -62,6 +62,7 @@ func TestSetupLeavesTelegram(t *testing.T) {
 		{name: "ntfy", in: "y\n4\nnew\n", stops: 1, url: "ntfy://ntfy.sh/new"},
 		{name: "skip", in: "y\n5\n", stops: 1},
 		{name: "kept", in: "n\n", paired: true, url: old},
+		{name: "kept, written by hand", in: "n\n", had: "Telegram://111:x@telegram?chats=7", paired: true, url: "Telegram://111:x@telegram?chats=7"},
 		{name: "ntfy kept, bot left on", in: "n\n", had: "ntfy://ntfy.sh/a", stops: 1, url: "ntfy://ntfy.sh/a"},
 		{name: "no channel, bot left on", in: "5\n", had: "-", stops: 1},
 		{name: "ntfy kept, own token", in: "n\n", had: "ntfy://ntfy.sh/a", toml: "[bot]\ntelegram_token = \"222:y\"\n", paired: true, url: "ntfy://ntfy.sh/a"},
@@ -208,14 +209,20 @@ func TestSetupAnotherTelegramAccount(t *testing.T) {
 	t.Run("before the levels", func(t *testing.T) {
 		state := host(t)
 		w := &wiz{tgChat: 8, tgWho: "@new"}
+		withBotState(state, func(s *botState) error { s.TOTPSecret = "OLD"; return nil })
 		var at int64 = -1
+		secret := "not asked"
 		in := bufio.NewReader(readerFunc(func(p []byte) (int, error) {
 			if at < 0 {
 				at = paired(t, state) // the first question
+				withBotState(state, func(s *botState) error { secret = s.TOTPSecret; return nil })
 			}
 			return copy(p, "1\n"), nil
 		}))
 		w.newTelegram(context.Background(), in)
+		if secret != "" { // botTOTP saves a new one only when its code was typed right
+			t.Errorf("the code app of the account before is kept: %q", secret)
+		}
 		if at != 0 || w.was != "@old (id 7)" {
 			t.Errorf("paired with %d when the levels are asked; before: %q", at, w.was)
 		}
@@ -470,6 +477,20 @@ func TestPatrolUnpairs(t *testing.T) {
 			if (id == 0) != c.off {
 				t.Errorf("paired with %d, want unpaired %v", id, c.off)
 			}
+			// A bot of v0.5.9 still runs: it writes the file again with the fields it knows.
+			var known struct {
+				ChatID   int64  `json:"chat_id,omitempty"`
+				UserID   int64  `json:"user_id,omitempty"`
+				UserName string `json:"user_name,omitempty"`
+				Offset   int64  `json:"offset,omitempty"`
+			}
+			p := filepath.Join(state, "bot.json")
+			b, _ := os.ReadFile(p)
+			if err := json.Unmarshal(b, &known); err != nil {
+				t.Fatal(err)
+			}
+			b, _ = json.Marshal(known)
+			os.WriteFile(p, b, 0o600)
 			if s := botUnpairedSection(cfg, time.Now()); (s != "") != c.off || c.off && !strings.Contains(s, botStopCmd()) {
 				t.Errorf("daily report: %q", s)
 			}
@@ -481,6 +502,75 @@ func TestPatrolUnpairs(t *testing.T) {
 				t.Errorf("paired again: %q", s)
 			}
 		})
+	}
+}
+
+// The pairing removed while the bot runs: the bot's own writes do not bring
+// it back, and the account is not answered.
+func TestUnpairedWhileBotRuns(t *testing.T) {
+	b, _ := levelBot(t, nil, [4]int{2, 2, 2, 2})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	polls, sent := 0, 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/getUpdates") {
+			if strings.HasSuffix(r.URL.Path, "/sendMessage") {
+				sent++
+			}
+			w.Write([]byte(`{"ok":true,"result":{"message_id":1}}`))
+			return
+		}
+		switch polls++; polls {
+		case 1: // the bot has read its state and waits for messages
+			if who, err := unpairBot(b.cfg, "patrol"); err != nil || who == "" {
+				t.Errorf("unpair: %q %v", who, err)
+			}
+			fmt.Fprintf(w, `{"ok":true,"result":[{"update_id":5,"message":{"message_id":1,"from":{"id":%d},"chat":{"id":%d,"type":"private"},"text":"/usage"}}]}`, pairedUser, pairedChat)
+		case 2:
+			w.Write([]byte(`{"ok":true,"result":[]}`))
+		default:
+			cancel()
+			w.Write([]byte(`{"ok":true,"result":[]}`))
+		}
+	}))
+	defer srv.Close()
+	b.api, b.hc = srv.URL, srv.Client()
+	b.run(ctx)
+	var st botState
+	withBotState(b.cfg.StateDir, func(s *botState) error { st = *s; return nil })
+	if polls < 3 || st.Offset != 6 {
+		t.Fatalf("%d polls, offset %d: the bot did not go on", polls, st.Offset)
+	}
+	if st.UserID != 0 || st.ChatID != 0 || sent != 0 {
+		t.Errorf("paired with %d in chat %d, %d messages sent", st.UserID, st.ChatID, sent)
+	}
+}
+
+// Unpairing forgets the one-time code app and an action that waits. Paired
+// again, confirm = 2 refuses until the app is set up again.
+func TestUnpairForgetsCodeApp(t *testing.T) {
+	b, tg := levelBot(t, nil, [4]int{3, 4, 2, 2})
+	withBotState(b.cfg.StateDir, func(s *botState) error {
+		s.TOTPSecret, s.TOTPLast = "OLD", 9
+		s.Action = &pendingAction{Nonce: "n", Tool: "block_ip", Expires: time.Now().Add(time.Minute)}
+		return nil
+	})
+	if _, err := unpairBot(b.cfg, "setup"); err != nil {
+		t.Fatal(err)
+	}
+	var st botState
+	withBotState(b.cfg.StateDir, func(s *botState) error { st = *s; return nil })
+	if st.TOTPSecret != "" || st.TOTPLast != 0 || st.Action != nil {
+		t.Errorf("kept: secret %q, last %d, action %+v", st.TOTPSecret, st.TOTPLast, st.Action)
+	}
+	pairDirectly(t, b)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if b.confirmCode(ctx, pairedChat) || ctx.Err() != nil {
+		t.Errorf("without a code app: accepted, or a code asked for (%v)", ctx.Err())
+	}
+	if n := len(tg.sent()); n == 0 || tg.sent()[n-1]["text"] != b.t("no_totp") {
+		t.Errorf("sent %v, want how to set the app up", tg.sent())
 	}
 }
 

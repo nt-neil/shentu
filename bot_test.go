@@ -197,10 +197,18 @@ func TestBotPairCode(t *testing.T) {
 	}
 }
 
-// botPair needs a y on the server terminal; anything else leaves the bot unpaired.
+// botPair needs a y on the server terminal; anything else changes nothing.
+// Another account does not keep the code app of the one before; the same one does.
 func TestBotPairNeedsServerApproval(t *testing.T) {
-	for _, answer := range []string{"n\n", "y\n"} {
+	for _, c := range []struct {
+		answer string
+		before int64
+		secret string
+	}{{"n\n", 8, "OLD"}, {"y\n", 8, ""}, {"y\n", 0, ""}, {"y\n", 7, "OLD"}} {
+		answer := c.answer
 		b, _ := testBot(t, nil, false)
+		withBotState(b.cfg.StateDir, func(s *botState) error { s.UserID, s.ChatID, s.TOTPSecret = c.before, c.before, "OLD"; return nil })
+		b.cfg.Bot.Interaction, b.cfg.Bot.Confirm = 3, 2
 		pr, pw := io.Pipe()
 		done := make(chan error, 1)
 		go func() {
@@ -216,15 +224,22 @@ func TestBotPairNeedsServerApproval(t *testing.T) {
 				break
 			}
 		}
-		go io.Copy(io.Discard, pr)
+		rest := make(chan string, 1)
+		go func() { said, _ := io.ReadAll(pr); rest <- string(said) }()
 		b.tryPair(context.Background(), msg(7, 7, "private", "").Message, code)
 		if err := <-done; err != nil {
 			t.Fatal(err)
+		}
+		if said := <-rest; strings.Contains(said, "sudo shentu bot totp") != (c.secret == "") {
+			t.Errorf("answer %q, paired with %d before: said %q", strings.TrimSpace(answer), c.before, said)
 		}
 		var st botState
 		withBotState(b.cfg.StateDir, func(s *botState) error { st = *s; return nil })
 		if paired := st.UserID == 7; paired != (answer == "y\n") {
 			t.Errorf("answer %q: paired = %v", strings.TrimSpace(answer), paired)
+		}
+		if st.TOTPSecret != c.secret {
+			t.Errorf("answer %q, paired with %d before: code app %q, want %q", strings.TrimSpace(answer), c.before, st.TOTPSecret, c.secret)
 		}
 		if st.CodeHash != "" || st.Pending != nil {
 			t.Errorf("code or pending request left behind: %+v", st)

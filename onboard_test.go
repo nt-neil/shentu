@@ -90,8 +90,9 @@ func TestSetupChangedChannel(t *testing.T) {
 	}
 }
 
-// Both at once: from Telegram to another channel, or none. The report setup
-// then sends goes to the new channel, and the bot's account is unpaired.
+// Both at once: from Telegram to another channel, or none. A report sent with
+// the settings read again, as setup does for its first one, goes to the new
+// channel, and the bot's account is unpaired.
 func TestSetupChangedChannelWithBot(t *testing.T) {
 	prev, prevStop := http.DefaultTransport, stopBot
 	t.Cleanup(func() { http.DefaultTransport, stopBot = prev, prevStop })

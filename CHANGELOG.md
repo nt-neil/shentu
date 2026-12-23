@@ -14,6 +14,9 @@ Chinese for the zh-TW pages; keep the two in step.
   Where the bot cannot be turned off, setup says so with the commands to run, and does not end as
   done. When the new channel cannot be set up and you do not try again, the previous one is kept. A
   Telegram bot set up in place of another one now answers; it could stay silent before.
+- Telegram bot: unpairing (by you, by `/lockdown`, by setup or by a patrol) and pairing another account
+  now also reset the one-time code app. After pairing, run `sudo shentu bot totp`, also when you ran it
+  before pairing; until then actions are refused. `shentu bot pair` now says so.
 - `shentu setup`: when it was run again and the notification channel changed, the first report it
   offers to send went to the old channel; the patrols' own reports and alerts went to the new one. It
   goes to the new one now. Every version since v0.2.0 did this: if you changed the channel and had the
