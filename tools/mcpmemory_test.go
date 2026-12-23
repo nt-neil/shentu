@@ -66,6 +66,13 @@ func TestMCPMemoryNoAuth(t *testing.T) {
 		{"streamable HTTP before SSE", memory + " server --sse --streamable-http", key, "11.10.0", "", none, ""},
 		{"streamable HTTP before SSE, in the environment", memory + " server --sse", key + "\x00MCP_STREAMABLE_HTTP_MODE=1", "11.10.0", "", none, ""},
 
+		{"HTTP API, a key set, before 10.67.1", memory + " server --http", key, "10.67.0", "", warn, "CVE-2026-50027"},
+		{"HTTP API, 10.66.0, environment not read", memory + " server --http", noEnv, "10.66.0", "", warn, "even with MCP_API_KEY or OAuth set"},
+		{"HTTP API, a key set, 10.67.1", memory + " server --http", key, "10.67.1", "", none, ""},
+		{"HTTP API, before 10.67.1, on 127.0.0.1", memory + " server --http", key, "10.66.0", "127.0.0.1", none, ""},
+		{"HTTP API, anonymous and before 10.67.1", memory + " server --http", "MCP_ALLOW_ANONYMOUS_ACCESS=1", "10.66.0", "", warn, "also needs no key under /api/documents (CVE-2026-50027)"},
+		{"HTTP API, version not read", py + "-m mcp_memory_service.cli.main server --http", key, "", "", info, "make sure it is 10.67.1 or later"},
+		{"HTTP API, nothing read", py + "-m mcp_memory_service.cli.main server --http", noEnv, "", "", info, "10.67.1 or later; and whether it lets anyone in"},
 		{"HTTP API, no key", memory + " server --http", "", "11.10.0", "", none, ""},
 		{"HTTP API, anonymous", memory + " server --http", key + "\x00MCP_ALLOW_ANONYMOUS_ACCESS=true", "14.0.0", "", warn, "MCP_ALLOW_ANONYMOUS_ACCESS lets anyone in without a key"},
 		{"HTTP API, anonymous off", memory + " server --http", "MCP_ALLOW_ANONYMOUS_ACCESS=false", "11.10.0", "", none, ""},
@@ -121,6 +128,19 @@ func TestMCPMemoryNoAuth(t *testing.T) {
 	}
 }
 
+// mcp-memory-service-lite is the same program under another package name.
+func TestMCPMemoryLite(t *testing.T) {
+	for cmd, cve := range map[string]string{"memory server --sse": "11.10.0 CVE-2026-157276", "mcp-memory-server": "11.14.0 CVE-2026-157279"} {
+		version, cve, _ := strings.Cut(cve, " ")
+		withHost(t, treeHost{files: map[string]string{"/opt/m/lib/python3.12/site-packages/mcp_memory_service_lite-" + version + ".dist-info/METADATA": "Name: mcp-memory-service-lite\nVersion: " + version + "\n"}})
+		r := aiNoAuthRisks([]Port{{Proto: "tcp", Addr: "0.0.0.0", Port: 8000, PID: 9, Process: "python3"}},
+			func(int) string { return "/opt/m/bin/python3 /opt/m/bin/" + cmd }, func(int) ([]byte, error) { return nil, nil }, true, "nftables")
+		if len(r) != 1 || r[0].Severity != "warning" || !strings.Contains(r[0].Summary, cve) || !strings.Contains(r[0].Summary, version) {
+			t.Errorf("%s: %+v", cmd, r)
+		}
+	}
+}
+
 // Where the installed version is found, and when it is not told.
 func TestInstalledDist(t *testing.T) {
 	const own = "/bin/mcp-memory-server"
@@ -129,6 +149,19 @@ func TestInstalledDist(t *testing.T) {
 	}
 	both := file("/opt/a/lib/python3.12/site-packages", "11.10.0")
 	maps.Copy(both, file("/opt/b/lib/python3.12/site-packages", "11.15.0"))
+	const site = "/opt/a/lib/python3.12/site-packages"
+	lite := func(version string) map[string]string {
+		return map[string]string{site + "/mcp_memory_service_lite-" + version + ".dist-info/METADATA": "Name: mcp-memory-service-lite\nVersion: " + version + "\n"}
+	}
+	with := func(a, b map[string]string) map[string]string {
+		m := maps.Clone(a)
+		maps.Copy(m, b)
+		return m
+	}
+	from := func(body string) map[string]string {
+		return with(file(site, "11.10.0"), map[string]string{site + "/mcp_memory_service-11.10.0.dist-info/direct_url.json": body})
+	}
+	long := strings.Repeat("1", 40)
 	for _, c := range []struct {
 		name, python, prog string
 		module             bool
@@ -145,11 +178,19 @@ func TestInstalledDist(t *testing.T) {
 			map[string]string{"/opt/a/lib/python3.12/site-packages/mcp_memory_service-1.0.dist-info/METADATA": "Name: other\nVersion: 1.0\n"}, "", true},
 		{"no METADATA", "/opt/a/bin/python3", "/opt/a" + own, false,
 			map[string]string{"/opt/a/lib/python3.12/site-packages/mcp_memory_service-1.0.dist-info/RECORD": ""}, "", true},
+		{"the lite package", "/opt/a/bin/python3", "/opt/a" + own, false, lite("11.10.0"), "11.10.0", true},
+		{"both packages, one release", "/opt/a/bin/python3", "/opt/a" + own, false, with(file(site, "11.10.0"), lite("11.10.0")), "11.10.0", true},
+		{"both packages, two releases", "/opt/a/bin/python3", "/opt/a" + own, false, with(file(site, "11.10.0"), lite("11.15.0")), "", true},
+		{"an editable install", "/opt/a/bin/python3", "/opt/a" + own, false, from(`{"dir_info": {"editable": true}, "url": "file:///srv/m"}`), "", true},
+		{"from a folder, not editable", "/opt/a/bin/python3", "/opt/a" + own, false, from(`{"dir_info": {}, "url": "file:///srv/m"}`), "11.10.0", true},
+		{"direct_url.json damaged", "/opt/a/bin/python3", "/opt/a" + own, false, from(`{"dir_info`), "", true},
+		{"a version too long", "/opt/a/bin/python3", "/opt/a" + own, false, file(site, long), "", true},
+		{"a version with other text", "/opt/a/bin/python3", "/opt/a" + own, false, file(site, "11.10.0 https:"), "", true},
 		{"not installed there", "/opt/a/bin/python3", "/opt/a" + own, false, file("/opt/b/lib/python3.12/site-packages", "11.10.0"), "", false},
 		{"a path from an unknown folder", "python3", "bin/mcp-memory-server", false, file("/opt/b/lib/python3.12/site-packages", "11.10.0"), "", false},
 	} {
 		withHost(t, treeHost{files: c.files})
-		if v, ok := installedDist(c.python, c.prog, c.module, "mcp-memory-service"); v != c.version || ok != c.found {
+		if v, ok := installedDist(c.python, c.prog, c.module, "mcp-memory-service", "mcp-memory-service-lite"); v != c.version || ok != c.found {
 			t.Errorf("%s: %q %v, want %q %v", c.name, v, ok, c.version, c.found)
 		}
 	}
