@@ -98,6 +98,45 @@ func TestShrinkwrapBesidePackageLock(t *testing.T) {
 	}
 }
 
+// An npm-shrinkwrap.json that cannot be read, or gives no package, takes
+// nothing away: the package-lock.json beside it is checked, and it is itself
+// said to be not checked. Where both can be read, one of them tells.
+func TestShrinkwrapNotRead(t *testing.T) {
+	old := kevURL
+	kevURL = "https://kev.example.test/kev.json"
+	t.Cleanup(func() { kevURL = old })
+	const lock = `{"lockfileVersion":3,"packages":{"node_modules/a":{"version":"1.0.0"}}}`
+	for _, c := range []struct {
+		name, shrinkwrap string
+		hits             []string // the files with the vulnerability
+		unread           bool     // the shrinkwrap is said to be not checked
+	}{
+		{"both read", lock, []string{"npm-shrinkwrap.json"}, false},
+		{"damaged", `{"lockfileVersion":3,"pack`, []string{"package-lock.json"}, true},
+		{"too large", strings.Repeat(" ", maxLockfile+1), []string{"package-lock.json"}, true},
+		{"no package", `{"lockfileVersion":3,"packages":{}}`, []string{"package-lock.json"}, false},
+	} {
+		withHost(t, treeHost{files: map[string]string{"/srv/npm-shrinkwrap.json": c.shrinkwrap, "/srv/package-lock.json": lock}})
+		out, err := appVulnsIn(context.Background(), &http.Client{Transport: &pickyOSV{}}, []string{"/srv"}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var hits []string
+		unread := false
+		rs, _ := out["files"].([]AppResult)
+		for _, r := range rs {
+			name := strings.TrimPrefix(r.Path, "/srv/")
+			if len(r.Affected) > 0 {
+				hits = append(hits, name)
+			}
+			unread = unread || name == "npm-shrinkwrap.json" && strings.HasPrefix(r.Error, "not checked: ")
+		}
+		if !slices.Equal(hits, c.hits) || unread != c.unread || out["total_vulns"] != 1 {
+			t.Errorf("%s: %+v, total %v", c.name, rs, out["total_vulns"])
+		}
+	}
+}
+
 func (h deniedDirs) ReadDir(p string) ([]string, error) {
 	if slices.Contains(h.denied, p) {
 		return nil, &fs.PathError{Op: "open", Path: p, Err: fs.ErrPermission}

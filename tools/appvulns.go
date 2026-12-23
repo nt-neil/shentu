@@ -121,6 +121,7 @@ func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCou
 	src := hostSource()
 	seen := map[string]bool{}   // left's own
 	looked := map[string]bool{} // folders with an entry that could be looked at
+	shrunk := map[string]bool{} // folders whose npm-shrinkwrap.json gave packages
 	type failed struct {
 		path  string
 		entry bool // an entry that could not be looked at, not a folder that could not be listed
@@ -196,10 +197,10 @@ func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCou
 				}
 				return nil
 			}
-			if name == "package-lock.json" { // npm reads npm-shrinkwrap.json in its place
-				if st, err := hostenv.Lstat(src, hp.Join(hp.Dir(p), "npm-shrinkwrap.json")); err == nil && st.Mode.IsRegular() {
-					return nil
-				}
+			// npm reads npm-shrinkwrap.json (listed before it) in its place;
+			// where that one gave nothing, this one still tells.
+			if name == "package-lock.json" && shrunk[hp.Dir(p)] {
+				return nil
 			}
 			if len(out) == maxLockfiles { // one more than is read: how many more is not counted
 				cut = append(cut, root)
@@ -235,6 +236,9 @@ func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCou
 				}
 			}
 			l.pkgs = uniq(l.pkgs)
+			if name == "npm-shrinkwrap.json" && len(l.pkgs) > 0 {
+				shrunk[hp.Dir(p)] = true
+			}
 			out = append(out, l)
 			return nil
 		})
