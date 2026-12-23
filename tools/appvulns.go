@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -22,7 +24,7 @@ import (
 
 var appVulns = Tool{
 	Name:        "app_vulns",
-	Description: "Finds application dependency lock files (npm package-lock.json, composer.lock, requirements.txt, Pipfile.lock, poetry.lock, go.mod, Gemfile.lock) under the configured app paths and checks them against OSV, marking vulnerabilities that CISA lists as actively exploited. Lock files of kinds not supported yet (yarn.lock, pnpm-lock.yaml, bun, uv, pdm, Cargo) are listed with an error: their packages were not checked. The Python packages installed in site-packages folders (venvs under the app paths, and the system's when no path is given) are checked the same way, as are the global npm packages (npm install -g: the system's when no path is given, nvm's and ~/.npm-global under the app paths; for one with update_instead, advise updating that package, npm itself for npm's own, not the dependency by itself; Linuxbrew's, fnm's, volta's, asdf's, pnpm's, yarn's and Windows' global folders are not covered), and .pth files there that run code at every Python start are listed (known names the tool whose own file it is; one without it is worth a look). Use it for web apps and services, which package_vulns (OS packages) does not cover.",
+	Description: "Finds application dependency lock files (npm package-lock.json, composer.lock, requirements.txt, Pipfile.lock, poetry.lock, go.mod, Gemfile.lock) under the configured app paths and checks them against OSV, marking vulnerabilities that CISA lists as actively exploited. Lock files of kinds not supported yet (yarn.lock, pnpm-lock.yaml, bun, uv, pdm, Cargo) are listed with an error: their packages were not checked. The Python packages installed in site-packages folders (venvs under the app paths, and the system's when no path is given) are checked the same way, as are the global npm packages (npm install -g: the system's when no path is given, nvm's and ~/.npm-global under the app paths; for one with update_instead, advise updating that package, npm itself for npm's own, not the dependency by itself; Linuxbrew's, fnm's, volta's, asdf's, pnpm's, yarn's and Windows' global folders are not covered), and .pth files there that run code at every Python start are listed (known names the tool whose own file it is; one without it is worth a look). Use it for web apps and services, which package_vulns (OS packages) does not cover. installed_as gives the names a package is installed under when npm aliases are among them, its own first if it is there too (installed_as_more: how many more aliases there are): tell the user all of them, each is a copy to upgrade.",
 	Params: schema(`{"type":"object","properties":{
 		"path":{"type":"string","description":"only lock files under this directory (must be inside the app paths)"}}}`),
 	Run: func(ctx context.Context, env *Env, args json.RawMessage) (any, error) {
@@ -52,6 +54,7 @@ type Lockfile struct {
 	kind      string         // "site-packages", "node_modules": a folder of installed packages, not a lock file
 	via       map[pkg]string // node_modules: see npmGlobalRead
 	unread    *lockUnread    // why its packages are not known: not the same as none
+	alias     map[pkg]NpmNames
 }
 
 var lockParsers = map[string]struct {
@@ -143,7 +146,14 @@ func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCou
 			} else if b, ok := readAt(src, p, maxLockfile, st); !ok { // the file the walk's lstat saw
 				l.unread = lockNoRead
 			} else {
-				l.pkgs, l.unread = safeParse(lp.parse, b)
+				parse := lp.parse
+				if name == "package-lock.json" {
+					parse = func(b []byte) (ps []pkg, err error) {
+						ps, l.alias, err = npmLocked(b)
+						return ps, err
+					}
+				}
+				l.pkgs, l.unread = safeParse(parse, b)
 			}
 			l.pkgs = uniq(l.pkgs)
 			out = append(out, l)
@@ -197,6 +207,7 @@ type AppHit struct {
 	Package string   `json:"package"`
 	Version string   `json:"version"`
 	IDs     []string `json:"ids"`
+	NpmNames
 	// Via is the global npm package that brings this one along: npm updates
 	// that one, not the dependency by itself.
 	Via string `json:"update_instead,omitempty"`
@@ -327,13 +338,13 @@ func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system boo
 				continue
 			}
 			p := pkgs[i]
-			r.Affected = append(r.Affected, AppHit{p.Name, p.Version, list[:min(5, len(list))], f.via[p]})
+			r.Affected = append(r.Affected, AppHit{p.Name, p.Version, list[:min(5, len(list))], f.alias[p], f.via[p]})
 			total += len(list)
 			if kevErr == nil {
 				matched, n := matchKEV(kev, list, lookup)
 				kevUnchecked += n
 				for _, e := range matched {
-					e.Package, e.Version, e.Via = p.Name, p.Version, f.via[p]
+					e.Package, e.Version, e.NpmNames, e.Via = p.Name, p.Version, f.alias[p], f.via[p]
 					r.Exploited = append(r.Exploited, e)
 				}
 			}
@@ -381,16 +392,50 @@ func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system boo
 }
 
 func parseNpmLock(b []byte) ([]pkg, error) {
+	ps, _, err := npmLocked(b)
+	return ps, err
+}
+
+// NpmNames are the names an npm package is installed under, when an alias
+// ("old-minimist": "npm:minimist@1.2.5") is among them: its own first where
+// the same version is installed under that too, then the aliases.
+type NpmNames struct {
+	InstalledAs []string `json:"installed_as,omitempty"`
+	MoreAliases int      `json:"installed_as_more,omitempty"` // past npmMaxAliases
+}
+
+// npmMaxName is npm's own limit for a new package's name; npmMaxAliases how
+// many aliases of one package are named: a hostile lock file may hold any
+// number.
+const npmMaxName, npmMaxAliases = 214, 5
+
+// npmLocked reads a package-lock.json, and the aliases its packages are
+// installed under. npm writes one as "old": {"version": "npm:real@1.2.5"} in
+// lockfileVersion 1, and as "node_modules/old": {"name": "real", "version":
+// "1.2.5"} in 2 and 3 (npm 10.9's own files, 2026-12-22).
+func npmLocked(b []byte) ([]pkg, map[pkg]NpmNames, error) {
+	names, own := map[pkg]map[string]bool{}, map[pkg]bool{}
+	add := func(p pkg, as string) pkg {
+		if p.Name == as {
+			own[p] = true
+		} else if len(as) <= npmMaxName && osvAskable("npm", pkg{as, "1.0.0"}) { // said only when it is a name: the file's text is anyone's
+			if names[p] == nil {
+				names[p] = map[string]bool{}
+			}
+			names[p][as] = true
+		}
+		return p
+	}
 	var l struct {
-		LockfileVersion any                                 `json:"lockfileVersion"`
-		Packages        map[string]struct{ Version string } `json:"packages"`
-		Dependencies    map[string]json.RawMessage          `json:"dependencies"`
+		LockfileVersion any                                       `json:"lockfileVersion"`
+		Packages        map[string]struct{ Name, Version string } `json:"packages"`
+		Dependencies    map[string]json.RawMessage                `json:"dependencies"`
 	}
 	if err := json.Unmarshal(b, &l); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if l.LockfileVersion == nil && l.Packages == nil && l.Dependencies == nil {
-		return nil, errLockFormat
+		return nil, nil, errLockFormat
 	}
 	var out []pkg
 	for k, v := range l.Packages {
@@ -401,7 +446,11 @@ func parseNpmLock(b []byte) ([]pkg, error) {
 		if i < 0 {
 			continue // a workspace folder, not an installed package
 		}
-		out = append(out, pkg{k[i+len("node_modules/"):], v.Version})
+		as := k[i+len("node_modules/"):]
+		if v.Name == "" {
+			v.Name = as
+		}
+		out = append(out, add(pkg{v.Name, v.Version}, as))
 	}
 	if len(l.Packages) == 0 { // lockfileVersion 1
 		var walk func(map[string]json.RawMessage)
@@ -412,14 +461,30 @@ func parseNpmLock(b []byte) ([]pkg, error) {
 					Dependencies map[string]json.RawMessage `json:"dependencies"`
 				}
 				if json.Unmarshal(raw, &d) == nil && d.Version != "" {
-					out = append(out, pkg{name, d.Version})
+					p := pkg{name, d.Version}
+					if real, ok := strings.CutPrefix(d.Version, "npm:"); ok {
+						if i := strings.LastIndex(real, "@"); i > 0 { // not a scope's own @
+							p = pkg{real[:i], real[i+1:]}
+						}
+					}
+					out = append(out, add(p, name))
 					walk(d.Dependencies)
 				}
 			}
 		}
 		walk(l.Dependencies)
 	}
-	return out, nil
+	aliases := map[pkg]NpmNames{}
+	for p, set := range names {
+		list := slices.Sorted(maps.Keys(set))
+		n := NpmNames{MoreAliases: max(0, len(list)-npmMaxAliases)}
+		if own[p] {
+			n.InstalledAs = []string{p.Name}
+		}
+		n.InstalledAs = append(n.InstalledAs, list[:min(npmMaxAliases, len(list))]...)
+		aliases[p] = n
+	}
+	return out, aliases, nil
 }
 
 func parseComposerLock(b []byte) ([]pkg, error) {
