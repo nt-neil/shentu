@@ -230,7 +230,7 @@ type lockLeft struct{ unread, deep []string }
 // already.
 func lockNotes(files []Lockfile, left lockLeft) (notes []string) {
 	if len(left.unread) > 0 {
-		notes = append(notes, fmt.Sprintf("找 lock 檔時有 %d 個資料夾讀不到，裡面沒有檢查：%s", len(left.unread), someOf(left.unread)))
+		notes = append(notes, fmt.Sprintf("找 lock 檔時有 %d 個資料夾讀不到，裡面沒有檢查：%s", len(left.unread), first5(left.unread)))
 	}
 	var some, refs []string
 	unpinned, nref := 0, 0
@@ -243,19 +243,19 @@ func lockNotes(files []Lockfile, left lockLeft) (notes []string) {
 		}
 	}
 	if unpinned > 0 {
-		notes = append(notes, fmt.Sprintf("%d 個項目沒有固定版本（或是 git、網址、本機路徑），沒有檢查，在 %d 個檔案裡：%s", unpinned, len(some), someOf(some)))
+		notes = append(notes, fmt.Sprintf("%d 個項目沒有固定版本（或是 git、網址、本機路徑），沒有檢查，在 %d 個檔案裡：%s", unpinned, len(some), first5(some)))
 	}
 	if nref > 0 {
-		notes = append(notes, fmt.Sprintf("-r 或 -c 引用的 %d 個檔案沒有檢查，引用它們的有 %d 個檔案：%s", nref, len(refs), someOf(refs)))
+		notes = append(notes, fmt.Sprintf("-r 或 -c 引用的 %d 個檔案沒有檢查，引用它們的有 %d 個檔案：%s", nref, len(refs), first5(refs)))
 	}
 	if len(left.deep) > 0 {
-		notes = append(notes, fmt.Sprintf("找 lock 檔只看到第 %d 層資料夾，這些路徑底下更深的沒有檢查：%s", lockDepth, someOf(left.deep)))
+		notes = append(notes, fmt.Sprintf("找 lock 檔只看到第 %d 層資料夾，這些路徑底下更深的沒有檢查：%s", lockDepth, first5(left.deep)))
 	}
 	return notes
 }
 
-// someOf is the first 5 of l.
-func someOf(l []string) string {
+// first5 is the first 5 of l.
+func first5(l []string) string {
 	if len(l) > 5 {
 		return strings.Join(l[:5], "、") + fmt.Sprintf(" (+%d)", len(l)-5)
 	}
