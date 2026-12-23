@@ -37,7 +37,7 @@
   <label>Language <select id="fl"><option value="">All</option><option value="php">PHP</option><option value="python">Python</option><option value="js">JavaScript / TypeScript</option></select></label>
   <label>Class <select id="fc"><option value="">All</option><option value="cmdi">Command injection</option><option value="code-eval">Code evaluation</option><option value="crlf">CRLF / line injection</option><option value="deserialization">Unsafe deserialization</option><option value="file-upload">Dangerous file upload</option><option value="hardcoded-secret">Hard-coded credentials</option><option value="ldapi">LDAP injection</option><option value="nosqli">NoSQL injection</option><option value="open-redirect">Open redirect</option><option value="path-traversal">Path traversal</option><option value="sqli">SQL injection</option><option value="ssrf">Server-side request forgery</option><option value="verify-off">Signature or certificate check turned off</option><option value="weak-crypto">Weak cryptography</option><option value="xss">Cross-site scripting</option><option value="xxe">XML external entities</option></select></label>
   <label>Severity <select id="fs"><option value="">All</option><option value="critical">critical</option><option value="high">high</option><option value="medium">medium</option><option value="low">low</option></select></label>
-  <p class="count" aria-live="polite"><strong id="shown">140</strong> / 140 rules</p>
+  <p class="count" aria-live="polite"><strong id="shown">141</strong> / 141 rules</p>
 </form>
 <section class="routes">
   <h2>Route models</h2>
@@ -649,6 +649,24 @@ add_shortcode(&#39;team_grid&#39;, function ($atts) {
 
 <section class="group" data-lang="php" data-class="sqli">
   <h2><span class="g-lang">PHP</span> SQL injection</h2>
+  
+  <details class="rule" id="php-sqli-adodb-pg-insert-id" data-rule-id="php-sqli-adodb-pg-insert-id" data-lang="php" data-class="sqli" data-sev="high" data-text="php-sqli-adodb-pg-insert-id CWE-89 Request input passed to ADOdb&#39;s pg_insert_id() as a table or column name (ADOdb before 5.22.9; the installed version is not checked)">
+    <summary><span class="sev high"><i aria-hidden="true">高</i><b>high</b></span><span class="head"><code class="rid">php-sqli-adodb-pg-insert-id</code> <span class="cwe">CWE-89</span><span class="title">Request input passed to ADOdb&#39;s pg_insert_id() as a table or column name (ADOdb before 5.22.9; the installed version is not checked)</span></span></summary>
+    
+    <div class="samples">
+      <div class="sample bad-s"><h3 class="bad">Reported</h3><p class="note">the column name comes from the request; before 5.22.9 it went into the SQL as is</p><pre><code>&lt;?php
+$db = ADONewConnection(&#39;postgres9&#39;);
+$db-&gt;Connect($host, $user, $password, &#39;shop&#39;);
+$db-&gt;Execute(&#39;INSERT INTO orders (note) VALUES (?)&#39;, array($_POST[&#39;note&#39;]));
+$id = $db-&gt;pg_insert_id(&#39;orders&#39;, $_GET[&#39;key&#39;]);</code></pre></div>
+      <div class="sample good-s"><h3 class="good">Fixed</h3><p class="note">table and column names written in the code</p><pre><code>&lt;?php
+$db = ADONewConnection(&#39;postgres9&#39;);
+$db-&gt;Connect($host, $user, $password, &#39;shop&#39;);
+$db-&gt;Execute(&#39;INSERT INTO orders (note) VALUES (?)&#39;, array($_POST[&#39;note&#39;]));
+$id = $db-&gt;pg_insert_id(&#39;orders&#39;, &#39;id&#39;);</code></pre></div>
+    </div>
+    <p class="fix"><strong>Fix</strong> Upgrade ADOdb to 5.22.9 or later, which escapes the sequence name. Until then, check each table and column name against a fixed list of the names the code uses before passing it to pg_insert_id(). The rule does not read the installed ADOdb version, so a project already on 5.22.9 or later is still shown this.</p>
+  </details>
   
   <details class="rule" id="php-sqli-codeigniter-query" data-rule-id="php-sqli-codeigniter-query" data-lang="php" data-class="sqli" data-sev="high" data-text="php-sqli-codeigniter-query CWE-89 CodeIgniter request input written into SQL text, a raw where() or order_by()">
     <summary><span class="sev high"><i aria-hidden="true">高</i><b>high</b></span><span class="head"><code class="rid">php-sqli-codeigniter-query</code> <span class="cwe">CWE-89</span><span class="title">CodeIgniter request input written into SQL text, a raw where() or order_by()</span></span></summary>
@@ -1504,17 +1522,16 @@ smtp.login(user, &#39;&#39;)</code></pre></div>
     <summary><span class="sev high"><i aria-hidden="true">高</i><b>high</b></span><span class="head"><code class="rid">python-ldapi-filter</code> <span class="cwe">CWE-90</span><span class="title">Request value placed in an LDAP search filter without escaping</span></span></summary>
     <p class="meta">Frameworks: django, flask</p>
     <div class="samples">
-      <div class="sample bad-s"><h3 class="bad">Reported</h3><pre><code>@app.route(&#39;/lookup&#39;)
-def lookup():
-    uid = request.args.get(&#39;uid&#39;)
-    res = conn.search_s(&#39;ou=people,dc=example,dc=org&#39;, ldap.SCOPE_SUBTREE, &#39;(uid=&#39; &#43; uid &#43; &#39;)&#39;)
-    return str(len(res))</code></pre></div>
-      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>import ldap.filter
-@app.route(&#39;/lookup&#39;)
-def lookup():
-    uid = request.args.get(&#39;uid&#39;)
-    res = conn.search_s(&#39;ou=people,dc=example,dc=org&#39;, ldap.SCOPE_SUBTREE, ldap.filter.filter_format(&#39;(uid=%s)&#39;, [uid]))
-    return str(len(res))</code></pre></div>
+      <div class="sample bad-s"><h3 class="bad">Reported</h3><pre><code>@app.route(&#39;/login&#39;, methods=[&#39;POST&#39;])
+def login():
+    auth = request.authorization
+    res = conn.search_s(&#39;ou=people,dc=example,dc=org&#39;, ldap.SCOPE_SUBTREE, &#39;(uid=&#39; &#43; auth.username &#43; &#39;)&#39;)
+    return &#39;ok&#39; if res else (&#39;denied&#39;, 401)</code></pre></div>
+      <div class="sample good-s"><h3 class="good">Fixed</h3><pre><code>@app.route(&#39;/login&#39;, methods=[&#39;POST&#39;])
+def login():
+    user = escape_filter_chars(request.authorization[&#39;username&#39;])
+    res = conn.search_s(&#39;ou=people,dc=example,dc=org&#39;, ldap.SCOPE_SUBTREE, &#39;(uid=&#39; &#43; user &#43; &#39;)&#39;)
+    return &#39;ok&#39; if res else (&#39;denied&#39;, 401)</code></pre></div>
     </div>
     <p class="fix"><strong>Fix</strong> Build filters with ldap.filter.filter_format() or escape each value with escape_filter_chars() (ldap3.utils.conv.escape_filter_chars for ldap3).</p>
   </details>

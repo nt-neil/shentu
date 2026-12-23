@@ -582,7 +582,7 @@ func (LinuxCollector) Processes(src Source, users map[string]string) (Obs[[]Proc
 		return unknownFrom[[]Process]("/proc", err), owners
 	}
 	var out []Process
-	hidden := 0
+	hidden, shut := 0, 0 // shut: a process whose status or open files are refused, its executable not
 	for _, n := range names {
 		if !numeric(n) {
 			continue
@@ -591,6 +591,9 @@ func (LinuxCollector) Processes(src Source, users map[string]string) (Obs[[]Proc
 		dir := "/proc/" + n
 		sb, err := src.ReadFile(dir + "/status")
 		if err != nil {
+			if errors.Is(err, fs.ErrPermission) { // hidepid=1
+				shut++
+			}
 			continue // exited while we looked
 		}
 		st := ParseProcStatus(sb)
@@ -607,7 +610,17 @@ func (LinuxCollector) Processes(src Source, users map[string]string) (Obs[[]Proc
 		if sb, err := src.ReadFile(dir + "/stat"); err == nil {
 			p.StartTicks, _ = ParseProcStartTicks(sb)
 		}
+		// refused: err is a refusal, and not of a process that ended while we
+		// looked (the kernel can give EACCES then too, not only ENOENT, ESRCH).
+		refused := func(err error) bool {
+			if !errors.Is(err, fs.ErrPermission) {
+				return false
+			}
+			_, err = src.ReadFile(dir + "/status")
+			return err == nil || errors.Is(err, fs.ErrPermission)
+		}
 		exe, err := src.Readlink(dir + "/exe")
+		exeShut := refused(err)
 		switch {
 		case err == nil:
 			p.ExeKnown, p.ExeExists = true, true
@@ -615,24 +628,39 @@ func (LinuxCollector) Processes(src Source, users map[string]string) (Obs[[]Proc
 				exe, p.ExeExists = t, false
 			}
 			p.Exe, p.InTemp = exe, InTempDir(exe)
-		case errors.Is(err, fs.ErrPermission):
+		case exeShut:
 			hidden++
 		}
 		// ENOENT on exe is a kernel thread: nothing to know.
-		if fds, err := src.ReadDir(dir + "/fd"); err == nil {
-			for _, fd := range fds {
-				if t, err := src.Readlink(dir + "/fd/" + fd); err == nil && strings.HasPrefix(t, "socket:[") {
-					owners[strings.TrimSuffix(strings.TrimPrefix(t, "socket:["), "]")] = pid
+		fds, fdErr := src.ReadDir(dir + "/fd")
+		for _, fd := range fds {
+			t, err := src.Readlink(dir + "/fd/" + fd)
+			if err != nil {
+				if errors.Is(err, fs.ErrPermission) {
+					fdErr = err
 				}
+			} else if strings.HasPrefix(t, "socket:[") {
+				owners[strings.TrimSuffix(strings.TrimPrefix(t, "socket:["), "]")] = pid
 			}
+		}
+		if !exeShut && refused(fdErr) {
+			shut++
 		}
 		out = append(out, p)
 	}
 	if hidden > 0 { // even as root: hidepid, an LSM or a rootkit can hide them
 		return Partial(out, ReasonPermission, fmt.Sprintf("%d processes' executables unreadable", hidden)), owners
 	}
+	if shut > 0 { // root without CAP_DAC_READ_SEARCH, or hidepid
+		return Partial(out, ReasonPermission, fmt.Sprintf("%d processes' status or open files unreadable", shut)), owners
+	}
 	return OK(out), owners
 }
+
+// ProcNetUnread starts the Detail of Listeners' partial fact when a table
+// of /proc/net was not read in full: listeners are missing from it, where
+// the other partial fact only lacks their owners.
+const ProcNetUnread = "/proc/net not fully read"
 
 // Listeners reads /proc/net/{tcp,tcp6,udp,udp6}: TCP sockets in LISTEN and
 // bound UDP sockets, one per proto/address/port, in table order. owners
@@ -640,6 +668,7 @@ func (LinuxCollector) Processes(src Source, users map[string]string) (Obs[[]Proc
 func (LinuxCollector) Listeners(src Source, owners map[string]int) Obs[[]Listener] {
 	var out []Listener
 	var firstErr error
+	var bad []string // tables not read in full
 	read, unowned := 0, 0
 	seen := map[string]bool{}
 	for _, proto := range []string{"tcp", "tcp6", "udp", "udp6"} {
@@ -668,23 +697,23 @@ func (LinuxCollector) Listeners(src Source, owners map[string]int) Obs[[]Listene
 		switch {
 		case err == nil:
 			read++
-		case errors.Is(err, fs.ErrNotExist): // no IPv6 is fine
+		case errors.Is(err, fs.ErrNotExist) && strings.HasSuffix(proto, "6"): // no IPv6 is fine
 		default:
 			if rows > 0 { // the rows before the error count; the fact is partial
 				read++
 			}
-			if firstErr == nil {
+			if bad = append(bad, proto); firstErr == nil || errors.Is(firstErr, fs.ErrNotExist) {
 				firstErr = err
 			}
 		}
 	}
 	switch {
-	case read == 0 && firstErr != nil:
+	case read == 0 && !errors.Is(firstErr, fs.ErrNotExist):
 		return unknownFrom[[]Listener]("/proc/net", firstErr)
 	case read == 0:
 		return Unknown[[]Listener](ReasonNotInstalled, "/proc/net tables missing")
 	case firstErr != nil:
-		return Partial(out, Classify(firstErr), "/proc/net not fully read: "+firstErr.Error())
+		return Partial(out, Classify(firstErr), ProcNetUnread+" ("+strings.Join(bad, ", ")+"): "+firstErr.Error())
 	case unowned > 0 && !src.Info().Elevated:
 		return Partial(out, ReasonPermission, fmt.Sprintf("owner of %d sockets not visible without root", unowned))
 		// As root an ownerless socket belongs to the kernel (NFS, WireGuard):

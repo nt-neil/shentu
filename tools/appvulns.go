@@ -24,7 +24,7 @@ import (
 
 var appVulns = Tool{
 	Name:        "app_vulns",
-	Description: "Finds application dependency lock files (npm package-lock.json, composer.lock, requirements.txt, Pipfile.lock, poetry.lock, go.mod, Gemfile.lock) under the configured app paths and checks them against OSV, marking vulnerabilities that CISA lists as actively exploited. Lock files of kinds not supported yet (yarn.lock, pnpm-lock.yaml, bun, uv, pdm, Cargo) are listed with an error: their packages were not checked. The Python packages installed in site-packages folders (venvs under the app paths, and the system's when no path is given) are checked the same way, and .pth files there that run code at every Python start are listed (known names the tool whose own file it is; one without it is worth a look). Use it for web apps and services, which package_vulns (OS packages) does not cover. installed_as gives the npm aliases a package is installed under: tell the user both names.",
+	Description: "Finds application dependency lock files (npm package-lock.json, composer.lock, requirements.txt, Pipfile.lock, poetry.lock, go.mod, Gemfile.lock) under the configured app paths and checks them against OSV, marking vulnerabilities that CISA lists as actively exploited. Lock files of kinds not supported yet (yarn.lock, pnpm-lock.yaml, bun, uv, pdm, Cargo) are listed with an error: their packages were not checked. The Python packages installed in site-packages folders (venvs under the app paths, and the system's when no path is given) are checked the same way, as are the global npm packages (npm install -g: the system's when no path is given, nvm's and ~/.npm-global under the app paths; for one with update_instead, advise updating that package, npm itself for npm's own, not the dependency by itself; Linuxbrew's, fnm's, volta's, asdf's, pnpm's, yarn's and Windows' global folders are not covered), and .pth files there that run code at every Python start are listed (known names the tool whose own file it is; one without it is worth a look). Use it for web apps and services, which package_vulns (OS packages) does not cover. installed_as gives the npm aliases a package is installed under: tell the user both names.",
 	Params: schema(`{"type":"object","properties":{
 		"path":{"type":"string","description":"only lock files under this directory (must be inside the app paths)"}}}`),
 	Run: func(ctx context.Context, env *Env, args json.RawMessage) (any, error) {
@@ -51,8 +51,9 @@ type Lockfile struct {
 	Path      string `json:"path"`
 	Ecosystem string `json:"ecosystem"`
 	pkgs      []pkg
-	kind      string      // "site-packages": a folder of installed packages, not a lock file
-	unread    *lockUnread // why its packages are not known: not the same as none
+	kind      string         // "site-packages", "node_modules": a folder of installed packages, not a lock file
+	via       map[pkg]string // node_modules: see npmGlobalRead
+	unread    *lockUnread    // why its packages are not known: not the same as none
 	// alias: the names an npm package is installed under when not its own
 	// ("old-minimist": "npm:minimist@1.2.5").
 	alias map[pkg][]string
@@ -211,6 +212,9 @@ type AppHit struct {
 	// InstalledAs are the npm aliases it is installed under: the names
 	// package.json and node_modules have for it.
 	InstalledAs []string `json:"installed_as,omitempty"`
+	// Via is the global npm package that brings this one along: npm updates
+	// that one, not the dependency by itself.
+	Via string `json:"update_instead,omitempty"`
 }
 
 // AppResult is the scan of one lock file.
@@ -224,8 +228,9 @@ type AppResult struct {
 	// Unread is the daily report's text (dailytext.go) for why a lock file's
 	// packages are not known, "lock_other" for a kind not read yet.
 	Unread string `json:"-"`
-	// Kind is "site-packages" for a folder of installed packages
-	// (Path is the folder), empty for a lock file.
+	// Kind is "site-packages" for a folder of installed Python packages,
+	// "node_modules" for a global npm folder (Path is the folder), empty
+	// for a lock file.
 	Kind string `json:"kind,omitempty"`
 	// cves: the CVEs each advisory id stands for, as OSV answered the KEV
 	// check (a GHSA and a PYSEC id of one vulnerability name the same CVE);
@@ -234,8 +239,8 @@ type AppResult struct {
 }
 
 // AppVulns checks every lock file under roots against OSV and CISA KEV, and
-// the Python packages installed in site-packages folders under roots and
-// the system's.
+// the Python packages installed in site-packages folders and the global npm
+// packages (npm install -g) under roots and the system's.
 func AppVulns(ctx context.Context, hc *http.Client, roots []string) (map[string]any, error) {
 	return appVulnsIn(ctx, hc, roots, true)
 }
@@ -266,6 +271,19 @@ func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system boo
 		pth = append(pth, sd.pth...)
 		if len(sd.pkgs) > 0 {
 			files = append(files, Lockfile{Path: d, Ecosystem: "PyPI", pkgs: sd.pkgs, kind: "site-packages"})
+		}
+	}
+	npmDirs, npmNotes := findNpmGlobal(roots, system)
+	partial = append(partial, npmNotes...)
+	if len(npmDirs) > npmGlobalDirsMax {
+		partial = append(partial, fmt.Sprintf("全域 npm 資料夾超過 %d 個，其餘沒有檢查", npmGlobalDirsMax))
+		npmDirs = npmDirs[:npmGlobalDirsMax]
+	}
+	for _, d := range npmDirs {
+		nr := readNpmGlobal(d)
+		partial = append(partial, nr.notes...)
+		if len(nr.pkgs) > 0 {
+			files = append(files, Lockfile{Path: d, Ecosystem: "npm", pkgs: nr.pkgs, kind: "node_modules", via: nr.via})
 		}
 	}
 	var img imageScan
@@ -324,13 +342,13 @@ func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system boo
 				continue
 			}
 			p := pkgs[i]
-			r.Affected = append(r.Affected, AppHit{p.Name, p.Version, list[:min(5, len(list))], f.alias[p]})
+			r.Affected = append(r.Affected, AppHit{p.Name, p.Version, list[:min(5, len(list))], f.alias[p], f.via[p]})
 			total += len(list)
 			if kevErr == nil {
 				matched, n := matchKEV(kev, list, lookup)
 				kevUnchecked += n
 				for _, e := range matched {
-					e.Package, e.Version, e.InstalledAs = p.Name, p.Version, f.alias[p]
+					e.Package, e.Version, e.InstalledAs, e.Via = p.Name, p.Version, f.alias[p], f.via[p]
 					r.Exploited = append(r.Exploited, e)
 				}
 			}
@@ -341,7 +359,7 @@ func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system boo
 		}
 		results = append(results, r)
 	}
-	out := map[string]any{"searched": roots, "lock_files": nLock, "site_packages": len(siteDirs), "total_vulns": total, "files": results}
+	out := map[string]any{"searched": roots, "lock_files": nLock, "site_packages": len(siteDirs), "npm_global": len(npmDirs), "total_vulns": total, "files": results}
 	if system {
 		out["docker_images"] = img.images
 		if img.none != "" {

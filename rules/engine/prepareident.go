@@ -71,32 +71,18 @@ func identScan(f string, nargs int, mask uint, all bool) ([]int, int) {
 	// placeholder reads the one at f[i] ('%') and returns where it ends; one
 	// in backticks (ident) whose value is a request's is listed.
 	placeholder := func(i int, ident bool) int {
-		if i+1 < len(f) && f[i+1] == '%' {
-			return i + 1
-		}
-		j, n, numbered := i+1, 0, false
-		for j < len(f) && f[j] >= '0' && f[j] <= '9' {
-			if n <= nargs { // past the values the number names none: it stops growing (no overflow)
-				n = n*10 + int(f[j]-'0')
-			}
-			j++
-		}
-		if j < len(f) && f[j] == '$' && j > i+1 {
-			j, numbered = j+1, true
-		} else {
-			j, n = i+1, 0 // no number: a sequential placeholder
-		}
-		for j < len(f) && (f[j] == '-' || f[j] == '+' || f[j] == ' ' || f[j] == '0' || f[j] == '.' || f[j] >= '1' && f[j] <= '9') {
-			j++ // flags, width and precision
-		}
-		if j >= len(f) || !(f[j] == 's' || f[j] == 'd' || f[j] == 'f' || f[j] == 'F' || f[j] == 'i') {
+		j, n, numbered, conv := fmtSpec(f, i, nargs, false)
+		switch conv {
+		case '%':
+			return j
+		case 0:
 			return i
 		}
 		if !numbered {
 			seq++
 			n = seq
 		}
-		if (ident || all) && f[j] == 's' && n >= 1 && n < nargs { // %0$s names no value
+		if (ident || all) && conv == 's' && n >= 1 && n < nargs { // %0$s names no value
 			out = append(out, n)
 		}
 		return j
@@ -143,6 +129,58 @@ func identScan(f string, nargs int, mask uint, all bool) ([]int, int) {
 		}
 	}
 	return out, dash
+}
+
+// fmtSpec reads the placeholder at f[i] ('%') of a format for nargs arguments
+// (the format first): where it ends, the value it names when numbered (%2$s;
+// a number past the values stops growing, so it names none and never
+// overflows) and its conversion character, '%' for %%, 0 when it is none.
+// printf reads PHP's printf: flags (- + space 0, or ' and a padding
+// character), then width, then . and a precision, then one of PHP's
+// conversions. Otherwise it reads $wpdb->prepare's: flags, width and
+// precision in any order, then s, d, f, F or i.
+func fmtSpec(f string, i, nargs int, printf bool) (end, n int, numbered bool, conv byte) {
+	if i+1 < len(f) && f[i+1] == '%' {
+		return i + 1, 0, false, '%'
+	}
+	j := i + 1
+	for j < len(f) && f[j] >= '0' && f[j] <= '9' {
+		if n <= nargs { // past the values the number names none: it stops growing (no overflow)
+			n = n*10 + int(f[j]-'0')
+		}
+		j++
+	}
+	if j < len(f) && f[j] == '$' && j > i+1 {
+		j, numbered = j+1, true
+	} else {
+		j, n = i+1, 0 // no number: a sequential placeholder
+	}
+	if printf {
+		for j < len(f) && (f[j] == '-' || f[j] == '+' || f[j] == ' ' || f[j] == '0' || f[j] == '\'' && j+1 < len(f)) {
+			if f[j] == '\'' {
+				j++ // a padding character, any
+			}
+			j++
+		}
+		for j < len(f) && f[j] >= '0' && f[j] <= '9' {
+			j++ // width
+		}
+		if j < len(f) && f[j] == '.' {
+			for j++; j < len(f) && f[j] >= '0' && f[j] <= '9'; j++ {
+			} // precision
+		}
+		if j >= len(f) || !strings.ContainsRune("bcdeEfFgGhHosuxX", rune(f[j])) {
+			return i, 0, false, 0
+		}
+		return j, n, numbered, f[j]
+	}
+	for j < len(f) && (f[j] == '-' || f[j] == '+' || f[j] == ' ' || f[j] == '0' || f[j] == '.' || f[j] >= '1' && f[j] <= '9') {
+		j++ // flags, width and precision
+	}
+	if j >= len(f) || !(f[j] == 's' || f[j] == 'd' || f[j] == 'f' || f[j] == 'F' || f[j] == 'i') {
+		return i, 0, false, 0
+	}
+	return j, n, numbered, f[j]
 }
 
 // formatText joins the strings written in a format argument, each part that is

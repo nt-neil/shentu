@@ -31,15 +31,18 @@ func SetLoginIndexForTest(dir string) (restore func()) {
 }
 
 // SetSitePackagesForTest makes app_vulns take globs as the system's
-// site-packages (none: the test machine's Python is not read), and Docker's
+// site-packages (none: the test machine's Python is not read), no system
+// global npm folder (the test machine's npm -g is not read), and Docker's
 // and containerd's stores as paths that are not there (the test machine's
 // images are not read either, whoever runs the test), and returns how to
 // undo it. For other packages' tests only, under the same rule as
 // SetHostSourceForTest.
 func SetSitePackagesForTest(globs []string) (restore func()) {
-	old, oldR, oldJ, oldC := systemSitePackages, dockerRoot, dockerDaemonJSON, containerdRoot
+	old, oldR, oldJ, oldC, oldN := systemSitePackages, dockerRoot, dockerDaemonJSON, containerdRoot, npmGlobalSystem
 	none := filepath.Join(os.TempDir(), fmt.Sprintf("shentu-test-no-store-%d-%d", os.Getpid(), time.Now().UnixNano()))
-	systemSitePackages = globs
+	systemSitePackages, npmGlobalSystem = globs, nil
 	dockerRoot, dockerDaemonJSON, containerdRoot = filepath.Join(none, "docker"), filepath.Join(none, "daemon.json"), filepath.Join(none, "containerd")
-	return func() { systemSitePackages, dockerRoot, dockerDaemonJSON, containerdRoot = old, oldR, oldJ, oldC }
+	return func() {
+		systemSitePackages, dockerRoot, dockerDaemonJSON, containerdRoot, npmGlobalSystem = old, oldR, oldJ, oldC, oldN
+	}
 }

@@ -757,6 +757,9 @@ func (a *analysis) wholeArg(st state, inner []Token, name string) bool {
 	if a.php && name == "apply_filters" {
 		args = args[min(len(args), 1):min(len(args), 2)] // returns the filtered value, the second argument
 	}
+	if a.php && name == "sprintf" {
+		args = a.textArgs(st, name, args) // sprintf('%d', $n): a number, nothing of the input (fmtnum.go)
+	}
 	for _, arg := range args {
 		arg = stripParens(arg)
 		if a.container(st, arg) {

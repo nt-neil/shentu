@@ -91,3 +91,37 @@ func TestPatrolImageFinding(t *testing.T) {
 		t.Errorf("%+v", f)
 	}
 }
+
+// A global npm folder's package being exploited is said as installed
+// there, to be upgraded, not as a lock file's.
+func TestPatrolNpmGlobalFinding(t *testing.T) {
+	r := map[string]any{"files": []tools.AppResult{{Path: "/usr/lib/node_modules", Ecosystem: "npm", Kind: "node_modules",
+		Exploited: []tools.Exploit{{Package: "express", Version: "4.17.1", ID: "GHSA-test-express", CVE: "CVE-2026-90001", Name: "Test Bug"}}}}}
+	f := appVulnFindings(r)
+	if len(f) != 1 || f[0].Severity != "critical" || !strings.Contains(f[0].Summary, "/usr/lib/node_modules has express 4.17.1 installed") || !strings.Contains(f[0].zh, "請升級") {
+		t.Errorf("%+v", f)
+	}
+}
+
+// A dependency another global package brings along is updated with that
+// package: npm's own with npm.
+func TestPatrolNpmGlobalDependency(t *testing.T) {
+	r := map[string]any{"files": []tools.AppResult{{Path: "/usr/lib/node_modules", Ecosystem: "npm", Kind: "node_modules",
+		Exploited: []tools.Exploit{{Package: "tar", Version: "6.2.1", ID: "GHSA-test-tar", CVE: "CVE-2026-90002", Name: "Test Bug", Via: "npm"}}}}}
+	f := appVulnFindings(r)
+	if len(f) != 1 || f[0].Severity != "critical" || !strings.Contains(f[0].Summary, "as a dependency of npm") || !strings.Contains(f[0].Summary, "update npm itself") ||
+		!strings.Contains(f[0].zh, "請更新 npm 本身") {
+		t.Errorf("%+v", f)
+	}
+}
+
+// A package pinned under an npm alias is said by both names: package.json
+// has only the alias.
+func TestPatrolNpmAliasFinding(t *testing.T) {
+	r := map[string]any{"files": []tools.AppResult{{Path: "/srv/app/package-lock.json", Ecosystem: "npm",
+		Exploited: []tools.Exploit{{Package: "minimist", Version: "1.2.5", ID: "GHSA-test-minimist", CVE: "CVE-2026-90003", Name: "Test Bug", InstalledAs: []string{"old-minimist"}}}}}}
+	f := appVulnFindings(r)
+	if len(f) != 1 || f[0].Severity != "critical" || !strings.Contains(f[0].Summary, "pins minimist 1.2.5 under the npm alias old-minimist") || !strings.Contains(f[0].zh, "別名：old-minimist") {
+		t.Errorf("%+v", f)
+	}
+}
