@@ -694,7 +694,7 @@ func appVulnFindings(r map[string]any) []finding {
 	for _, f := range apps {
 		text := "f_kev_app"
 		switch f.Kind {
-		case "site-packages":
+		case "site-packages", "node_modules":
 			text = "f_kev_site"
 		case "image":
 			text = "f_kev_image"
@@ -702,6 +702,10 @@ func appVulnFindings(r map[string]any) []finding {
 		for _, e := range f.Exploited {
 			if len(e.InstalledAs) > 0 {
 				out = append(out, newFinding("kev:"+f.Path+":"+e.Package+":"+e.CVE, "critical", e, "f_kev_app_alias", f.Path, e.Package, e.Version, strings.Join(e.InstalledAs, ", "), e.CVE, e.Name))
+				continue
+			}
+			if e.Via != "" {
+				out = append(out, newFinding("kev:"+f.Path+":"+e.Package+":"+e.CVE, "critical", e, "f_kev_npm_via", f.Path, e.Package, e.Version, e.Via, e.CVE, e.Name, e.Via))
 				continue
 			}
 			out = append(out, newFinding("kev:"+f.Path+":"+e.Package+":"+e.CVE, "critical", e, text, f.Path, e.Package, e.Version, e.CVE, e.Name))

@@ -788,6 +788,8 @@ type Exploit struct {
 	Binaries []string `json:"binaries,omitempty"`
 	// InstalledAs is AppHit's: the npm aliases of Package.
 	InstalledAs []string `json:"installed_as,omitempty"`
+	// Via is AppHit's: the global npm package to update instead.
+	Via string `json:"update_instead,omitempty"`
 }
 
 // surfaceCVEs fills the CVEs of surface's entries neither their id nor
