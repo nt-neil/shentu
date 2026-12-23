@@ -133,6 +133,7 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"f_kev_app":       {"%s pins %s %s, which has %s, exploited in the wild (%s); upgrade it", "%s 鎖定了 %s %s，它有 %s，正在被實際利用（%s）；請升級"},
 	"f_kev_image":     {"Docker image %s has %s %s installed, which has %s, exploited in the wild (%s); rebuild it with a fixed version", "Docker 映像 %s 安裝了 %s %s，它有 %s，正在被實際利用（%s）；請用修正過的版本重建映像"},
 	"f_kev_site":      {"%s has %s %s installed, which has %s, exploited in the wild (%s); upgrade it", "%s 安裝了 %s %s，它有 %s，正在被實際利用（%s）；請升級"},
+	"f_kev_npm_via":   {"%s has %s %s installed as a dependency of %s, which has %s, exploited in the wild (%s); update %s itself, not the dependency (npm from a distribution package: with that package)", "%s 安裝了 %s %s（由 %s 帶進來的相依套件），它有 %s，正在被實際利用（%s）；請更新 %s 本身，不要單獨升級這個套件（發行版套件裝的 npm 要用該套件更新）"},
 	"f_pth":           {"%s has %d line(s) Python runs at every start, not a known tool's own: check what installed it", "%s 有 %d 行會在每次啟動 Python 時執行，不是已知工具自己寫的：請確認是誰安裝的"},
 	"repair_win":      {"`shentu dispatch repair` from an elevated prompt (Run as administrator)", "`shentu dispatch repair`（在以系統管理員身分開啟的命令提示字元）"},
 

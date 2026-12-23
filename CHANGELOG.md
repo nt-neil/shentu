@@ -47,6 +47,72 @@ Chinese for the zh-TW pages; keep the two in step.
   project is audited and the library comes from code outside it, such a finding may be missing. With a
   `composer.json`, `composer.lock` or `vendor/` in a folder above, files checked on their own keep these
   findings, and calls followed across files are judged as before; without one, audit the project's top folder.
+- Webmin: CVE-2026-156569 (up to 2.680; no release fixes it yet) is now checked, from Webmin's own
+  files in `/etc/webmin`. A Webmin in the range is a warning when it accepts PAM conversation logins
+  (`pam_conv`) from users only PAM knows (`pamany`): anyone who reaches it can then log in without a
+  password. The advice is to turn `pamany` or `pam_conv` off, or to let only trusted addresses reach
+  Webmin, not to upgrade. Otherwise it is an info line saying what the configuration lacks. Before
+  2.680, `pam_conv` alone is a warning of its own: a login request can give root (webmin.com/security),
+  and there the advice is to upgrade to 2.680 first. A version or `miniserv.conf` that cannot be read
+  is said to be not checked. `miniserv.users`, which holds password hashes, is not read.
+- AI and MCP tools that serve without authentication are now reported when they listen beyond
+  127.0.0.1, from their process's command line and environment: mcp-python-interpreter (it has no
+  authentication; CVE-2026-155815) and gpt4free: its API (`api`, `dev`, `tray`, or no mode named) when
+  no G4F_API_KEY or --g4f-api-key is seen, and its `gui` and `mcp --http`, which have no key to set
+  (CVE-2026-156570, which upstream has not confirmed, is named as a report, not as fact). A key in the
+  `.env` file of gpt4free's cookies folder is not looked at, and the line says so. All interfaces or a
+  public address is a warning, a local network address an info line, and whether a firewall blocks it is
+  said to be unchecked. Only whether a key is set is looked at; no key or other environment value is
+  read out. Not checked, and said so in an info line: listeners whose program cannot be read (without
+  root), and what runs in the containers whose ports Docker publishes. On macOS a process's
+  environment cannot be read, so whether G4F_API_KEY is set there is said to be unknown, and the
+  containers of Docker Desktop are not seen. Windows, FreeBSD and OpenBSD are not covered.
+- VNC: a VNC server (Xvnc, Xtigervnc, x11vnc, wayvnc, KasmVNC, krfb, gnome-remote-desktop's VNC, QEMU
+  with `-vnc` and others) or a container's VNC port (5900 to 5999) that Docker publishes is now reported
+  when it listens on more than 127.0.0.1. All interfaces or a public address is a warning; a local
+  network address (10.x, 172.16-31.x, 192.168.x) or one of Tailscale's or a carrier's network
+  (100.64.0.0/10) is an info line. Whether a firewall blocks the port is not looked at, and the line
+  says so instead of saying it can be reached; for Docker it adds that ufw's rules do not filter
+  published ports. When the program on such a port cannot be read, as without root, the line says it was
+  not checked. Not seen: containers' ports when Docker runs with `userland-proxy: false`, macOS's own
+  Screen Sharing, and Docker Desktop's containers. Windows, FreeBSD and OpenBSD are not covered. The advice is
+  to listen on 127.0.0.1 and use an SSH tunnel; Khoj's computer container before 2.0.0 (CVE-2026-156964)
+  is named as one that publishes VNC with a fixed password.
+- LXD (snap): the Critical and High advisories of 2026-12-01 and 2026-12-18 (27 CVEs, CVSS up to
+  9.9) are now checked against the version in `/snap/lxd/current/meta/snap.yaml`, each CVE with its
+  own fixed version per branch (4.0, 5.0, 5.21, 6.10): a 5.21.10 is reported only for those fixed in
+  5.21.12. A release between the supported branches (5.1 to 5.20, 6.0 to 6.9) is reported as
+  affected with no fix in its own branch; 3.x, whose branch gets no fixes, is said to be unknown.
+  The Critical and High ones of 2026-11-26 and CVE-2026-141355 (2026-12-03) are not listed; the
+  versions advised fix them too. Most need a user LXD restricts, so it is a warning only when one
+  may be there: LXD listens beyond 127.0.0.1 on its API's default port (8443), or lxd-user's socket
+  lets in users who cannot open LXD's main socket (members of its group outside the main socket's
+  group; lxd-user gives them a confined project, while the main socket's group has full access
+  anyway). Otherwise it is an info line. The advice names the fixed version and says to run snap
+  refresh lxd and, if the version stays below it, to wait for the channel to receive it.
+  CVE-2026-140085 (6.10 before 6.10.2) needs only a local account on Ubuntu, so there it is a
+  warning by itself. A proxy device's port, DNS (53) and BGP (179) are not taken for LXD's API;
+  another port of LXD's may be its API, metrics or storage buckets, which is said to be unknown.
+  When the listeners' programs (without root), the sockets or the account files cannot be read, it
+  is said to be unknown. The deb package (Ubuntu 18.04's 3.0) is not checked here.
+- `app_vulns`: globally installed npm packages (`npm install -g`) are now checked against OSV, as
+  the Python packages in site-packages are. They come with no lock file, so they were not checked
+  before. The folders read are the system's (`/usr/lib/node_modules`, `/usr/local/lib/node_modules`,
+  Homebrew's; one that is a symlink, as on Fedora, is followed to a folder only root can write to) and,
+  under the app paths, nvm's and `~/.npm-global`; each package's `package.json` gives its name and
+  version, and the packages it brings along in its own `node_modules` are checked too: for those the
+  advice is to update the package that brings them, such as npm itself. One being exploited (CISA KEV)
+  is pushed by the patrol. Linked packages (`npm link`), names and versions that are not npm's,
+  unreadable folders and `package.json` files and folders past the limits are listed in `partial`.
+  Not covered: the global folders of Linuxbrew, fnm, volta, asdf, pnpm and yarn, and Windows'
+  `%APPDATA%\npm`.
+- Listening ports on Linux: when the tables in `/proc/net` cannot be read, wholly or in part (IPv4's
+  but not IPv6's), the survey and the daily report now say once that what is open to the network was
+  not checked, or only in part, and the patrol leaves its list of known ports as it was. Before, the
+  host looked as if nothing listened. What can be read is still checked. Without root, ports whose
+  program cannot be seen are said too, and `listening_ports` names the tables that are missing. On
+  FreeBSD and OpenBSD, the survey, the daily report and `listening_ports` now say that this release
+  does not support checking the listening ports there yet; before, they showed none.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)

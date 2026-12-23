@@ -786,6 +786,8 @@ type Exploit struct {
 	// Binaries are the installed packages of Package (a source package) the
 	// upstream compare found affected (php8.3-fpm, php8.3-cli).
 	Binaries []string `json:"binaries,omitempty"`
+	// Via is AppHit's: the global npm package to update instead.
+	Via string `json:"update_instead,omitempty"`
 }
 
 // surfaceCVEs fills the CVEs of surface's entries neither their id nor
