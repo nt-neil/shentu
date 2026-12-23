@@ -166,7 +166,7 @@ func (w *wiz) notifyStep(ctx context.Context, in *bufio.Reader, lang string) err
 	if !strings.HasPrefix(notifyURL, "telegram:") {
 		w.tgChat = 0 // a Telegram try that failed after the account was confirmed
 		if !keep {
-			w.leaveTelegram(ctx)
+			w.botOff(ctx, false)
 		}
 	}
 	old, _ := os.ReadFile(filepath.Join(configDir(), "setup.toml"))
@@ -195,27 +195,29 @@ func (w *wiz) notifyStep(ctx context.Context, in *bufio.Reader, lang string) err
 // stopBot is disableBot; tests replace it.
 var stopBot = disableBot
 
-// leaveTelegram turns the bot off when the channel is no longer Telegram:
-// it is that channel's bot. The pairing goes first, then the service. A bot
-// with a token of its own ([bot] telegram_token) does not depend on the
-// channel and is left as it is.
-func (w *wiz) leaveTelegram(ctx context.Context) {
+// botOff turns the bot off, the pairing first and then the service, and
+// says whether an account was unpaired. chosen: notifications only was
+// chosen for it. Otherwise the channel is no longer Telegram: a bot with a
+// token of its own ([bot] telegram_token) does not depend on the channel
+// and is left as it is.
+func (w *wiz) botOff(ctx context.Context, chosen bool) bool {
 	var who string
 	cfg, err := loadConfig(configPath())
 	if err == nil {
-		if cfg.Bot.TelegramToken != "" {
-			return
+		if cfg.Bot.TelegramToken != "" && !chosen {
+			return false
 		}
-		if _, serr := os.Lstat(filepath.Join(cfg.StateDir, "bot.json")); errors.Is(serr, fs.ErrNotExist) {
-			return // no bot ran here
+		if _, serr := os.Lstat(filepath.Join(cfg.StateDir, "bot.json")); !errors.Is(serr, fs.ErrNotExist) {
+			err = withBotState(cfg.StateDir, func(s *botState) error {
+				if s.UserID != 0 {
+					who = fmt.Sprintf("%s (id %d)", s.UserName, s.UserID)
+				}
+				s.unpair()
+				return nil
+			})
+		} else if !chosen {
+			return false // no bot ran here
 		}
-		err = withBotState(cfg.StateDir, func(s *botState) error {
-			if s.UserID != 0 {
-				who = fmt.Sprintf("%s (id %d)", s.UserName, s.UserID)
-			}
-			s.unpair()
-			return nil
-		})
 	}
 	if err == nil && who != "" {
 		newAuditLog(cfg.StateDir).write(logEntry{Actor: "setup", Tool: "bot_unpair", Args: who, OK: true})
@@ -225,13 +227,13 @@ func (w *wiz) leaveTelegram(ctx context.Context) {
 	switch {
 	case err != nil && (stopErr != nil || botOffNote != nil):
 		w.unfinished = fmt.Sprintf(w.t("the Telegram bot could not be turned off (%v). Until you run these two commands, the account paired with it can still operate this server:\n    %s\n    %s",
-			"無法停止 Telegram bot（%v）。在執行下面兩個指令之前，原本的帳號仍可操作這台伺服器：\n    %s\n    %s"), errors.Join(err, stopErr), stop, unpair)
+			"無法停止 Telegram bot（%v）。在執行下面兩個指令之前，原本的帳號仍可操作這台伺服器：\n    %s\n    %s"), w.why(err, stopErr), stop, unpair)
 	case err != nil:
 		w.unfinished = fmt.Sprintf(w.t("the Telegram bot was stopped, but the account is still paired with it (%v). Remove the pairing with:\n    %s",
-			"已停止 Telegram bot，但是無法解除原本帳號的配對（%v）。請執行：\n    %s"), err, unpair)
+			"已停止 Telegram bot，但是無法解除原本帳號的配對（%v）。請執行：\n    %s"), w.why(err), unpair)
 	case stopErr != nil:
 		w.unfinished = fmt.Sprintf(w.t("the account paired with the Telegram bot can no longer operate this server, but the bot could not be stopped (%v). Stop it with:\n    %s",
-			"原本的帳號不能再操作這台伺服器，但是無法停止 Telegram bot（%v）。請執行：\n    %s"), stopErr, stop)
+			"原本的帳號不能再操作這台伺服器，但是無法停止 Telegram bot（%v）。請執行：\n    %s"), w.why(stopErr), stop)
 	case botOffNote != nil:
 		if who != "" {
 			fmt.Println(w.t("The account paired with the Telegram bot can no longer operate this server.", "原本的帳號不能再操作這台伺服器。"))
@@ -243,6 +245,21 @@ func (w *wiz) leaveTelegram(ctx context.Context) {
 	if w.unfinished != "" {
 		fmt.Println(w.t("Problem: ", "發生問題：") + w.unfinished)
 	}
+	return err == nil && who != ""
+}
+
+// why is the errors' text, in the wizard's language where they have both.
+func (w *wiz) why(errs ...error) string {
+	var s []string
+	for _, err := range errs {
+		var n platformNote
+		if errors.As(err, &n) {
+			s = append(s, w.t(n.en, n.zh))
+		} else if err != nil {
+			s = append(s, err.Error())
+		}
+	}
+	return strings.Join(s, "; ")
 }
 
 // botStopCmd is the command that stops the bot and keeps it off.
@@ -550,10 +567,10 @@ func (w *wiz) chooseInteraction(ctx context.Context, in *bufio.Reader) string {
 	block := fmt.Sprintf("[bot]\ninteraction = %d\nanswers     = %d\nconfirm     = %d\nprotection  = %d\n", l[0], l[1], l[2], l[3])
 	if l[0] < 2 {
 		botActions(false)
-		if err := stopBot(ctx); err != nil {
-			fmt.Println(w.t("Could not stop the bot: ", "無法停止 bot：") + err.Error())
+		if w.botOff(ctx, true) {
+			fmt.Println(w.t("To ask it questions again later, run `"+asAdmin("shentu setup")+"` again and choose a higher level; that pairs the account again.",
+				"之後要再用 bot 問問題，請重新執行 `"+asAdmin("shentu setup")+"`，選較高的等級，並重新配對。"))
 		}
-		w.note(botOffNote)
 		return block
 	}
 	cfg, err := loadConfig(configPath())

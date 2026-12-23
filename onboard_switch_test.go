@@ -98,6 +98,53 @@ func TestSetupLeavesTelegram(t *testing.T) {
 	}
 }
 
+// Notifications only, chosen for a bot that was paired: the same, also for
+// a bot with its own token, and where setup does not stop the service
+// itself (FreeBSD and OpenBSD: botOffNote).
+func TestSetupNotificationsOnly(t *testing.T) {
+	prevStop, prevNote := stopBot, botOffNote
+	t.Cleanup(func() { stopBot, botOffNote = prevStop, prevNote })
+	for _, c := range []struct {
+		name, toml string
+		note, stop error
+	}{
+		{name: "stopped"},
+		{name: "own token", toml: "[bot]\ntelegram_token = \"222:y\"\n"},
+		{name: "service left to the user", note: platformNote{en: "remove it", zh: "請移除"}},
+		{name: "not stopped", stop: platformNote{en: "busy", zh: "忙碌"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tmp, _ := filepath.EvalSymlinks(t.TempDir())
+			dir, state := filepath.Join(tmp, "etc"), filepath.Join(tmp, "state")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("SHENTU_CONFIG", filepath.Join(dir, "shentu.toml"))
+			os.WriteFile(filepath.Join(dir, "shentu.toml"), []byte("state_dir = '"+state+"'\n"+c.toml), 0o600)
+			if err := withBotState(state, func(s *botState) error { s.UserID, s.ChatID, s.UserName = 7, 7, "@ci"; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			stops := 0
+			stopBot, botOffNote = func(context.Context) error { stops++; return c.stop }, c.note
+			w := &wiz{zh: true, tgChat: 8, tgWho: "@new"}
+			block := w.chooseInteraction(context.Background(), bufio.NewReader(strings.NewReader("1\n")))
+			if !strings.Contains(block, "interaction = 1\n") || w.startBot || stops != 1 {
+				t.Errorf("block %q, start %v, stopped %d times", block, w.startBot, stops)
+			}
+			var st botState
+			if err := withBotState(state, func(s *botState) error { st = *s; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			if st.UserID != 0 || st.ChatID != 0 {
+				t.Errorf("still paired with %d", st.UserID)
+			}
+			if (w.unfinished != "") != (c.stop != nil) || c.stop != nil && (!strings.Contains(w.unfinished, botStopCmd()) || !strings.Contains(w.unfinished, "忙碌")) {
+				t.Errorf("unfinished: %q", w.unfinished)
+			}
+		})
+	}
+}
+
 // Each bot counts its own updates: the offset kept from another bot is not
 // used, or a new bot whose count is lower would answer nothing.
 func TestBotOffsetOfAnotherBot(t *testing.T) {

@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/nt-neil/shentu/tools"
@@ -47,13 +46,15 @@ func botActions(bool) error { return nil }
 
 // disableBot unloads the bot's daemon and removes it.
 func disableBot(ctx context.Context) error {
-	err := uninstallJobs(ctx, botJobs)
+	if err := uninstallJobs(ctx, botJobs); err != nil {
+		return err
+	}
 	for _, j := range botJobs {
-		if _, perr := launchctl(ctx, "print", "system/"+j.label); perr == nil {
-			err = errors.Join(err, fmt.Errorf("%s is still loaded", j.label))
+		if _, err := launchctl(ctx, "print", "system/"+j.label); err == nil {
+			return platformNote{en: "the service " + j.label + " is still loaded", zh: "服務 " + j.label + " 還沒有移除"}
 		}
 	}
-	return err
+	return nil
 }
 
 // restartBot (re)installs and (re)loads the bot's daemon, so it reads the
