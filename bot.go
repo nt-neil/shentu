@@ -195,6 +195,7 @@ func unpairNotTelegram(cfg *Config, actor string) (kind, who string, err error) 
 	if err == nil && who != "" {
 		if werr := os.WriteFile(filepath.Join(cfg.StateDir, botOffFile), []byte(time.Now().Format(time.RFC3339)), 0o600); werr != nil {
 			fmt.Fprintln(os.Stderr, "shentu "+actor+": the daily report will not say so:", werr)
+			newAuditLog(cfg.StateDir).write(logEntry{Actor: actor, Tool: "bot_off", Args: "the notice for the daily report", Error: "the daily report will not say so: " + werr.Error()})
 		}
 	}
 	e := logEntry{Actor: actor, Tool: "bot_off", Args: why, OK: err == nil}
@@ -431,7 +432,7 @@ func botPair(ctx context.Context, cfg *Config, env *tools.Env, audit *auditLog, 
 			tools.Notify(ctx, env, nt(isZh(cfg), "paired_title"), fmt.Sprintf(nt(isZh(cfg), "paired_body"), who), "warning")
 			fmt.Fprintln(out, "Paired.")
 			if noApp && cfg.Bot.Interaction >= 3 && cfg.Bot.Confirm == 2 {
-				fmt.Fprintln(out, "Now set up the one-time code app: sudo shentu bot totp. Until then actions are refused.")
+				fmt.Fprintln(out, "Now set up the one-time code app: "+asAdmin("shentu bot totp")+". Until then actions are refused.")
 			}
 			// Tell the user in Telegram too; their last message there was "code accepted".
 			if token := botToken(cfg); token != "" {

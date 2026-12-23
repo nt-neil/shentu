@@ -525,6 +525,7 @@ func TestUnpairedWhileBotRuns(t *testing.T) {
 			if who, err := unpairBot(b.cfg, "patrol"); err != nil || who == "" {
 				t.Errorf("unpair: %q %v", who, err)
 			}
+			sent = 0 // the bot's welcome, before
 			fmt.Fprintf(w, `{"ok":true,"result":[{"update_id":5,"message":{"message_id":1,"from":{"id":%d},"chat":{"id":%d,"type":"private"},"text":"/usage"}}]}`, pairedUser, pairedChat)
 		case 2:
 			w.Write([]byte(`{"ok":true,"result":[]}`))
@@ -571,6 +572,32 @@ func TestUnpairForgetsCodeApp(t *testing.T) {
 	}
 	if n := len(tg.sent()); n == 0 || tg.sent()[n-1]["text"] != b.t("no_totp") {
 		t.Errorf("sent %v, want how to set the app up", tg.sent())
+	}
+}
+
+// When the pairing was removed could not be written down: the pairing is
+// removed all the same, and the audit log says the daily report will not.
+func TestUnpairedNoticeNotKept(t *testing.T) {
+	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	dir, state := filepath.Join(tmp, "etc"), filepath.Join(tmp, "state")
+	settingsDir(t, dir)
+	t.Setenv("SHENTU_CONFIG", filepath.Join(dir, "shentu.toml"))
+	os.WriteFile(filepath.Join(dir, "shentu.toml"), []byte("state_dir = '"+state+"'\n"), 0o600)
+	if err := withBotState(state, func(s *botState) error { s.UserID, s.ChatID = 7, 7; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	os.Mkdir(filepath.Join(state, botOffFile), 0o700)
+	if _, who, err := unpairNotTelegram(&Config{StateDir: state}, "patrol"); err != nil || who == "" {
+		t.Errorf("who %q, err %v", who, err)
+	}
+	n := 0
+	for _, e := range auditLines(t, state) {
+		if e.Tool == "bot_off" && !e.OK && strings.Contains(e.Error, "daily report") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d audit entries on the notice, want 1", n)
 	}
 }
 

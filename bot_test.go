@@ -230,7 +230,7 @@ func TestBotPairNeedsServerApproval(t *testing.T) {
 		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
-		if said := <-rest; strings.Contains(said, "sudo shentu bot totp") != (c.secret == "") {
+		if said := <-rest; strings.Contains(said, "shentu bot totp") != (c.secret == "") {
 			t.Errorf("answer %q, paired with %d before: said %q", strings.TrimSpace(answer), c.before, said)
 		}
 		var st botState
