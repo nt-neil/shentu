@@ -89,6 +89,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - RHEL 本身、CentOS、Oracle Linux 上的 `package_vulns`：回報無法判斷、套件沒有檢查（這些發行版還沒有漏洞資料來源；Rocky Linux 和 AlmaLinux 有檢查），不會說成沒有找到漏洞。
 - 已經停止支援的版本（Debian 11 在 2026-08-31 停止，這是 LTS 的結束日，LTS 期間仍有修補資料；Ubuntu 20.04 LTS 在 2025-05-31 停止），`package_vulns` 和每日報告照樣查 OSV，查到的漏洞照報；查不到時不再當成沒有漏洞，而是寫出這個版本已經停止支援、哪一天停止，並附上發行者的公告，因為之後的漏洞可能沒有修補資料；有查到漏洞時，改說可能還有查不到的。日期以 UTC 計算。Amazon Linux 1 在這裡沒有漏洞資料來源，現在也會寫出它停止支援的日期（2023-12-31）和 AWS 的頁面。
 - 每個 pull request 都會在容器裡檢查 Debian 11、Ubuntu 20.04、Rocky Linux 8、AlmaLinux 8：發行的套件裝得起來，unit 檔通過 `systemd-analyze verify`，`block_ip` 的 nft 指令在這幾個發行版的 nft 上可以用，套件漏洞的資料來源正確。這幾個發行版的 systemd 和 journald 還沒有檢查。
+- `shentu setup`（所有系統）：重新執行並更換通知管道時，設定最後發送的第一份報告會送到舊的管道；之後巡邏的報告和告警都是送到新的。現在第一份報告也會送到新的管道。v0.2.0 之後的每一版都有這個問題：如果你換過管道，而且當時選了發送第一份報告，請檢查舊管道收到了什麼（報告會列出這台伺服器的檢查結果）。
 - `shentu setup` 開始時，會移除之前執行到一半、還沒改名就停下所留下的新檔（`env.<數字>.tmp` 可能含有舊的金鑰）：只移除名稱符合、而且是 root（Windows 上是 SYSTEM 或 Administrators）擁有的一般檔案。
 - `shentu setup`（所有系統）：金鑰、Webhook 網址和 bot token 只在輸入時能不顯示的地方詢問。命令列無法關閉回顯時不會詢問，請設定 `SHENTU_API_KEY`、`SHENTU_NOTIFY_URL` 或 `SHENTU_BOT_TOKEN`；用 `--provider` 時也可以從管線或檔案把金鑰送進 stdin。setup 寫的每個檔案都會先寫成同一資料夾裡隨機名稱的新檔，再改名換掉舊檔；擁有者是 root，`env` 是 0600，`llm.toml` 和 `setup.toml` 的舊檔權限比較嚴格時沿用。`env`、`llm.toml`、`setup.toml` 是連結時一律拒絕（請移除連結後重跑），所有系統都一樣。`/etc/shentu` 會在詢問之前建立，而且必須是 root 的、不是連結、群組和其他人不能寫入，否則 setup 會停止（不會自動修改）；這個資料夾不存在時，`setup --provider` 不再失敗；不在命令列執行時的錯誤訊息改成寫明 `SHENTU_API_KEY`。
 - IIS 紀錄：沒有 `#Fields` 的檔案只往回找一次，不會每一輪都找；用正斜線寫的紀錄資料夾（`D:/logs`）會當成 `D:\logs` 讀。

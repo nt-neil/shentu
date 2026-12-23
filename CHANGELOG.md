@@ -623,6 +623,11 @@ Chinese for the zh-TW pages; keep the two in step.
   request: the release packages install, the units pass `systemd-analyze verify`, `block_ip`'s nft
   commands work with their nft, and each package feed is the right one. Their systemd and journald
   are not checked yet.
+- `shentu setup`, on every system: when it was run again and the notification channel changed, the
+  first report it offers to send went to the old channel; the patrols' own reports and alerts went to
+  the new one. It goes to the new one now. Every version since v0.2.0 did this: if you changed the
+  channel and had the first report sent, look at what the old channel received (a report lists this
+  server's findings).
 - `shentu setup` removes, when it starts, the new files an earlier run left in the configuration
   folder when it stopped before renaming them (`env.<digits>.tmp` may hold an older key): only
   regular files with those names that root (on Windows SYSTEM or Administrators) owns.
