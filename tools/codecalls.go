@@ -389,7 +389,8 @@ func cleanRoots(roots []string) []string {
 // libraryAbove reports whether a folder above one of roots, up to the top of
 // the file system, holds a composer.json, composer.lock or vendor: the audit
 // then reads part of a project (its app/ or public/), and what libraries the
-// project has is not known. Only their being there is looked at, above the
+// project has is not known, so no file's own finding is left out for naming
+// none (FilterOwn). Only their being there is looked at, above the
 // root as written and above where its links lead (/srv/p/app a link to
 // /data/app: the composer.json is in /srv/p). What cannot be told counts as
 // there.
