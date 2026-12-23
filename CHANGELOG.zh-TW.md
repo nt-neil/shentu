@@ -89,6 +89,7 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 - RHEL 本身、CentOS、Oracle Linux 上的 `package_vulns`：回報無法判斷、套件沒有檢查（這些發行版還沒有漏洞資料來源；Rocky Linux 和 AlmaLinux 有檢查），不會說成沒有找到漏洞。
 - 已經停止支援的版本（Debian 11 在 2026-08-31 停止，這是 LTS 的結束日，LTS 期間仍有修補資料；Ubuntu 20.04 LTS 在 2025-05-31 停止），`package_vulns` 和每日報告照樣查 OSV，查到的漏洞照報；查不到時不再當成沒有漏洞，而是寫出這個版本已經停止支援、哪一天停止，並附上發行者的公告，因為之後的漏洞可能沒有修補資料；有查到漏洞時，改說可能還有查不到的。日期以 UTC 計算。Amazon Linux 1 在這裡沒有漏洞資料來源，現在也會寫出它停止支援的日期（2023-12-31）和 AWS 的頁面。
 - 每個 pull request 都會在容器裡檢查 Debian 11、Ubuntu 20.04、Rocky Linux 8、AlmaLinux 8：發行的套件裝得起來，unit 檔通過 `systemd-analyze verify`，`block_ip` 的 nft 指令在這幾個發行版的 nft 上可以用，套件漏洞的資料來源正確。這幾個發行版的 systemd 和 journald 還沒有檢查。
+- `shentu setup`（所有系統）：重新執行並更換通知管道時，設定最後發送的第一份報告會送到舊的管道；之後巡邏的報告和告警都是送到新的。現在第一份報告也會送到新的管道。v0.2.0 之後的每一版都有這個問題：如果你換過管道，而且當時選了發送第一份報告，請檢查舊管道收到了什麼（報告會列出這台伺服器的檢查結果）。
 - `shentu setup` 開始時，會移除之前執行到一半、還沒改名就停下所留下的新檔（`env.<數字>.tmp` 可能含有舊的金鑰）：只移除名稱符合、而且是 root（Windows 上是 SYSTEM 或 Administrators）擁有的一般檔案。
 - `shentu setup`（所有系統）：金鑰、Webhook 網址和 bot token 只在輸入時能不顯示的地方詢問。命令列無法關閉回顯時不會詢問，請設定 `SHENTU_API_KEY`、`SHENTU_NOTIFY_URL` 或 `SHENTU_BOT_TOKEN`；用 `--provider` 時也可以從管線或檔案把金鑰送進 stdin。setup 寫的每個檔案都會先寫成同一資料夾裡隨機名稱的新檔，再改名換掉舊檔；擁有者是 root，`env` 是 0600，`llm.toml` 和 `setup.toml` 的舊檔權限比較嚴格時沿用。`env`、`llm.toml`、`setup.toml` 是連結時一律拒絕（請移除連結後重跑），所有系統都一樣。`/etc/shentu` 會在詢問之前建立，而且必須是 root 的、不是連結、群組和其他人不能寫入，否則 setup 會停止（不會自動修改）；這個資料夾不存在時，`setup --provider` 不再失敗；不在命令列執行時的錯誤訊息改成寫明 `SHENTU_API_KEY`。
 - IIS 紀錄：沒有 `#Fields` 的檔案只往回找一次，不會每一輪都找；用正斜線寫的紀錄資料夾（`D:/logs`）會當成 `D:\logs` 讀。
@@ -166,13 +167,12 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
   漏洞告警一次。
 - Windows：每次巡邏都會檢查登入失敗，和 Linux 檢查 SSH 登入一樣。讀 Security 紀錄裡最近一小時的登入失敗，同一個來源位址達到 `[patrol] ssh_threshold`（預設 10）次就告警一次，每個位址分開計算，別的位址告警過也不影響；告警會寫出是怎麼登入的（RDP、檔案共用這類網路登入），以及這個位址有幾次登入成功。沒有遠端位址的登入失敗（在主機上登入，或位址是 loopback）不算攻擊來源，報告會寫出次數。Security 紀錄讀不到時，報告寫「沒檢查到」；一小時內被清除過時寫「沒有全部檢查到」，都不會當成沒有登入失敗。每天的 24 小時統計（`auth.bruteforce`）照舊；同一輪已經依位址告警的位址會從裡面拿掉，其他超過 24 小時次數的位址照樣推送（例如一個位址每小時都在試、另一個慢慢試）。這個統計現在用和每小時檢查相同的方式讀位址，`::ffff:203.0.113.9` 和 `203.0.113.9` 算同一個位址，不再分成兩個。
 - 重新執行 `shentu setup` 更換通知管道時，現在會完全停用舊的管道；之前沒有完全停用。Telegram bot 改選「只收通知」時也一樣；之後要再用 bot 問問題，請重新執行設定並重新配對。做不到時，會寫明原因和要執行的指令，不會顯示完成；FreeBSD 和 OpenBSD 會提供移除 bot 服務的指令。新的管道設定失敗而且不重試時，會保留原本的管道。換成另一個 Telegram bot 後，新的 bot 現在會回答；之前可能沒有回應。
+- Telegram bot：解除配對（由你、`/lockdown`、設定或巡邏解除都一樣）和換成另一個帳號配對時，驗證器設定會一併重設。配對後請用管理員權限執行 `shentu bot totp`，配對前已經執行過也一樣；在那之前，用動態密碼確認的動作一律拒絕，其他確認方式不受影響。`shentu bot pair` 完成時會提示。
 
 ### 升級說明
 
 - 如果你以前把通知管道從 Telegram 換成其他管道、改成不設定，或把 Telegram bot 改成只收通知：這一版之前，舊的設定沒有完全停用。如果不再用 Telegram bot 問問題，更新後請執行下面兩個指令（只重新啟動 bot 不夠）：
   - Linux：`sudo shentu bot unpair`，再執行 `sudo systemctl disable --now shentu-bot`
-  - macOS：`sudo /usr/local/shentu/bin/shentu bot unpair`，再執行 `sudo /usr/local/shentu/bin/shentu service uninstall --bot`
-  - FreeBSD、OpenBSD（用 root 執行）：`/usr/local/shentu/bin/shentu bot unpair`，再執行 `/usr/local/shentu/bin/shentu service uninstall --bot`
   - Windows（以系統管理員執行）：`shentu bot unpair`，再執行 `shentu service uninstall --bot`
 
   有開啟巡邏的主機，設定裡確定沒有 Telegram 管道和 bot token 時，下一次巡邏也會自動解除配對，並寫在日報裡；bot 服務要由你停用。改成「只收通知」的主機，巡邏不會自動處理，請執行上面兩個指令。

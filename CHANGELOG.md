@@ -623,6 +623,11 @@ Chinese for the zh-TW pages; keep the two in step.
   request: the release packages install, the units pass `systemd-analyze verify`, `block_ip`'s nft
   commands work with their nft, and each package feed is the right one. Their systemd and journald
   are not checked yet.
+- `shentu setup`, on every system: when it was run again and the notification channel changed, the
+  first report it offers to send went to the old channel; the patrols' own reports and alerts went to
+  the new one. It goes to the new one now. Every version since v0.2.0 did this: if you changed the
+  channel and had the first report sent, look at what the old channel received (a report lists this
+  server's findings).
 - `shentu setup` removes, when it starts, the new files an earlier run left in the configuration
   folder when it stopped before renaming them (`env.<digits>.tmp` may hold an older key): only
   regular files with those names that root (on Windows SYSTEM or Administrators) owns.
@@ -1007,6 +1012,10 @@ Chinese for the zh-TW pages; keep the two in step.
   Where the bot cannot be turned off, setup says so with the commands to run, and does not end as
   done; on FreeBSD and OpenBSD it gives the command that removes the bot's service. When the new
   channel cannot be set up and you do not try again, the previous one is kept. A Telegram bot set up in place of another one now answers; it could stay silent before.
+- Telegram bot: unpairing (by you, by `/lockdown`, by setup or by a patrol) and pairing another account
+  reset the one-time code app. After pairing, run `shentu bot totp` as an administrator, also
+  when you ran it before pairing; until then, where actions are confirmed with a one-time code, they
+  are refused. `shentu bot pair` says so.
 
 ### Upgrade notes
 
@@ -1015,10 +1024,6 @@ Chinese for the zh-TW pages; keep the two in step.
   longer ask the Telegram bot questions, run
   these two commands after updating (restarting the bot is not enough):
   - Linux: `sudo shentu bot unpair`, then `sudo systemctl disable --now shentu-bot`
-  - macOS: `sudo /usr/local/shentu/bin/shentu bot unpair`, then
-    `sudo /usr/local/shentu/bin/shentu service uninstall --bot`
-  - FreeBSD, OpenBSD (as root): `/usr/local/shentu/bin/shentu bot unpair`, then
-    `/usr/local/shentu/bin/shentu service uninstall --bot`
   - Windows (as an administrator): `shentu bot unpair`, then `shentu service uninstall --bot`
 
   Where patrols run, the next one also removes the pairing by itself when the settings clearly have no

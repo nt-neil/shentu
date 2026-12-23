@@ -45,6 +45,7 @@ func TestSetupFilesProtected(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	t.Setenv("OPENAI_API_KEY", "")                        // setEnv sets it in this process: put back after
 	key := "sk-" + "ci-fake-" + strconv.Itoa(os.Getpid()) // made here, never stored
 	if err := setEnv("OPENAI_API_KEY", key); err != nil {
 		t.Fatal(err)

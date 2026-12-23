@@ -65,7 +65,6 @@ type botState struct {
 	UserID      int64        `json:"user_id,omitempty"`
 	UserName    string       `json:"user_name,omitempty"`
 	PairedAt    time.Time    `json:"paired_at,omitempty"`
-	OffAt       time.Time    `json:"off_at,omitempty"` // when Shentu itself removed the pairing (unpairNotTelegram)
 	CodeHash    string       `json:"code_hash,omitempty"`
 	CodeExpires time.Time    `json:"code_expires,omitempty"`
 	CodeTries   int          `json:"code_tries,omitempty"`
@@ -87,10 +86,17 @@ type botState struct {
 	Feedback   map[string]*feedbackSet `json:"feedback,omitempty"` // feedback buttons offered, by dispatch id
 }
 
-// unpair forgets the paired account, and any pairing under way.
+// unpair forgets the paired account, any pairing under way, its one-time
+// code app and an action waiting for approval.
 func (s *botState) unpair() {
 	s.ChatID, s.UserID, s.UserName, s.Pending, s.CodeHash = 0, 0, "", nil, ""
+	s.TOTPSecret, s.TOTPLast, s.Action = "", 0, nil
 }
+
+// botOffFile holds when Shentu itself last removed the pairing
+// (unpairNotTelegram). Not in bot.json: a bot of an older version that still
+// runs after an update writes that file again without fields it does not know.
+const botOffFile = "bot-off-at"
 
 type pendingAction struct {
 	Nonce    string    `json:"nonce"`
@@ -196,7 +202,10 @@ func unpairNotTelegram(cfg *Config, actor string) (kind, who string, err error) 
 	fmt.Println("shentu " + actor + ": " + why + ". Removing the paired account.")
 	who, err = unpairBot(cfg, actor)
 	if err == nil && who != "" {
-		err = withBotState(cfg.StateDir, func(s *botState) error { s.OffAt = time.Now(); return nil })
+		if werr := os.WriteFile(filepath.Join(cfg.StateDir, botOffFile), []byte(time.Now().Format(time.RFC3339)), 0o600); werr != nil {
+			fmt.Fprintln(os.Stderr, "shentu "+actor+": the daily report will not say so:", werr)
+			newAuditLog(cfg.StateDir).write(logEntry{Actor: actor, Tool: "bot_off", Args: "the notice for the daily report", Error: "the daily report will not say so: " + werr.Error()})
+		}
 	}
 	e := logEntry{Actor: actor, Tool: "bot_off", Args: why, OK: err == nil}
 	if err != nil {
@@ -213,7 +222,11 @@ func unpairNotTelegram(cfg *Config, actor string) (kind, who string, err error) 
 // in the last day.
 func botUnpairedSection(cfg *Config, now time.Time) string {
 	var st botState
-	if b, err := os.ReadFile(filepath.Join(cfg.StateDir, "bot.json")); err != nil || json.Unmarshal(b, &st) != nil || st.UserID != 0 || st.OffAt.IsZero() || now.Sub(st.OffAt) > 25*time.Hour {
+	if b, err := os.ReadFile(filepath.Join(cfg.StateDir, "bot.json")); err != nil || json.Unmarshal(b, &st) != nil || st.UserID != 0 {
+		return ""
+	}
+	b, _ := os.ReadFile(filepath.Join(cfg.StateDir, botOffFile))
+	if at, err := time.Parse(time.RFC3339, string(b)); err != nil || now.Sub(at) > 25*time.Hour {
 		return ""
 	}
 	return fmt.Sprintf(dt(isZh(cfg), "bot_unpaired"), botStopCmd())
@@ -418,12 +431,16 @@ func botPair(ctx context.Context, cfg *Config, env *tools.Env, audit *auditLog, 
 		if p != nil {
 			fmt.Fprintf(out, "\nTelegram user %q (user id %d) wants to pair. Allow? [y/N] ", p.UserName, p.UserID)
 			line, _ := in.ReadString('\n')
-			ok := answeredYes(line)
+			ok, noApp := answeredYes(line), false
 			withBotState(cfg.StateDir, func(s *botState) error {
 				if ok && s.Pending != nil && s.Pending.UserID == p.UserID {
+					if p.UserID != s.UserID { // another account sets up its own code app
+						s.unpair()
+					}
 					s.ChatID, s.UserID, s.UserName, s.PairedAt = p.ChatID, p.UserID, p.UserName, time.Now()
 				}
 				s.Pending, s.CodeHash = nil, ""
+				noApp = s.TOTPSecret == ""
 				return nil
 			})
 			who := fmt.Sprintf("%s (id %d)", p.UserName, p.UserID)
@@ -435,6 +452,9 @@ func botPair(ctx context.Context, cfg *Config, env *tools.Env, audit *auditLog, 
 			audit.write(logEntry{Actor: "bot", Tool: "bot_pair", Args: who, Confirmed: true, OK: true})
 			tools.Notify(ctx, env, nt(isZh(cfg), "paired_title"), fmt.Sprintf(nt(isZh(cfg), "paired_body"), who), "warning")
 			fmt.Fprintln(out, "Paired.")
+			if noApp && cfg.Bot.Interaction >= 3 && cfg.Bot.Confirm == 2 {
+				fmt.Fprintln(out, "Now set up the one-time code app: "+asAdmin("shentu bot totp")+". Until then actions are refused.")
+			}
 			// Tell the user in Telegram too; their last message there was "code accepted".
 			if token := botToken(cfg); token != "" {
 				b := &bot{cfg: cfg, token: token, api: telegramBotAPI, hc: &http.Client{Timeout: 30 * time.Second}}
@@ -627,7 +647,7 @@ func (b *bot) run(ctx context.Context) error {
 			switch s.OffsetBot {
 			case me:
 				offset = s.Offset
-			case "": // written before v0.6.0: this bot's or another's
+			case "": // no bot named with it: this bot's or another's
 				handled = s.Offset
 			}
 			return nil
@@ -741,7 +761,7 @@ func (b *bot) handle(ctx context.Context, u tgUpdate) {
 	}
 	if text == "/lockdown" {
 		b.send(ctx, m.Chat.ID, b.t("lockdown"), nil)
-		withBotState(b.cfg.StateDir, func(s *botState) error { s.UserID, s.ChatID = 0, 0; return nil })
+		withBotState(b.cfg.StateDir, func(s *botState) error { s.unpair(); return nil })
 		b.pause(ctx, "locked down from Telegram by the paired user")
 		return
 	}

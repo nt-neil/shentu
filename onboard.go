@@ -151,7 +151,7 @@ func (w *wiz) notifyStep(ctx context.Context, in *bufio.Reader, lang string) err
 	cfg, cfgErr := loadConfig(configPath())
 	if cfgErr == nil && cfg.Notify.URL != "" {
 		before = cfg.Notify.URL
-		kind = strings.SplitN(before, ":", 2)[0]
+		kind = strings.ToLower(strings.SplitN(before, ":", 2)[0])
 		fmt.Printf(w.t("Already set: %s\n", "已經設定：%s\n"), kind)
 		keep = !w.yesNo(in, w.t("Change it?", "要更換嗎？"), false)
 	}
@@ -175,8 +175,8 @@ func (w *wiz) notifyStep(ctx context.Context, in *bufio.Reader, lang string) err
 	}
 	if !strings.HasPrefix(notifyURL, "telegram:") {
 		w.tgChat = 0 // a Telegram try that failed after the account was confirmed
-		// Also when kept: the channel may have been changed with an older version.
-		if !keep || kind != "telegram" {
+		// Also when kept: the pairing may belong to another channel.
+		if !keep || cfgErr == nil && kind != "telegram" {
 			w.botOff(ctx, false)
 		}
 	}

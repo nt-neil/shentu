@@ -120,7 +120,6 @@ func setupHosted(ctx context.Context, in *bufio.Reader, name, model string) erro
 	if err := setEnv(p.keyVar, key); err != nil {
 		return err
 	}
-	os.Setenv(p.keyVar, key)
 	if err := writeLLM(p.baseURL, model, p.keyVar); err != nil {
 		return err
 	}
@@ -315,7 +314,10 @@ func dropEnv(key string) error {
 	return nil
 }
 
-// setEnv writes or replaces KEY=value in the env file that the systemd units load.
+// setEnv writes or replaces KEY=value in the env file that the systemd units
+// load, and sets it in this process too: loadEnvFile leaves a variable that
+// is set as it is, so the rest of setup, and what it runs, would go on with
+// the value read from the file before.
 func setEnv(key, value string) error {
 	if strings.ContainsAny(value, "\r\n") {
 		return errors.New("the value must be a single line")
@@ -336,6 +338,7 @@ func setEnv(key, value string) error {
 	if err := writeConfigFile(p, []byte(strings.Join(lines, "\n")+"\n"), 0o600, true); err != nil {
 		return err
 	}
+	os.Setenv(key, value)
 	if a, err := filepath.Abs(p); err == nil {
 		p = a
 	}
