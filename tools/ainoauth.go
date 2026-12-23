@@ -28,6 +28,13 @@ type aiServer struct {
 	keyEnv  string // the environment variable that, set, turns authentication on; "" when it has none
 	keyFlag string // the option that, given a value, turns it on
 	note    string // the advisory, as it stands
+	auth    string // how it stands with authentication, when not as keyEnv says
+	fix     string // what to do, when not the usual
+	// settle, when set, looks further (at argv, the whole command line, the
+	// installed version, the environment) at a server found beyond loopback:
+	// the server to report, or nil and what could not be told ("" when it is
+	// not one to report).
+	settle func(argv []string, environ func() ([]byte, error)) (*aiServer, string)
 }
 
 // aiTools are the tools checked. CVE-2026-155815: mcp-python-interpreter's
@@ -48,6 +55,7 @@ var aiTools = []aiTool{
 			note: "CVE-2026-155815 is this (1.2.4 to 1.2.5; no release fixes it yet)"}
 	}},
 	{"gpt4free", g4fServer},
+	{"mcp-memory-service", mcpMemoryServer},
 }
 
 // g4fValued are the options of g4f's API mode that take a value
@@ -95,9 +103,9 @@ func g4fServer(prog string, module bool, args []string) *aiServer {
 	const cve = "CVE-2026-156570 reports that /mcp then runs shell commands when gpt4free runs in a container; upstream has not confirmed it (issue #3652)"
 	switch mode {
 	case "api", "dev":
-		return &aiServer{"call its API, /mcp included", "G4F_API_KEY", "--g4f-api-key", cve}
+		return &aiServer{what: "call its API, /mcp included", keyEnv: "G4F_API_KEY", keyFlag: "--g4f-api-key", note: cve}
 	case "tray", "systray":
-		s := &aiServer{"call its API, /mcp included", "G4F_API_KEY", "", cve}
+		s := &aiServer{what: "call its API, /mcp included", keyEnv: "G4F_API_KEY", note: cve}
 		if flagSet(args, "--api-key") {
 			s.note = "Its --api-key does not protect it: with no desktop, g4f tray starts the API without that key. " + cve
 		}
@@ -203,6 +211,7 @@ func aiNoAuthRisks(ports []Port, cmdline func(pid int) string, environ func(pid 
 	type hit struct {
 		name      string
 		srv       *aiServer
+		argv      []string
 		where, at []string
 		wide      bool
 	}
@@ -229,7 +238,8 @@ func aiNoAuthRisks(ports []Port, cmdline func(pid int) string, environ func(pid 
 		if h == nil {
 			h = &hit{}
 			by[p.PID] = h
-			prog, module, args := progOf(strings.Fields(cmdline(p.PID)))
+			h.argv = strings.Fields(cmdline(p.PID))
+			prog, module, args := progOf(h.argv)
 			for _, t := range aiTools {
 				if s := t.server(prog, module, args); s != nil {
 					h.name = t.name
@@ -262,7 +272,19 @@ func aiNoAuthRisks(ports []Port, cmdline func(pid int) string, environ func(pid 
 		sort.Strings(h.at)
 		key := "exposed:noauth:" + h.name + ":" + strings.Join(dedupe(h.at), ",")
 		at := fmt.Sprintf("%s (process %d) listens on %s", h.name, pid, someOf(h.where))
+		if s.settle != nil {
+			var why string
+			if s, why = s.settle(h.argv, func() ([]byte, error) { return environ(pid) }); s == nil {
+				if why != "" {
+					out = append(out, Risk{uncheckedPrefix + key, "info", at + ", but " + why})
+				}
+				continue
+			}
+		}
 		auth, who := "it has no authentication", "anyone who can reach it"
+		if s.auth != "" {
+			auth = s.auth
+		}
 		if s.keyEnv != "" {
 			keys := s.keyEnv
 			if s.keyFlag != "" {
@@ -288,8 +310,12 @@ func aiNoAuthRisks(ports []Port, cmdline func(pid int) string, environ func(pid 
 		if !h.wide {
 			sev, who = "info", strings.Replace(who, "anyone who", "anyone on that network who", 1)
 		}
-		out = append(out, Risk{key, sev, fmt.Sprintf("%s and %s: %s can %s; %s. Bind it to 127.0.0.1, or require a key where it has one. %s",
-			at, auth, who, s.what, reachText, s.note)})
+		fix := "Bind it to 127.0.0.1, or require a key where it has one"
+		if s.fix != "" {
+			fix = s.fix
+		}
+		out = append(out, Risk{key, sev, fmt.Sprintf("%s and %s: %s can %s; %s. %s. %s",
+			at, auth, who, s.what, reachText, fix, s.note)})
 	}
 	if len(unread) > 0 {
 		why := "the program there, or its command line, could not be read"
