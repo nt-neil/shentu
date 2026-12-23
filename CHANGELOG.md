@@ -11,16 +11,16 @@ Chinese for the zh-TW pages; keep the two in step.
 - npm aliases in package-lock.json ("old-minimist": "npm:minimist@1.2.5") are now checked under the
   package's real name and version; before, OSV was asked about the alias, so a vulnerable package
   could go unreported. The alias is given too, so it can be found in the lock file; where the same
-  version is installed under its own name as well, both are said. This covers package-lock.json only
-  (lockfileVersion 1 to 3); yarn.lock and pnpm-lock.yaml are not supported yet.
-- requirements.txt and Pipfile.lock: entries without a version to check (a requirements.txt line
-  without `==`, a git, URL, local or editable install) are now counted and said as not checked, and
-  a file with nothing pinned is listed as not checked; before, it looked like a file with no
-  vulnerabilities. Files a requirements.txt takes in with `-r` or `-c` are still not read unless
-  they are named requirements.txt themselves; that is said too. npm-shrinkwrap.json is now checked
-  like package-lock.json. Folders that could not be read while looking for lock files are named, and
-  so are those with folders below the 6th level, which are not looked into. A Pipfile.lock's own
-  categories are now checked besides `default` and `develop`.
+  version is installed under its own name as well, both are said. This covers package-lock.json
+  and npm-shrinkwrap.json (lockfileVersion 1 to 3); yarn.lock and pnpm-lock.yaml are not supported yet.
+- What a lock file leaves unchecked is now said. In requirements.txt and Pipfile.lock, entries without
+  a version to check (a requirements.txt line without `==`, a git, URL, local or editable install)
+  are counted, and a file with nothing pinned is listed as not checked; before, it looked like a file
+  with no vulnerabilities. Files a requirements.txt takes in with `-r` or `-c` are still not read
+  unless they are named requirements.txt themselves. Paths that could not be read while looking for
+  lock files are named, and so are those with folders below the 6th level, which are not looked into.
+- npm-shrinkwrap.json is now checked like package-lock.json, and in its place where both are in one
+  folder, as npm does. A Pipfile.lock's own categories are checked besides `default` and `develop`.
 - Vulnerability checks against OSV: one malformed entry no longer spoils the rest. Packages whose name
   or version is not one of their ecosystem's (an empty name, a git URL, a branch such as dev-master)
   are left out, counted and said as not checked; before, an empty or very long name made the whole

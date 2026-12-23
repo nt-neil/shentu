@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/nt-neil/shentu/hostenv"
 )
 
 func TestRequirementsUnpinned(t *testing.T) {
@@ -42,10 +44,58 @@ func TestPipfileUnpinned(t *testing.T) {
 	}
 }
 
-// deniedDirs is a host with folders this user may not list.
+// deniedDirs is a host with folders this user may not list, and paths
+// (noStat) that cannot be looked at at all, as a mount of another user's.
 type deniedDirs struct {
 	treeHost
-	denied []string
+	denied, noStat []string
+}
+
+func (h deniedDirs) Lstat(p string) (hostenv.FileStat, error) {
+	if slices.Contains(h.noStat, p) {
+		return hostenv.FileStat{}, &fs.PathError{Op: "lstat", Path: p, Err: fs.ErrPermission}
+	}
+	return h.treeHost.Lstat(p)
+}
+
+// Where only some of a folder's entries cannot be looked at, those are
+// named, not the folder, whose other entries were checked.
+func TestLockfilesUnreadPaths(t *testing.T) {
+	files := map[string]string{
+		"/home/u/a/requirements.txt": "a==1.0\n",
+		"/home/u/mnt/x":              "",
+		"/home/u/z/requirements.txt": "z==1.0\n",
+		"/home/v/p/x":                "",
+		"/home/v/q/x":                "",
+	}
+	withHost(t, deniedDirs{treeHost: treeHost{files: files}, noStat: []string{"/home/u/mnt", "/home/v/p", "/home/v/q"}})
+	out, _, _, _, left := findLockfiles([]string{"/home"})
+	if len(out) != 2 || !slices.Equal(left.unread, []string{"/home/u/mnt", "/home/v"}) {
+		t.Errorf("%d lock files, not read: %q", len(out), left.unread)
+	}
+	// The root itself.
+	withHost(t, deniedDirs{treeHost: treeHost{files: files}, noStat: []string{"/home"}})
+	if out, _, _, _, left := findLockfiles([]string{"/home"}); len(out) != 0 || !slices.Equal(left.unread, []string{"/home"}) {
+		t.Errorf("the root: %d lock files, not read: %q", len(out), left.unread)
+	}
+}
+
+// npm reads npm-shrinkwrap.json in place of a package-lock.json beside it:
+// so does the scan, or one vulnerability would be told twice.
+func TestShrinkwrapBesidePackageLock(t *testing.T) {
+	const lock = `{"lockfileVersion":3,"packages":{"node_modules/a":{"version":"1.0.0"}}}`
+	withHost(t, treeHost{files: map[string]string{
+		"/srv/both/npm-shrinkwrap.json": lock, "/srv/both/package-lock.json": lock,
+		"/srv/both/sub/package-lock.json": lock, "/srv/link/package-lock.json": lock,
+	}, links: map[string]string{"/srv/link/npm-shrinkwrap.json": "/srv/both/npm-shrinkwrap.json"}})
+	var got []string
+	for _, l := range FindLockfiles([]string{"/srv"}) {
+		got = append(got, l.Path)
+	}
+	// A link is not followed, so the package-lock.json beside it is read.
+	if want := []string{"/srv/both/npm-shrinkwrap.json", "/srv/both/sub/package-lock.json", "/srv/link/package-lock.json"}; !slices.Equal(got, want) {
+		t.Errorf("read %q, want %q", got, want)
+	}
 }
 
 func (h deniedDirs) ReadDir(p string) ([]string, error) {
@@ -63,7 +113,7 @@ func TestAppVulnsNotPinned(t *testing.T) {
 	kevURL = "https://kev.example.test/kev.json"
 	t.Cleanup(func() { kevURL = old })
 	scan := func(files map[string]string, denied ...string) (map[string]any, map[string]AppResult, string) {
-		withHost(t, deniedDirs{treeHost{files: files}, denied})
+		withHost(t, deniedDirs{treeHost: treeHost{files: files}, denied: denied})
 		out, err := appVulnsIn(context.Background(), &http.Client{Transport: &pickyOSV{}}, []string{"/srv"}, false)
 		if err != nil {
 			t.Fatal(err)
@@ -94,7 +144,7 @@ func TestAppVulnsNotPinned(t *testing.T) {
 	if r := got["/srv/d/npm-shrinkwrap.json"]; len(r.Affected) != 1 || r.Affected[0].Package != "real" || !slices.Equal(r.Affected[0].InstalledAs, []string{"old"}) {
 		t.Errorf("npm-shrinkwrap.json: %+v", r)
 	}
-	want := "找 lock 檔時有 1 個資料夾讀不到，裡面沒有檢查：/srv/shut\n" +
+	want := "找 lock 檔時有 1 個路徑讀不到，沒有檢查：/srv/shut\n" +
 		"3 個項目沒有固定版本（或是 git、網址、本機路徑），沒有檢查，在 2 個檔案裡：/srv/a/requirements.txt、/srv/c/Pipfile.lock\n" +
 		"-r 或 -c 引用的 1 個檔案沒有檢查，引用它們的有 1 個檔案：/srv/a/requirements.txt"
 	if left != want {
@@ -112,7 +162,7 @@ func TestAppVulnsNotPinned(t *testing.T) {
 		"/srv/1/2/3/4/5/x/node_modules/p/q.js":  "",
 		"/srv/1/2/3/4/5/y/z.txt":                "",
 	})
-	if len(got) != 1 || got["/srv/1/2/3/4/5/6/requirements.txt"].Packages != 1 || left != "找 lock 檔只看到第 6 層資料夾，這些路徑底下更深的沒有檢查：/srv/1/2/3/4/5/6" {
+	if len(got) != 1 || got["/srv/1/2/3/4/5/6/requirements.txt"].Packages != 1 || left != "找 lock 檔只看到第 6 層資料夾，有 1 個路徑底下更深的沒有檢查：/srv/1/2/3/4/5/6" {
 		t.Errorf("past the 6th folder: %v, left out %q", got, left)
 	}
 	// Everything pinned and read: nothing said.

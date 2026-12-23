@@ -119,8 +119,27 @@ func FindLockfiles(roots []string) []Lockfile {
 // into. Of a requirements.txt's refs, those not among out are kept.
 func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCount, cut []string, left lockLeft) {
 	src := hostSource()
-	seen := map[string]bool{} // left's own
+	seen := map[string]bool{}   // left's own
+	looked := map[string]bool{} // folders with an entry that could be looked at
+	type failed struct {
+		path  string
+		entry bool // an entry that could not be looked at, not a folder that could not be listed
+	}
+	var fails []failed
 	defer func() {
+		// Where none of a folder's entries could be looked at, the folder is
+		// said, once; where only some could not (a mount root may not read
+		// in a home), each of those.
+		for _, f := range fails {
+			p := f.path
+			if up := hostPaths().Dir(p); f.entry && !looked[up] {
+				p = up
+			}
+			if !seen[p] {
+				seen[p] = true
+				left.unread = append(left.unread, p)
+			}
+		}
 		hp, found := hostPaths(), map[string]bool{}
 		for _, l := range out {
 			found[hp.Clean(l.Path)] = true
@@ -143,14 +162,11 @@ func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCou
 				if errors.Is(err, fs.ErrNotExist) || errors.Is(err, hostenv.ErrNotRecorded) || errors.Is(err, hostenv.ErrNoStat) {
 					return nil
 				}
-				if !st.Mode.IsDir() && p != root {
-					p = hp.Dir(p) // its entries cannot be looked at
-				}
-				if !seen[p] {
-					seen[p] = true
-					left.unread = append(left.unread, p)
-				}
+				fails = append(fails, failed{p, !st.Mode.IsDir() && p != root})
 				return nil
+			}
+			if p != root {
+				looked[hp.Dir(p)] = true
 			}
 			name := filepath.Base(p)
 			if st.Mode.IsDir() {
@@ -179,6 +195,11 @@ func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCou
 					skipped.add(p)
 				}
 				return nil
+			}
+			if name == "package-lock.json" { // npm reads npm-shrinkwrap.json in its place
+				if st, err := hostenv.Lstat(src, hp.Join(hp.Dir(p), "npm-shrinkwrap.json")); err == nil && st.Mode.IsRegular() {
+					return nil
+				}
 			}
 			if len(out) == maxLockfiles { // one more than is read: how many more is not counted
 				cut = append(cut, root)
@@ -221,8 +242,8 @@ func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCou
 	return out, other, skipped, cut, left
 }
 
-// lockLeft is what the search for lock files did not look into: folders
-// that could not be read, and those at lockDepth with folders below them.
+// lockLeft is what the search for lock files did not look into: paths
+// that could not be read, and folders at lockDepth with folders below them.
 type lockLeft struct{ unread, deep []string }
 
 // lockNotes says what was left out of the lock files read, each a line of
@@ -230,7 +251,7 @@ type lockLeft struct{ unread, deep []string }
 // already.
 func lockNotes(files []Lockfile, left lockLeft) (notes []string) {
 	if len(left.unread) > 0 {
-		notes = append(notes, fmt.Sprintf("找 lock 檔時有 %d 個資料夾讀不到，裡面沒有檢查：%s", len(left.unread), first5(left.unread)))
+		notes = append(notes, fmt.Sprintf("找 lock 檔時有 %d 個路徑讀不到，沒有檢查：%s", len(left.unread), first5(left.unread)))
 	}
 	var some, refs []string
 	unpinned, nref := 0, 0
@@ -249,7 +270,7 @@ func lockNotes(files []Lockfile, left lockLeft) (notes []string) {
 		notes = append(notes, fmt.Sprintf("-r 或 -c 引用的 %d 個檔案沒有檢查，引用它們的有 %d 個檔案：%s", nref, len(refs), first5(refs)))
 	}
 	if len(left.deep) > 0 {
-		notes = append(notes, fmt.Sprintf("找 lock 檔只看到第 %d 層資料夾，這些路徑底下更深的沒有檢查：%s", lockDepth, first5(left.deep)))
+		notes = append(notes, fmt.Sprintf("找 lock 檔只看到第 %d 層資料夾，有 %d 個路徑底下更深的沒有檢查：%s", lockDepth, len(left.deep), first5(left.deep)))
 	}
 	return notes
 }
