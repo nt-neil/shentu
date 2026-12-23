@@ -113,6 +113,9 @@ func TestHideArgs(t *testing.T) {
 		{[]string{"a", "https://h/p?x=1&access_token=" + v + "&y=2"}, []string{"a", "https://h/p?x=1&access_token=" + r + "&y=2"}},
 		{[]string{"sh", "-c", "exec a --api-key " + v + " --port 80"}, []string{"sh", "-c", "exec a --api-key " + r + " --port 80"}},
 		{[]string{"sh", "-c", "K_TOKEN='" + v + " x' a; curl -H 'X-Api-Key: " + v + "' http://h/"}, []string{"sh", "-c", "K_TOKEN=" + r + " a; curl -H 'X-Api-Key: " + r + "' http://h/"}},
+		{[]string{"sh", "-c", "DB_PASS=" + v + " a --db-pass " + v}, []string{"sh", "-c", "DB_PASS=" + r + " a --db-pass " + r}},
+		{[]string{"a", "--env=DB_PASS=" + v, "http://h/?x=1&pass=" + v}, []string{"a", "--env=DB_PASS=" + r, "http://h/?x=1&pass=" + r}},
+		{[]string{"a", "--api-key", "it's " + v}, []string{"a", "--api-key", r}},
 		// Nothing in these is a secret: they stay, and so does what checks read in them.
 		{[]string{"dockerd", "-H", "tcp://0.0.0.0:2375", "-H", "unix:///var/run/docker.sock"}, nil},
 		{[]string{"a", "-H", "localhost:8080", "--host", "0.0.0.0"}, nil},
@@ -128,6 +131,27 @@ func TestHideArgs(t *testing.T) {
 		}
 		if got := strings.Join(hideArgs(c.in, asIs), "\n"); got != strings.Join(want, "\n") {
 			t.Errorf("%q\n got %q\nwant %q", c.in, got, want)
+		}
+	}
+}
+
+// A line of ps: the arguments' limits are gone, the quotes of a shell's
+// text are not.
+func TestHidePsLine(t *testing.T) {
+	v := strings.Repeat("Zq", 6)
+	const r = "[REDACTED]"
+	for _, c := range [][2]string{
+		{"  7 a -H Cookie: x=" + v + "; y=" + v + " http://h/ --port 80", "  7 a -H Cookie: " + r + " " + r + " http://h/ --port 80"},
+		{"  7 a -H Authorization: Digest u=" + v + ", r=" + v + " --port 80", "  7 a -H Authorization: " + r + " " + r + " " + r + " --port 80"},
+		{"  7 a -HCookie:x=" + v + "; y=" + v + " --port 80", "  7 a -HCookie:" + r + " " + r + " --port 80"},
+		{"  7 sh -c a -H 'X-Api-Key: " + v + " " + v + "' --port 80", "  7 sh -c a -H 'X-Api-Key: " + r + "' --port 80"},
+		{"  7 sh -c a --token \"" + v + " it's " + v + "\" --port 80", "  7 sh -c a --token " + r + " --port 80"},
+		{"  7 sh -c APP_PASS='" + v + " " + v + "' a", "  7 sh -c APP_PASS=" + r + " a"},
+		{"  7 /usr/bin/dockerd -H tcp://0.0.0.0:2375 --port 80", "  7 /usr/bin/dockerd -H tcp://0.0.0.0:2375 --port 80"},
+		{"  7 a -H Content-Type: text/plain http://h/", "  7 a -H Content-Type: text/plain http://h/"},
+	} {
+		if got := hidePsLine(c[0]); got != c[1] {
+			t.Errorf("%q\n got %q\nwant %q", c[0], got, c[1])
 		}
 	}
 }

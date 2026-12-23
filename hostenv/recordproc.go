@@ -92,7 +92,7 @@ func keepProc(e *entry) {
 	case e.Op == "cmd" && len(e.Argv) > 0 && baseName(e.Argv[0]) == "ps" && strings.Contains(strings.Join(e.Argv, " "), "args="):
 		lines := strings.Split(string(e.data), "\n")
 		for i, l := range lines {
-			lines[i] = strings.Join(hideArgs(strings.Split(l, " "), asIs), " ")
+			lines[i] = hidePsLine(l)
 		}
 		e.data = []byte(strings.Join(lines, "\n"))
 	case e.Op == "winproc":
@@ -113,11 +113,16 @@ func keepProc(e *entry) {
 const redacted = "[REDACTED]"
 
 // secretWord is what the name of an option, a variable or a URL's parameter
-// that holds a secret has in it.
-const secretWord = `(?:key|token|secret|passw|passphrase|pwd|credential)`
+// that holds a secret has in it; secretPart is such a name whole, or one
+// that ends in pass.
+const (
+	secretWord = `(?:key|token|secret|passw|passphrase|pwd|credential)`
+	secretPart = `(?:[\w.-]*` + secretWord + `[\w.-]*|[\w.-]*pass)`
+	headerFlag = `\s(?:-H|--(?:proxy-)?header)[\s=]*`
+)
 
 var (
-	secretName = regexp.MustCompile(`(?i)` + secretWord + `|pass$`)
+	secretName = regexp.MustCompile(`(?i)^` + secretPart + `$`)
 	argName    = regexp.MustCompile(`^-{0,2}[\w.-]+$`)
 	// A header given to -H or --header, or attached to it: its name, then
 	// the blanks and the value after the colon (not "//": -H tcp://...).
@@ -127,18 +132,34 @@ var (
 	headerOpt  = map[string]bool{"-H": true, "--header": true, "--proxy-header": true}
 )
 
-// textSecrets are the same secrets inside one argument: a URL, or the text
-// of a shell's -c.
+// textSecrets are the same secrets inside a text: a URL, a shell's -c, a
+// line of ps.
 var textSecrets = []struct {
 	re   *regexp.Regexp
 	repl string
 }{
 	{regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s"'/?#]*@`), "${1}" + redacted + "@"},
-	{regexp.MustCompile(`(?i)([?&][^=&\s"']*` + secretWord + `[^=&\s"']*=)[^&\s"'#]+`), "${1}" + redacted},
-	{regexp.MustCompile(`(?i)((?:^|[^\w.?&-])-{0,2}[\w.-]*` + secretWord + `[\w.-]*=)(?:"[^"]*"|'[^']*'|[^\s"';|&]+)`), "${1}" + redacted},
-	{regexp.MustCompile(`(?i)((?:^|[\s"'(;|&])-{1,2}[\w.-]*` + secretWord + `[\w.-]*\s+)(?:"[^"]*"|'[^']*'|[^\s"'-][^\s"']*)`), "${1}" + redacted},
-	{regexp.MustCompile(`(?i)(\s(?:-H|--(?:proxy-)?header)[\s=]*["']?[\w-]+\s*:\s+)[^"'\n]+`), "${1}" + redacted},
-	{regexp.MustCompile(`(?i)(\s(?:-H|--(?:proxy-)?header)[\s=]*["']?[\w-]*(?:` + secretWord + `|auth|cookie)[\w-]*\s*:)[^"'\s][^"'\n]*`), "${1}" + redacted},
+	{regexp.MustCompile(`(?i)([?&]` + secretPart + `=)[^&\s"'#]+`), "${1}" + redacted},
+	{regexp.MustCompile(`(?i)((?:^|[^\w.?&-])-{0,2}` + secretPart + `=)(?:"[^"]*"|'[^']*'|[^\s"';|&]+)`), "${1}" + redacted},
+	{regexp.MustCompile(`(?i)((?:^|[\s"'(;|&])-{1,2}` + secretPart + `\s+)(?:"[^"]*"|'[^']*'|[^\s"'-][^\s"']*)`), "${1}" + redacted},
+	{regexp.MustCompile(`(` + headerFlag + `"[\w-]+\s*:\s*)[^"\n]+`), "${1}" + redacted},
+	{regexp.MustCompile(`(` + headerFlag + `'[\w-]+\s*:\s*)[^'\n]+`), "${1}" + redacted},
+	{regexp.MustCompile(`(?i)(` + headerFlag + `[\w-]*(?:` + secretWord + `|auth|cookie)[\w-]*:)[^"'\s]+`), "${1}" + redacted},
+}
+
+func hideText(s string) string {
+	for _, r := range textSecrets {
+		s = r.re.ReplaceAllString(s, r.repl)
+	}
+	return s
+}
+
+// hidePsLine is hideArgs for a line of ps, which joins the arguments with
+// spaces: what a text shows by its quotes goes first, then word by word. A
+// secret header's value goes on to the next option or URL. Of another
+// value with spaces in it only the first word is known to be the value's.
+func hidePsLine(l string) string {
+	return strings.Join(hideWords(strings.Split(hideText(l), " "), asIs, true), " ")
 }
 
 // hideArgs is a command line's arguments without the secrets that MaskArgv,
@@ -147,34 +168,34 @@ var textSecrets = []struct {
 // ("--name value", "--name=value", "NAME=value"), a header's, a URL's user
 // and password. An option that comes next is no value: it stays, so a value
 // that begins with "-" does too. view is an argument as it is judged.
-func hideArgs(args []string, view func(string) string) []string {
+func hideArgs(args []string, view func(string) string) []string { return hideWords(args, view, false) }
+
+// hideWords is hideArgs; split says that an argument with spaces in it is
+// several words (ps).
+func hideWords(args []string, view func(string) string, split bool) []string {
 	out := slices.Clone(args)
-	hide := 0 // how many of the next arguments are a secret
-	header, shell := false, false
+	// What the arguments before make of this one: a secret, the words of a
+	// header's value, a header, a shell's text.
+	hide, words, header, shell := false, false, false, false
 	for i, a := range args {
 		v := view(a)
 		if v == "" {
 			continue
 		}
-		wasHide, wasHeader, wasShell := hide, header, shell
-		hide, header, shell = 0, false, false
+		wasHide, wasWords, wasHeader, wasShell := hide, words, header, shell
+		hide, words, header, shell = false, false, false, false
 		name, value, eq := strings.Cut(v, "=")
 		m := argHeader.FindStringSubmatch(v)
 		if !wasHeader && !strings.HasPrefix(v, "-H") && !strings.HasPrefix(v, "--") {
 			m = nil
 		}
 		switch {
-		case wasHide > 0 && !strings.HasPrefix(v, "-"):
-			out[i], hide = redacted, wasHide-1
-		case m != nil && m[4] == "": // ps gives "-H X-Key: v" as three words
-			if headerName.MatchString(m[2]) {
-				hide = 1
-			}
-			if strings.HasSuffix(strings.ToLower(m[2]), "authorization") {
-				hide = 2 // the scheme, then the secret
-			}
+		case (wasHide || wasWords && !strings.Contains(v, "://")) && !strings.HasPrefix(v, "-"):
+			out[i], words = redacted, wasWords
+		case m != nil && m[4] == "": // "-H X-Key: v" as ps gives it
+			words = headerName.MatchString(m[2])
 		case m != nil && (m[3] != "" || headerName.MatchString(m[2])):
-			out[i] = m[1] + m[3] + redacted
+			out[i], words = m[1]+m[3]+redacted, split
 		case eq && !wasShell && argName.MatchString(name) && secretName.MatchString(name):
 			if value != "" {
 				out[i] = name + "=" + redacted
@@ -182,13 +203,10 @@ func hideArgs(args []string, view func(string) string) []string {
 		case headerOpt[v]:
 			header = true
 		case strings.HasPrefix(v, "-") && argName.MatchString(v) && secretName.MatchString(v):
-			hide = 1
+			hide = true
 		default:
 			shell = shellText.MatchString(v)
-			for _, r := range textSecrets {
-				a = r.re.ReplaceAllString(a, r.repl)
-			}
-			out[i] = a
+			out[i] = hideText(a)
 		}
 	}
 	return out
