@@ -220,6 +220,46 @@ func TestBotTokenLeak(t *testing.T) {
 	}
 }
 
+// Telegram answers with errors only: a stop during the wait before the next
+// try ends the bot at once, not after that wait.
+func TestBotStopsWhileItWaits(t *testing.T) {
+	b, _ := levelBot(t, nil, [4]int{2, 2, 2, 2})
+	failed := make(chan bool, 10)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/getUpdates") {
+			w.WriteHeader(502)
+			w.Write([]byte(`{"ok":false,"description":"Bad Gateway"}`))
+			failed <- true
+			return
+		}
+		w.Write([]byte(`{"ok":true,"result":true}`))
+	}))
+	defer srv.Close()
+	b.api, b.hc = srv.URL, srv.Client()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ended := make(chan error, 1)
+	go func() { ended <- b.run(ctx) }()
+	for range 2 { // after the second error it waits 2 seconds
+		select {
+		case <-failed:
+		case <-time.After(20 * time.Second):
+			t.Fatal("the bot did not ask for messages")
+		}
+	}
+	time.Sleep(200 * time.Millisecond) // the answer is read, the wait has begun
+	cancel()
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(time.Second):
+		t.Error("still running a second after it was stopped")
+		<-ended
+	}
+}
+
 // Interaction 1 reads nothing at all, and raising a level is logged.
 func TestBotLevelsAtStart(t *testing.T) {
 	b, tg := levelBot(t, nil, [4]int{1, 2, 2, 2})

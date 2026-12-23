@@ -132,7 +132,8 @@ the state stays the services'. Service install refuses a `shentu` account that w
 is not a locked system account, and a `state_dir` other than `/var/lib/shentu`; run again, it gives
 Shentu's files there that root owns back to the account. Wider than on systemd: the
 network families it may use are not limited, and `/tmp` is not private (`TMPDIR` is
-`/var/lib/shentu/tmp`). SSH logins come from the system log file, which local programs can write
+`/var/lib/shentu/tmp`). From Alpine 3.25 the default kernel works only with iptables' nf_tables
+build (Alpine's own `iptables` package). SSH logins come from the system log file, which local programs can write
 to, so `block_ip` takes them as unverified. `sudo shentu service uninstall` also removes
 `block_ip`'s ipset chain and sets: blocks still in place end then, and it says how many (nftables'
 `inet shentu` table is left: `nft delete table inet shentu` removes it). Not tested yet: a real Alpine host, its boot order, and a restart.

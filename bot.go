@@ -493,7 +493,10 @@ func (b *bot) run(ctx context.Context) error {
 					}
 				}
 			}
-			time.Sleep(backoff)
+			select { // up to 5 minutes: a stop does not wait for it
+			case <-ctx.Done():
+			case <-time.After(backoff):
+			}
 			backoff = min(backoff*2, 5*time.Minute)
 			continue
 		}

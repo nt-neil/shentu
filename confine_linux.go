@@ -357,7 +357,7 @@ func stateSteps(owner uint32, perm os.FileMode) string {
 	if bot {
 		cmds = append(cmds, "shentu service start --bot")
 	}
-	return fmt.Sprintf("%s belongs to uid %d (mode %v), which is neither root's alone (0700) nor the %s account Shentu's services run as (that account may have been deleted or made again): nothing was run. To repair it, run these as root, in this order:\n    %s\nIf you run the patrol as root from a schedule of your own, without Shentu's services, run \"rc-service %s start\" in place of \"shentu service install\".",
+	return fmt.Sprintf("%s belongs to uid %d (mode %v), which is neither root's alone (0700) nor the %s account Shentu's services run as (that account may have been deleted or made again): nothing was run. To repair it, first close any shentu open in another window (the steps wait until none is running), then run these as root, in this order:\n    %s\nIf you run the patrol as root from a schedule of your own, without Shentu's services, run \"rc-service %s start\" in place of \"shentu service install\".",
 		serviceState, owner, perm, serviceUser, strings.Join(cmds, "\n    "), cron)
 }
 

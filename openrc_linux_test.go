@@ -312,7 +312,7 @@ func TestStateSteps(t *testing.T) {
 	if got := cmds(s); got != want {
 		t.Errorf("no bot:\n%s\n%s", got, want)
 	}
-	if !strings.Contains(s, "uid 101") || !strings.Contains(s, "schedule of your own") {
+	if !strings.Contains(s, "uid 101") || !strings.Contains(s, "schedule of your own") || !strings.Contains(s, "first close any shentu open in another window") {
 		t.Errorf("%s", s)
 	}
 	orcWrite(t, openrcScript, "")

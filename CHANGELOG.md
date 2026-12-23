@@ -100,6 +100,7 @@ Chinese for the zh-TW pages; keep the two in step.
   nf_tables build (Alpine's own `iptables` package); legacy iptables was tested in a container only.
   Tested in an Alpine 3.20 container booted with OpenRC; a real Alpine host and a restart are not
   tested yet. Other inits (SysV, runit) are still refused.
+- Telegram bot: when it is stopped while Telegram cannot be reached, it ends at once.
 - When Shentu's action log (`log.jsonl`, which also counts AI usage) cannot be written, the patrol's
   report and `shentu usage` now say so. Before, nothing said it, and the monthly AI budget did not
   count what was used. When it cannot be read, `shentu budget` now says that and why; before, it
