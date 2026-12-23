@@ -141,11 +141,13 @@ func NewRecorder(inner Source) *Recorder {
 // survey after Collect) must not replace what they saw. A fuller read of
 // the same file or folder (not cut short, or a larger cap: ReadFile after
 // ReadFileMax(p, 4096)) does replace it, since a replay answers both from
-// one entry.
+// one entry. Of a process's environment and command line it keeps what
+// keepProc does.
 func (r *Recorder) put(e *entry) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	e.cut = e.cut || e.Truncated || e.Err == "truncated"
+	keepProc(e)
 	if old, ok := r.got[e.key()]; !ok || fuller(e, old) {
 		r.got[e.key()] = e
 	}

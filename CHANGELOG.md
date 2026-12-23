@@ -73,6 +73,8 @@ Chinese for the zh-TW pages; keep the two in step.
   `/api/documents` (CVE-2026-50027). Streamable HTTP before 11.11.0 with no key, and
   MCP_ALLOW_ANONYMOUS_ACCESS, are reported too. Restart it after an upgrade: the version is read from
   the installed package. Its `.env` file is not looked at.
+- A recording (`hostfacts -record`) keeps of a process's environment only the settings checks use, and of
+  its command line everything but the values of options whose names say they are secret.
 - VNC: a VNC server (Xvnc, Xtigervnc, x11vnc, wayvnc, KasmVNC, krfb, gnome-remote-desktop's VNC, QEMU
   with `-vnc` and others) or a container's VNC port (5900 to 5999) that Docker publishes is now reported
   when it listens on more than 127.0.0.1. All interfaces or a public address is a warning; a local
