@@ -30,7 +30,14 @@ var listeningPorts = Tool{
 			}
 			return withPartial("ports", ports, partial), nil
 		}
-		return ListeningPorts()
+		if onWindows() {
+			return ListeningPorts()
+		}
+		ports, partial, _, err := linuxPorts()
+		if err != nil {
+			return nil, err
+		}
+		return withPartial("ports", ports, partial), nil
 	},
 }
 
@@ -46,7 +53,9 @@ type Port struct {
 }
 
 // ListeningPorts lists TCP and UDP listening sockets from hostenv's
-// listeners fact, each with its owning process and executable.
+// listeners fact, each with its owning process and executable. A table not
+// read in full is an error: every port missing from it would look closed,
+// then new.
 func ListeningPorts() ([]Port, error) {
 	if onWindows() {
 		return portsFromFacts(windowsFacts(context.Background()))
@@ -54,15 +63,39 @@ func ListeningPorts() ([]Port, error) {
 	if onMac() {
 		return macPortsStrict(context.Background())
 	}
+	ports, partial, _, err := linuxPorts()
+	if err == nil && partial != "" {
+		err = errors.New(partial)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return ports, nil
+}
+
+// linuxPorts is ListeningPorts from /proc/net, with the tables that were
+// read when another was not: partial then names the ones missing. kernel
+// says that a socket without a process is the kernel's own (as root, with
+// every process read), not one whose owner could not be seen.
+func linuxPorts() (ports []Port, partial string, kernel bool, err error) {
+	if why := portsNotYet(); why != "" {
+		return nil, "", false, errors.New(why)
+	}
 	src := hostSource()
 	procs, owners := linux.Processes(src, nil)
+	ls := linux.Listeners(src, owners)
+	if !ls.Known() {
+		return nil, "", false, errors.New("the listening sockets could not be read: " + ls.Detail)
+	}
+	if strings.HasPrefix(ls.Detail, hostenv.ProcNetUnread) {
+		partial = ls.Detail
+	}
 	byPID := map[int]hostenv.Process{}
 	for _, p := range procs.Value {
 		byPID[p.PID] = p
 	}
-	var ports []Port
 	seen := map[string]bool{}
-	for _, l := range linux.Listeners(src, owners).Value {
+	for _, l := range ls.Value {
 		key := fmt.Sprintf("%s/%s/%d", l.Proto, l.Addr, l.Port)
 		if seen[key] { // the tool shows one owner per port, as before 1c
 			continue
@@ -76,7 +109,17 @@ func ListeningPorts() ([]Port, error) {
 		ports = append(ports, p)
 	}
 	sort.Slice(ports, func(i, j int) bool { return ports[i].Port < ports[j].Port })
-	return ports, nil
+	return ports, partial, src.Info().Elevated && len(procs.Value) > 0 && procs.Status == hostenv.StatusOK, nil
+}
+
+// portsNotYet says that this release does not read the listening ports of
+// this host's system ("" when it does): not a file missing or refused.
+func portsNotYet() string {
+	name := map[string]string{"freebsd": "FreeBSD", "openbsd": "OpenBSD"}[hostSource().Info().GOOS]
+	if name == "" {
+		return ""
+	}
+	return "listening ports are not checked on " + name + " yet: this release does not support reading them there, so which services are open to the network is not known"
 }
 
 // rawExe is the executable as /proc/PID/exe reads, " (deleted)" included.

@@ -1,15 +1,19 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/nt-neil/shentu/tools"
 )
 
 // waitForStart accepts only "/start <code>" from a person in a private chat.
@@ -45,6 +49,50 @@ func TestWaitForStart(t *testing.T) {
 		t.Errorf("no matching /start must time out")
 	}
 }
+
+// Setup run again with another channel: the first report goes to the new one,
+// not to the one the env file had when setup started; and what setup runs gets the new one from the environment.
+func TestSetupChangedChannel(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("SHENTU_CONFIG", filepath.Join(dir, "shentu.toml"))
+	t.Setenv("NOTIFY_URL", "")
+	os.WriteFile(filepath.Join(dir, "shentu.toml"), nil, 0o644)
+	os.WriteFile(filepath.Join(dir, "setup.toml"), []byte("[notify]\nurl = \"${NOTIFY_URL}\"\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "env"), []byte("NOTIFY_URL=ntfy://ntfy.sh/old\n"), 0o600)
+	var sent []string
+	prev := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = prev })
+	http.DefaultTransport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		sent = append(sent, r.URL.Host+r.URL.Path)
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+	})
+
+	cfg, err := loadConfig(configPath()) // as the wizard does first
+	if err != nil || cfg.Notify.URL != "ntfy://ntfy.sh/old" {
+		t.Fatalf("before: %v %v", cfg, err)
+	}
+	u, err := (&wiz{}).chooseNotify(context.Background(), bufio.NewReader(strings.NewReader("4\nnew\n")))
+	if err != nil || u != "ntfy://ntfy.sh/new" {
+		t.Fatalf("chooseNotify: %q %v", u, err)
+	}
+	if cfg, err = loadConfig(configPath()); err != nil {
+		t.Fatal(err)
+	}
+	env := &tools.Env{NotifyURL: cfg.Notify.URL, HTTP: &http.Client{}}
+	if err := tools.Notify(context.Background(), env, "report", "first", "info"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"ntfy.sh/new", "ntfy.sh/new"}; !slices.Equal(sent, want) {
+		t.Errorf("sent to %v, want %v (the test message, then the report)", sent, want)
+	}
+	if got := os.Getenv("NOTIFY_URL"); got != "ntfy://ntfy.sh/new" {
+		t.Errorf("what setup runs gets NOTIFY_URL %q", got)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // setup.toml overrides shentu.toml, and the notify URL itself stays in env.
 func TestSetupTomlOverrides(t *testing.T) {
