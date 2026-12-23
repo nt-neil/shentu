@@ -30,17 +30,19 @@ var argvUserOpt = map[string]bool{"-u": true, "-U": true, "--user": true, "--use
 // Every other argument is masked as text, and the joined line once more (a
 // rule across arguments: "Bearer" and its token).
 func MaskArgv(args []string) string {
-	return maskArgv(args, func(s string) string { return s })
+	return maskJoinedArgv(strings.Join(maskArgs(args, asIs), " "))
 }
 
 // MaskWinCmdline is MaskArgv for a Windows command line: one string, split
 // at blanks outside double quotes (SplitWinCmdline); the arguments are kept
 // as written, quotes and all, and judged without their quotes.
 func MaskWinCmdline(s string) string {
-	return maskArgv(SplitWinCmdline(s), func(a string) string { return strings.ReplaceAll(a, `"`, "") })
+	return maskJoinedArgv(strings.Join(maskArgs(SplitWinCmdline(s), unquoted), " "))
 }
 
-func maskArgv(args []string, view func(string) string) string {
+// maskArgs is the arguments masked one by one; view is an argument as it is
+// judged.
+func maskArgs(args []string, view func(string) string) []string {
 	out := make([]string, 0, len(args))
 	mysql, curl := false, false
 	prev := ""
@@ -71,7 +73,7 @@ func maskArgv(args []string, view func(string) string) string {
 		prev = v
 		out = append(out, a)
 	}
-	return maskJoinedArgv(strings.Join(out, " "))
+	return out
 }
 
 // maskJoinedArgv masks the joined arguments with every rule but the four a

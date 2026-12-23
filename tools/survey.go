@@ -320,12 +320,11 @@ func serverCmdlines(procs []hostenv.Process) map[int]string {
 	return by
 }
 
-// procEnviron is a process's environment, for checks that look whether a
-// variable is set; it is never output. Only Linux has the file: on macOS
-// this is an error, and whether a variable is set is said to be unknown.
-func procEnviron(pid int) ([]byte, error) {
-	return hostenv.ReadFileMax(hostSource(), fmt.Sprintf("/proc/%d/environ", pid), 256<<10)
-}
+// procEnviron is what checks may see of a process's environment
+// (hostenv.ProcEnviron): whether a variable is set, or on; it is never
+// output. Only Linux has the file: on macOS this is an error, and whether a
+// variable is set is said to be unknown.
+func procEnviron(pid int) ([]byte, error) { return hostenv.ProcEnviron(hostSource(), pid) }
 
 func hasPublic(s []Service) bool {
 	for _, x := range s {
