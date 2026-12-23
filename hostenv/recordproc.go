@@ -129,6 +129,8 @@ var (
 	argHeader  = regexp.MustCompile(`^((?:-H|--(?:proxy-)?header=)?([\w-]+)\s*:)(\s*)([^\s/].*|/[^/].*)?$`)
 	headerName = regexp.MustCompile(`(?i)` + secretWord + `|auth|cookie`)
 	shellText  = regexp.MustCompile(`^-[a-z]*c$`) // sh -c, bash -lc: the next argument is a text
+	urlStart   = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*://`)
+	shellNext  = map[string]bool{";": true, "&&": true, "||": true, "|": true, "&": true}
 	headerOpt  = map[string]bool{"-H": true, "--header": true, "--proxy-header": true}
 )
 
@@ -139,12 +141,12 @@ var textSecrets = []struct {
 	repl string
 }{
 	{regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s"'/?#]*@`), "${1}" + redacted + "@"},
-	{regexp.MustCompile(`(?i)([?&]` + secretPart + `=)[^&\s"'#]+`), "${1}" + redacted},
+	{regexp.MustCompile(`(?i)([?&](?:[^=&\s"'#]*` + secretWord + `[^=&\s"'#]*|[^=&\s"'#]*pass(?:\]|%5D)?)=)[^&\s"'#]+`), "${1}" + redacted},
 	{regexp.MustCompile(`(?i)((?:^|[^\w.?&-])-{0,2}` + secretPart + `=)(?:"[^"]*"|'[^']*'|[^\s"';|&]+)`), "${1}" + redacted},
 	{regexp.MustCompile(`(?i)((?:^|[\s"'(;|&])-{1,2}` + secretPart + `\s+)(?:"[^"]*"|'[^']*'|[^\s"'-][^\s"']*)`), "${1}" + redacted},
 	{regexp.MustCompile(`(` + headerFlag + `"[\w-]+\s*:\s*)[^"\n]+`), "${1}" + redacted},
 	{regexp.MustCompile(`(` + headerFlag + `'[\w-]+\s*:\s*)[^'\n]+`), "${1}" + redacted},
-	{regexp.MustCompile(`(?i)(` + headerFlag + `[\w-]*(?:` + secretWord + `|auth|cookie)[\w-]*:)[^"'\s]+`), "${1}" + redacted},
+	{regexp.MustCompile(`(?i)(` + headerFlag + `[\w-]*(?:` + secretWord + `|auth|cookie)[\w-]*:)[^"'\s]*[^"'\s;,]`), "${1}" + redacted},
 }
 
 func hideText(s string) string {
@@ -155,8 +157,9 @@ func hideText(s string) string {
 }
 
 // hidePsLine is hideArgs for a line of ps, which joins the arguments with
-// spaces: what a text shows by its quotes goes first, then word by word. A
-// secret header's value goes on to the next option or URL. Of another
+// spaces, and for a text with spaces in one argument (a shell's -c): what
+// the text shows by its quotes goes first, then word by word. A secret
+// header's value goes on to the next option, URL or command. Of another
 // value with spaces in it only the first word is known to be the value's.
 func hidePsLine(l string) string {
 	return strings.Join(hideWords(strings.Split(hideText(l), " "), asIs, true), " ")
@@ -174,28 +177,46 @@ func hideArgs(args []string, view func(string) string) []string { return hideWor
 // several words (ps).
 func hideWords(args []string, view func(string) string, split bool) []string {
 	out := slices.Clone(args)
-	// What the arguments before make of this one: a secret, the words of a
-	// header's value, a header, a shell's text.
-	hide, words, header, shell := false, false, false, false
+	// What the arguments before make of this one: a secret, a header, a
+	// shell's text, a word of a header's value (sure: it is one whatever it
+	// looks like; maybe: unless it looks like what comes after the value).
+	const maybe, sure = 1, 2
+	hide, header, shell, words := false, false, false, 0
+	next := func(v string) int {
+		if strings.HasSuffix(v, ";") || strings.HasSuffix(v, ",") {
+			return sure
+		}
+		return maybe
+	}
 	for i, a := range args {
 		v := view(a)
 		if v == "" {
 			continue
 		}
-		wasHide, wasWords, wasHeader, wasShell := hide, words, header, shell
-		hide, words, header, shell = false, false, false, false
+		wasHeader, wasShell := header, shell
+		inValue := hide || words == sure || words == maybe && !urlStart.MatchString(v) && !shellNext[v]
+		wasWords := words > 0
+		hide, header, shell, words = false, false, false, 0
 		name, value, eq := strings.Cut(v, "=")
 		m := argHeader.FindStringSubmatch(v)
 		if !wasHeader && !strings.HasPrefix(v, "-H") && !strings.HasPrefix(v, "--") {
 			m = nil
 		}
 		switch {
-		case (wasHide || wasWords && !strings.Contains(v, "://")) && !strings.HasPrefix(v, "-"):
-			out[i], words = redacted, wasWords
+		case inValue && !strings.HasPrefix(v, "-"):
+			out[i] = redacted
+			if wasWords {
+				words = next(v)
+			}
 		case m != nil && m[4] == "": // "-H X-Key: v" as ps gives it
-			words = headerName.MatchString(m[2])
+			if headerName.MatchString(m[2]) {
+				words = sure
+			}
 		case m != nil && (m[3] != "" || headerName.MatchString(m[2])):
-			out[i], words = m[1]+m[3]+redacted, split
+			out[i] = m[1] + m[3] + redacted
+			if split {
+				words = next(v)
+			}
 		case eq && !wasShell && argName.MatchString(name) && secretName.MatchString(name):
 			if value != "" {
 				out[i] = name + "=" + redacted
@@ -206,7 +227,11 @@ func hideWords(args []string, view func(string) string, split bool) []string {
 			hide = true
 		default:
 			shell = shellText.MatchString(v)
-			out[i] = hideText(a)
+			if !split && strings.Contains(a, " ") {
+				out[i] = hidePsLine(a)
+			} else {
+				out[i] = hideText(a)
+			}
 		}
 	}
 	return out
