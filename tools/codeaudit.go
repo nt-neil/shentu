@@ -766,15 +766,16 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 	// For the rules' receivers (N-284-2): the Composer packages under vendor/,
 	// which is not read, and what was left out: for every rule, a skipped
 	// folder, one too deep, the file cap, a walk cut short, composer.lock or
-	// vendor/ not read, or a library file above a root (libraryAbove)
-	// (incomplete); for one language's rules, a single file of it too big,
-	// unread or no regular file (incompleteLangs).
+	// vendor/ not read (incomplete); for one language's rules, a single file
+	// of it too big, unread or no regular file (incompleteLangs). A library
+	// file above a root (above) only keeps the files' own findings in: the
+	// pass across files judges by the files audited, whatever is above.
 	var pkgs []string
 	incomplete := false
 	var incompleteLangs []string // languages of single files left out (too big, unread, no regular file): those rules only
 	seen := map[string]hostenv.FileStat{}
 	src := hostSource() // the host read (a replay, another host's survey), not the machine running the audit
-	incomplete = libraryAbove(src, roots)
+	above := libraryAbove(src, roots)
 	hash := map[string]string{} // content of the rule-language files, for the results kept between audits
 	deadline := time.Now().Add(injectionMaxTime)
 	// The rules stop before the caller's time does, so what they found is put
@@ -1128,6 +1129,10 @@ func auditUnlocked(ctx context.Context, roots, webRoots []string) CodeAudit {
 				MaxHeap: budget.heap, MaxTokens: budget.projectTokens(), Packages: pkgs, Incomplete: incomplete, IncompleteLangs: incompleteLangs})
 			st.useDigests(pr, []string{"php", "python", "js"})
 			for _, o := range owns {
+				if above { // part of a project: what it names is not all known
+					addNew(o.found, o.gen)
+					continue
+				}
 				kept, n := pr.FilterOwn(o.found)
 				res.InjectionOwnMethod += n
 				addNew(kept, o.gen)

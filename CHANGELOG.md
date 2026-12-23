@@ -45,8 +45,8 @@ Chinese for the zh-TW pages; keep the two in step.
   CodeIgniter, Drupal, Doctrine, MongoDB). Files checked on their own now follow this too, not only calls
   followed across files. How many were left out is in `injection_findings_own_method`. Limit: when only part of a
   project is audited and the library comes from code outside it, such a finding may be missing. With a
-  `composer.json`, `composer.lock` or `vendor/` in a folder above, nothing is left out; without one, audit
-  the project's top folder.
+  `composer.json`, `composer.lock` or `vendor/` in a folder above, files checked on their own keep these
+  findings, and calls followed across files are judged as before; without one, audit the project's top folder.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)
