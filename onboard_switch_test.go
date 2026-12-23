@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -215,6 +216,40 @@ func TestSetupAnotherTelegramAccount(t *testing.T) {
 			t.Errorf("paired with %d when the levels are asked; before: %q", at, w.was)
 		}
 	})
+	t.Run("whole step", func(t *testing.T) {
+		state := host(t)
+		prevHTTP, prevCode := http.DefaultTransport, typedCode
+		t.Cleanup(func() { http.DefaultTransport, typedCode = prevHTTP, prevCode })
+		typedCode = func() string { return "ABCD2345" }
+		t.Setenv("SHENTU_BOT_TOKEN", "222:"+"T")
+		t.Setenv("NOTIFY_URL", "")
+		http.DefaultTransport = transportFunc(func(r *http.Request) (*http.Response, error) {
+			body := `{"ok":true,"result":{"username":"b","message_id":1}}`
+			if strings.HasSuffix(r.URL.Path, "/getUpdates") {
+				body = `{"ok":true,"result":[{"update_id":4,"message":{"text":"ABCD2345","chat":{"id":8,"type":"private"},"from":{"username":"new"}}}]}`
+			}
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+		})
+		n, at, file := 0, int64(-1), ""
+		in := bufio.NewReader(readerFunc(func(p []byte) (int, error) {
+			n++
+			if n == 3 { // the first level
+				at = paired(t, state)
+				b, _ := os.ReadFile(filepath.Join(configDir(), "setup.toml"))
+				file = string(b)
+			}
+			return copy(p, map[int]string{1: "1\n", 2: "y\n", 3: "2\n"}[min(n, 4)]+map[bool]string{true: "\n"}[n > 3]), nil
+		}))
+		if err := (&wiz{}).notifyStep(context.Background(), in, "English"); err != nil {
+			t.Fatal(err)
+		}
+		if at != 0 || !strings.Contains(file, "${NOTIFY_URL}") {
+			t.Errorf("when the levels are asked: paired with %d, setup.toml %q", at, file)
+		}
+		if id := paired(t, state); id != 8 {
+			t.Errorf("paired with %d at the end, want 8", id)
+		}
+	})
 	t.Run("not paired", func(t *testing.T) {
 		state := host(t)
 		stops = 0
@@ -272,6 +307,7 @@ func TestBotWithoutToken(t *testing.T) {
 			}
 			t.Setenv("SHENTU_CONFIG", filepath.Join(dir, "shentu.toml"))
 			t.Setenv("NOTIFY_URL", c.env)
+			os.WriteFile(filepath.Join(dir, "env"), []byte("NOTIFY_URL="+c.env+"\n"), 0o600)
 			os.WriteFile(filepath.Join(dir, "shentu.toml"), []byte("state_dir = '"+state+"'\n"+c.main), 0o600)
 			if c.setup == "dir" {
 				os.Mkdir(filepath.Join(dir, "setup.toml"), 0o700)
@@ -302,22 +338,77 @@ func TestBotWithoutToken(t *testing.T) {
 			for _, e := range auditLines(t, state) {
 				log = append(log, e.Tool)
 			}
-			if c.unpaired && !slices.Equal(log, []string{"bot_off", "bot_unpair"}) || !c.unpaired && len(log) != 0 {
+			if c.unpaired && !slices.Equal(log, []string{"bot_unpair", "bot_off"}) || !c.unpaired && len(log) != 0 {
 				t.Errorf("audit: %v", log)
 			}
 		})
 	}
 }
 
-// Where ending would only start the bot again, it waits until it is stopped.
+// A service that loaded its settings long ago: the files as they are now
+// decide, and a value that changed since counts as doubt.
+func TestUnpairReadsFilesNow(t *testing.T) {
+	const viaEnv = "[notify]\nurl = \"${NOTIFY_URL}\"\n"
+	const tg = "telegram://111:x@telegram?chats=7"
+	for _, c := range []struct {
+		name, main, env, proc string // proc: NOTIFY_URL when the program started
+		state                 bool   // state_dir changed
+		unpaired              bool
+	}{
+		{name: "the same", main: viaEnv, env: "ntfy://ntfy.sh/a", proc: "ntfy://ntfy.sh/a", unpaired: true},
+		{name: "url now Telegram", main: "[notify]\nurl = \"" + tg + "\"\n", proc: "ntfy://ntfy.sh/a"},
+		{name: "env file now Telegram", main: viaEnv, env: tg, proc: "ntfy://ntfy.sh/a"},
+		{name: "env file now Telegram, none before", main: viaEnv, env: tg},
+		{name: "env file without it", main: viaEnv, proc: "ntfy://ntfy.sh/a"},
+		{name: "own token now", main: "[bot]\ntelegram_token = \"111:x\"\n"},
+		{name: "another state folder now", state: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tmp, _ := filepath.EvalSymlinks(t.TempDir())
+			dir, state := filepath.Join(tmp, "etc"), filepath.Join(tmp, "state")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("SHENTU_CONFIG", filepath.Join(dir, "shentu.toml"))
+			t.Setenv("NOTIFY_URL", c.proc)
+			now := state
+			if c.state {
+				now += "2"
+			}
+			os.WriteFile(filepath.Join(dir, "shentu.toml"), []byte("state_dir = '"+now+"'\n"+c.main), 0o600)
+			if c.env != "" {
+				os.WriteFile(filepath.Join(dir, "env"), []byte("NOTIFY_URL="+c.env+"\n"), 0o600)
+			}
+			if err := withBotState(state, func(s *botState) error { s.UserID, s.ChatID = 7, 7; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			old := &Config{StateDir: state} // as loaded when it started
+			old.Notify.URL = c.proc
+			kind, _, err := unpairNotTelegram(old, "patrol")
+			var id int64
+			withBotState(state, func(s *botState) error { id = s.UserID; return nil })
+			if (id == 0) != c.unpaired || (kind != "" && err == nil) != c.unpaired {
+				t.Errorf("kind %q, err %v, paired with %d; want unpaired %v", kind, err, id, c.unpaired)
+			}
+		})
+	}
+}
+
+// Where ending would only start the bot again, it waits until it is stopped,
+// or until the settings change: the next one reads them.
 func TestBotWithoutTokenWaits(t *testing.T) {
-	prev := respawned
-	t.Cleanup(func() { respawned = prev })
-	respawned = true
+	prev, prevCheck := respawned, respawnCheck
+	t.Cleanup(func() { respawned, respawnCheck = prev, prevCheck })
+	respawned, respawnCheck = true, 20*time.Millisecond
 	tmp, _ := filepath.EvalSymlinks(t.TempDir())
-	t.Setenv("SHENTU_CONFIG", filepath.Join(tmp, "shentu.toml"))
-	state := filepath.Join(tmp, "state")
-	os.WriteFile(filepath.Join(tmp, "shentu.toml"), []byte("state_dir = '"+state+"'\n"), 0o600)
+	dir, state := filepath.Join(tmp, "etc"), filepath.Join(tmp, "state")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHENTU_CONFIG", filepath.Join(dir, "shentu.toml"))
+	t.Setenv("NOTIFY_URL", "ntfy://ntfy.sh/a")
+	os.WriteFile(filepath.Join(dir, "shentu.toml"), []byte("state_dir = '"+state+"'\n[notify]\nurl = \"${NOTIFY_URL}\"\n"), 0o600)
+	os.WriteFile(filepath.Join(dir, "env"), []byte("NOTIFY_URL=ntfy://ntfy.sh/a\n"), 0o600)
 	if err := withBotState(state, func(s *botState) error { s.UserID = 7; return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -325,6 +416,16 @@ func TestBotWithoutTokenWaits(t *testing.T) {
 	defer cancel()
 	if err := botCommand(ctx, &Config{StateDir: state}, nil, nil); err != nil || ctx.Err() == nil {
 		t.Errorf("ended with %v before it was stopped (%v)", err, ctx.Err())
+	}
+
+	ctx, cancel = context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		os.WriteFile(filepath.Join(dir, "env"), []byte("NOTIFY_URL=telegram://111:x@telegram?chats=7\n"), 0o600)
+	}()
+	if err := botCommand(ctx, &Config{StateDir: state}, nil, nil); err != nil || ctx.Err() != nil {
+		t.Errorf("Telegram set up again: ended with %v (%v), want it to end for the next one", err, ctx.Err())
 	}
 }
 
@@ -394,9 +495,12 @@ func TestPatrolUnpairs(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			tmp, _ := filepath.EvalSymlinks(t.TempDir())
-			t.Setenv("SHENTU_CONFIG", filepath.Join(tmp, "shentu.toml"))
-			state := filepath.Join(tmp, "state")
-			os.WriteFile(filepath.Join(tmp, "shentu.toml"), []byte("state_dir = '"+state+"'\n"+c.main), 0o600)
+			dir, state := filepath.Join(tmp, "etc"), filepath.Join(tmp, "state")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("SHENTU_CONFIG", filepath.Join(dir, "shentu.toml"))
+			os.WriteFile(filepath.Join(dir, "shentu.toml"), []byte("state_dir = '"+state+"'\n"+c.main), 0o600)
 			if err := withBotState(state, func(s *botState) error { s.UserID, s.ChatID, s.UserName = 7, 7, "@ci"; return nil }); err != nil {
 				t.Fatal(err)
 			}
@@ -414,6 +518,77 @@ func TestPatrolUnpairs(t *testing.T) {
 			}
 			if s := botUnpairedSection(cfg, time.Now().Add(26*time.Hour)); s != "" {
 				t.Errorf("a day later: %q", s)
+			}
+			withBotState(state, func(s *botState) error { s.UserID = 8; return nil })
+			if s := botUnpairedSection(cfg, time.Now()); s != "" {
+				t.Errorf("paired again: %q", s)
+			}
+		})
+	}
+}
+
+// A pairing that could not be removed is said, and logged as failed.
+func TestUnpairFailed(t *testing.T) {
+	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	dir, state := filepath.Join(tmp, "etc"), filepath.Join(tmp, "state")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHENTU_CONFIG", filepath.Join(dir, "shentu.toml"))
+	os.WriteFile(filepath.Join(dir, "shentu.toml"), []byte("state_dir = '"+state+"'\n"), 0o600)
+	if err := withBotState(state, func(s *botState) error { s.UserID, s.ChatID = 7, 7; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	os.Mkdir(filepath.Join(state, "bot.json.tmp"), 0o700) // the new file cannot be written
+	kind, _, err := unpairNotTelegram(&Config{StateDir: state}, "patrol")
+	if kind != "none" || err == nil {
+		t.Errorf("kind %q, err %v", kind, err)
+	}
+	if log := auditLines(t, state); len(log) != 1 || log[0].Tool != "bot_off" || log[0].OK || log[0].Error == "" {
+		t.Errorf("audit: %+v", log)
+	}
+	prev := stopBot
+	t.Cleanup(func() { stopBot = prev })
+	stopBot = func(context.Context) error { return errBotNoService }
+	os.Remove(filepath.Join(state, "bot.lock")) // it fails before whose pairing it is was read
+	os.Mkdir(filepath.Join(state, "bot.lock"), 0o700)
+	w := &wiz{}
+	out := stdoutOf(t, func() { w.botOff(context.Background(), true) })
+	if got := strings.Join(w.unfinished, "\n"); strings.Contains(out+got, "was stopped") || !strings.Contains(got, asAdmin("shentu bot unpair")) {
+		t.Errorf("without a service: %q\n%s", got, out)
+	}
+}
+
+// Skipped, but the url is written in shentu.toml itself: said, not ended as
+// done. And settings that cannot be read are not taken for none.
+func TestSetupChannelNotSetups(t *testing.T) {
+	prev, prevStop := http.DefaultTransport, stopBot
+	t.Cleanup(func() { http.DefaultTransport, stopBot = prev, prevStop })
+	http.DefaultTransport = transportFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("unreachable") })
+	stopBot = func(context.Context) error { return nil }
+	for _, c := range []struct{ name, main, in, env, want string }{
+		{"url in shentu.toml", "[notify]\nurl = \"ntfy://ntfy.sh/a\"\n", "y\n5\n", "", "notifications still go to"},
+		{"unreadable", "[notify\n", "4\nx\nn\n", "NOTIFY_URL=ntfy://ntfy.sh/a\n", "the settings could not be read"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tmp, _ := filepath.EvalSymlinks(t.TempDir())
+			dir := filepath.Join(tmp, "etc")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("SHENTU_CONFIG", filepath.Join(dir, "shentu.toml"))
+			t.Setenv("NOTIFY_URL", "")
+			os.WriteFile(filepath.Join(dir, "shentu.toml"), []byte("state_dir = '"+filepath.Join(tmp, "state")+"'\n"+c.main), 0o600)
+			os.WriteFile(filepath.Join(dir, "env"), []byte("OTHER=1\n"+c.env), 0o600)
+			w := &wiz{}
+			if err := w.notifyStep(context.Background(), bufio.NewReader(strings.NewReader(c.in)), "English"); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(w.unfinished, "\n"); !strings.Contains(got, c.want) {
+				t.Errorf("unfinished %q, want %q in it", got, c.want)
+			}
+			if b, _ := os.ReadFile(filepath.Join(dir, "env")); string(b) != "OTHER=1\n"+c.env {
+				t.Errorf("env file %q", b)
 			}
 		})
 	}

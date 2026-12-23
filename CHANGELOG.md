@@ -944,8 +944,9 @@ Chinese for the zh-TW pages; keep the two in step.
 
 ### Upgrade notes
 
-- If you ever changed the notification channel from Telegram to another one, or to none: before this
-  release the Telegram channel was not fully turned off. If you no longer use the Telegram bot, run
+- If you ever changed the notification channel from Telegram to another one, or to none, or set the
+  Telegram bot to notifications only: before this release that was not fully turned off. If you no
+  longer ask the Telegram bot questions, run
   these two commands after updating (restarting the bot is not enough):
   - Linux: `sudo shentu bot unpair`, then `sudo systemctl disable --now shentu-bot`
   - macOS: `sudo /usr/local/shentu/bin/shentu bot unpair`, then
@@ -956,7 +957,10 @@ Chinese for the zh-TW pages; keep the two in step.
 
   Where patrols run, the next one also removes the pairing by itself when the settings clearly have no
   Telegram channel and no bot token, and the daily report says so; the bot's service is left for you to
-  turn off.
+  turn off. It does not do this for a bot set to notifications only: run the two commands.
+
+  Notifications may also still go to the earlier Telegram chat. If `shentu setup` still says that
+  telegram is already set, remove the Telegram url from `shentu.toml`.
 - `shentu setup` now stops, changing nothing, where the configuration folder (`/etc/shentu`, or the
   folder of `SHENTU_CONFIG`) is a link, is not root's, or group or others may write to it, and where
   `env`, `llm.toml` or `setup.toml` in it is a link. Fix: `sudo chown root /etc/shentu && sudo chmod

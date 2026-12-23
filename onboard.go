@@ -148,7 +148,8 @@ func fileExists(p string) bool {
 // off when that is no longer Telegram.
 func (w *wiz) notifyStep(ctx context.Context, in *bufio.Reader, lang string) error {
 	notifyURL, keep, before, kind := "", false, "", ""
-	if cfg, err := loadConfig(configPath()); err == nil && cfg.Notify.URL != "" {
+	cfg, cfgErr := loadConfig(configPath())
+	if cfgErr == nil && cfg.Notify.URL != "" {
 		before = cfg.Notify.URL
 		kind = strings.SplitN(before, ":", 2)[0]
 		fmt.Printf(w.t("Already set: %s\n", "已經設定：%s\n"), kind)
@@ -162,7 +163,9 @@ func (w *wiz) notifyStep(ctx context.Context, in *bufio.Reader, lang string) err
 		}
 		fmt.Println(w.t("Problem: ", "發生問題：") + err.Error())
 		if !w.yesNo(in, w.t("Try again (or pick another channel)?", "要重試（或改選其他管道）嗎？"), true) {
-			if keep = before != ""; keep {
+			if keep = before != "" || cfgErr != nil; cfgErr != nil {
+				fmt.Println(w.t("The settings could not be read, so the notification channel was left as it was: ", "無法讀取設定，通知管道維持原樣：") + cfgErr.Error())
+			} else if keep {
 				fmt.Printf(w.t("Kept as it was: %s\n", "保留原本的管道：%s\n"), kind)
 			} else {
 				fmt.Println(w.t("No notification channel is set.", "目前沒有設定通知管道。"))
@@ -187,7 +190,7 @@ func (w *wiz) notifyStep(ctx context.Context, in *bufio.Reader, lang string) err
 		// The channel first: a patrol between the pairing and the end of the
 		// questions is not to find another one, or none, in the file.
 		if !strings.Contains(string(old), "${NOTIFY_URL}") {
-			if err := writeSetup(lang, notifyInSetup, botBlock); err != nil {
+			if err := writeSetup(lang, true, botBlock); err != nil {
 				return err
 			}
 		}
@@ -199,6 +202,11 @@ func (w *wiz) notifyStep(ctx context.Context, in *bufio.Reader, lang string) err
 	if !keep && notifyURL == "" {
 		if err := dropEnv("NOTIFY_URL"); err != nil {
 			return err
+		}
+		// A url written in shentu.toml itself is not setup's to remove.
+		if cfg, err := loadConfig(configPath()); err == nil && cfg.Notify.URL != "" {
+			w.problem(fmt.Sprintf(w.t("notifications still go to the channel set in %s (%s). Remove [notify] url there to turn it off.", "通知仍會送到 %s 裡設定的管道（%s）。要停用請移除其中的 [notify] url。"),
+				configPath(), strings.SplitN(cfg.Notify.URL, ":", 2)[0]))
 		}
 	}
 	if w.startBot {
@@ -267,7 +275,7 @@ func (w *wiz) botOff(ctx context.Context, chosen bool) bool {
 	stopErr, off := stopBot(ctx), botOffNote
 	if stopErr == errBotNoService {
 		stopErr, off = nil, nil
-		if who != "" {
+		if who != "" || err != nil {
 			off = errBotNoService
 		}
 	}
@@ -276,6 +284,10 @@ func (w *wiz) botOff(ctx context.Context, chosen bool) bool {
 	case cfg == nil: // whether a bot is paired is not known
 		w.problem(fmt.Sprintf(w.t("the settings could not be read (%v). If a Telegram bot is set up here, turn it off with these two commands:\n    %s\n    %s",
 			"無法讀取設定（%v）。如果這裡設定過 Telegram bot，請執行下面兩個指令停用：\n    %s\n    %s"), w.why(err), stop, unpair))
+	case err != nil && off == errBotNoService:
+		w.problem(fmt.Sprintf(w.t("the account paired with the Telegram bot could not be removed (%v). Until you run this command, it can still operate this server:\n    %s",
+			"無法解除原本帳號的配對（%v）。在執行下面的指令之前，原本的帳號仍可操作這台伺服器：\n    %s"), w.why(err), unpair))
+		w.note(off)
 	case err != nil && (stopErr != nil || off != nil):
 		w.problem(fmt.Sprintf(w.t("the Telegram bot could not be turned off (%v). Until you run these two commands, the account paired with it can still operate this server:\n    %s\n    %s",
 			"無法停止 Telegram bot（%v）。在執行下面兩個指令之前，原本的帳號仍可操作這台伺服器：\n    %s\n    %s"), w.why(err, stopErr), stop, unpair))
@@ -460,8 +472,9 @@ func waitForStart(ctx context.Context, tg *telegramClient, code string, limit ti
 	return 0, "", errors.New("the code did not arrive within 10 minutes")
 }
 
-// typedCode is easy to type on a phone: 8 characters without 0/O or 1/I (40 bits).
-func typedCode() string {
+// typedCode is easy to type on a phone: 8 characters without 0/O or 1/I
+// (40 bits). Tests replace it.
+var typedCode = func() string {
 	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {

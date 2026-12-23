@@ -736,10 +736,12 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 	if err := ensureStateDir(cfg.StateDir); err != nil {
 		return err
 	}
+	botUnchecked := ""
 	if !dryRun && botToken(cfg) == "" {
-		// In doubt nothing is changed, and most hosts have no bot: no error to say.
-		if kind, who, _ := unpairNotTelegram(cfg, "patrol"); who != "" {
-			fmt.Println("shentu patrol: the notification channel is " + kind + ", not Telegram: removed the account paired with the bot, " + who + ".")
+		// In doubt (kind "") nothing is changed, and most hosts have no bot: nothing to say.
+		if kind, _, err := unpairNotTelegram(cfg, "patrol"); kind != "" && err != nil {
+			fmt.Fprintln(os.Stderr, "shentu patrol:", err)
+			botUnchecked = fmt.Sprintf(dt(isZh(cfg), "bot_unpair_failed"), cutLine(mask(err.Error())), botStopCmd(), asAdmin("shentu bot unpair"))
 		}
 	}
 	st := loadState(cfg.StateDir)
@@ -843,7 +845,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 	// summary); its alerts go out on their own, as the detector's words,
 	// after this patrol's report (deferred: whatever path it ends on).
 	carry := detectCarryOver(cfg.StateDir, zh) // what the last patrol's sends could not do
-	unchecked = carry + unchecked
+	unchecked = carry + unchecked + botUnchecked
 	dr := detectJudge(ctx, cfg, time.Now(), daily, dryRun)
 	defer finishDetect(ctx, env, dr)
 	if daily {

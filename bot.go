@@ -175,12 +175,15 @@ func botToken(cfg *Config) string {
 // ended without an error (daemon(8); cron). systemd, launchd and Windows do not.
 var respawned = runtime.GOOS == "freebsd" || runtime.GOOS == "openbsd"
 
+// respawnCheck is how often a bot that waits there reads the settings.
+var respawnCheck = 30 * time.Second
+
 // unpairNotTelegram removes the bot's pairing where the settings say for
 // certain that the channel is not Telegram and that the bot has no token of
-// its own; in doubt (err) nothing is changed. The bot does this when it
-// starts, and every patrol.
+// its own; in doubt (kind "" and an error) nothing is changed. The bot does
+// this when it starts, and every patrol.
 func unpairNotTelegram(cfg *Config, actor string) (kind, who string, err error) {
-	if kind, err = channelNotTelegram(configPath(), cfg); err != nil {
+	if kind, err = channelNotTelegram(configPath(), cfg.StateDir); err != nil {
 		return "", "", err
 	}
 	var st botState // read without its lock: most often there is nothing to do
@@ -189,13 +192,20 @@ func unpairNotTelegram(cfg *Config, actor string) (kind, who string, err error) 
 	} else if json.Unmarshal(b, &st) == nil && st.UserID == 0 && st.ChatID == 0 && st.Pending == nil && st.CodeHash == "" {
 		return kind, "", nil
 	}
-	newAuditLog(cfg.StateDir).write(logEntry{Actor: actor, Tool: "bot_off", Args: "the notification channel is " + kind + ", not Telegram, and [bot] telegram_token is not set: removing the paired account", OK: true})
-	if who, err = unpairBot(cfg, actor); err != nil {
-		return kind, "", fmt.Errorf("could not remove the paired account: %w; run: %s", err, asAdmin("shentu bot unpair"))
-	}
-	if who != "" {
+	why := "the notification channel is " + kind + ", not Telegram, and [bot] telegram_token is not set"
+	fmt.Println("shentu " + actor + ": " + why + ". Removing the paired account.")
+	who, err = unpairBot(cfg, actor)
+	if err == nil && who != "" {
 		err = withBotState(cfg.StateDir, func(s *botState) error { s.OffAt = time.Now(); return nil })
 	}
+	e := logEntry{Actor: actor, Tool: "bot_off", Args: why, OK: err == nil}
+	if err != nil {
+		e.Error = err.Error()
+		err = fmt.Errorf("could not remove the paired account: %w; run: %s", err, asAdmin("shentu bot unpair"))
+	} else if who != "" {
+		fmt.Println("shentu " + actor + ": removed the paired account " + who + ".")
+	}
+	newAuditLog(cfg.StateDir).write(e)
 	return kind, who, err
 }
 
@@ -203,7 +213,7 @@ func unpairNotTelegram(cfg *Config, actor string) (kind, who string, err error) 
 // in the last day.
 func botUnpairedSection(cfg *Config, now time.Time) string {
 	var st botState
-	if b, err := os.ReadFile(filepath.Join(cfg.StateDir, "bot.json")); err != nil || json.Unmarshal(b, &st) != nil || st.OffAt.IsZero() || now.Sub(st.OffAt) > 25*time.Hour {
+	if b, err := os.ReadFile(filepath.Join(cfg.StateDir, "bot.json")); err != nil || json.Unmarshal(b, &st) != nil || st.UserID != 0 || st.OffAt.IsZero() || now.Sub(st.OffAt) > 25*time.Hour {
 		return ""
 	}
 	return fmt.Sprintf(dt(isZh(cfg), "bot_unpaired"), botStopCmd())
@@ -216,22 +226,19 @@ func botWithoutToken(ctx context.Context, cfg *Config) error {
 	if _, err := os.Lstat(filepath.Join(cfg.StateDir, "bot.json")); errors.Is(err, fs.ErrNotExist) {
 		return noToken // no bot ran here
 	}
-	kind, who, err := unpairNotTelegram(cfg, "bot")
-	if err != nil {
+	if _, _, err := unpairNotTelegram(cfg, "bot"); err != nil {
 		return fmt.Errorf("%w (%v)", noToken, err)
 	}
-	fmt.Println("shentu bot: the notification channel is " + kind + ", not Telegram, and [bot] telegram_token is not set.")
-	if who != "" {
-		fmt.Println("shentu bot: removed the paired account " + who + ".")
-	}
 	fmt.Println("shentu bot: stopped. To use it again, choose Telegram in: " + asAdmin("shentu setup"))
-	for respawned { // ending would start it again: wait for a token instead
+	for respawned { // ending would start it again: wait until the settings change instead
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(30 * time.Second):
+		case <-time.After(respawnCheck):
 		}
-		if c, err := loadConfig(configPath()); err == nil && botToken(c) != "" {
+		// Not loadConfig: this process keeps the variables it started with.
+		// The next one reads them anew.
+		if _, err := channelNotTelegram(configPath(), cfg.StateDir); err != nil {
 			return nil
 		}
 	}
@@ -239,20 +246,28 @@ func botWithoutToken(ctx context.Context, cfg *Config) error {
 }
 
 // channelNotTelegram names the notification channel ("none" without one), or
-// says why the files do not show for certain that it is not Telegram and
-// that the bot has no token of its own. It reads them as written: in cfg a
-// ${VAR} that is not set looks like no setting.
-func channelNotTelegram(path string, cfg *Config) (string, error) {
+// says why it is not certain that it is not Telegram and that the bot has no
+// token of its own. Everything is read from the files now: a service may
+// have loaded its settings long ago. A ${VAR} counts only when the env file
+// and this process have the same value for it.
+func channelNotTelegram(path, stateDir string) (string, error) {
+	if load, err := trustConfig(path); err != nil {
+		return "", err
+	} else if !load {
+		return "", errors.New("the configuration is not read")
+	}
 	var f struct {
-		Notify struct {
+		StateDir *string `toml:"state_dir"`
+		Notify   struct {
 			URL *string `toml:"url"`
 		} `toml:"notify"`
 		Bot struct {
 			TelegramToken *string `toml:"telegram_token"`
 		} `toml:"bot"`
 	}
+	dir := filepath.Dir(path)
 	read := false
-	for _, p := range []string{path, filepath.Join(filepath.Dir(path), "setup.toml")} {
+	for _, p := range append([]string{path}, setupFiles(dir)...) {
 		b, err := os.ReadFile(p)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -268,27 +283,55 @@ func channelNotTelegram(path string, cfg *Config) (string, error) {
 	if !read {
 		return "", errors.New("no configuration file at " + path)
 	}
+	inFile := map[string]string{}
+	b, err := os.ReadFile(filepath.Join(dir, "env"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	for _, l := range envLines(string(b)) {
+		if v, ok := inFile[l[0]]; ok && v != l[1] {
+			return "", errors.New("the env file sets " + l[0] + " twice")
+		}
+		inFile[l[0]] = l[1]
+	}
+	expand := func(what, s string) (string, error) {
+		for _, m := range envRef.FindAllStringSubmatch(s, -1) {
+			if v := inFile[m[1]]; v == "" {
+				return "", errors.New(what + " uses " + m[1] + ", which is not set in the env file")
+			} else if v != os.Getenv(m[1]) {
+				return "", errors.New(what + " uses " + m[1] + ", which changed in the env file since this program started")
+			}
+		}
+		return expandEnv(s), nil
+	}
+	// The pairing is in the state folder of these settings, not of older ones.
+	def := &Config{StateDir: "/var/lib/shentu"}
+	osDefaults(def)
+	if f.StateDir != nil {
+		if def.StateDir, err = expand("state_dir", *f.StateDir); err != nil {
+			return "", err
+		}
+	}
+	if def.StateDir != stateDir {
+		return "", errors.New("state_dir changed since this program started")
+	}
 	if f.Bot.TelegramToken != nil {
-		return "", errors.New("[bot] telegram_token is there but empty")
+		return "", errors.New("[bot] telegram_token is there")
 	}
 	if f.Notify.URL == nil || *f.Notify.URL == "" {
-		if cfg.Notify.URL != "" {
-			return "", errors.New("[notify] url is changing")
-		}
 		return "none", nil
 	}
-	for _, m := range envRef.FindAllStringSubmatch(*f.Notify.URL, -1) {
-		if os.Getenv(m[1]) == "" {
-			return "", errors.New("[notify] url uses " + m[1] + ", which is not set")
-		}
+	now, err := expand("[notify] url", *f.Notify.URL)
+	if err != nil {
+		return "", err
 	}
-	if u, err := url.Parse(cfg.Notify.URL); err == nil {
+	if u, err := url.Parse(now); err == nil {
 		switch u.Scheme {
 		case "ntfy", "http", "https":
 			return u.Scheme, nil
 		}
 	}
-	return "", errors.New("[notify] url is not one Shentu knows")
+	return "", errors.New("[notify] url is Telegram's, or not one Shentu knows")
 }
 
 // botCommand runs `shentu bot`, `shentu bot pair`, `shentu bot unpair` or `shentu bot status`.
