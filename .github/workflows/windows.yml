@@ -54,7 +54,7 @@ jobs:
           SHENTU_SNAPSHOT_WATCH=2m go test -v -count=1 -run 'TestSnapshotNoise' -timeout 10m ./hostenv/ # after collections: delayed writes
           go test -v -run 'TestSecureDir|TestSecureDirRefusesSquatted|TestTrustConfig|TestTrustConfigMissingAndLinks|TestSkillsNeedTrustedFolder|TestStateReadyRefusesForeignState|TestCheckTrustedACETypes|TestSetupNotOnWindows|TestSecureDirRepairOnlyAtInstall|TestStateDirParentsChecked|TestStateDirParentsForms|TestAppendBadWindows|TestOpaqueDoError' .
           # Telegram bot, offline: a fake Bot API and a fake model (httptest).
-          go test -run 'Bot|TOTP|MarkdownToTelegram|Welcome|Schedule|NextDaily' .
+          go test -run 'Bot|Unpair|TOTP|MarkdownToTelegram|Welcome|Schedule|NextDaily' .
           # Known Windows failures, by exact name and class: .github/windows-known-failures.txt.
           # Each name must still be a test (a renamed or removed one fails the job, S-269-1).
           # The list must be there: a missing file would skip nothing and say nothing of it (S-278-4).

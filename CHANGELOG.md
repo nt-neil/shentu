@@ -6,6 +6,35 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
+## v0.5.10 (unreleased)
+
+- `shentu setup`, run again to change the notification channel, now fully turns off the previous
+  channel; before this release it stayed partly on. The same goes for choosing notifications only for
+  the Telegram bot: to ask it questions again later, run setup again and pair the account again.
+  Where the bot cannot be turned off, setup says so with the commands to run, and does not end as
+  done. When the new channel cannot be set up and you do not try again, the previous one is kept. A
+  Telegram bot set up in place of another one now answers; it could stay silent before.
+- `shentu setup`: when it was run again and the notification channel changed, the first report it
+  offers to send went to the old channel; the patrols' own reports and alerts went to the new one. It
+  goes to the new one now. Every version since v0.2.0 did this: if you changed the channel and had the
+  first report sent, look at what the old channel received (a report lists this server's findings).
+
+### Upgrade notes
+
+- If you ever changed the notification channel from Telegram to another one, or to none, or set the
+  Telegram bot to notifications only: before this release that was not fully turned off. If you no
+  longer ask the Telegram bot questions, run these two commands after updating (restarting the bot is
+  not enough):
+  - Linux: `sudo shentu bot unpair`, then `sudo systemctl disable --now shentu-bot`
+  - Windows (as an administrator): `shentu bot unpair`, then `shentu service uninstall --bot`
+
+  Where patrols run, the next one also removes the pairing by itself when the settings clearly have no
+  Telegram channel and no bot token, and the daily report says so; the bot's service is left for you to
+  turn off. It does not do this for a bot set to notifications only: run the two commands.
+
+  Notifications may also still go to the earlier Telegram chat. If `shentu setup` still says that
+  telegram is already set, remove the Telegram url from `shentu.toml`.
+
 ## v0.5.9 — 2026-11-30
 
 - PHP: in the `crlf` rules, a call that removes both line-break characters makes its result no input
