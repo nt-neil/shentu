@@ -114,3 +114,25 @@ func TestPatrolNpmGlobalDependency(t *testing.T) {
 		t.Errorf("%+v", f)
 	}
 }
+
+// A package pinned under npm aliases is said by its own name and theirs;
+// pinned under its own name as well, both copies are said.
+func TestPatrolNpmAliasFinding(t *testing.T) {
+	for _, c := range []struct {
+		names  []string
+		more   int
+		en, zh string
+	}{
+		{[]string{"old-minimist"}, 0, "pins minimist 1.2.5 under an npm alias (old-minimist), which", "用 npm 別名鎖定了 minimist 1.2.5（別名：old-minimist）"},
+		{[]string{"minimist", "a", "b"}, 0, "pins minimist 1.2.5 under its own name and an npm alias (a, b), which", "用本名和 npm 別名都鎖定了 minimist 1.2.5（別名：a、b）"},
+		{[]string{"a", "b"}, 3, "under an npm alias (a, b and 3 more), which", "（別名：a、b 等 5 個）"},
+	} {
+		names := tools.NpmNames{InstalledAs: c.names, MoreAliases: c.more}
+		r := map[string]any{"files": []tools.AppResult{{Path: "/srv/app/package-lock.json", Ecosystem: "npm",
+			Exploited: []tools.Exploit{{Package: "minimist", Version: "1.2.5", ID: "GHSA-test-minimist", CVE: "CVE-2026-90003", Name: "Test Bug", NpmNames: names}}}}}
+		f := appVulnFindings(r)
+		if len(f) != 1 || f[0].Severity != "critical" || !strings.Contains(f[0].Summary, c.en) || !strings.Contains(f[0].zh, c.zh) {
+			t.Errorf("%+v", f)
+		}
+	}
+}
