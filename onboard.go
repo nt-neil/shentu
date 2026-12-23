@@ -12,9 +12,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -29,6 +31,8 @@ type wiz struct {
 	tgChat   int64 // the Telegram chat confirmed in this run (0: none)
 	tgWho    string
 	startBot bool // start shentu-bot once setup.toml has the levels
+
+	unfinished string // why the bot of the channel before is not off, and the commands: setup does not end as done
 }
 
 // t picks the English or the Chinese text.
@@ -88,37 +92,8 @@ func wizard(ctx context.Context, in *bufio.Reader, yes bool) error {
 notify:
 	w.askBudget(in)
 	w.step(3, "Notifications", "通知管道")
-	notifyURL, keep := "", false
-	if cfg, err := loadConfig(configPath()); err == nil && cfg.Notify.URL != "" {
-		kind := strings.SplitN(cfg.Notify.URL, ":", 2)[0]
-		fmt.Printf(w.t("Already set: %s\n", "已經設定：%s\n"), kind)
-		keep = !w.yesNo(in, w.t("Change it?", "要更換嗎？"), false)
-	}
-	for !keep {
-		var err error
-		notifyURL, err = w.chooseNotify(ctx, in)
-		if err == nil {
-			break
-		}
-		fmt.Println(w.t("Problem: ", "發生問題：") + err.Error())
-		if !w.yesNo(in, w.t("Try again (or pick another channel)?", "要重試（或改選其他管道）嗎？"), true) {
-			break
-		}
-	}
-	old, _ := os.ReadFile(filepath.Join(configDir(), "setup.toml"))
-	notifyInSetup := notifyURL != "" || keep && strings.Contains(string(old), "${NOTIFY_URL}")
-	botBlock := ""
-	if i := strings.Index(string(old), "\n[bot]"); i >= 0 {
-		botBlock = string(old)[i+1:] // keep earlier choices unless Telegram is set up again
-	}
-	if w.tgChat != 0 {
-		botBlock = w.chooseInteraction(ctx, in)
-	}
-	if err := writeSetup(lang, notifyInSetup, botBlock); err != nil {
+	if err := w.notifyStep(ctx, in, lang); err != nil {
 		return err
-	}
-	if w.startBot {
-		w.startBotService(ctx)
 	}
 
 	w.step(4, "Survey this server", "勘查這台伺服器")
@@ -152,6 +127,9 @@ notify:
 		}
 	}
 
+	if w.unfinished != "" {
+		return errors.New(w.unfinished)
+	}
 	fmt.Println("\n" + w.t("Done. Shentu is running.", "完成，神荼已經上線。"))
 	fmt.Println(w.t("  Ask a question:      ", "  問問題：            ") + asAdmin("shentu chat"))
 	fmt.Println(w.t("  Change settings:     ", "  修改設定：          ") + asAdmin("shentu setup"))
@@ -162,6 +140,117 @@ notify:
 func fileExists(p string) bool {
 	_, err := os.Stat(p)
 	return err == nil
+}
+
+// notifyStep asks for the channel, and for Telegram the bot's levels, and
+// saves both in setup.toml. A bot that ran on the channel before is turned
+// off when that is no longer Telegram.
+func (w *wiz) notifyStep(ctx context.Context, in *bufio.Reader, lang string) error {
+	notifyURL, keep := "", false
+	if cfg, err := loadConfig(configPath()); err == nil && cfg.Notify.URL != "" {
+		kind := strings.SplitN(cfg.Notify.URL, ":", 2)[0]
+		fmt.Printf(w.t("Already set: %s\n", "已經設定：%s\n"), kind)
+		keep = !w.yesNo(in, w.t("Change it?", "要更換嗎？"), false)
+	}
+	for !keep {
+		var err error
+		notifyURL, err = w.chooseNotify(ctx, in)
+		if err == nil {
+			break
+		}
+		fmt.Println(w.t("Problem: ", "發生問題：") + err.Error())
+		if !w.yesNo(in, w.t("Try again (or pick another channel)?", "要重試（或改選其他管道）嗎？"), true) {
+			break
+		}
+	}
+	if !strings.HasPrefix(notifyURL, "telegram:") {
+		w.tgChat = 0 // a Telegram try that failed after the account was confirmed
+		if !keep {
+			w.leaveTelegram(ctx)
+		}
+	}
+	old, _ := os.ReadFile(filepath.Join(configDir(), "setup.toml"))
+	notifyInSetup := notifyURL != "" || keep && strings.Contains(string(old), "${NOTIFY_URL}")
+	botBlock := ""
+	if i := strings.Index(string(old), "\n[bot]"); i >= 0 {
+		botBlock = string(old)[i+1:] // keep earlier choices unless Telegram is set up again
+	}
+	if w.tgChat != 0 {
+		botBlock = w.chooseInteraction(ctx, in)
+	}
+	if err := writeSetup(lang, notifyInSetup, botBlock); err != nil {
+		return err
+	}
+	if !keep && notifyURL == "" {
+		if err := dropEnv("NOTIFY_URL"); err != nil {
+			return err
+		}
+	}
+	if w.startBot {
+		w.startBotService(ctx)
+	}
+	return nil
+}
+
+// stopBot is disableBot; tests replace it.
+var stopBot = disableBot
+
+// leaveTelegram turns the bot off when the channel is no longer Telegram:
+// it is that channel's bot. The pairing goes first, then the service. A bot
+// with a token of its own ([bot] telegram_token) does not depend on the
+// channel and is left as it is.
+func (w *wiz) leaveTelegram(ctx context.Context) {
+	var who string
+	cfg, err := loadConfig(configPath())
+	if err == nil {
+		if cfg.Bot.TelegramToken != "" {
+			return
+		}
+		if _, serr := os.Lstat(filepath.Join(cfg.StateDir, "bot.json")); errors.Is(serr, fs.ErrNotExist) {
+			return // no bot ran here
+		}
+		err = withBotState(cfg.StateDir, func(s *botState) error {
+			if s.UserID != 0 {
+				who = fmt.Sprintf("%s (id %d)", s.UserName, s.UserID)
+			}
+			s.unpair()
+			return nil
+		})
+	}
+	if err == nil && who != "" {
+		newAuditLog(cfg.StateDir).write(logEntry{Actor: "setup", Tool: "bot_unpair", Args: who, OK: true})
+	}
+	stopErr := stopBot(ctx)
+	stop, unpair := botStopCmd(), asAdmin("shentu bot unpair")
+	switch {
+	case err != nil && (stopErr != nil || botOffNote != nil):
+		w.unfinished = fmt.Sprintf(w.t("the Telegram bot could not be turned off (%v). Until you run these two commands, the account paired with it can still operate this server:\n    %s\n    %s",
+			"無法停止 Telegram bot（%v）。在執行下面兩個指令之前，原本的帳號仍可操作這台伺服器：\n    %s\n    %s"), errors.Join(err, stopErr), stop, unpair)
+	case err != nil:
+		w.unfinished = fmt.Sprintf(w.t("the Telegram bot was stopped, but the account is still paired with it (%v). Remove the pairing with:\n    %s",
+			"已停止 Telegram bot，但是無法解除原本帳號的配對（%v）。請執行：\n    %s"), err, unpair)
+	case stopErr != nil:
+		w.unfinished = fmt.Sprintf(w.t("the account paired with the Telegram bot can no longer operate this server, but the bot could not be stopped (%v). Stop it with:\n    %s",
+			"原本的帳號不能再操作這台伺服器，但是無法停止 Telegram bot（%v）。請執行：\n    %s"), stopErr, stop)
+	case botOffNote != nil:
+		if who != "" {
+			fmt.Println(w.t("The account paired with the Telegram bot can no longer operate this server.", "原本的帳號不能再操作這台伺服器。"))
+		}
+		w.note(botOffNote)
+	case who != "":
+		fmt.Println(w.t("The Telegram bot was stopped; the account paired with it can no longer operate this server.", "已停止 Telegram bot，原本的帳號不能再操作這台伺服器。"))
+	}
+	if w.unfinished != "" {
+		fmt.Println(w.t("Problem: ", "發生問題：") + w.unfinished)
+	}
+}
+
+// botStopCmd is the command that stops the bot and keeps it off.
+func botStopCmd() string {
+	if runtime.GOOS == "linux" {
+		return "sudo systemctl disable --now shentu-bot"
+	}
+	return asAdmin("shentu service uninstall --bot")
 }
 
 // chooseNotify sets up one channel, sends a test message, and returns the URL it
@@ -461,7 +550,9 @@ func (w *wiz) chooseInteraction(ctx context.Context, in *bufio.Reader) string {
 	block := fmt.Sprintf("[bot]\ninteraction = %d\nanswers     = %d\nconfirm     = %d\nprotection  = %d\n", l[0], l[1], l[2], l[3])
 	if l[0] < 2 {
 		botActions(false)
-		disableBot(ctx)
+		if err := stopBot(ctx); err != nil {
+			fmt.Println(w.t("Could not stop the bot: ", "無法停止 bot：") + err.Error())
+		}
 		w.note(botOffNote)
 		return block
 	}

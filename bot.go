@@ -67,6 +67,7 @@ type botState struct {
 	CodeTries   int          `json:"code_tries,omitempty"`
 	Pending     *pendingPair `json:"pending,omitempty"`
 	Offset      int64        `json:"offset,omitempty"`
+	OffsetBot   string       `json:"offset_bot,omitempty"` // the bot (id) Offset is of: each counts its own updates
 
 	Levels     [4]int                  `json:"levels"`                // what the service last ran with
 	TOTPSecret string                  `json:"totp_secret,omitempty"` // confirm = 2
@@ -80,6 +81,11 @@ type botState struct {
 	CanAct     bool                    `json:"can_act,omitempty"`  // the service, as it last started, may change the firewall (interaction >= 3, CAP_NET_ADMIN)
 	Buttons    map[string]*buttonSet   `json:"buttons,omitempty"`  // proposal buttons offered, by dispatch id
 	Feedback   map[string]*feedbackSet `json:"feedback,omitempty"` // feedback buttons offered, by dispatch id
+}
+
+// unpair forgets the paired account, and any pairing under way.
+func (s *botState) unpair() {
+	s.ChatID, s.UserID, s.UserName, s.Pending, s.CodeHash = 0, 0, "", nil, ""
 }
 
 type pendingAction struct {
@@ -185,7 +191,7 @@ func botCommand(ctx context.Context, cfg *Config, env *tools.Env, args []string)
 		var who string
 		err := withBotState(cfg.StateDir, func(s *botState) error {
 			who = fmt.Sprintf("%s (id %d)", s.UserName, s.UserID)
-			s.ChatID, s.UserID, s.UserName, s.Pending, s.CodeHash = 0, 0, "", nil, ""
+			s.unpair()
 			return nil
 		})
 		if err != nil {
@@ -444,10 +450,18 @@ func (b *bot) run(ctx context.Context) error {
 	fmt.Println(onServer("shentu bot: listening (pair with `sudo shentu bot pair`)"))
 	backoff := time.Second
 	lastLeakAlert := time.Time{}
+	me, _, _ := strings.Cut(b.token, ":") // the bot's id
 	for ctx.Err() == nil {
 		b.deleteDue(ctx)
 		var offset int64
-		withBotState(b.cfg.StateDir, func(s *botState) error { offset = s.Offset; return nil })
+		withBotState(b.cfg.StateDir, func(s *botState) error {
+			// Another bot's offset may be past all of this one's updates: it
+			// would answer nothing. From 0, Telegram gives those not confirmed.
+			if s.OffsetBot == me {
+				offset = s.Offset
+			}
+			return nil
+		})
 		var ups []tgUpdate
 		err := b.call(ctx, "getUpdates", map[string]any{"offset": offset, "timeout": 50, "allowed_updates": []string{"message", "callback_query"}}, &ups)
 		if err != nil {
@@ -475,7 +489,7 @@ func (b *bot) run(ctx context.Context) error {
 		backoff = time.Second
 		for _, u := range ups {
 			b.handle(ctx, u)
-			withBotState(b.cfg.StateDir, func(s *botState) error { s.Offset = u.UpdateID + 1; return nil })
+			withBotState(b.cfg.StateDir, func(s *botState) error { s.Offset, s.OffsetBot = u.UpdateID+1, me; return nil })
 		}
 	}
 	return nil

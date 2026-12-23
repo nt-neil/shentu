@@ -935,6 +935,10 @@ Chinese for the zh-TW pages; keep the two in step.
   address it leaves that address out, and is still pushed for the other addresses over the 24-hour
   count (one trying slowly while another is alerted by the hour). Its addresses are now read as the
   hourly check reads them, so `::ffff:203.0.113.9` and `203.0.113.9` are one address there too, not two.
+- `shentu setup`, run again to change the notification channel, now fully turns off the channel
+  before. Changing it did not. Where that cannot be done, setup says so with the commands to run,
+  and does not end as done. A Telegram bot set up in place of another one now answers; it could
+  stay silent before.
 
 ### Upgrade notes
 

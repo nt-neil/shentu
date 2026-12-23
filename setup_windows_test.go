@@ -166,7 +166,9 @@ func TestSetupBotDisableLive(t *testing.T) {
 	if os.Getenv("SHENTU_LIVE_SETUP") != "1" || os.Getenv("GITHUB_ACTIONS") != "true" {
 		t.Skip("changes the ShentuBot service: GitHub windows runners only (SHENTU_LIVE_SETUP=1)")
 	}
-	disableBot(context.Background())
+	if err := disableBot(context.Background()); err != nil {
+		t.Error(err)
+	}
 	if st, ok := serviceState(botSpec); !ok || st != svc.Stopped || startType(t, botSpec) != mgr.StartDisabled {
 		t.Errorf("after disableBot: installed %v, state %v, start type %d", ok, st, startType(t, botSpec))
 	}

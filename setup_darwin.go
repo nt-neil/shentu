@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/nt-neil/shentu/tools"
@@ -45,7 +46,15 @@ func enablePatrols(ctx context.Context, _ *Config) error { return installJobs(ct
 func botActions(bool) error { return nil }
 
 // disableBot unloads the bot's daemon and removes it.
-func disableBot(ctx context.Context) { uninstallJobs(ctx, botJobs) }
+func disableBot(ctx context.Context) error {
+	err := uninstallJobs(ctx, botJobs)
+	for _, j := range botJobs {
+		if _, perr := launchctl(ctx, "print", "system/"+j.label); perr == nil {
+			err = errors.Join(err, fmt.Errorf("%s is still loaded", j.label))
+		}
+	}
+	return err
+}
 
 // restartBot (re)installs and (re)loads the bot's daemon, so it reads the
 // levels just saved.

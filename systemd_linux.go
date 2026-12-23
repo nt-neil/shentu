@@ -84,8 +84,18 @@ func writeActionDropIn(enable bool) error {
 }
 
 // disableBot stops the bot service and keeps it off.
-func disableBot(ctx context.Context) {
-	exec.CommandContext(ctx, "systemctl", "disable", "--now", "shentu-bot").Run()
+func disableBot(ctx context.Context) error {
+	out, err := exec.CommandContext(ctx, "systemctl", "disable", "--now", "shentu-bot").CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	if st, serr := exec.CommandContext(ctx, "systemctl", "show", "-p", "LoadState", "shentu-bot").Output(); serr == nil && strings.TrimSpace(string(st)) == "LoadState=not-found" {
+		return nil // not installed: nothing to stop
+	}
+	if s := strings.TrimSpace(string(out)); s != "" {
+		return errors.New(s)
+	}
+	return err
 }
 
 // restartBot (re)starts the bot service so it reads the levels just saved.
