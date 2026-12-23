@@ -99,6 +99,9 @@ $S service start --bot || fail "start"
 sleep 3
 [ "$(status)" != "no bot" ] || fail "not running after start"
 
+echo "=== the bot stopped as soon as it is started: none stays"
+sh /t/openrc-stopnow.sh 60 || fail "a bot that was stopped still runs"
+
 echo "=== uninstall --bot"
 $S service uninstall --bot || fail "uninstall --bot"
 sleep 2
