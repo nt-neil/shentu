@@ -24,7 +24,7 @@ import (
 
 var appVulns = Tool{
 	Name:        "app_vulns",
-	Description: "Finds application dependency lock files (npm package-lock.json and npm-shrinkwrap.json, composer.lock, requirements.txt, Pipfile.lock, poetry.lock, go.mod, Gemfile.lock) under the configured app paths and checks them against OSV, marking vulnerabilities that CISA lists as actively exploited. Lock files of kinds not supported yet (yarn.lock, pnpm-lock.yaml, bun, uv, pdm, Cargo) are listed with an error: their packages were not checked. unpinned counts a file's entries without a version to check (a requirements.txt line without ==, a git or URL install), refs_not_read the files its -r and -c lines name that were not read: say so, they are not free of vulnerabilities. The Python packages installed in site-packages folders (venvs under the app paths, and the system's when no path is given) are checked the same way, as are the global npm packages (npm install -g: the system's when no path is given, nvm's and ~/.npm-global under the app paths; for one with update_instead, advise updating that package, npm itself for npm's own, not the dependency by itself; Linuxbrew's, fnm's, volta's, asdf's, pnpm's, yarn's and Windows' global folders are not covered), and .pth files there that run code at every Python start are listed (known names the tool whose own file it is; one without it is worth a look). Use it for web apps and services, which package_vulns (OS packages) does not cover. installed_as gives the names a package is installed under when npm aliases are among them, its own first if it is there too (installed_as_more: how many more aliases there are): tell the user all of them, each is a copy to upgrade.",
+	Description: "Finds application dependency lock files (npm package-lock.json and npm-shrinkwrap.json, composer.lock, requirements.txt, Pipfile.lock, poetry.lock, go.mod, Gemfile.lock) under the configured app paths and checks them against OSV, marking vulnerabilities that CISA lists as actively exploited. Where npm-shrinkwrap.json and package-lock.json are in one folder both are checked, and what they share is reported with package-lock.json (in_package_lock counts it): which of the two npm uses depends on its version. Lock files of kinds not supported yet (yarn.lock, pnpm-lock.yaml, bun, uv, pdm, Cargo) are listed with an error: their packages were not checked. unpinned counts a file's entries without a version to check (a requirements.txt line without ==, a git or URL install), refs_not_read the files its -r and -c lines name that were not read: say so, they are not free of vulnerabilities. The Python packages installed in site-packages folders (venvs under the app paths, and the system's when no path is given) are checked the same way, as are the global npm packages (npm install -g: the system's when no path is given, nvm's and ~/.npm-global under the app paths; for one with update_instead, advise updating that package, npm itself for npm's own, not the dependency by itself; Linuxbrew's, fnm's, volta's, asdf's, pnpm's, yarn's and Windows' global folders are not covered), and .pth files there that run code at every Python start are listed (known names the tool whose own file it is; one without it is worth a look). Use it for web apps and services, which package_vulns (OS packages) does not cover. installed_as gives the names a package is installed under when npm aliases are among them, its own first if it is there too (installed_as_more: how many more aliases there are): tell the user all of them, each is a copy to upgrade.",
 	Params: schema(`{"type":"object","properties":{
 		"path":{"type":"string","description":"only lock files under this directory (must be inside the app paths)"}}}`),
 	Run: func(ctx context.Context, env *Env, args json.RawMessage) (any, error) {
@@ -60,6 +60,7 @@ type Lockfile struct {
 	// requirements.txt takes in with -r and -c, as written.
 	unpinned int
 	refs     []string
+	inLock   int // see onceBesideLock
 }
 
 var lockParsers = map[string]struct {
@@ -121,7 +122,6 @@ func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCou
 	src := hostSource()
 	seen := map[string]bool{}   // left's own
 	looked := map[string]bool{} // folders with an entry that could be looked at
-	shrunk := map[string]bool{} // folders whose npm-shrinkwrap.json gave packages
 	type failed struct {
 		path  string
 		entry bool // an entry that could not be looked at, not a folder that could not be listed
@@ -197,11 +197,6 @@ func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCou
 				}
 				return nil
 			}
-			// npm reads npm-shrinkwrap.json (listed before it) in its place;
-			// where that one gave nothing, this one still tells.
-			if name == "package-lock.json" && shrunk[hp.Dir(p)] {
-				return nil
-			}
 			if len(out) == maxLockfiles { // one more than is read: how many more is not counted
 				cut = append(cut, root)
 				return filepath.SkipAll
@@ -236,14 +231,41 @@ func findLockfiles(roots []string) (out, other []Lockfile, skipped notRegularCou
 				}
 			}
 			l.pkgs = uniq(l.pkgs)
-			if name == "npm-shrinkwrap.json" && len(l.pkgs) > 0 {
-				shrunk[hp.Dir(p)] = true
-			}
 			out = append(out, l)
 			return nil
 		})
 	}
 	return out, other, skipped, cut, left
+}
+
+// onceBesideLock takes from an npm-shrinkwrap.json the packages that the
+// package-lock.json beside it has in the same version, so that each is told
+// once, and counts them (inLock). Both files are read: which one npm goes by
+// depends on its version (npm 12 reads package-lock.json only, 11 the other
+// one first), and the files do not say which npm it is.
+func onceBesideLock(files []Lockfile) {
+	hp, locks := hostPaths(), map[string]map[pkg]bool{}
+	for _, l := range files {
+		if hp.Base(l.Path) == "package-lock.json" {
+			has := map[pkg]bool{}
+			for _, p := range l.pkgs {
+				has[p] = true
+			}
+			locks[hp.Dir(l.Path)] = has
+		}
+	}
+	for i, l := range files {
+		if hp.Base(l.Path) != "npm-shrinkwrap.json" {
+			continue
+		}
+		var own []pkg
+		for _, p := range l.pkgs {
+			if !locks[hp.Dir(l.Path)][p] {
+				own = append(own, p)
+			}
+		}
+		files[i].pkgs, files[i].inLock = own, len(l.pkgs)-len(own)
+	}
 }
 
 // lockLeft is what the search for lock files did not look into: paths
@@ -342,8 +364,9 @@ type AppResult struct {
 	Path      string    `json:"path"`
 	Ecosystem string    `json:"ecosystem"`
 	Packages  int       `json:"packages"`
-	Unpinned  int       `json:"unpinned,omitempty"`      // entries without a version to check
-	RefsLeft  int       `json:"refs_not_read,omitempty"` // files its -r and -c lines name, not read
+	InLock    int       `json:"in_package_lock,omitempty"` // of them, told with the package-lock.json beside it
+	Unpinned  int       `json:"unpinned,omitempty"`        // entries without a version to check
+	RefsLeft  int       `json:"refs_not_read,omitempty"`   // files its -r and -c lines name, not read
 	Affected  []AppHit  `json:"affected,omitempty"`
 	Exploited []Exploit `json:"actively_exploited,omitempty"`
 	Error     string    `json:"error,omitempty"`
@@ -369,6 +392,7 @@ func AppVulns(ctx context.Context, hc *http.Client, roots []string) (map[string]
 
 func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system bool) (map[string]any, error) {
 	files, other, skipped, cut, notRead := findLockfiles(roots)
+	onceBesideLock(files)
 	nLock := len(files) + len(other)
 	left := lockNotes(files, notRead)
 	siteDirs, siteNotes := findSitePackages(roots, system)
@@ -428,7 +452,7 @@ func appVulnsIn(ctx context.Context, hc *http.Client, roots []string, system boo
 	total, kevUnchecked := 0, 0
 	osv := &osvAsker{hc: hc}
 	for _, f := range files {
-		r := AppResult{Path: f.Path, Ecosystem: f.Ecosystem, Packages: len(f.pkgs), Unpinned: f.unpinned, RefsLeft: len(f.refs), Kind: f.kind, cves: map[string][]string{}}
+		r := AppResult{Path: f.Path, Ecosystem: f.Ecosystem, Packages: len(f.pkgs) + f.inLock, InLock: f.inLock, Unpinned: f.unpinned, RefsLeft: len(f.refs), Kind: f.kind, cves: map[string][]string{}}
 		var cmu sync.Mutex
 		lookup := func(id string) ([]string, bool) { // matchKEV asks concurrently
 			list, ok := osvCVEs(ctx, hc, id)

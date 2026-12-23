@@ -2,6 +2,8 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"io/fs"
 	"net/http"
 	"slices"
@@ -80,60 +82,99 @@ func TestLockfilesUnreadPaths(t *testing.T) {
 	}
 }
 
-// npm reads npm-shrinkwrap.json in place of a package-lock.json beside it:
-// so does the scan, or one vulnerability would be told twice.
-func TestShrinkwrapBesidePackageLock(t *testing.T) {
-	const lock = `{"lockfileVersion":3,"packages":{"node_modules/a":{"version":"1.0.0"}}}`
-	withHost(t, treeHost{files: map[string]string{
-		"/srv/both/npm-shrinkwrap.json": lock, "/srv/both/package-lock.json": lock,
-		"/srv/both/sub/package-lock.json": lock, "/srv/link/package-lock.json": lock,
-	}, links: map[string]string{"/srv/link/npm-shrinkwrap.json": "/srv/both/npm-shrinkwrap.json"}})
-	var got []string
-	for _, l := range FindLockfiles([]string{"/srv"}) {
-		got = append(got, l.Path)
+// lockKEV is an OSV where a 1.0.0 and b 1.0.0 have a vulnerability each, and
+// a CISA list with both.
+type lockKEV struct{}
+
+func (lockKEV) RoundTrip(r *http.Request) (*http.Response, error) {
+	body := `{"vulnerabilities":[{"cveID":"CVE-2099-0001"},{"cveID":"CVE-2099-0002"}]}`
+	if strings.HasSuffix(r.URL.Path, "/querybatch") {
+		var q struct {
+			Queries []struct {
+				Package struct{ Name string }
+				Version string
+			}
+		}
+		json.NewDecoder(r.Body).Decode(&q)
+		ids := map[string]string{"a 1.0.0": "CVE-2099-0001", "b 1.0.0": "CVE-2099-0002"}
+		var res []map[string]any
+		for _, x := range q.Queries {
+			a := map[string]any{}
+			if id := ids[x.Package.Name+" "+x.Version]; id != "" {
+				a["vulns"] = []map[string]string{{"id": id}}
+			}
+			res = append(res, a)
+		}
+		b, _ := json.Marshal(map[string]any{"results": res})
+		body = string(b)
 	}
-	// A link is not followed, so the package-lock.json beside it is read.
-	if want := []string{"/srv/both/npm-shrinkwrap.json", "/srv/both/sub/package-lock.json", "/srv/link/package-lock.json"}; !slices.Equal(got, want) {
-		t.Errorf("read %q, want %q", got, want)
-	}
+	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 }
 
-// An npm-shrinkwrap.json that cannot be read, or gives no package, takes
-// nothing away: the package-lock.json beside it is checked, and it is itself
-// said to be not checked. Where both can be read, one of them tells.
-func TestShrinkwrapNotRead(t *testing.T) {
+// npm-shrinkwrap.json and package-lock.json in one folder: both are read,
+// and a package in the same version in both is told once.
+func TestShrinkwrapBesidePackageLock(t *testing.T) {
 	old := kevURL
 	kevURL = "https://kev.example.test/kev.json"
 	t.Cleanup(func() { kevURL = old })
-	const lock = `{"lockfileVersion":3,"packages":{"node_modules/a":{"version":"1.0.0"}}}`
+	lock := func(pkgs ...string) string {
+		var l []string
+		for _, p := range pkgs {
+			name, v, _ := strings.Cut(p, " ")
+			l = append(l, `"node_modules/`+name+`":{"version":"`+v+`"}`)
+		}
+		return `{"lockfileVersion":3,"packages":{` + strings.Join(l, ",") + `}}`
+	}
+	const damaged = `{"lockfileVersion":3,"pack`
+	const sw, pl = "npm-shrinkwrap.json", "package-lock.json"
 	for _, c := range []struct {
-		name, shrinkwrap string
-		hits             []string // the files with the vulnerability
-		unread           bool     // the shrinkwrap is said to be not checked
+		name, shrinkwrap, lock string
+		want                   string // what is exploited, by file
+		unread                 string // the file said to be not checked
+		shared                 int
 	}{
-		{"both read", lock, []string{"npm-shrinkwrap.json"}, false},
-		{"damaged", `{"lockfileVersion":3,"pack`, []string{"package-lock.json"}, true},
-		{"too large", strings.Repeat(" ", maxLockfile+1), []string{"package-lock.json"}, true},
-		{"no package", `{"lockfileVersion":3,"packages":{}}`, []string{"package-lock.json"}, false},
+		{"the same", lock("a 1.0.0", "c 1.0.0"), lock("a 1.0.0", "c 1.0.0"), pl + ": a 1.0.0", "", 2},
+		{"an older shrinkwrap", lock("a 0.9.0"), lock("a 1.0.0"), pl + ": a 1.0.0", "", 0},
+		{"an older package-lock", lock("a 1.0.0"), lock("a 0.9.0"), sw + ": a 1.0.0", "", 0},
+		{"one more in the shrinkwrap", lock("a 1.0.0", "b 1.0.0"), lock("a 1.0.0"), sw + ": b 1.0.0\n" + pl + ": a 1.0.0", "", 1},
+		{"an empty shrinkwrap", lock(), lock("a 1.0.0"), pl + ": a 1.0.0", "", 0},
+		{"a damaged shrinkwrap", damaged, lock("a 1.0.0"), pl + ": a 1.0.0", sw, 0},
+		{"a shrinkwrap too large", strings.Repeat(" ", maxLockfile+1), lock("a 1.0.0"), pl + ": a 1.0.0", sw, 0},
+		{"a damaged package-lock", lock("a 1.0.0"), damaged, sw + ": a 1.0.0", pl, 0},
 	} {
-		withHost(t, treeHost{files: map[string]string{"/srv/npm-shrinkwrap.json": c.shrinkwrap, "/srv/package-lock.json": lock}})
-		out, err := appVulnsIn(context.Background(), &http.Client{Transport: &pickyOSV{}}, []string{"/srv"}, false)
+		withHost(t, treeHost{files: map[string]string{"/srv/" + sw: c.shrinkwrap, "/srv/" + pl: c.lock}})
+		out, err := appVulnsIn(context.Background(), &http.Client{Transport: lockKEV{}}, []string{"/srv"}, false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var hits []string
-		unread := false
+		unread, shared := "", 0
 		rs, _ := out["files"].([]AppResult)
 		for _, r := range rs {
 			name := strings.TrimPrefix(r.Path, "/srv/")
-			if len(r.Affected) > 0 {
-				hits = append(hits, name)
+			if len(r.Affected) != len(r.Exploited) {
+				t.Errorf("%s: %+v", c.name, r)
 			}
-			unread = unread || name == "npm-shrinkwrap.json" && strings.HasPrefix(r.Error, "not checked: ")
+			for _, e := range r.Exploited {
+				hits = append(hits, name+": "+e.Package+" "+e.Version)
+			}
+			if strings.HasPrefix(r.Error, "not checked: ") {
+				unread += name
+			}
+			shared += r.InLock
+			if name == sw && r.Error == "" && r.Packages != strings.Count(c.shrinkwrap, "node_modules/") {
+				t.Errorf("%s: %d packages in %s", c.name, r.Packages, sw)
+			}
 		}
-		if !slices.Equal(hits, c.hits) || unread != c.unread || out["total_vulns"] != 1 {
-			t.Errorf("%s: %+v, total %v", c.name, rs, out["total_vulns"])
+		if got := strings.Join(hits, "\n"); len(rs) != 2 || got != c.want || unread != c.unread || shared != c.shared {
+			t.Errorf("%s: exploited %q, not checked %q, shared %d; want %q, %q, %d", c.name, got, unread, shared, c.want, c.unread, c.shared)
 		}
+	}
+	// Only the package-lock.json of the same folder counts.
+	withHost(t, treeHost{files: map[string]string{"/srv/x/" + sw: lock("a 1.0.0"), "/srv/y/" + pl: lock("a 1.0.0")}})
+	out, err := appVulnsIn(context.Background(), &http.Client{Transport: lockKEV{}}, []string{"/srv"}, false)
+	if err != nil || out["total_vulns"] != 2 {
+		t.Errorf("two folders: %v, %v", out["total_vulns"], err)
 	}
 }
 
