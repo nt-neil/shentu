@@ -77,6 +77,12 @@ func keepEnviron(b []byte, cut bool) []byte {
 	return out
 }
 
+// procNUL: a process's environment or command line, NUL between its parts.
+func procNUL(e *entry) bool {
+	b := path.Base(e.Path)
+	return e.Op == "file" && strings.HasPrefix(e.Path, "/proc/") && (b == "environ" || b == "cmdline")
+}
+
 // keepProc makes of a recorded answer about processes what a recording may
 // hold: of an environment what environKept keeps, of a command line all but
 // its secrets. e.data is replaced, never changed: the caller has it too.
@@ -85,9 +91,9 @@ func keepProc(e *entry) {
 		return
 	}
 	switch {
-	case e.Op == "file" && strings.HasPrefix(e.Path, "/proc/") && path.Base(e.Path) == "environ":
+	case procNUL(e) && path.Base(e.Path) == "environ":
 		e.data = keepEnviron(e.data, e.cut)
-	case e.Op == "file" && strings.HasPrefix(e.Path, "/proc/") && path.Base(e.Path) == "cmdline":
+	case procNUL(e):
 		e.data = []byte(strings.Join(hideArgs(maskArgs(strings.Split(string(e.data), "\x00"), asIs), asIs), "\x00"))
 	case e.Op == "cmd" && len(e.Argv) > 0 && baseName(e.Argv[0]) == "ps" && strings.Contains(strings.Join(e.Argv, " "), "args="):
 		lines := strings.Split(string(e.data), "\n")

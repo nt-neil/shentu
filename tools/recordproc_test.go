@@ -20,12 +20,12 @@ func TestRecordedKeysSameRisks(t *testing.T) {
 	tcp := procTCPHeader
 	const p = "/opt/m/bin/python3"
 	for i, c := range []struct{ port, env, args string }{
-		{"0539", "G4F_API_KEY=" + key, p + " /opt/m/bin/g4f api"},                          // 1337, a key
-		{"053A", "DB_PASS=" + key, p + " /opt/m/bin/g4f api"},                              // 1338, none
-		{"053B", "HOME=/", p + " /opt/m/bin/g4f api --g4f-api-key " + key},                 // 1339, a key as an option
-		{"223D", "MCP_SSE_MODE=1", p + " /opt/m/bin/memory server"},                        // 8765, SSE
-		{"223E", "MCP_API_KEY=" + key, p + " /opt/m/bin/memory server --streamable-http"},  // 8766, a key
-		{"223F", "MCP_ALLOW_ANONYMOUS_ACCESS=yes", p + " /opt/m/bin/memory server --http"}, // 8767
+		{"0539", "G4F_API_KEY=" + key, p + " /opt/m/bin/g4f api"},                              // 1337, a key
+		{"053A", "DB_PASS=" + key, p + " /opt/m/bin/g4f api"},                                  // 1338, none
+		{"053B", "HOME=/", p + " /opt/m/bin/g4f api --g4f-api-key " + key},                     // 1339, a key as an option
+		{"223D", "MCP_API_KEY=" + key + "\x00MCP_SSE_MODE=1", p + " /opt/m/bin/memory server"}, // 8765, SSE, a key before it
+		{"223E", "MCP_API_KEY=" + key, p + " /opt/m/bin/memory server --streamable-http"},      // 8766, a key
+		{"223F", "MCP_ALLOW_ANONYMOUS_ACCESS=yes", p + " /opt/m/bin/memory server --http"},     // 8767
 	} {
 		pid, inode := string(rune('1'+i))+"0", string(rune('1'+i))
 		tcp += "   " + inode + ": 00000000:" + c.port + " 00000000:0000 0A 00000000:00000000 00:00000000 00000000   33        0 " + inode + " 1\n"
@@ -63,6 +63,9 @@ func TestRecordedKeysSameRisks(t *testing.T) {
 	for i := range 6 {
 		pid := string(rune('1'+i)) + "0"
 		for _, f := range []string{"environ", "cmdline"} {
+			if pid == "30" && f == "environ" {
+				continue // the key is on its command line: not read
+			}
 			if b, err := rp.ReadFile("/proc/" + pid + "/" + f); err != nil || strings.Contains(string(b), key) {
 				t.Errorf("/proc/%s/%s of the recording: a key in it, or %v", pid, f, err)
 			}

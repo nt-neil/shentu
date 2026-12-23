@@ -166,7 +166,7 @@ func TestHidePsLine(t *testing.T) {
 func TestRecordCmdline(t *testing.T) {
 	v := strings.Repeat("Zq", 6)
 	h := rawHost{newFake(true)}
-	line := "/usr/bin/python3\x00/usr/bin/g4f\x00api\x00--g4f-api-key\x00" + v + "\x00"
+	line := "/usr/bin/python3\x00/usr/bin/g4f\x00api\x00--g4f-api-key\x00" + v + "\x00--g4f-api-key=" + v + "\x00--port\x001337\x00"
 	h.files["/proc/7/cmdline"] = line
 	ps := "    7 /usr/bin/g4f api --g4f-api-key " + v + " --port 1337\n   70 /sbin/init\n"
 	h.cmds[strings.Join(macPsArgsArgv, " ")] = CmdResult{Stdout: []byte(ps)}

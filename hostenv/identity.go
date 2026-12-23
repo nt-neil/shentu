@@ -220,6 +220,14 @@ func (m *Masker) apply(entries []*entry) []*entry {
 			// S-388-2: "passwd: files" names a database, not a password;
 			// hosts, users and addresses are still masked.
 			s = m.textWith(func(t string) string { return t }, s, !skipIP(e), !skipUser(e))
+		case procNUL(e):
+			// One variable or argument at a time: a value masked in the whole
+			// would take those after it along, NUL is no space to the rules.
+			parts := strings.Split(s, "\x00")
+			for i := range parts {
+				parts[i] = m.text(parts[i], !skipIP(e), !skipUser(e))
+			}
+			s = strings.Join(parts, "\x00")
 		default:
 			s = m.text(s, !skipIP(e), !skipUser(e))
 		}
