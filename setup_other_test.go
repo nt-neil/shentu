@@ -56,6 +56,7 @@ func TestSetupRefusesLinks(t *testing.T) {
 		os.MkdirAll(d, 0o755)
 	}
 	t.Setenv("SHENTU_CONFIG", filepath.Join(cfgDir, "shentu.toml"))
+	t.Setenv("OPENAI_API_KEY", "")                     // setEnv sets it in this process: put back after
 	key := "sk-" + "test-" + strconv.Itoa(os.Getpid()) // made at run time
 	for _, name := range []string{"env", "llm.toml", "setup.toml"} {
 		target := filepath.Join(other, name)
