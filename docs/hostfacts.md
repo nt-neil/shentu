@@ -123,10 +123,10 @@ agent, the folder, and whether it runs at load or is kept alive), `cron` (also p
 `version_fmt` `vr` means OSV spells rpm versions without a `0:` epoch. `alas` is matched against
 the release's public `updateinfo.xml` (cdn.amazonlinux.com), streamed. An unknown distribution has
 no `feed`; neither has Amazon Linux 1 (2018.03), past its end of life, so `package_vulns` answers
-cannot tell. RHEL 7 and 10, CentOS and Oracle Linux (`rhel`, `centos`, `ol`) have no feed yet either:
-`package_vulns` answers "cannot tell: … has no security data source here, so its packages are not
-checked (Red Hat Enterprise Linux 8 and 9, Rocky Linux and AlmaLinux are)", never that nothing was
-found. On RHEL, a package's module stream (rpm's `MODULARITYLABEL`, `module` in `items`) decides
+cannot tell. CentOS has no feed either: `package_vulns` answers "cannot tell: … has no security data
+source here, so its packages are not checked", with the distributions that are, never that nothing was
+found. RHEL 10's advisories are in OSV by minor release (`Red Hat:enterprise_linux:10.2`): all ten and
+10.0 are asked, the host's own first. On RHEL, a package's module stream (rpm's `MODULARITYLABEL`, `module` in `items`) decides
 which advisories are its: OSV lists a module's advisory (nodejs:22) for every older nodejs, so one
 of another stream, or of a module for a package not from one, is dropped by its OSV record.
 
