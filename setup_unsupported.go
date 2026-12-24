@@ -35,7 +35,7 @@ func botActions(enable bool) error {
 	return unsupportedBlock(runtime.GOOS)
 }
 
-func disableBot(context.Context) {}
+func disableBot(context.Context) error { return nil }
 
 func restartBot(context.Context, *Config) error { return unsupportedServices(runtime.GOOS) }
 

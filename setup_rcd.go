@@ -69,7 +69,7 @@ func botActions(enable bool) error {
 }
 
 // disableBot: setup does not stop the rc.d service; botOffNote says how.
-func disableBot(context.Context) {}
+func disableBot(context.Context) error { return nil }
 
 // restartBot says how the rc.d service is installed or restarted.
 func restartBot(context.Context, *Config) error {
