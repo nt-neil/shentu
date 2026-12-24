@@ -76,8 +76,8 @@ func TestPatchFeedFor(t *testing.T) {
 		{"amzn", "2", ""}:                       {Kind: "alas", Release: "2", Upgrade: "yum update --security"},
 		{"arch", "", ""}:                        {},
 		// RHEL 10: every minor release's advisories, the host's own first.
-		{"rhel", "10.2", ""}: {Kind: "osv", Ecosystems: rhel10Ecos(2, 0, 1, 3, 4, 5, 6, 7, 8, 9, 10), Upgrade: "dnf upgrade --security", VersionFmt: "evr"},
-		{"rhel", "10", ""}:   {Kind: "osv", Ecosystems: rhel10Ecos(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10), Upgrade: "dnf upgrade --security", VersionFmt: "evr"},
+		{"rhel", "10.2", ""}: {Kind: "osv", Ecosystems: rhel10Ecos(2, 0, 1, 3, 4, 5, 6, 7, 8, 9, 10), Upgrade: "dnf upgrade --security", VersionFmt: "evr", Note: RHEL10EUSNote},
+		{"rhel", "10", ""}:   {Kind: "osv", Ecosystems: rhel10Ecos(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10), Upgrade: "dnf upgrade --security", VersionFmt: "evr", Note: RHEL10EUSNote},
 	} {
 		if got := PatchFeedFor(map[string]string{"ID": osr[0], "VERSION_ID": osr[1]}); !reflect.DeepEqual(got, want) {
 			t.Errorf("%v: %+v, want %+v", osr, got, want)

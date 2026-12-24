@@ -211,7 +211,8 @@ Chinese for the zh-TW pages; keep the two in step.
 - Red Hat Enterprise Linux 10: `package_vulns` checks installed packages against Red Hat's advisories
   in OSV, those of every minor release of RHEL 10, so a fix that comes with a later minor release than
   the host's is reported too. Limit: a host kept on an earlier minor release with Extended Update
-  Support (EUS) is checked the same way, so a package already fixed through EUS may still be reported.
+  Support (EUS) is checked the same way, so a package already fixed through EUS may still be reported;
+  the answer and the daily report say so.
 - Red Hat Enterprise Linux 7: `package_vulns` now checks installed packages, against Red Hat's
   advisories for the host's product (Server, Workstation, Client or Compute Node, from os-release) and
   those of Red Hat's Extended Life Cycle Support (ELS). Before, RHEL 7 said "cannot tell" and checked

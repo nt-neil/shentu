@@ -422,6 +422,9 @@ func uncheckedVulns(what string, r map[string]any, err error, zh bool) string {
 		} else if u, _ := r["kev_unchecked"].(int); u > 0 {
 			lines = append(lines, fmt.Sprintf(dt(zh, "vuln_kevleft"), u))
 		}
+		if r["ecosystems_note"] == hostenv.RHEL10EUSNote {
+			lines = append(lines, dt(zh, "vuln_eus"))
+		}
 	}
 	if files, ok := r["files"].([]tools.AppResult); ok {
 		// One line per distinct error as shown (cut), at most uncheckedFiles

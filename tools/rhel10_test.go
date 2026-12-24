@@ -46,6 +46,9 @@ func TestPackageVulnsRHEL10(t *testing.T) {
 	if n, _ := out["total_vulns"].(int); n != 3 {
 		t.Errorf("total_vulns = %v, want 3 (10.0's, 10.2's and 10.3's)", out["total_vulns"])
 	}
+	if out["ecosystems_note"] != hostenv.RHEL10EUSNote {
+		t.Errorf("ecosystems_note = %v, want extended support's fixes said not looked up", out["ecosystems_note"])
+	}
 	if out["fix_only_extended_support"] != nil || out["end_of_support"] != nil {
 		t.Errorf("RHEL 10 said to be out of support: %v %v", out["fix_only_extended_support"], out["end_of_support"])
 	}

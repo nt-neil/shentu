@@ -115,9 +115,14 @@ func rhel7Feed(osr map[string]string) PatchFeed {
 	return f
 }
 
-// rhel10LastMinor is the last minor release Red Hat plans for RHEL 10; OSV
-// answers for one not out yet as for one without advisories.
+// rhel10LastMinor is the last minor release Red Hat plans for RHEL 10
+// (https://access.redhat.com/support/policy/updates/errata, read 2026-12-24);
+// OSV answers for one not out yet as for one without advisories.
 const rhel10LastMinor = 10
+
+// RHEL10EUSNote is RHEL 10's Note, on every host: whether it has the
+// extended support is not read. The daily report says it in its own words.
+const RHEL10EUSNote = "a host kept on an earlier minor release with Red Hat's extended support (EUS): its fixes are not looked up, so packages already fixed may still be listed, and updating does not remove them"
 
 // rhel10Feed is RHEL 10's: OSV has its advisories by minor release
 // ("Red Hat:enterprise_linux:10.2", checked 2026-12-24: 10.0 to 10.3), not
@@ -125,7 +130,7 @@ const rhel10LastMinor = 10
 // package not updated since 10.0 misses 10.0's fixes on any of them, and
 // what 10.3 fixes, a host of 10.2 has not until it is updated.
 func rhel10Feed(ver string) PatchFeed {
-	f := PatchFeed{Kind: "osv", Upgrade: "dnf upgrade --security", VersionFmt: "evr"}
+	f := PatchFeed{Kind: "osv", Upgrade: "dnf upgrade --security", VersionFmt: "evr", Note: RHEL10EUSNote}
 	for m := 0; m <= rhel10LastMinor; m++ {
 		if e := fmt.Sprintf("Red Hat:enterprise_linux:10.%d", m); ver == fmt.Sprintf("10.%d", m) {
 			f.Ecosystems = append([]string{e}, f.Ecosystems...)
