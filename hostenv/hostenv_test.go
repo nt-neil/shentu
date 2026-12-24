@@ -112,7 +112,7 @@ func TestLinuxCollectorRoot(t *testing.T) {
 	if strings.Contains(byPID[4242].Cmdline, fakeSecret()) {
 		t.Errorf("cmdline leaked a password: %q", byPID[4242].Cmdline)
 	}
-	want := []Listener{{"tcp", "0.0.0.0", 22, 4243, "sshd", "0"}, {"tcp", "127.0.0.1", 8080, 4242, "kworkerds", "33"}, {"udp", "0.0.0.0", 68, 0, "", "0"}}
+	want := []Listener{{Proto: "tcp", Addr: "0.0.0.0", Port: 22, PID: 4243, Process: "sshd", UID: "0"}, {Proto: "tcp", Addr: "127.0.0.1", Port: 8080, PID: 4242, Process: "kworkerds", UID: "33"}, {Proto: "udp", Addr: "0.0.0.0", Port: 68, UID: "0"}}
 	if f.Listeners.Status != StatusOK || !reflect.DeepEqual(f.Listeners.Value, want) {
 		t.Errorf("listeners %+v", f.Listeners)
 	}
