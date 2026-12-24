@@ -83,13 +83,41 @@ func writeActionDropIn(enable bool) error {
 	return os.WriteFile(netAdminDropIn, []byte(text), 0o644)
 }
 
+// systemdDir is there while systemd runs the host; tests replace it.
+var systemdDir = "/run/systemd/system"
+
+func systemdRuns() bool {
+	_, err := os.Stat(systemdDir)
+	return err == nil
+}
+
 // disableBot stops the bot service and keeps it off.
-func disableBot(ctx context.Context) {
-	exec.CommandContext(ctx, "systemctl", "disable", "--now", "shentu-bot").Run()
+func disableBot(ctx context.Context) error {
+	if !systemdRuns() { // a container, or another init
+		return errBotNoService
+	}
+	out, err := exec.CommandContext(ctx, "systemctl", "disable", "--now", "shentu-bot").CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	// No unit file: not installed, or deleted while the bot runs on.
+	exec.CommandContext(ctx, "systemctl", "stop", "shentu-bot").Run()
+	if b, serr := exec.CommandContext(ctx, "systemctl", "show", "-p", "LoadState", "-p", "ActiveState", "shentu-bot").Output(); serr == nil {
+		if st := string(b); strings.Contains(st, "LoadState=not-found") && (strings.Contains(st, "ActiveState=inactive") || strings.Contains(st, "ActiveState=failed")) {
+			return nil
+		}
+	}
+	if s := strings.TrimSpace(string(out)); s != "" {
+		return errors.New(s)
+	}
+	return err
 }
 
 // restartBot (re)starts the bot service so it reads the levels just saved.
 func restartBot(ctx context.Context, _ *Config) error {
+	if !systemdRuns() {
+		return platformNote{"systemd does not run here, so the bot was not started. Run it with: sudo shentu bot", "這裡沒有執行 systemd，所以沒有啟動 bot。請自行執行：sudo shentu bot"}
+	}
 	exec.CommandContext(ctx, "systemctl", "daemon-reload").Run()
 	exec.CommandContext(ctx, "systemctl", "enable", "shentu-bot").Run()
 	if out, err := exec.CommandContext(ctx, "systemctl", "restart", "shentu-bot").CombinedOutput(); err != nil {

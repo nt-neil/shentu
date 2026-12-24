@@ -288,6 +288,32 @@ func writeConfigFile(p string, b []byte, perm os.FileMode, exact bool) error {
 	return nil
 }
 
+// dropEnv takes KEY out of the env file, and out of this process.
+func dropEnv(key string) error {
+	os.Unsetenv(key)
+	p := filepath.Join(configDir(), "env")
+	old, err := os.ReadFile(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err == nil {
+		err = notLink(p)
+	}
+	if err != nil {
+		return err
+	}
+	var kept []string
+	for _, l := range strings.SplitAfter(string(old), "\n") {
+		if !strings.HasPrefix(l, key+"=") {
+			kept = append(kept, l)
+		}
+	}
+	if s := strings.Join(kept, ""); s != string(old) {
+		return writeConfigFile(p, []byte(s), 0o600, true)
+	}
+	return nil
+}
+
 // setEnv writes or replaces KEY=value in the env file that the systemd units
 // load, and sets it in this process too: loadEnvFile leaves a variable that
 // is set as it is, so the rest of setup, and what it runs, would go on with
