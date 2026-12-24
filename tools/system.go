@@ -50,6 +50,8 @@ type Port struct {
 	Process string `json:"process,omitempty"`
 	Exe     string `json:"exe,omitempty"`
 	UID     string `json:"uid"`
+
+	unconfirmed bool // hostenv.Listener's
 }
 
 // ListeningPorts lists TCP and UDP listening sockets from hostenv's
@@ -73,20 +75,25 @@ func ListeningPorts() ([]Port, error) {
 	return ports, nil
 }
 
-// PortsInPart are the listening ports of a FreeBSD or OpenBSD host whose
-// list could be read only in part, for the patrol to compare with its
+// PatrolPorts is ListeningPorts for the patrol. On FreeBSD and OpenBSD a
+// list read only in part comes back too, inPart, to compare with the
 // baseline: any user can start a program whose line is not understood, and
-// that must not stop the check. None when the list may hold sockets that do
-// not listen.
-func PortsInPart() []Port {
+// that must not stop the check. Sockets not known to listen are left out.
+func PatrolPorts() (ports []Port, inPart bool, err error) {
 	if !onBSD() {
-		return nil
+		ports, err = ListeningPorts()
+		return ports, false, err
 	}
-	ports, partial, _, err := linuxPorts()
-	if err != nil || partial == "" || strings.HasPrefix(partial, hostenv.NetstatUnread) {
-		return nil
+	all, partial, _, err := linuxPorts()
+	if err != nil || partial == "" {
+		return all, false, err
 	}
-	return ports
+	for _, p := range all {
+		if !p.unconfirmed {
+			ports = append(ports, p)
+		}
+	}
+	return ports, true, nil
 }
 
 // linuxPorts is ListeningPorts from /proc/net, or on FreeBSD and OpenBSD
@@ -123,7 +130,7 @@ func linuxPorts() (ports []Port, partial string, kernel bool, err error) {
 			continue
 		}
 		seen[key] = true
-		p := Port{Proto: l.Proto, Addr: l.Addr, Port: l.Port, UID: l.UID}
+		p := Port{Proto: l.Proto, Addr: l.Addr, Port: l.Port, UID: l.UID, unconfirmed: l.Unconfirmed}
 		if l.PID != 0 {
 			pr := byPID[l.PID]
 			p.PID, p.Process, p.Exe = l.PID, pr.Name, rawExe(pr)

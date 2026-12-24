@@ -678,10 +678,11 @@ func checks(ctx context.Context, cfg *Config, env *tools.Env, st *state, daily b
 	r, err := tools.SSHSummary(ctx, env, time.Now().Add(-1*time.Hour), "")
 	out, sshUnchecked = loginRound(out, runtime.GOOS, r, err, cfg.Patrol.SSHThreshold, isZh(cfg))
 
-	if ports, err := tools.ListeningPorts(); err == nil {
+	// Not read, or in part: the survey's services:unreadable says so (N-177-1).
+	if ports, inPart, err := tools.PatrolPorts(); err == nil && inPart {
+		out = append(out, partPortFindings(st, ports)...)
+	} else if err == nil {
 		out = append(out, portFindings(st, ports)...)
-	} else { // the survey's services:unreadable says it is not checked, or in part (N-177-1)
-		out = append(out, partPortFindings(st, tools.PortsInPart())...)
 	}
 
 	pf, why := procFindings(patrolProcesses(false))

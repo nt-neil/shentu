@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -33,6 +34,10 @@ func (h bsdRecorded) Run(ctx context.Context, argv []string) (hostenv.CmdResult,
 	}
 	return h.Source.Run(ctx, argv)
 }
+
+// Stat and Lstat: the embedded Source has neither.
+func (h bsdRecorded) Stat(p string) (hostenv.FileStat, error)  { return hostenv.Stat(h.Source, p) }
+func (h bsdRecorded) Lstat(p string) (hostenv.FileStat, error) { return hostenv.Lstat(h.Source, p) }
 
 func bsdRecording(t *testing.T, dir string) hostenv.Source {
 	t.Helper()
@@ -208,26 +213,40 @@ func TestBSDFirewallSaid(t *testing.T) {
 	}
 }
 
-// With a line not understood the ports read are still there for the patrol,
-// but not when netstat was not read: some of them may not listen.
-func TestBSDPortsInPart(t *testing.T) {
+// With a line not understood the ports read are still there for the patrol;
+// a TCP socket not known to listen is not, and does not hide the others.
+func TestBSDPatrolPorts(t *testing.T) {
+	has := func(name string, want ...string) {
+		t.Helper()
+		ports, inPart, err := PatrolPorts()
+		var got []string
+		for _, p := range ports {
+			got = append(got, fmt.Sprintf("%s:%d", p.Proto, p.Port))
+		}
+		if err != nil || !inPart || !slices.Equal(got, want) {
+			t.Errorf("%s: %v in part %v %v, want %v", name, got, inPart, err, want)
+		}
+	}
 	freebsdPortsHost(t, "root     sshd       812   3   tcp4   *:22                  *:*\nodd line\n")
 	if _, err := ListeningPorts(); err == nil {
 		t.Error("a list in part taken as whole")
 	}
-	if p := PortsInPart(); len(p) != 1 || p[0].Port != 22 {
-		t.Errorf("read in part: %+v", p)
-	}
+	has("a line not understood", "tcp:22")
 	if _, _, kernel, _ := linuxPorts(); kernel {
 		t.Error("a port with no process taken as the kernel's while a line was not understood")
 	}
-	withHost(t, bsdHost{scriptHost{memHost: memHost{}, cmds: map[string]hostenv.CmdResult{
-		"/usr/bin/fstat -n": {Stdout: []byte("USER     CMD          PID   FD MOUNT        INUM  MODE         R/W    SZ|DV\nroot     sshd        4264    6* internet stream tcp 0xffff800000c0eb80 *:22\n")},
-	}}, "openbsd"})
-	if _, partial, _, err := linuxPorts(); err != nil || !strings.HasPrefix(partial, hostenv.NetstatUnread) {
-		t.Fatalf("without netstat: %q %v", partial, err)
+
+	const head = "Proto   Recv-Q Send-Q  Local Address          Foreign Address        TCP-State\n"
+	cmds := map[string]hostenv.CmdResult{
+		"/usr/bin/fstat -n": {Stdout: []byte("USER     CMD          PID   FD  DEV      INUM        MODE    R/W    SZ|DV\n" +
+			"root     sshd        4264    6* internet stream tcp 0xffff800000c0eb80 *:22\n" +
+			"mal      client       600    3* internet6 stream tcp 0xffff800000c0d000 *:5000\n" +
+			"mal      client       600    4* internet dgram udp *:5001\n")},
+		"/usr/bin/netstat -an -f inet":  {Stdout: []byte(head + "tcp          0      0  *.22                   *.*                    LISTEN\n")},
+		"/usr/bin/netstat -an -f inet6": {Stdout: []byte(head)},
 	}
-	if p := PortsInPart(); p != nil {
-		t.Errorf("without netstat: %+v", p)
-	}
+	withHost(t, bsdHost{scriptHost{memHost: memHost{}, cmds: cmds}, "openbsd"})
+	has("an IPv6 socket bound and not listening", "tcp:22", "udp:5001")
+	delete(cmds, "/usr/bin/netstat -an -f inet")
+	has("without netstat", "udp:5001")
 }

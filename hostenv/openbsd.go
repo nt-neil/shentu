@@ -204,7 +204,9 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 	// N-401-1: netstat naming no TCP socket in LISTEN while fstat holds
 	// bound ones is not taken as nothing listening; S-401-2: judged for
 	// IPv4 and IPv6 apart, as each is its own netstat answer.
-	if lerr == nil {
+	read := lerr == nil
+	unsure := map[string]bool{"tcp": !read, "tcp6": !read} // families netstat did not tell
+	if read {
 		var none []string // S-403-2: every family missing its LISTEN, named
 		for _, p := range []string{"tcp", "tcp6"} {
 			listed := false
@@ -216,6 +218,7 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 			}
 			if !listed && slices.ContainsFunc(socks, func(l Listener) bool { return l.Proto == p }) {
 				none = append(none, "netstat lists no "+p+" socket in LISTEN")
+				unsure[p] = true
 			}
 		}
 		if len(none) > 0 {
@@ -227,7 +230,8 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 	for _, li := range socks {
 		k := li.Proto + " " + li.Addr + " " + strconv.Itoa(li.Port)
 		if strings.HasPrefix(li.Proto, "tcp") {
-			if lerr == nil && !listen[k] {
+			li.Unconfirmed = unsure[li.Proto]
+			if !li.Unconfirmed && !listen[k] {
 				continue // bound, not listening
 			}
 			if held[k] { // one listening socket, held by more processes
@@ -237,7 +241,7 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 		}
 		out = append(out, li)
 	}
-	if lerr == nil {
+	if read {
 		keys := make([]string, 0, len(listen))
 		for k := range listen {
 			keys = append(keys, k)
@@ -254,7 +258,7 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 	badLines := strconv.Itoa(bad) + " fstat socket lines not understood"
 	switch {
 	case lerr != nil:
-		why := NetstatUnread + " (" + lerr.Error() + "): TCP sockets bound but not listening may be listed"
+		why := "netstat not read (" + lerr.Error() + "): TCP sockets bound but not listening may be listed"
 		if bad > 0 {
 			why += "; " + badLines
 		}
@@ -264,10 +268,6 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 	}
 	return OK(out)
 }
-
-// NetstatUnread begins the detail of OpenBSD listeners that may hold sockets
-// not listening: netstat, which tells them apart, was not read.
-const NetstatUnread = "netstat not read"
 
 // fstatSockType is one of the socket types fstat prints (its stypename, or
 // "?" and the number).
