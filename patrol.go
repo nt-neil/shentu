@@ -335,6 +335,27 @@ func notCheckedSection(items []string, zh bool) string {
 	return b.String()
 }
 
+// appErrors is the lock files whose entries of yesterday are kept, as they
+// could not be checked today, and what the vulnerability surface lacks.
+func appErrors(apps []tools.AppResult) (failed map[string]bool, partial []string) {
+	failed = map[string]bool{}
+	other := 0
+	for _, f := range apps {
+		if f.Unread == "lock_other" { // never checked, so none of its entries to keep
+			other++
+		} else if f.Error != "" { // OSV unreachable for this file: AppVulns says so per file, not as its error
+			if f.Unread != "lock_unpinned" { // its entries of yesterday are no longer pinned: not kept
+				failed[f.Path] = true
+			}
+			partial = append(partial, "應用程式相依套件 "+f.Path+"（"+f.Error+"）")
+		}
+	}
+	if other > 0 {
+		partial = append(partial, fmt.Sprintf("應用程式相依套件：%d 個目前不支援的 lock 檔（yarn.lock、pnpm-lock.yaml 這類）沒有檢查", other))
+	}
+	return failed, partial
+}
+
 // uncheckedVulns says, for the daily report, when the vulnerability check of
 // what failed (an advisory feed offline: ALAS, OSV) or covered only part
 // ("partial"): "no known vulnerabilities" must not stand for "not checked".
@@ -364,11 +385,14 @@ func uncheckedVulns(what string, r map[string]any, err error, zh bool) string {
 		lines = append(lines, dt(zh, "vuln_ol7_ended"))
 	}
 	if p, ok := r["partial"]; ok {
-		// The images' lines are each their own, never cut away behind the
-		// site-packages' (N-244-1); containerd's store is under what this
+		// The images' and the lock files' lines are each their own, never cut
+		// away behind the site-packages' (N-244-1); containerd's store is under what this
 		// release does not check yet (the survey's).
 		rest := fmt.Sprint(p)
 		imgs, _ := r["docker_images_partial"].([]string)
+		if l, _ := r["lock_files_partial"].([]string); len(l) > 0 {
+			imgs = slices.Concat(imgs, l)
+		}
 		tail := imgs
 		if c, _ := r["docker_images_containerd"].(string); c != "" {
 			tail = append([]string{c}, imgs...)
@@ -404,7 +428,11 @@ func uncheckedVulns(what string, r map[string]any, err error, zh bool) string {
 		// paths in all and uncheckedErrors lines; the rest are counted.
 		byErr := map[string][]string{}
 		var order []string
-		for _, f := range files {
+		// The files with nothing pinned come last: they are common, and may
+		// not take the places of a damaged one or one OSV did not answer for.
+		unpinned := func(f tools.AppResult) bool { return f.Unread == "lock_unpinned" }
+		for _, f := range slices.Concat(slices.DeleteFunc(slices.Clone(files), unpinned),
+			slices.DeleteFunc(slices.Clone(files), func(f tools.AppResult) bool { return !unpinned(f) })) {
 			if f.Error == "" {
 				continue
 			}
@@ -832,18 +860,9 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 		}
 		if err == nil {
 			apps, _ = r["files"].([]tools.AppResult)
-			other := 0
-			for _, f := range apps {
-				if f.Unread == "lock_other" { // never checked, so none of its entries to keep
-					other++
-				} else if f.Error != "" { // OSV unreachable for this file: AppVulns says so per file, not as its error
-					failedApps[f.Path] = true
-					partial = append(partial, "應用程式相依套件 "+f.Path+"（"+f.Error+"）")
-				}
-			}
-			if other > 0 {
-				partial = append(partial, fmt.Sprintf("應用程式相依套件：%d 個目前不支援的 lock 檔（yarn.lock、pnpm-lock.yaml 這類）沒有檢查", other))
-			}
+			var notes []string
+			failedApps, notes = appErrors(apps)
+			partial = append(partial, notes...)
 			if p, _ := r["partial"].(string); p != "" {
 				partial = append(partial, "應用程式相依套件只查了一部分（"+p+"）")
 			}
