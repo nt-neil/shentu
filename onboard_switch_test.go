@@ -777,3 +777,23 @@ func TestBotOffsetOfAnotherBot(t *testing.T) {
 		}
 	}
 }
+
+// The bot running before that could not be stopped: said in the wizard's
+// language with the command to try again, and counted as not finished.
+func TestBotNotStoppedSaid(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "etc")
+	settingsDir(t, dir)
+	t.Setenv("SHENTU_CONFIG", filepath.Join(dir, "shentu.toml"))
+	os.WriteFile(filepath.Join(dir, "shentu.toml"), nil, 0o600)
+	prev := startBot
+	t.Cleanup(func() { startBot = prev })
+	startBot = func(context.Context, *Config) error { return botNotStopped{errors.New("lock held")} }
+	for zh, want := range map[bool]string{false: "could not be stopped", true: "停不下來"} {
+		w := &wiz{zh: zh}
+		stdoutOf(t, func() { w.startBotService(context.Background()) })
+		got := strings.Join(w.unfinished, "\n")
+		if !strings.Contains(got, want) || !strings.Contains(got, "lock held") || !strings.Contains(got, asAdmin("shentu service install --bot")) || zh && strings.Contains(got, "stopped") {
+			t.Errorf("zh %v: %q", zh, got)
+		}
+	}
+}

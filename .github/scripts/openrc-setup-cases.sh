@@ -252,13 +252,31 @@ switch)
 	[ "$(bot user_id)" = 1001 ] && [ "$(stat -c %U "$D/bot.json")" = shentu ] || { ls -la "$D"; fail "root wrote bot.json"; }
 	$S --confine patrol --daily > p.txt 2>&1
 	cat p.txt
-	grep -qF '`sudo shentu service install && sudo shentu bot unpair`' p.txt || fail "the daily report does not give the command"
+	grep -qF '`sudo shentu bot unpair`' p.txt || fail "the daily report does not give the command"
 	[ "$(bot user_id)" = 1001 ] || fail "unpaired: the command below shows nothing"
+	# No patrol was chosen and cron is off: the command turns neither on, and starts no bot
+	crontab -l -u root | sed '/^# BEGIN shentu patrol/,/^# END shentu patrol/d' > cron.txt
+	crontab -u root cron.txt
+	rc-service crond stop
+	rc-update del crond default
+	echo root > /root/keep
+	ln -s /root/keep "$D/surface-notice.json"
 	sudo() { "$@"; }
 	c=$(sed -n 's/^    \(sudo .*shentu bot unpair\)$/\1/p' o.txt | tail -n 1)
 	echo "the command setup gave: $c"
-	eval "$c" || fail "the command setup gave ended with $?"
+	eval "$c" > c.txt 2>&1; rc=$?
+	cat c.txt
+	[ $rc = 0 ] || fail "the command setup gave ended with $rc"
 	[ "$(bot user_id)" = 0 ] || fail "still paired after the command setup gave"
+	grep -q "Repaired $D: .*bot.lock" c.txt || fail "the repair is not said"
+	mine "$D/bot.json"
+	mine "$D/bot.lock"
+	crontab -l -u root | grep shentu && fail "the patrol was turned on"
+	rc-service crond status && fail "cron was started"
+	rc-update show default | grep crond && fail "cron is started at boot"
+	[ -z "$(pidof shentu)" ] && [ ! -e /etc/init.d/shentu-bot ] || fail "a bot was started"
+	[ "$(cat /root/keep)" = root ] && [ "$(stat -c %U /root/keep)" = root ] || fail "root's file behind a link was changed"
+	rm "$D/surface-notice.json"
 
 	echo "=== a bot that cannot be stopped: said, by install and by uninstall, and the new one is not said to run"
 	rc-service crond stop
@@ -273,7 +291,7 @@ switch)
 	sleep 1
 	$S service install --bot > o.txt 2>&1 && { cat o.txt; fail "installed over a bot that runs on"; }
 	cat o.txt
-	grep -q "could not be stopped, and goes on with its earlier settings" o.txt || fail "not said"
+	grep -q "could not be stopped, so it still runs with its earlier settings" o.txt || fail "not said"
 	$S service uninstall --bot > o.txt 2>&1 && { cat o.txt; fail "uninstalled a bot that runs on"; }
 	cat o.txt
 	[ "$(pidof shentu)" = "$p" ] && [ -e /etc/init.d/shentu-bot ] || fail "the bot or its script is gone: this case shows nothing"

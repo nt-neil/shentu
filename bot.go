@@ -211,32 +211,12 @@ func unpairNotTelegram(cfg *Config, actor string) (kind, who string, err error) 
 	e := logEntry{Actor: actor, Tool: "bot_off", Args: why, OK: err == nil}
 	if err != nil {
 		e.Error = err.Error()
-		err = fmt.Errorf("could not remove the paired account: %w; run: %s", err, botUnpairCmd(cfg))
+		err = fmt.Errorf("could not remove the paired account: %w; run: %s", err, asAdmin("shentu bot unpair"))
 	} else if who != "" {
 		fmt.Println("shentu " + actor + ": removed the paired account " + who + ".")
 	}
 	newAuditLog(cfg.StateDir).write(e)
 	return kind, who, err
-}
-
-// botUnpairCmd is the command that removes the pairing when Shentu could not.
-// Where the services' account writes bot.json, service install first gives it
-// back the files it cannot write: typed by root, bot unpair runs as it too.
-func botUnpairCmd(cfg *Config) string {
-	unpair := asAdmin("shentu bot unpair")
-	if cfg != nil && servicesOwn(cfg.StateDir) {
-		return asAdmin("shentu service install") + " && " + unpair
-	}
-	return unpair
-}
-
-// botUnpairFailedSection says in the daily report that it could not.
-func botUnpairFailedSection(cfg *Config, err error) string {
-	why, unpair := cutLine(mask(err.Error())), botUnpairCmd(cfg)
-	if stop := botStopCmd(); stop != "" {
-		return fmt.Sprintf(dt(isZh(cfg), "bot_unpair_failed"), why, stop, unpair)
-	}
-	return fmt.Sprintf(dt(isZh(cfg), "bot_unpair_failed_own"), why, unpair)
 }
 
 // botUnpairedSection says in the daily report that the pairing was removed

@@ -334,11 +334,7 @@ func ensureServiceUser(ctx context.Context) error {
 	case !ok || !fi.IsDir():
 		return stateProblem()
 	case int(st.Uid) == uid:
-		given, err := osutil.GiveFiles(serviceState, serviceStateName, 0, uid, gid)
-		if len(given) > 0 {
-			fmt.Printf("Repaired %s: %d file(s) or folder(s) root owned are the %s account's now (%s).\n", serviceState, len(given), serviceUser, quotedNames(given, 10))
-		}
-		return err
+		return repairState(uid, gid)
 	case st.Uid != 0 || fi.Mode().Perm()&0o077 != 0:
 		return errors.New(stateSteps(st.Uid, fi.Mode().Perm()))
 	}
@@ -350,6 +346,19 @@ func ensureServiceUser(ctx context.Context) error {
 		return err
 	}
 	return os.Lchown(serviceState, uid, gid)
+}
+
+// giveFiles is osutil.GiveFiles; tests replace it.
+var giveFiles = osutil.GiveFiles
+
+// repairState gives the shentu account the files of Shentu's that root owns
+// in its folder, and says which.
+func repairState(uid, gid int) error {
+	given, err := giveFiles(serviceState, serviceStateName, 0, uid, gid)
+	if len(given) > 0 {
+		fmt.Printf("Repaired %s: %d file(s) or folder(s) root owned are the %s account's now (%s).\n", serviceState, len(given), serviceUser, quotedNames(given, 10))
+	}
+	return err
 }
 
 // openrcCronName is cron's service here, "" for none.
@@ -438,7 +447,7 @@ func installOpenRCBot(ctx context.Context, cfg *Config) error {
 	// A reinstall runs the binary and the levels now in place. OpenRC's start
 	// answers 0 for a service still started, so a failed stop ends it here.
 	if err := openrcStopBot(ctx); err != nil {
-		return fmt.Errorf("the bot already running could not be stopped, and goes on with its earlier settings: %w", err)
+		return botNotStopped{err}
 	}
 	return openrcStartBot(ctx, cfg)
 }

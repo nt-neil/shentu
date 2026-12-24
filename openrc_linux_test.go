@@ -260,7 +260,7 @@ func TestOpenRCService(t *testing.T) {
 	withToken := &Config{}
 	withToken.Bot.TelegramToken = "1:x"
 	calls = nil
-	if err := restartBot(ctx, withToken); err == nil || !strings.Contains(err.Error(), "failed to stop") || slices.Contains(calls, "rc-service shentu-bot start") {
+	if err := restartBot(ctx, withToken); err == nil || !strings.Contains(err.Error(), "failed to stop") || !errors.As(err, new(botNotStopped)) || slices.Contains(calls, "rc-service shentu-bot start") {
 		t.Errorf("the old bot runs on: %v %q", err, calls)
 	}
 	stop = func() ([]byte, error) {
@@ -494,46 +494,61 @@ func TestSetupWritesAsService(t *testing.T) {
 	}
 }
 
-// The command given when the account could not unpair works: the files the
-// account cannot write are given back first.
-func TestBotUnpairCmd(t *testing.T) {
+// `shentu bot unpair` typed by root, the command said where the account
+// could not unpair, first gives the account Shentu's files root owns. No
+// other command does; and what could not be given does not stop it.
+func TestRepairForUnpair(t *testing.T) {
 	withOpenRCFiles(t)
 	if os.Geteuid() == 0 {
-		t.Skip("run as root: the folder is root's")
+		t.Skip("run as root: it would become the account")
 	}
-	cfg := &Config{StateDir: serviceState}
-	orcWrite(t, pid1Comm, "systemd\n")
-	if c := botUnpairCmd(cfg); c != "sudo shentu bot unpair" {
-		t.Errorf("without an account of the services': %q", c)
-	}
+	t.Setenv(confinedEnv, "")
 	orcWrite(t, pid1Comm, "openrc-init\n")
-	const want = "sudo shentu service install && sudo shentu bot unpair"
-	if c := botUnpairCmd(cfg); c != want {
-		t.Errorf("%q", c)
+	prevID, prevGive, prevRun := geteuid, giveFiles, openrcRun
+	t.Cleanup(func() { geteuid, giveFiles, openrcRun = prevID, prevGive, prevRun })
+	geteuid = func() int { return 0 }
+	openrcRun = func(_ context.Context, _, name string, args ...string) ([]byte, error) {
+		t.Errorf("ran %s %q", name, args)
+		return nil, nil
 	}
-	if s := botUnpairFailedSection(cfg, errors.New("x")); !strings.Contains(s, "`"+want+"`") {
-		t.Errorf("daily report: %q", s)
+	n := 0
+	var giveErr error
+	giveFiles = func(dir string, known func(string) bool, from, uid, gid int) ([]string, error) {
+		n++
+		if dir != serviceState || from != 0 || uid != os.Getuid() || gid != os.Getgid() || !known("bot.lock") || known("mine.txt") {
+			t.Errorf("gave %s from %d to %d:%d", dir, from, uid, gid)
+		}
+		return []string{"bot.lock"}, giveErr
 	}
-
-	dir := filepath.Join(t.TempDir(), "etc")
-	settingsDir(t, dir)
-	t.Setenv("SHENTU_CONFIG", filepath.Join(dir, "shentu.toml"))
-	orcWrite(t, filepath.Join(dir, "shentu.toml"), "state_dir = '"+serviceState+"'\n")
-	orcWrite(t, filepath.Join(serviceState, "bot.json"), `{"user_id":7}`)
-	if err := os.Mkdir(filepath.Join(serviceState, "bot.lock"), 0o700); err != nil { // cannot be opened to write
-		t.Fatal(err)
+	// run says whether the command went on to become the account: this
+	// process is not root, so confineExec refuses there.
+	run := func(args ...string) (given int, out string) {
+		t.Helper()
+		n = 0
+		out = stdoutOf(t, func() {
+			if _, err := confineFirst(args); err == nil || !strings.Contains(err.Error(), "is run as root") {
+				t.Errorf("%q did not go on as the account: %v", args, err)
+			}
+		})
+		return n, out
 	}
-	if _, _, err := unpairNotTelegram(cfg, "patrol"); err == nil || !strings.Contains(err.Error(), "run: "+want) {
-		t.Errorf("the patrol: %v", err)
+	if k, out := run("bot", "unpair"); k != 1 || !strings.Contains(out, "Repaired "+serviceState) || !strings.Contains(out, "bot.lock") {
+		t.Errorf("bot unpair: given %d times, said %q", k, out)
 	}
-	prevRun, prevStop := runAsService, stopBot
-	t.Cleanup(func() { runAsService, stopBot = prevRun, prevStop })
-	runAsService = func(context.Context, io.Reader, io.Writer, ...string) error { return errors.New("exit status 1") }
-	stopBot = func(context.Context) error { return nil }
-	w := &wiz{}
-	stdoutOf(t, func() { w.botOff(context.Background(), true) })
-	if got := strings.Join(w.unfinished, "\n"); !strings.Contains(got, "still paired") || !strings.HasSuffix(got, "\n    "+want) {
-		t.Errorf("setup: %q", got)
+	for _, args := range [][]string{{"--confine", "bot", "unpair"}, {"bot", "unpair-setup"}, {"bot"}, {"bot", "status"}, {"bot", "unpair", "x"}, {"patrol"}} {
+		if k, _ := run(args...); k != 0 {
+			t.Errorf("%q gave files", args)
+		}
+	}
+	giveErr = errors.New("no space left")
+	if k, _ := run("bot", "unpair"); k != 1 {
+		t.Errorf("given %d times", k)
+	}
+	giveErr = nil
+	// An account Shentu would not make its own is given nothing.
+	orcWrite(t, passwdFile, "shentu:x:"+strconv.Itoa(os.Getuid())+":"+strconv.Itoa(os.Getgid())+"::/var/lib/shentu:/bin/sh\n")
+	if k, _ := run("bot", "unpair"); k != 0 {
+		t.Error("files given to an account that can log in")
 	}
 }
 

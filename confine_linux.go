@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -272,8 +273,28 @@ func confineFirst(args []string) ([]string, error) {
 			}
 			return nil, err
 		}
+		if !explicit && slices.Equal(args, []string{"bot", "unpair"}) {
+			repairForUnpair()
+		}
 	}
 	return nil, confineExec(confineCaps(args[0] != "patrol" && botBlocks()), args)
+}
+
+// repairForUnpair gives the account back what it cannot write before
+// `shentu bot unpair`, the command said where the account could not unpair.
+// Only the files: no schedule is changed and no bot started. If that fails
+// it is said, and the account unpairs if it can.
+func repairForUnpair() {
+	uid, gid, err := lookupServiceUser()
+	if err == nil {
+		err = serviceAccountCheck(uid, gid)
+	}
+	if err == nil {
+		err = repairState(uid, gid)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "shentu: could not repair the files in %s: %v\nshentu: removing the paired account all the same.\n", serviceState, err)
+	}
 }
 
 // servicesOwn: OpenRC runs the services here, and dir is their folder

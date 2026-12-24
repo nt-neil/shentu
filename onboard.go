@@ -278,7 +278,7 @@ func (w *wiz) botOff(ctx context.Context, chosen bool) bool {
 			off = errBotNoService
 		}
 	}
-	stop, unpair := botStopCmd(), botUnpairCmd(cfg)
+	stop, unpair := botStopCmd(), asAdmin("shentu bot unpair")
 	switch {
 	case cfg == nil && stop == "":
 		w.problem(fmt.Sprintf(w.t("the settings could not be read (%v). If you run a Telegram bot here yourself, stop it, then run:\n    %s",
@@ -775,6 +775,16 @@ func (w *wiz) note(err error) bool {
 	return true
 }
 
+// botNotStopped: the bot running before could not be stopped, so no other
+// was started. An error as it is; the wizard says it in its language.
+type botNotStopped struct{ why error }
+
+func (e botNotStopped) Error() string {
+	return fmt.Sprintf("the bot already running could not be stopped, so it still runs with its earlier settings (%v). Try again: %s", e.why, asAdmin("shentu service install --bot"))
+}
+
+func (e botNotStopped) Unwrap() error { return e.why }
+
 // startBotService (re)starts shentu-bot so it reads the levels just saved.
 func (w *wiz) startBotService(ctx context.Context) {
 	cfg, err := loadConfig(configPath())
@@ -782,6 +792,11 @@ func (w *wiz) startBotService(ctx context.Context) {
 		err = startBot(ctx, cfg)
 	}
 	if w.note(err) {
+		return
+	}
+	var old botNotStopped
+	if errors.As(err, &old) {
+		w.problem(w.t(old.Error(), fmt.Sprintf("原本的 bot 停不下來，仍照之前的設定執行（%v）。請再試一次：%s", old.why, asAdmin("shentu service install --bot"))))
 		return
 	}
 	if err != nil {
