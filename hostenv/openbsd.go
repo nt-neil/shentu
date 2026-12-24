@@ -43,7 +43,7 @@ var reOpenBSDRelease = regexp.MustCompile(`^\d+\.\d+$`)
 func (OpenBSDCollector) Allowlist() [][]string {
 	return [][]string{openbsdSysctlArgv, fstatArgv, netstatInet4Argv, netstatInet6Argv, pkgInfoArgv, openbsdPsArgv, openbsdPsArgsArgv,
 		syspatchListArgv, syspatchCheckArgv, pkgUpdateArgv, kernOSVersionArgv,
-		bsdRouteDefault4Argv, bsdRouteDefault6Argv, fstatRootArgv, bsdIfconfigArgv, openbsdRoutes4Argv, openbsdRoutes6Argv} // O3c, S-447-2: block_ip's lockout guards
+		bsdRouteDefault4Argv, bsdRouteDefault6Argv, fstatRootArgv, bsdIfconfigArgv, openbsdRoutes4Argv, openbsdRoutes6Argv, pfInfoArgv} // O3c, S-447-2: block_ip's lockout guards
 }
 
 func (c OpenBSDCollector) Collect(ctx context.Context, src Source) *Facts {
@@ -59,21 +59,7 @@ func (c OpenBSDCollector) Collect(ctx context.Context, src Source) *Facts {
 	f.Packages = c.Packages(ctx, src)
 	names, accounts := LinuxCollector{}.Accounts(src) // /etc/passwd and /etc/group as on Linux
 	f.Accounts = accounts
-	// Every user sees every process and socket (no see_other_uids): run
-	// as root or not, ps and fstat list them all.
-	f.Processes = bsdProcesses(ctx, src, info.RecordedAt, openbsdPsArgv, openbsdPsArgsArgv)
-	f.Listeners = c.Listeners(ctx, src, names)
-	if f.Processes.Known() { // ps names in full and gives the uid; fstat cuts both short
-		byPID := map[int]Process{}
-		for _, p := range f.Processes.Value {
-			byPID[p.PID] = p
-		}
-		for i, l := range f.Listeners.Value {
-			if p, ok := byPID[l.PID]; ok && l.PID != 0 {
-				f.Listeners.Value[i].Process, f.Listeners.Value[i].UID = p.Name, p.UID
-			}
-		}
-	}
+	f.Processes, f.Listeners = BSDSockets(ctx, src, names)
 	f.RemoteAccess.SSH = sshdWith(src, SSHDConfigPath, OpenBSDSSHDDefaults())
 	f.SSHKeys = Unknown[[]AuthorizedKeyFile](f.Accounts.Reason, "accounts unknown")
 	if f.Accounts.Known() {

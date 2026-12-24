@@ -37,6 +37,7 @@ var freebsdSupported = map[string]bool{
 	"package_vulns": true,                     // F2: pkg audit against the host's VuXML (freebsdvulns.go)
 	"ssh_logins":    true,                     // F4: sshd's lines in /var/log/auth.log (unverified, as Linux's text logs)
 	"block_ip":      true, "unblock_ip": true, // F4: pf, anchor "shentu" (pffirewall.go)
+	"listening_ports": true, // sockstat, ps
 	"attack_attempts": true, // F4: what detection kept from the default nginx and Apache logs (unverified)
 }
 
@@ -45,6 +46,7 @@ var openbsdSupported = map[string]bool{
 	"ssh_logins":    true,                     // O1: sshd's lines in /var/log/authlog (unverified)
 	"package_vulns": true,                     // O2: errata not installed (syspatch), packages with a newer build (openbsdvulns.go)
 	"block_ip":      true, "unblock_ip": true, // O3c: pf, anchor "shentu" (pffirewall.go)
+	"listening_ports": true, // fstat, netstat, ps
 	"attack_attempts": true, // O3b: what detection kept from httpd's or nginx's logs in /var/www/logs (unverified)
 }
 

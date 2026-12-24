@@ -80,7 +80,7 @@ Chinese for the zh-TW pages; keep the two in step.
   read out. Not checked, and said so in an info line: listeners whose program cannot be read (without
   root), and what runs in the containers whose ports Docker publishes. On macOS a process's
   environment cannot be read, so whether G4F_API_KEY is set there is said to be unknown, and the
-  containers of Docker Desktop are not seen. Windows, FreeBSD and OpenBSD are not covered.
+  containers of Docker Desktop are not seen. Windows is not covered.
 - VNC: a VNC server (Xvnc, Xtigervnc, x11vnc, wayvnc, KasmVNC, krfb, gnome-remote-desktop's VNC, QEMU
   with `-vnc` and others) or a container's VNC port (5900 to 5999) that Docker publishes is now reported
   when it listens on more than 127.0.0.1. All interfaces or a public address is a warning; a local
@@ -89,7 +89,7 @@ Chinese for the zh-TW pages; keep the two in step.
   says so instead of saying it can be reached; for Docker it adds that ufw's rules do not filter
   published ports. When the program on such a port cannot be read, as without root, the line says it was
   not checked. Not seen: containers' ports when Docker runs with `userland-proxy: false`, macOS's own
-  Screen Sharing, and Docker Desktop's containers. Windows, FreeBSD and OpenBSD are not covered. The advice is
+  Screen Sharing, and Docker Desktop's containers. Windows is not covered. The advice is
   to listen on 127.0.0.1 and use an SSH tunnel; Khoj's computer container before 2.0.0 (CVE-2026-156964)
   is named as one that publishes VNC with a fixed password.
 - LXD (snap): the Critical and High advisories of 2026-12-01 and 2026-12-18 (27 CVEs, CVSS up to
@@ -124,9 +124,13 @@ Chinese for the zh-TW pages; keep the two in step.
   but not IPv6's), the survey and the daily report now say once that what is open to the network was
   not checked, or only in part, and the patrol leaves its list of known ports as it was. Before, the
   host looked as if nothing listened. What can be read is still checked. Without root, ports whose
-  program cannot be seen are said too, and `listening_ports` names the tables that are missing. On
-  FreeBSD and OpenBSD, the survey, the daily report and `listening_ports` now say that this release
-  does not support checking the listening ports there yet; before, they showed none.
+  program cannot be seen are said too, and `listening_ports` names the tables that are missing.
+- FreeBSD and OpenBSD: the listening ports are now checked, with the program behind each one, in
+  `listening_ports`, the survey and the patrol: a database, VNC server or AI tool open to the network
+  is reported, and so is a port opened since the last patrol. The first patrol after the update only
+  records the ports already open. The survey's firewall line now says whether pf is on. Limits: on
+  FreeBSD, run as root to see every user's ports, and ipfw and ipfilter are not checked; on both,
+  whether an AI tool was given a key in its environment cannot be read, which is said.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)

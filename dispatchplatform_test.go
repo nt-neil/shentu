@@ -101,7 +101,7 @@ func TestToolsSupportedOn(t *testing.T) {
 		want       bool
 	}{
 		{"attack_attempts", "linux", true}, {"attack_attempts", "windows", true}, {"attack_attempts", "darwin", true}, {"attack_attempts", "freebsd", true}, {"attack_attempts", "openbsd", true}, // F4, O3b
-		{"processes", "windows", true}, {"processes", "darwin", true}, {"listening_ports", "darwin", true}, // M0
+		{"processes", "windows", true}, {"processes", "darwin", true}, {"listening_ports", "darwin", true}, {"listening_ports", "freebsd", true}, {"listening_ports", "openbsd", true}, {"processes", "freebsd", false}, // M0
 		{"accounts_audit", "darwin", true}, {"log_search", "darwin", true}, {"package_vulns", "darwin", true}, // M0
 		{"cert_expiry", "darwin", true}, {"file_changes", "darwin", true}, {"ssh_logins", "darwin", true}, // M0
 		{"block_ip", "windows", true}, {"block_ip", "darwin", true}, {"block_ip", "freebsd", true}, {"block_ip", "openbsd", true}, {"block_ip", "netbsd", false}, // M3, F4, O3c: pf {"processes", "plan9", false},

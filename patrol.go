@@ -1019,7 +1019,11 @@ func portFindings(st *state, ports []tools.Port) (out []finding) {
 		}
 		k := fmt.Sprintf("%s:%d", p.Proto, p.Port)
 		if !st.Ports[k] && !first {
-			out = append(out, newFinding("port:"+k, "warning", p, "f_port", k, p.Process, p.Exe))
+			exe := p.Exe
+			if exe == "" && p.PID != 0 && (hostGOOS == "freebsd" || hostGOOS == "openbsd") { // ps gives no path there
+				exe = fmt.Sprintf("pid %d", p.PID)
+			}
+			out = append(out, newFinding("port:"+k, "warning", p, "f_port", k, p.Process, exe))
 		}
 		st.Ports[k] = true
 	}

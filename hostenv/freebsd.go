@@ -43,7 +43,7 @@ func FreeBSDSSHDDefaults() map[string]string {
 const FreeBSDPkg = "/usr/local/sbin/pkg"
 
 func (FreeBSDCollector) Allowlist() [][]string {
-	return [][]string{freebsdVersionArgv, freebsdSysctlArgv, sockstatListenArgv, pkgQueryArgv, freebsdPsArgv, freebsdPsArgsArgv, pkgAuditArgv, bsdRouteDefault4Argv, bsdRouteDefault6Argv, sockstatConnArgv, bsdIfconfigArgv, freebsdRoutes4Argv, freebsdRoutes6Argv}
+	return [][]string{freebsdVersionArgv, freebsdSysctlArgv, sockstatListenArgv, pkgQueryArgv, freebsdPsArgv, freebsdPsArgsArgv, pkgAuditArgv, bsdRouteDefault4Argv, bsdRouteDefault6Argv, sockstatConnArgv, bsdIfconfigArgv, freebsdRoutes4Argv, freebsdRoutes6Argv, pfInfoArgv}
 }
 
 func (c FreeBSDCollector) Collect(ctx context.Context, src Source) *Facts {
@@ -59,28 +59,7 @@ func (c FreeBSDCollector) Collect(ctx context.Context, src Source) *Facts {
 	f.Packages = c.Packages(ctx, src)
 	names, accounts := LinuxCollector{}.Accounts(src) // /etc/passwd and /etc/group as on Linux
 	f.Accounts = accounts
-	f.Processes = bsdProcesses(ctx, src, info.RecordedAt, freebsdPsArgv, freebsdPsArgsArgv)
-	f.Listeners = c.Listeners(ctx, src, names)
-	if !info.Elevated { // N-388-2: with security.bsd.see_other_uids=0 ps and sockstat show this user's own only
-		const own = "not run as root: other users' processes and sockets may be hidden (security.bsd.see_other_uids)"
-		if f.Processes.Status == StatusOK {
-			f.Processes = Partial(f.Processes.Value, ReasonPermission, own)
-		}
-		if f.Listeners.Status == StatusOK {
-			f.Listeners = Partial(f.Listeners.Value, ReasonPermission, own)
-		}
-	}
-	if f.Processes.Known() { // full process names: sockstat cuts them short
-		byPID := map[int]string{}
-		for _, p := range f.Processes.Value {
-			byPID[p.PID] = p.Name
-		}
-		for i, l := range f.Listeners.Value {
-			if n := byPID[l.PID]; n != "" {
-				f.Listeners.Value[i].Process = n
-			}
-		}
-	}
+	f.Processes, f.Listeners = BSDSockets(ctx, src, names)
 	f.RemoteAccess.SSH = sshdWith(src, SSHDConfigPath, FreeBSDSSHDDefaults())
 	f.SSHKeys = Unknown[[]AuthorizedKeyFile](f.Accounts.Reason, "accounts unknown")
 	if f.Accounts.Known() {
@@ -205,6 +184,9 @@ func (FreeBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 			continue // sctp, divert
 		}
 		i := strings.LastIndex(local, ":")
+		if i >= 0 && local[i+1:] == "*" { // not bound to a port (sockstat.c: port 0)
+			continue
+		}
 		port, perr := strconv.Atoi(local[i+1:])
 		if i < 0 || perr != nil {
 			bad++

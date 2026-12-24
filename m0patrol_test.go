@@ -58,6 +58,24 @@ func TestPortBaselineEmptyAfterRead(t *testing.T) {
 	}
 }
 
+// FreeBSD's and OpenBSD's ps gives a program's name without its path: a new
+// port there names the process.
+func TestPortFindingBSD(t *testing.T) {
+	old := hostGOOS
+	t.Cleanup(func() { hostGOOS = old })
+	for goos, want := range map[string]string{
+		"freebsd": "new listening port tcp:4444 by nc (pid 77)",
+		"openbsd": "new listening port tcp:4444 by nc (pid 77)",
+		"linux":   "new listening port tcp:4444 by nc ()",
+	} {
+		hostGOOS = goos
+		st := &state{Ports: map[string]bool{"tcp:22": true}, PortsV: portsBaselineV}
+		if f := portFindings(st, []tools.Port{{Proto: "tcp", Addr: "0.0.0.0", Port: 4444, PID: 77, Process: "nc"}}); len(f) != 1 || f[0].Summary != want {
+			t.Errorf("%s: %+v", goos, f)
+		}
+	}
+}
+
 // N-180-1: accounts or authorized_keys that could not be read are in the
 // patrol's "not checked"; sudoers alone (no root) is not a patrol check.
 func TestAccountsUnchecked(t *testing.T) {

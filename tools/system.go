@@ -73,21 +73,27 @@ func ListeningPorts() ([]Port, error) {
 	return ports, nil
 }
 
-// linuxPorts is ListeningPorts from /proc/net, with the tables that were
+// linuxPorts is ListeningPorts from /proc/net, or on FreeBSD and OpenBSD
+// from their own tools (sockstat; fstat and netstat), with the tables that were
 // read when another was not: partial then names the ones missing. kernel
 // says that a socket without a process is the kernel's own (as root, with
 // every process read), not one whose owner could not be seen.
 func linuxPorts() (ports []Port, partial string, kernel bool, err error) {
-	if why := portsNotYet(); why != "" {
-		return nil, "", false, errors.New(why)
-	}
 	src := hostSource()
-	procs, owners := linux.Processes(src, nil)
-	ls := linux.Listeners(src, owners)
+	var procs hostenv.Obs[[]hostenv.Process]
+	var ls hostenv.Obs[[]hostenv.Listener]
+	if onBSD() {
+		names, _ := linux.Accounts(src)
+		procs, ls = hostenv.BSDSockets(context.Background(), src, names)
+	} else {
+		var owners map[string]int
+		procs, owners = linux.Processes(src, nil)
+		ls = linux.Listeners(src, owners)
+	}
 	if !ls.Known() {
 		return nil, "", false, errors.New("the listening sockets could not be read: " + ls.Detail)
 	}
-	if strings.HasPrefix(ls.Detail, hostenv.ProcNetUnread) {
+	if strings.HasPrefix(ls.Detail, hostenv.ProcNetUnread) || onBSD() && ls.Status == hostenv.StatusPartial {
 		partial = ls.Detail
 	}
 	byPID := map[int]hostenv.Process{}
@@ -105,21 +111,14 @@ func linuxPorts() (ports []Port, partial string, kernel bool, err error) {
 		if l.PID != 0 {
 			pr := byPID[l.PID]
 			p.PID, p.Process, p.Exe = l.PID, pr.Name, rawExe(pr)
+			if p.Process == "" { // not in ps's list: sockstat's or fstat's name
+				p.Process = l.Process
+			}
 		}
 		ports = append(ports, p)
 	}
 	sort.Slice(ports, func(i, j int) bool { return ports[i].Port < ports[j].Port })
 	return ports, partial, src.Info().Elevated && len(procs.Value) > 0 && procs.Status == hostenv.StatusOK, nil
-}
-
-// portsNotYet says that this release does not read the listening ports of
-// this host's system ("" when it does): not a file missing or refused.
-func portsNotYet() string {
-	name := map[string]string{"freebsd": "FreeBSD", "openbsd": "OpenBSD"}[hostSource().Info().GOOS]
-	if name == "" {
-		return ""
-	}
-	return "listening ports are not checked on " + name + " yet: this release does not support reading them there, so which services are open to the network is not known"
 }
 
 // rawExe is the executable as /proc/PID/exe reads, " (deleted)" included.

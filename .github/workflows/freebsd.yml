@@ -30,6 +30,7 @@ jobs:
         run: |
           GOOS=freebsd GOARCH=amd64 go build -trimpath -o hostfacts ./cmd/hostfacts
           GOOS=freebsd GOARCH=amd64 go test -c -o hostenv.test ./hostenv
+          GOOS=freebsd GOARCH=amd64 go test -c -o tools.test ./tools
       - name: facts as root in FreeBSD 14.5, recorded
         uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
         with:
@@ -71,6 +72,8 @@ jobs:
             grep -c 203.0.113.9 /var/log/auth.log
             ./hostfacts -record fixture > live.json
             ./hostfacts -replay fixture > replayed.json
+            # the tools' view: the ports with their programs, and pf's state
+            env SHENTU_BSD_PORTS=1 ./tools.test -test.run '^TestBSDPortsLive$' -test.count=1 -test.v
             kill "$nc_pid"
             chmod -R a+rX fixture live.json replayed.json
       - name: check the facts
