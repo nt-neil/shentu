@@ -273,7 +273,7 @@ func (OpenBSDCollector) listeners(ctx context.Context, src Source, names map[str
 	}
 	why := notUnderstood(bad, "fstat socket lines", unowned)
 	if cut > 0 {
-		why = strings.TrimPrefix(why+"; "+strconv.Itoa(cut)+" IPv6 addresses may be cut short", "; ")
+		why = strings.TrimPrefix(why+"; "+"IPv6 addresses that may be cut short: "+strconv.Itoa(cut), "; ")
 	}
 	switch {
 	case lerr != nil:

@@ -103,7 +103,7 @@ func TestOpenBSDLongIPv6(t *testing.T) {
 
 	// None of fstat's: listed as netstat has it, and said.
 	got = bsdListeners("openbsd", "", cut, ps)
-	if !slices.ContainsFunc(got.Value, func(l Listener) bool { return l.Addr == "2001:db8:1234:56" && l.Port == 6379 }) || got.Status != StatusPartial || !strings.Contains(got.Detail, "1 IPv6 addresses may be cut short") {
+	if !slices.ContainsFunc(got.Value, func(l Listener) bool { return l.Addr == "2001:db8:1234:56" && l.Port == 6379 }) || got.Status != StatusPartial || !strings.Contains(got.Detail, "IPv6 addresses that may be cut short: 1") {
 		t.Errorf("an address cut short: %s %q %+v", got.Status, got.Detail, got.Value)
 	}
 }
