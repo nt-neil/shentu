@@ -303,6 +303,42 @@ func TestUncheckedVulnsErrorLines(t *testing.T) {
 	}
 }
 
+// Many files with nothing pinned do not take the place of a damaged one
+// found after them, nor of one OSV did not answer for.
+func TestUncheckedVulnsUnpinnedLast(t *testing.T) {
+	var files []tools.AppResult
+	for i := range 11 {
+		files = append(files, tools.AppResult{Path: fmt.Sprintf("/srv/a%02d/requirements.txt", i), Error: "not checked: none of its entries is pinned to a version", Unread: "lock_unpinned"})
+	}
+	files = append(files, tools.AppResult{Path: "/srv/z/package-lock.json", Error: "not checked: not in the format its name says, or empty", Unread: "lock_format"},
+		tools.AppResult{Path: "/srv/z/go.mod", Error: "osv: 503"})
+	s := uncheckedVulns("application dependencies", map[string]any{"files": files}, nil, false)
+	bad, osv, first := strings.Index(s, "/srv/z/package-lock.json"), strings.Index(s, "/srv/z/go.mod"), strings.Index(s, "/srv/a00/requirements.txt")
+	if bad < 0 || osv < 0 || first < 0 || bad > first || osv > first || !strings.Contains(s, " more") {
+		t.Errorf("the damaged file and OSV's are not named first:\n%s", s)
+	}
+	if files[0].Unread != "lock_unpinned" || files[12].Error != "osv: 503" {
+		t.Error("the scan's own list was changed")
+	}
+}
+
+// Yesterday's entries are kept for a file that could not be checked today,
+// not for one whose entries are no longer pinned, or of a kind never read.
+func TestAppErrors(t *testing.T) {
+	failed, partial := appErrors([]tools.AppResult{
+		{Path: "/srv/ok/go.mod"},
+		{Path: "/srv/a/requirements.txt", Error: "not checked: none of its entries is pinned to a version", Unread: "lock_unpinned"},
+		{Path: "/srv/b/package-lock.json", Error: "not checked: the file could not be read", Unread: "lock_noread"},
+		{Path: "/srv/c/yarn.lock", Error: "not checked", Unread: "lock_other"},
+	})
+	if len(failed) != 1 || !failed["/srv/b/package-lock.json"] {
+		t.Errorf("kept from yesterday: %v", failed)
+	}
+	if len(partial) != 3 || !strings.Contains(partial[0], "/srv/a/requirements.txt") || !strings.Contains(partial[1], "/srv/b/package-lock.json") || !strings.Contains(partial[2], "1 個目前不支援的") {
+		t.Errorf("what the surface lacks: %q", partial)
+	}
+}
+
 // N-244-1 (b): the images' lines are each their own, whole, however many
 // site-packages notes come before them; containerd's is said under what
 // this release does not check yet (the survey's), not cut here.
@@ -319,6 +355,15 @@ func TestUncheckedVulnsImageLines(t *testing.T) {
 		s := uncheckedVulns(dt(true, "vuln_app"), r, nil, true)
 		if !strings.Contains(s, fmt.Sprintf(dt(true, "vuln_partly"), cap)) || !strings.Contains(s, "dist-packages") || strings.Contains(s, "containerd") {
 			t.Errorf("%d site-packages notes: %q", n, s)
+		}
+	}
+	// What was left out of the lock files: each a line of its own as well.
+	left := []string{"找 lock 檔時有 1 個路徑讀不到，沒有檢查：/srv/shut", "3 個項目沒有固定版本（或是 git、網址、本機路徑），沒有檢查，在 2 個檔案裡：/srv/a/requirements.txt"}
+	r := map[string]any{"partial": strings.Join([]string{site, site, ctrd, cap, left[0], left[1]}, "；"), "docker_images_containerd": ctrd, "docker_images_partial": []string{cap}, "lock_files_partial": left}
+	s := uncheckedVulns(dt(true, "vuln_app"), r, nil, true)
+	for _, l := range append([]string{cap}, left...) {
+		if strings.Count(s, l) != 1 || !strings.Contains(s, fmt.Sprintf(dt(true, "vuln_partly"), l)) {
+			t.Errorf("not a line of its own: %q in %q", l, s)
 		}
 	}
 	risks := []tools.Risk{{Key: "unchecked:notyet:containerd", Severity: "info", Summary: ctrd}}
