@@ -1,5 +1,5 @@
 {
- "measured": "2026-11-30, Chrome/156.0.0.0, docs/site at 1920px, every label visible",
+ "measured": "2026-12-25, Chrome/158.0.0.0, docs/site at 1920px, every label visible",
  "languages": {
   "en": {
    "0.1.0": {
@@ -159,6 +159,13 @@
      "136 rules"
     ],
     "width": 66
+   },
+   "0.5.10": {
+    "date": "2026-12-25",
+    "acc": [
+     "136 rules"
+    ],
+    "width": 68
    }
   },
   "zh-TW": {
@@ -315,6 +322,13 @@
    },
    "0.5.9": {
     "date": "2026-11-30",
+    "acc": [
+     "136 條規則"
+    ],
+    "width": 77
+   },
+   "0.5.10": {
+    "date": "2026-12-25",
     "acc": [
      "136 條規則"
     ],

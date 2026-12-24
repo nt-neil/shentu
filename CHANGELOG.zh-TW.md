@@ -3,21 +3,21 @@
 CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本與日期必須一致，
 每個版本都要有內容（`go test ./cmd/sitegen` 會檢查）。
 
-## v0.5.10 (unreleased)
+## v0.5.10 — 2026-12-25
 
-- 重新執行 `shentu setup` 更換通知管道時，現在會完全停用舊的管道；之前沒有完全停用。Telegram bot 改選「只收通知」時也一樣；之後要再用 bot 問問題，請重新執行設定並重新配對。做不到時，會寫明原因和要執行的指令，不會顯示完成。新的管道設定失敗而且不重試時，會保留原本的管道。換成另一個 Telegram bot 後，新的 bot 現在會回答；之前可能沒有回應。
+- 重新執行 `shentu setup` 更換通知管道，或把 Telegram bot 改成「只收通知」時，會完全停用原本的管道；之後要再用 bot 問問題，請重新執行設定並重新配對。做不到時，會寫明原因和要執行的指令，不會顯示完成。新的管道設定失敗而且不重試時，會保留原本的管道。換成另一個 Telegram bot 後，由新的 bot 回答。
 - Telegram bot：解除配對（由你、`/lockdown`、設定或巡邏解除都一樣）和換成另一個帳號配對時，驗證器設定會一併重設。配對後請執行 `sudo shentu bot totp`，配對前已經執行過也一樣；在那之前，用動態密碼確認的動作一律拒絕，其他確認方式不受影響。`shentu bot pair` 完成時會提示。
-- `shentu setup`：重新執行並更換通知管道時，設定最後發送的第一份報告會送到舊的管道；之後巡邏的報告和告警都是送到新的。現在第一份報告也會送到新的管道。v0.2.0 之後的每一版都有這個問題：如果你換過管道，而且當時選了發送第一份報告，請檢查舊管道收到了什麼（報告會列出這台伺服器的檢查結果）。
+- `shentu setup`：更換通知管道時，設定最後發送的第一份報告會送到新的管道，和巡邏的報告、告警一樣。
 
 ### 升級說明
 
-- 如果你以前把通知管道從 Telegram 換成其他管道、改成不設定，或把 Telegram bot 改成只收通知：這一版之前，舊的設定沒有完全停用。如果不再用 Telegram bot 問問題，更新後請執行下面兩個指令（只重新啟動 bot 不夠）：
+- 如果你以前把通知管道從 Telegram 換成其他管道、改成不設定，或把 Telegram bot 改成只收通知，而且不再用 Telegram bot 問問題，更新後請執行下面兩個指令（只重新啟動 bot 不夠）：
   - Linux：`sudo shentu bot unpair`，再執行 `sudo systemctl disable --now shentu-bot`
   - Windows（以系統管理員執行）：`shentu bot unpair`，再執行 `shentu service uninstall --bot`
 
   有開啟巡邏的主機，設定裡確定沒有 Telegram 管道和 bot token 時，下一次巡邏也會自動解除配對，並寫在日報裡；bot 服務要由你停用。改成「只收通知」的主機，巡邏不會自動處理，請執行上面兩個指令。
 
-  通知也可能還會送到舊的 Telegram。執行 `shentu setup` 時如果仍顯示已經設定 telegram，請移除 `shentu.toml` 裡的 Telegram 網址。
+  如果舊的 Telegram 仍收到通知，或執行 `shentu setup` 時仍顯示已經設定 telegram，請移除 `shentu.toml` 裡的 Telegram 網址。
 
 ## v0.5.9 — 2026-11-30
 

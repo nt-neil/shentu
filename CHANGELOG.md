@@ -6,29 +6,25 @@ a release are not written here: they are worked out from the rule snapshots in
 `docs/site-src/rules-history/`. `CHANGELOG.zh-TW.md` holds the same releases in Traditional
 Chinese for the zh-TW pages; keep the two in step.
 
-## v0.5.10 (unreleased)
+## v0.5.10 — 2026-12-25
 
-- `shentu setup`, run again to change the notification channel, now fully turns off the previous
-  channel; before this release it stayed partly on. The same goes for choosing notifications only for
-  the Telegram bot: to ask it questions again later, run setup again and pair the account again.
-  Where the bot cannot be turned off, setup says so with the commands to run, and does not end as
-  done. When the new channel cannot be set up and you do not try again, the previous one is kept. A
-  Telegram bot set up in place of another one now answers; it could stay silent before.
+- `shentu setup`, run again to change the notification channel or to set the Telegram bot to
+  notifications only, fully turns off the previous channel. To ask the bot questions again later, run
+  setup again and pair the account again. Where the bot cannot be turned off, setup says so with the
+  commands to run, and does not end as done. When the new channel cannot be set up and you do not try
+  again, the previous one is kept. A Telegram bot set up in place of another one answers.
 - Telegram bot: unpairing (by you, by `/lockdown`, by setup or by a patrol) and pairing another account
   reset the one-time code app. After pairing, run `sudo shentu bot totp`, also when you ran it
   before pairing; until then, where actions are confirmed with a one-time code, they are refused.
   `shentu bot pair` says so.
-- `shentu setup`: when it was run again and the notification channel changed, the first report it
-  offers to send went to the old channel; the patrols' own reports and alerts went to the new one. It
-  goes to the new one now. Every version since v0.2.0 did this: if you changed the channel and had the
-  first report sent, look at what the old channel received (a report lists this server's findings).
+- `shentu setup`: when the notification channel is changed, the first report it offers to send goes to
+  the new channel, as the patrols' own reports and alerts do.
 
 ### Upgrade notes
 
-- If you ever changed the notification channel from Telegram to another one, or to none, or set the
-  Telegram bot to notifications only: before this release that was not fully turned off. If you no
-  longer ask the Telegram bot questions, run these two commands after updating (restarting the bot is
-  not enough):
+- If you have ever changed the notification channel from Telegram to another one, or to none, or set the
+  Telegram bot to notifications only, and you no longer ask the Telegram bot questions, run these two
+  commands after updating (restarting the bot is not enough):
   - Linux: `sudo shentu bot unpair`, then `sudo systemctl disable --now shentu-bot`
   - Windows (as an administrator): `shentu bot unpair`, then `shentu service uninstall --bot`
 
@@ -36,8 +32,8 @@ Chinese for the zh-TW pages; keep the two in step.
   Telegram channel and no bot token, and the daily report says so; the bot's service is left for you to
   turn off. It does not do this for a bot set to notifications only: run the two commands.
 
-  Notifications may also still go to the earlier Telegram chat. If `shentu setup` still says that
-  telegram is already set, remove the Telegram url from `shentu.toml`.
+  If the earlier Telegram chat still gets notifications, or `shentu setup` still says that telegram is
+  already set, remove the Telegram url from `shentu.toml`.
 
 ## v0.5.9 — 2026-11-30
 
