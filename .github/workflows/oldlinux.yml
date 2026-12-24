@@ -1,7 +1,7 @@
 name: oldlinux
 
 # Debian 11, Ubuntu 20.04, Rocky Linux 8 and AlmaLinux 8 (and RHEL 8, 9: the
-# rhel job; RHEL 7: the rhel7 job) in containers on
+# rhel job; RHEL 7, 10: the rhel7 and rhel10 jobs) in containers on
 # GitHub's runners (official images, pinned by digest): the release
 # packages install, the units pass systemd-analyze, block_ip's nft commands
 # work with that nft, and hostfacts records a fixture of each (uploaded for
@@ -430,6 +430,43 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: hostfacts-fixture-${{ matrix.name }}
+          path: |
+            fixture/
+            replayed.json
+          retention-days: 1
+
+  # Red Hat Enterprise Linux 10 (UBI 10.0, an image that gets no more
+  # updates): package_vulns against OSV itself, by minor release, and a
+  # hostfacts fixture (uploaded for review, not committed automatically).
+  rhel10:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container:
+      image: registry.access.redhat.com/ubi10/ubi@sha256:27251e29658cf10b31914ab9f2630d3f5b0d17d2996ee2dd7d6e2c091a84ab1b # ubi10/ubi:10.0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: oldlinux-bin
+          path: bin
+      - name: package_vulns against OSV
+        run: |
+          grep -qx 'VERSION_ID="10.0"' /etc/os-release
+          chmod +x bin/tools.test bin/hostfacts
+          SHENTU_LIVE_OSV=1 ./bin/tools.test -test.v -test.count=1 -test.run '^TestPackageVulnsLiveRHEL10$'
+      - name: hostfacts fixture and the feed
+        run: |
+          ./bin/hostfacts -record fixture > /dev/null
+          ./bin/hostfacts -replay fixture > replayed.json
+          grep -qF '"Red Hat:enterprise_linux:10.3"' replayed.json || { echo "FAIL: feed is not RHEL 10's"; grep -n '"feed"' -A6 replayed.json; exit 1; }
+          if grep -n '"modules_unread"' replayed.json; then echo "FAIL: a module query on RHEL 10"; exit 1; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: hostfacts-fixture-ubi10
           path: |
             fixture/
             replayed.json

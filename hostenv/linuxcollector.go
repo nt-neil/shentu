@@ -316,8 +316,9 @@ func (LinuxCollector) packages(ctx context.Context, src Source, osr map[string]s
 			}
 			items = ParseRpmQA(res.Stdout)
 			set.SrcRPMUnread = rpmSources(ctx, src, items)
-			// RHEL 7 has no module streams (its rpm 4.11 no MODULARITYLABEL tag).
-			if (osr["ID"] == "rhel" || osr["ID"] == "ol") && !strings.HasPrefix(osr["VERSION_ID"], "7") {
+			// RHEL 7 has no module streams (its rpm 4.11 no MODULARITYLABEL tag),
+			// nor has RHEL 10.
+			if osr["ID"] == "rhel" && !feed.NoModuleStreams() || osr["ID"] == "ol" && !strings.HasPrefix(osr["VERSION_ID"], "7") {
 				set.ModulesUnread = rpmModules(ctx, src, items)
 			}
 		}

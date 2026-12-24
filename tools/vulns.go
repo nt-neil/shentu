@@ -276,7 +276,7 @@ func packageVulnsAll(ctx context.Context, hc *http.Client, detailFor string) (ma
 				}
 			}
 			slices.Sort(elsOnly)
-			if slices.Contains(feed.Ecosystems, hostenv.RHELELS7) { // RHEL 7 has no module streams
+			if feed.NoModuleStreams() { // RHEL 7 and 10
 				if over > 0 {
 					partial = strings.TrimPrefix(partial+"; "+fmt.Sprintf("%d Red Hat advisories kept without their record read (more than %d to read): not told whether they apply to the installed package", over, maxRHELRecords), "; ")
 				}
@@ -1171,7 +1171,7 @@ func installedSet(ctx context.Context) (string, hostenv.PatchFeed, hostenv.Packa
 			if e := endOfSupportFor(osr); e != nil {
 				eol = fmt.Sprintf("; %s ended %s on %s (%s)", e.Release, e.What, e.Ended, e.Source)
 			}
-			return "", feed, hostenv.PackageSet{}, "", errors.New("cannot tell: " + id + " " + ver + " has no security data source here, so its packages are not checked (Red Hat Enterprise Linux 7, 8 and 9, Rocky Linux, AlmaLinux and Oracle Linux 7 to 10 are)" + eol)
+			return "", feed, hostenv.PackageSet{}, "", errors.New("cannot tell: " + id + " " + ver + " has no security data source here, so its packages are not checked (Red Hat Enterprise Linux 7 to 10, Rocky Linux, AlmaLinux and Oracle Linux 7 to 10 are)" + eol)
 		}
 		return "", feed, hostenv.PackageSet{}, "", errors.New("unsupported distribution for package_vulns: " + id + " " + ver)
 	}

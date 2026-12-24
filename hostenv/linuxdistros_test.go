@@ -51,6 +51,22 @@ func TestRPMVerCmp(t *testing.T) {
 	}
 }
 
+func rhel10Ecos(minors ...int) (ecos []string) {
+	for _, m := range minors {
+		ecos = append(ecos, fmt.Sprintf("Red Hat:enterprise_linux:10.%d", m))
+	}
+	return ecos
+}
+
+// Which RHEL's advisories come without module streams: 7's and 10's.
+func TestNoModuleStreams(t *testing.T) {
+	for ver, want := range map[string]bool{"7.9": true, "8.10": false, "9.4": false, "10.0": true, "10.3": true} {
+		if got := PatchFeedFor(map[string]string{"ID": "rhel", "VERSION_ID": ver}).NoModuleStreams(); got != want {
+			t.Errorf("RHEL %s: %v, want %v", ver, got, want)
+		}
+	}
+}
+
 func TestPatchFeedFor(t *testing.T) {
 	for osr, want := range map[[3]string]PatchFeed{
 		{"alpine", "3.20.3", ""}:                {Kind: "osv", Ecosystems: []string{"Alpine:v3.20"}, Upgrade: "apk upgrade", VersionFmt: "evr"},
@@ -59,6 +75,9 @@ func TestPatchFeedFor(t *testing.T) {
 		{"amzn", "2023", ""}:                    {Kind: "alas", Release: "2023", Upgrade: "dnf upgrade --security"},
 		{"amzn", "2", ""}:                       {Kind: "alas", Release: "2", Upgrade: "yum update --security"},
 		{"arch", "", ""}:                        {},
+		// RHEL 10: every minor release's advisories, the host's own first.
+		{"rhel", "10.2", ""}: {Kind: "osv", Ecosystems: rhel10Ecos(2, 0, 1, 3, 4, 5, 6, 7, 8, 9, 10), Upgrade: "dnf upgrade --security", VersionFmt: "evr"},
+		{"rhel", "10", ""}:   {Kind: "osv", Ecosystems: rhel10Ecos(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10), Upgrade: "dnf upgrade --security", VersionFmt: "evr"},
 	} {
 		if got := PatchFeedFor(map[string]string{"ID": osr[0], "VERSION_ID": osr[1]}); !reflect.DeepEqual(got, want) {
 			t.Errorf("%v: %+v, want %+v", osr, got, want)

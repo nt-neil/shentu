@@ -115,6 +115,32 @@ func rhel7Feed(osr map[string]string) PatchFeed {
 	return f
 }
 
+// rhel10LastMinor is the last minor release Red Hat plans for RHEL 10; OSV
+// answers for one not out yet as for one without advisories.
+const rhel10LastMinor = 10
+
+// rhel10Feed is RHEL 10's: OSV has its advisories by minor release
+// ("Red Hat:enterprise_linux:10.2", checked 2026-12-24: 10.0 to 10.3), not
+// by repository as RHEL 8's and 9's. All are asked, the host's own first: a
+// package not updated since 10.0 misses 10.0's fixes on any of them, and
+// what 10.3 fixes, a host of 10.2 has not until it is updated.
+func rhel10Feed(ver string) PatchFeed {
+	f := PatchFeed{Kind: "osv", Upgrade: "dnf upgrade --security", VersionFmt: "evr"}
+	for m := 0; m <= rhel10LastMinor; m++ {
+		if e := fmt.Sprintf("Red Hat:enterprise_linux:10.%d", m); ver == fmt.Sprintf("10.%d", m) {
+			f.Ecosystems = append([]string{e}, f.Ecosystems...)
+		} else {
+			f.Ecosystems = append(f.Ecosystems, e)
+		}
+	}
+	return f
+}
+
+// NoModuleStreams: the feed is of a RHEL without module streams (7, 10).
+func (f PatchFeed) NoModuleStreams() bool {
+	return slices.Contains(f.Ecosystems, RHELELS7) || slices.Contains(f.Ecosystems, "Red Hat:enterprise_linux:10.0")
+}
+
 // PatchFeedFor names the feed for a parsed os-release.
 func PatchFeedFor(osr map[string]string) PatchFeed {
 	id, ver := osr["ID"], osr["VERSION_ID"]
@@ -129,9 +155,12 @@ func PatchFeedFor(osr map[string]string) PatchFeed {
 	case "rhel":
 		// OSV has Red Hat's advisories by repository: a package is asked in
 		// each and the answers joined (which repository it came from is not
-		// read). Not RHEL 10, nor EUS's streams.
+		// read). Not EUS's streams.
 		if major == "7" {
 			return rhel7Feed(osr)
+		}
+		if major == "10" {
+			return rhel10Feed(ver)
 		}
 		if major != "8" && major != "9" {
 			return PatchFeed{}

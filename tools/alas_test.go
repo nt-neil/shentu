@@ -167,11 +167,11 @@ func TestPackageVulnsAmazonLinux1(t *testing.T) {
 	}
 }
 
-// Old Linux (PR A): RHEL 10, CentOS and Oracle Linux have no security data
-// source yet: cannot tell, packages not checked, never "nothing found"
+// Old Linux (PR A): RHEL 6, CentOS and Oracle Linux 6 have no security data
+// source: cannot tell, packages not checked, never "nothing found"
 // (RHEL 7's: rhel7_test.go).
 func TestPackageVulnsRHELNoSource(t *testing.T) {
-	for _, osr := range []string{"NAME=\"Red Hat Enterprise Linux\"\nID=\"rhel\"\nVERSION_ID=\"10.0\"\n",
+	for _, osr := range []string{"NAME=\"Red Hat Enterprise Linux\"\nID=\"rhel\"\nVERSION_ID=\"6.10\"\n",
 		"NAME=\"CentOS Stream\"\nID=\"centos\"\nVERSION_ID=\"8\"\n", "NAME=\"Oracle Linux Server\"\nID=\"ol\"\nVERSION_ID=\"6.10\"\n"} { // Oracle Linux 7 to 10 read Oracle's yum (oracle_test.go)
 		withHost(t, memHost{"/etc/os-release": osr})
 		out, err := PackageVulns(context.Background(), http.DefaultClient, "")
