@@ -213,13 +213,19 @@ switch)
 	[ "$(bot user_id)" = 1001 ] || fail "not paired: this case shows nothing"
 	mkdir /root/save
 	cp -p "$D/bot.json" /etc/shentu/setup.toml /etc/shentu/env /root/save/
+	# The daily report where no channel is set: it cannot be sent, and the patrol
+	# ends with that error. Any other end fails.
+	dailynochannel() {
+		$S --confine patrol --daily > p.txt 2>&1; rc=$?
+		cat p.txt
+		[ $rc = 1 ] && [ "$(tail -n 1 p.txt)" = "shentu: notify failed (findings are not marked as sent): no notify url configured" ] || fail "patrol ended with $rc, and not because no channel is set"
+	}
 	restore() { cp -p /root/save/bot.json "$D/"; cp -p /root/save/setup.toml /root/save/env /etc/shentu/; }
 
 	echo "=== no channel in the settings files: the patrol unpairs, the daily report says how to turn the bot off"
 	sed -i '/^\[notify\]/,/^url/d' /etc/shentu/setup.toml
 	sed -i '/^NOTIFY_URL=/d' /etc/shentu/env
-	$S --confine patrol --daily > p.txt 2>&1 || { cat p.txt; fail "patrol"; }
-	cat p.txt
+	dailynochannel
 	[ "$(bot user_id)" = 0 ] || fail "still paired"
 	mine "$D/bot.json"
 	mine "$D/bot-off-at"
@@ -250,8 +256,7 @@ switch)
 	cat o.txt
 	grep -q "still paired" o.txt || fail "setup does not say that the account is still paired"
 	[ "$(bot user_id)" = 1001 ] && [ "$(stat -c %U "$D/bot.json")" = shentu ] || { ls -la "$D"; fail "root wrote bot.json"; }
-	$S --confine patrol --daily > p.txt 2>&1
-	cat p.txt
+	dailynochannel
 	grep -qF '`sudo shentu bot unpair`' p.txt || fail "the daily report does not give the command"
 	[ "$(bot user_id)" = 1001 ] || fail "unpaired: the command below shows nothing"
 	# No patrol was chosen and cron is off: the command turns neither on, and starts no bot
@@ -260,7 +265,7 @@ switch)
 	rc-service crond stop
 	rc-update del crond default
 	echo root > /root/keep
-	ln -s /root/keep "$D/surface-notice.json"
+	ln -sf /root/keep "$D/surface-notice.json" && [ -L "$D/surface-notice.json" ] || fail "no link to root's file"
 	sudo() { "$@"; }
 	c=$(sed -n 's/^    \(sudo .*shentu bot unpair\)$/\1/p' o.txt | tail -n 1)
 	echo "the command setup gave: $c"
