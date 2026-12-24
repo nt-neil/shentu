@@ -129,8 +129,9 @@ Chinese for the zh-TW pages; keep the two in step.
   `listening_ports`, the survey and the patrol: a database, VNC server or AI tool open to the network
   is reported, and so is a port opened since the last patrol. The first patrol after the update only
   records the ports already open. The survey's firewall line now says whether pf is on. Limits: on
-  FreeBSD, run as root to see every user's ports, and ipfw and ipfilter are not checked; on both,
-  whether an AI tool was given a key in its environment cannot be read, which is said.
+  FreeBSD, run as root to see every user's ports, a TCP port bound but not listening is listed too,
+  SCTP and UDP-Lite ports are not, and ipfw and ipfilter are not checked; on both, whether an AI tool
+  was given a key in its environment cannot be read, which is said.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)

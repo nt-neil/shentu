@@ -76,9 +76,10 @@ func ListeningPorts() ([]Port, error) {
 }
 
 // PatrolPorts is ListeningPorts for the patrol. On FreeBSD and OpenBSD a
-// list read only in part comes back too, inPart, to compare with the
-// baseline: any user can start a program whose line is not understood, and
-// that must not stop the check. Sockets not known to listen are left out.
+// list read only in part comes back too: any user can start a program whose
+// line is not understood, and that must not stop the check. inPart says that
+// too much may be missing to make the first baseline of it (not root, or
+// sockets not known to listen, which are left out): only compare it.
 func PatrolPorts() (ports []Port, inPart bool, err error) {
 	if !onBSD() {
 		ports, err = ListeningPorts()
@@ -93,7 +94,13 @@ func PatrolPorts() (ports []Port, inPart bool, err error) {
 			ports = append(ports, p)
 		}
 	}
-	return ports, true, nil
+	return ports, !bsdBaseline(all), nil
+}
+
+// bsdBaseline is whether a list read only in part may make the patrol's
+// first baseline: as root, with every socket in it known to listen.
+func bsdBaseline(ports []Port) bool {
+	return hostSource().Info().Elevated && !slices.ContainsFunc(ports, func(p Port) bool { return p.unconfirmed })
 }
 
 // linuxPorts is ListeningPorts from /proc/net, or on FreeBSD and OpenBSD
@@ -126,6 +133,9 @@ func linuxPorts() (ports []Port, partial string, kernel bool, err error) {
 	seen := map[string]bool{}
 	for _, l := range ls.Value {
 		key := fmt.Sprintf("%s/%s/%d", l.Proto, l.Addr, l.Port)
+		if onBSD() { // programs of other names there are each shown
+			key += "/" + l.Process
+		}
 		if seen[key] { // the tool shows one owner per port, as before 1c
 			continue
 		}
@@ -133,6 +143,9 @@ func linuxPorts() (ports []Port, partial string, kernel bool, err error) {
 		p := Port{Proto: l.Proto, Addr: l.Addr, Port: l.Port, UID: l.UID, unconfirmed: l.Unconfirmed}
 		if l.PID != 0 {
 			pr := byPID[l.PID]
+			if onBSD() && pr.Name != l.Process { // ps's name, checked by BSDSockets
+				pr = hostenv.Process{}
+			}
 			p.PID, p.Process, p.Exe = l.PID, pr.Name, rawExe(pr)
 			if p.Process == "" { // not in ps's list: sockstat's or fstat's name
 				p.Process = l.Process

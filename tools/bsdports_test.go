@@ -160,9 +160,24 @@ func TestBSDExposed(t *testing.T) {
 	if got := risks(); !slices.Equal(got, []string{"exposed:redis-server", "exposed:vnc:Xvnc"}) {
 		t.Errorf("open to the network: %v", got)
 	}
+	freebsdPortsHost(t, "root     sshd       812   6  tcp4   *:6379                *:*\nredis    redis-serv 901   6  tcp4   *:6379                *:*\n")
+	if got := risks(); !slices.Equal(got, []string{"exposed:redis-server"}) {
+		t.Errorf("two programs on one port: %v", got)
+	}
 	freebsdPortsHost(t, "redis    redis-serv 901   6  tcp4   127.0.0.1:6379        *:*\nroot     Xvnc       950   5  tcp4   127.0.0.1:5901        *:*\n"+kernel)
 	if got := risks(); len(got) != 0 {
 		t.Errorf("on 127.0.0.1: %v", got)
+	}
+}
+
+// A port's program is the one of that name when ps lists its pid twice.
+func TestBSDPortPidTwice(t *testing.T) {
+	freebsdPortsHost(t, "redis    redis-serv 901   6  tcp4   *:6379                *:*\n")
+	h := hostSource().(bsdHost)
+	const ps = "/bin/ps -axww -o pid= -o ppid= -o uid= -o user= -o etime= -o comm="
+	h.cmds[ps] = hostenv.CmdResult{Stdout: append(h.cmds[ps].Stdout, "  901     1     0 r          01:00 /x\n"...)}
+	if ports, err := ListeningPorts(); err != nil || len(ports) != 1 || ports[0].Process != "redis-server" || ports[0].Exe != "" {
+		t.Errorf("%+v %v", ports, err)
 	}
 }
 
@@ -213,17 +228,18 @@ func TestBSDFirewallSaid(t *testing.T) {
 	}
 }
 
-// With a line not understood the ports read are still there for the patrol;
+// With a line not understood the ports read are still there for the patrol,
+// and may make its first baseline;
 // a TCP socket not known to listen is not, and does not hide the others.
 func TestBSDPatrolPorts(t *testing.T) {
-	has := func(name string, want ...string) {
+	has := func(name string, first bool, want ...string) {
 		t.Helper()
 		ports, inPart, err := PatrolPorts()
 		var got []string
 		for _, p := range ports {
 			got = append(got, fmt.Sprintf("%s:%d", p.Proto, p.Port))
 		}
-		if err != nil || !inPart || !slices.Equal(got, want) {
+		if err != nil || inPart == first || !slices.Equal(got, want) {
 			t.Errorf("%s: %v in part %v %v, want %v", name, got, inPart, err, want)
 		}
 	}
@@ -231,7 +247,10 @@ func TestBSDPatrolPorts(t *testing.T) {
 	if _, err := ListeningPorts(); err == nil {
 		t.Error("a list in part taken as whole")
 	}
-	has("a line not understood", "tcp:22")
+	has("a line not understood", true, "tcp:22")
+	if _, unread := surveyPorts(); !strings.Contains(unread, "new listening ports are checked only in part") {
+		t.Errorf("the survey says %q", unread)
+	}
 	if _, _, kernel, _ := linuxPorts(); kernel {
 		t.Error("a port with no process taken as the kernel's while a line was not understood")
 	}
@@ -246,7 +265,7 @@ func TestBSDPatrolPorts(t *testing.T) {
 		"/usr/bin/netstat -an -f inet6": {Stdout: []byte(head)},
 	}
 	withHost(t, bsdHost{scriptHost{memHost: memHost{}, cmds: cmds}, "openbsd"})
-	has("an IPv6 socket bound and not listening", "tcp:22", "udp:5001")
+	has("an IPv6 socket bound and not listening", false, "tcp:22", "udp:5001")
 	delete(cmds, "/usr/bin/netstat -an -f inet")
-	has("without netstat", "udp:5001")
+	has("without netstat", false, "udp:5001")
 }

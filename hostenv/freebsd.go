@@ -146,9 +146,16 @@ func (FreeBSDCollector) Packages(ctx context.Context, src Source) Obs[PackageSet
 //	USER     COMMAND    PID   FD  PROTO  LOCAL ADDRESS   FOREIGN ADDRESS
 //	root     sshd       812   4   tcp6   *:22            *:*
 //
-// read from the right, as a command name may hold spaces. names maps uid
-// to account name; the socket's owner is given by uid.
-func (FreeBSDCollector) Listeners(ctx context.Context, src Source, names map[string]string) Obs[[]Listener] {
+// read from the right, as a command name may hold spaces, and a line break:
+// a line without its start still has its port. names maps uid to account
+// name; the socket's owner is given by uid.
+func (c FreeBSDCollector) Listeners(ctx context.Context, src Source, names map[string]string) Obs[[]Listener] {
+	return c.listeners(ctx, src, names, nil)
+}
+
+// listeners is Listeners with ps's processes (nil: not known), which each
+// socket's program is checked against.
+func (FreeBSDCollector) listeners(ctx context.Context, src Source, names map[string]string, ps bsdProcs) Obs[[]Listener] {
 	r, err := RunUnmasked(ctx, src, sockstatListenArgv)
 	if err != nil || r.ExitCode != 0 {
 		return unknownFrom[[]Listener]("sockstat", cmdErr(err, r))
@@ -157,22 +164,22 @@ func (FreeBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 	for uid, n := range names {
 		uids[n] = uid
 	}
-	out := []Listener{}
-	bad, header := 0, false
-	for _, l := range strings.Split(string(r.Stdout), "\n") {
+	head, lines, _ := strings.Cut(string(r.Stdout), "\n")
+	if strings.Join(strings.Fields(head), " ") != "USER COMMAND PID FD PROTO LOCAL ADDRESS FOREIGN ADDRESS" { // N-388-1: sockstat always prints its header
+		return Unknown[[]Listener](ReasonParse, "sockstat's answer not understood (no header)")
+	}
+	var socks []bsdSocket
+	bad := 0
+	for _, l := range strings.Split(lines, "\n") {
 		f := strings.Fields(l)
 		if len(f) == 0 {
 			continue
 		}
-		if f[0] == "USER" {
-			header = true
-			continue
-		}
-		if len(f) < 7 {
+		n := len(f)
+		if n < 5 {
 			bad++
 			continue
 		}
-		n := len(f)
 		proto, local := f[n-3], f[n-2]
 		switch proto {
 		case "tcp4", "udp4":
@@ -196,17 +203,21 @@ func (FreeBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 		if addr == "*" {
 			addr = map[bool]string{true: "::", false: "0.0.0.0"}[strings.HasSuffix(proto, "6")]
 		}
-		li := Listener{Proto: proto, Addr: addr, Port: port, UID: uids[f[0]]}
-		if pid, err := strconv.Atoi(f[n-5]); err == nil && f[0] != "?" {
-			li.PID, li.Process = pid, strings.Join(f[1:n-5], " ")
+		s := bsdSocket{Listener: Listener{Proto: proto, Addr: addr, Port: port}}
+		if n < 7 {
+			bad++
+		} else if pid, err := strconv.Atoi(f[n-5]); err == nil && f[0] != "?" {
+			s.PID, s.Process, s.UID = pid, strings.Join(f[1:n-5], " "), uids[f[0]]
 		}
-		out = append(out, li)
+		socks = append(socks, s)
 	}
-	if !header { // N-388-1: sockstat always prints its header
-		return Unknown[[]Listener](ReasonParse, "sockstat's answer not understood (no header)")
+	socks, unowned := ps.owners(socks, false)
+	out := []Listener{}
+	for _, s := range socks {
+		out = append(out, s.Listener)
 	}
-	if bad > 0 {
-		return Partial(out, ReasonParse, strconv.Itoa(bad)+" sockstat lines not understood")
+	if why := notUnderstood(bad, "sockstat lines", unowned); why != "" {
+		return Partial(out, ReasonParse, why)
 	}
 	return OK(out)
 }

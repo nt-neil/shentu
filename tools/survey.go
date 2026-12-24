@@ -249,7 +249,11 @@ func surveyPorts() (ports []Port, unread string) {
 	}
 	var said []string
 	if partial != "" {
-		said = append(said, "cannot tell all the listening services, so what is open to the network is checked only in part, and new listening ports are not checked: "+Cut(partial, 200))
+		if onBSD() && bsdBaseline(ports) {
+			said = append(said, "cannot tell all the listening services, so what is open to the network and new listening ports are checked only in part: "+Cut(partial, 200))
+		} else {
+			said = append(said, "cannot tell all the listening services, so what is open to the network is checked only in part, and new listening ports are not checked: "+Cut(partial, 200))
+		}
 	}
 	unowned := 0
 	for _, p := range ports {

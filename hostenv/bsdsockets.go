@@ -2,6 +2,8 @@ package hostenv
 
 import (
 	"context"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -25,35 +27,106 @@ func BSDProcesses(ctx context.Context, src Source) Obs[[]Process] {
 func BSDSockets(ctx context.Context, src Source, names map[string]string) (Obs[[]Process], Obs[[]Listener]) {
 	info := src.Info()
 	procs := BSDProcesses(ctx, src)
+	var ps bsdProcs
+	if procs.Known() {
+		ps = bsdProcs{}
+		for _, p := range procs.Value {
+			ps[p.PID] = append(ps[p.PID], p)
+		}
+	}
 	var ls Obs[[]Listener]
 	if info.GOOS == "openbsd" {
-		ls = OpenBSDCollector{}.Listeners(ctx, src, names)
+		ls = OpenBSDCollector{}.listeners(ctx, src, names, ps)
 	} else {
-		ls = FreeBSDCollector{}.Listeners(ctx, src, names)
+		ls = FreeBSDCollector{}.listeners(ctx, src, names, ps)
 		if !info.Elevated && ls.Status == StatusOK {
 			ls = Partial(ls.Value, ReasonPermission, bsdOwnOnly)
 		}
 	}
-	if !procs.Known() {
-		return procs, ls
+	return procs, ls
+}
+
+// bsdSocket is a socket sockstat or fstat listed.
+type bsdSocket struct {
+	Listener
+	otherTable bool // OpenBSD: in a routing table netstat does not tell
+}
+
+func (s bsdSocket) key() string { return s.Proto + " " + s.Addr + " " + strconv.Itoa(s.Port) }
+
+// bsdProcs are ps's processes by pid; nil when they are not known. A pid may
+// be there more than once: FreeBSD's ps prints a name's line break as it is.
+type bsdProcs map[int][]Process
+
+// owners gives each socket ps's name for its program, in full (sockstat and
+// fstat cut them short), and on OpenBSD, whose fstat cuts the account's too,
+// its uid. A socket whose program ps knows by another name gets no owner,
+// and is left out when a program ps does know has the same port; unowned
+// counts those kept.
+func (ps bsdProcs) owners(socks []bsdSocket, uid bool) (out []bsdSocket, unowned int) {
+	if ps == nil {
+		return socks, 0
 	}
-	byPID := map[int]Process{}
-	for _, p := range procs.Value {
-		byPID[p.PID] = p
-	}
-	for i, l := range ls.Value { // ps's names in full: sockstat and fstat cut them short
-		p, ok := byPID[l.PID]
-		if !ok || l.PID == 0 {
+	known := map[string]bool{}
+	sure := make([]bool, len(socks))
+	wrong := make([]bool, len(socks))
+	for i := range socks {
+		s := &socks[i]
+		if s.PID == 0 {
 			continue
 		}
-		if p.Name != "" {
-			ls.Value[i].Process = p.Name
-		}
-		if info.GOOS == "openbsd" { // fstat cuts the account's name short too
-			ls.Value[i].UID = p.UID
-		}
+		list := ps[s.PID]
+		j := slices.IndexFunc(list, func(p Process) bool { return sameBSDName(p.Name, s.Process) })
+		switch {
+		case j >= 0:
+			s.Process = list[j].Name
+			if uid {
+				s.UID = list[j].UID
+			}
+			sure[i], known[s.key()] = true, true
+		case len(list) > 0:
+			s.PID, s.Process, s.UID = 0, "", ""
+			wrong[i] = true
+		} // not in ps's list, as it may have started since: as listed
 	}
-	return procs, ls
+	for i, s := range socks {
+		if (wrong[i] || s.PID != 0) && !sure[i] && known[s.key()] {
+			continue
+		}
+		if wrong[i] {
+			unowned++
+		}
+		out = append(out, s)
+	}
+	return out, unowned
+}
+
+// sameBSDName is whether sockstat's or fstat's name of a program, which may
+// be cut after ten characters, is ps's. ps writes characters that cannot be
+// printed its own way: such names are compared up to the first.
+func sameBSDName(ps, name string) bool {
+	ps, name = strings.Join(strings.Fields(ps), " "), strings.Join(strings.Fields(name), " ")
+	if name == "" {
+		return false
+	}
+	if ps == name || len(name) >= 9 && strings.HasPrefix(ps, name) {
+		return true
+	}
+	odd := func(r rune) bool { return r < ' ' || r > '~' || r == '\\' }
+	i, j := strings.IndexFunc(ps, odd), strings.IndexFunc(name, odd)
+	return i >= 0 && i == j && ps[:i] == name[:j]
+}
+
+// notUnderstood says what a list of sockets lacks ("" when nothing).
+func notUnderstood(bad int, lines string, unowned int) string {
+	var why []string
+	if bad > 0 {
+		why = append(why, strconv.Itoa(bad)+" "+lines+" not understood")
+	}
+	if unowned > 0 {
+		why = append(why, "the program of "+strconv.Itoa(unowned)+" listening sockets not known")
+	}
+	return strings.Join(why, "; ")
 }
 
 // BSDFirewall says in one line whether pf is on (pfctl -s info; root only).
