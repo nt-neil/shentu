@@ -139,3 +139,16 @@ func TestSSHFindingsMacUnifiedLog(t *testing.T) {
 		t.Errorf("not admin: %+v %q", f, why)
 	}
 }
+
+// A list read only in part is compared with the baseline, and makes none.
+func TestPartPortFindings(t *testing.T) {
+	ports := []tools.Port{{Proto: "tcp", Addr: "0.0.0.0", Port: 22, Process: "sshd"}, {Proto: "tcp", Addr: "0.0.0.0", Port: 4444, Process: "nc"}}
+	st := &state{}
+	if f := partPortFindings(st, ports); len(f) != 0 || st.Ports != nil {
+		t.Errorf("a baseline from a part: %v %v", f, st.Ports)
+	}
+	st = &state{Ports: map[string]bool{"tcp:22": true}, PortsV: portsBaselineV}
+	if f := partPortFindings(st, ports); len(f) != 1 || f[0].Key != "port:tcp:4444" {
+		t.Errorf("a new port in a part: %v", f)
+	}
+}

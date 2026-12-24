@@ -73,6 +73,22 @@ func ListeningPorts() ([]Port, error) {
 	return ports, nil
 }
 
+// PortsInPart are the listening ports of a FreeBSD or OpenBSD host whose
+// list could be read only in part, for the patrol to compare with its
+// baseline: any user can start a program whose line is not understood, and
+// that must not stop the check. None when the list may hold sockets that do
+// not listen.
+func PortsInPart() []Port {
+	if !onBSD() {
+		return nil
+	}
+	ports, partial, _, err := linuxPorts()
+	if err != nil || partial == "" || strings.HasPrefix(partial, hostenv.NetstatUnread) {
+		return nil
+	}
+	return ports
+}
+
 // linuxPorts is ListeningPorts from /proc/net, or on FreeBSD and OpenBSD
 // from their own tools (sockstat; fstat and netstat), with the tables that were
 // read when another was not: partial then names the ones missing. kernel
@@ -118,7 +134,9 @@ func linuxPorts() (ports []Port, partial string, kernel bool, err error) {
 		ports = append(ports, p)
 	}
 	sort.Slice(ports, func(i, j int) bool { return ports[i].Port < ports[j].Port })
-	return ports, partial, src.Info().Elevated && len(procs.Value) > 0 && procs.Status == hostenv.StatusOK, nil
+	// On FreeBSD and OpenBSD a line not understood may be the owner's.
+	kernel = src.Info().Elevated && len(procs.Value) > 0 && procs.Status == hostenv.StatusOK && (!onBSD() || partial == "")
+	return ports, partial, kernel, nil
 }
 
 // rawExe is the executable as /proc/PID/exe reads, " (deleted)" included.

@@ -207,3 +207,27 @@ func TestBSDFirewallSaid(t *testing.T) {
 		}
 	}
 }
+
+// With a line not understood the ports read are still there for the patrol,
+// but not when netstat was not read: some of them may not listen.
+func TestBSDPortsInPart(t *testing.T) {
+	freebsdPortsHost(t, "root     sshd       812   3   tcp4   *:22                  *:*\nodd line\n")
+	if _, err := ListeningPorts(); err == nil {
+		t.Error("a list in part taken as whole")
+	}
+	if p := PortsInPart(); len(p) != 1 || p[0].Port != 22 {
+		t.Errorf("read in part: %+v", p)
+	}
+	if _, _, kernel, _ := linuxPorts(); kernel {
+		t.Error("a port with no process taken as the kernel's while a line was not understood")
+	}
+	withHost(t, bsdHost{scriptHost{memHost: memHost{}, cmds: map[string]hostenv.CmdResult{
+		"/usr/bin/fstat -n": {Stdout: []byte("USER     CMD          PID   FD MOUNT        INUM  MODE         R/W    SZ|DV\nroot     sshd        4264    6* internet stream tcp 0xffff800000c0eb80 *:22\n")},
+	}}, "openbsd"})
+	if _, partial, _, err := linuxPorts(); err != nil || !strings.HasPrefix(partial, hostenv.NetstatUnread) {
+		t.Fatalf("without netstat: %q %v", partial, err)
+	}
+	if p := PortsInPart(); p != nil {
+		t.Errorf("without netstat: %+v", p)
+	}
+}

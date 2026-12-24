@@ -149,8 +149,9 @@ func splitOpenBSDPkg(s string) (name, version string, ok bool) {
 //	root     my daemon  42243    3* internet stream tcp 0xffff800000c0f420 *:4446
 //	_ntp     ntpd       15859    6* internet dgram udp 192.168.122.10:21509 <-> 162.159.200.123:123
 //
-// read from "internet", as a command name may hold spaces and the columns
-// do not keep their width. fstat cannot tell a TCP socket in LISTEN from
+// read from the last "internet" a socket's type follows: a command name may
+// hold spaces and any word, "internet" too, and nothing after a socket's own
+// is the user's to choose. The columns do not keep their width. fstat cannot tell a TCP socket in LISTEN from
 // one bound and never listened on: netstat -an, which says LISTEN but not
 // whose, decides, and a listening port no process holds is kept without
 // one. A UDP socket bound to a port and connected to no peer listens.
@@ -177,8 +178,8 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 			continue
 		}
 		at := -1
-		for i, w := range f {
-			if w == "internet" || w == "internet6" {
+		for i := len(f) - 2; i >= 0; i-- {
+			if (f[i] == "internet" || f[i] == "internet6") && fstatSockType(f[i+1]) {
 				at = i
 				break
 			}
@@ -250,13 +251,32 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 			}
 		}
 	}
+	badLines := strconv.Itoa(bad) + " fstat socket lines not understood"
 	switch {
-	case bad > 0:
-		return Partial(out, ReasonParse, strconv.Itoa(bad)+" fstat socket lines not understood")
 	case lerr != nil:
-		return Partial(out, lwhy, "netstat not read ("+lerr.Error()+"): TCP sockets bound but not listening may be listed")
+		why := NetstatUnread + " (" + lerr.Error() + "): TCP sockets bound but not listening may be listed"
+		if bad > 0 {
+			why += "; " + badLines
+		}
+		return Partial(out, lwhy, why)
+	case bad > 0:
+		return Partial(out, ReasonParse, badLines)
 	}
 	return OK(out)
+}
+
+// NetstatUnread begins the detail of OpenBSD listeners that may hold sockets
+// not listening: netstat, which tells them apart, was not read.
+const NetstatUnread = "netstat not read"
+
+// fstatSockType is one of the socket types fstat prints (its stypename, or
+// "?" and the number).
+func fstatSockType(w string) bool {
+	switch w {
+	case "stream", "dgram", "raw", "rdm", "seqpak", "unused":
+		return true
+	}
+	return strings.HasPrefix(w, "?")
 }
 
 // fstatSocket reads one fstat socket line from its "internet" word at:

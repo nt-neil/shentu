@@ -680,7 +680,9 @@ func checks(ctx context.Context, cfg *Config, env *tools.Env, st *state, daily b
 
 	if ports, err := tools.ListeningPorts(); err == nil {
 		out = append(out, portFindings(st, ports)...)
-	} // else the survey's services:unreadable says it is not checked (N-177-1)
+	} else { // the survey's services:unreadable says it is not checked, or in part (N-177-1)
+		out = append(out, partPortFindings(st, tools.PortsInPart())...)
+	}
 
 	pf, why := procFindings(patrolProcesses(false))
 	out = append(out, pf...)
@@ -991,6 +993,15 @@ var patrolProcesses = tools.ProcessesErr
 
 // portsBaselineV marks a baseline made from a read (see state.PortsV).
 const portsBaselineV = 1
+
+// partPortFindings is portFindings of a list read only in part: it makes no
+// baseline.
+func partPortFindings(st *state, ports []tools.Port) []finding {
+	if st.Ports == nil || st.PortsV < portsBaselineV {
+		return nil
+	}
+	return portFindings(st, ports)
+}
 
 // portFindings is the new listening ports against the baseline in st,
 // which it updates. The first read makes the baseline and warns of
