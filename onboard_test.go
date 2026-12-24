@@ -53,7 +53,9 @@ func TestWaitForStart(t *testing.T) {
 // Setup run again with another channel: the first report goes to the new one,
 // not to the one the env file had when setup started; and what setup runs gets the new one from the environment.
 func TestSetupChangedChannel(t *testing.T) {
-	dir := t.TempDir()
+	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	dir := filepath.Join(tmp, "etc")
+	settingsDir(t, dir)
 	t.Setenv("SHENTU_CONFIG", filepath.Join(dir, "shentu.toml"))
 	t.Setenv("NOTIFY_URL", "")
 	os.WriteFile(filepath.Join(dir, "shentu.toml"), nil, 0o644)
@@ -87,6 +89,54 @@ func TestSetupChangedChannel(t *testing.T) {
 	}
 	if got := os.Getenv("NOTIFY_URL"); got != "ntfy://ntfy.sh/new" {
 		t.Errorf("what setup runs gets NOTIFY_URL %q", got)
+	}
+}
+
+// Both at once: from Telegram to another channel, or none. A report sent with
+// the settings read again, as setup does for its first one, goes to the new
+// channel, and the bot's account is unpaired.
+func TestSetupChangedChannelWithBot(t *testing.T) {
+	prev, prevStop := http.DefaultTransport, stopBot
+	t.Cleanup(func() { http.DefaultTransport, stopBot = prev, prevStop })
+	for in, want := range map[string]string{"y\n4\nnew\n": "ntfy://ntfy.sh/new", "y\n5\n": ""} {
+		tmp, _ := filepath.EvalSymlinks(t.TempDir())
+		dir, state := filepath.Join(tmp, "etc"), filepath.Join(tmp, "state")
+		settingsDir(t, dir)
+		t.Setenv("SHENTU_CONFIG", filepath.Join(dir, "shentu.toml"))
+		t.Setenv("NOTIFY_URL", "")
+		os.WriteFile(filepath.Join(dir, "shentu.toml"), []byte("state_dir = '"+state+"'\n"), 0o600)
+		os.WriteFile(filepath.Join(dir, "setup.toml"), []byte("[notify]\nurl = \"${NOTIFY_URL}\"\n"), 0o600)
+		os.WriteFile(filepath.Join(dir, "env"), []byte("NOTIFY_URL=telegram://111:x@telegram?chats=7\n"), 0o600)
+		if err := withBotState(state, func(s *botState) error { s.UserID, s.ChatID = 7, 7; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		stops := 0
+		stopBot = func(context.Context) error { stops++; return nil }
+		var sent []string
+		http.DefaultTransport = roundTrip(func(r *http.Request) (*http.Response, error) {
+			sent = append(sent, r.URL.Host+r.URL.Path)
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+		})
+		if err := (&wiz{}).notifyStep(context.Background(), bufio.NewReader(strings.NewReader(in)), "English"); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := loadConfig(configPath()) // as the wizard does before the report
+		if err != nil || cfg.Notify.URL != want || os.Getenv("NOTIFY_URL") != want {
+			t.Fatalf("%q: the channel is %q, the environment has %q, want %q (%v)", in, cfg.Notify.URL, os.Getenv("NOTIFY_URL"), want, err)
+		}
+		if want != "" {
+			if err := tools.Notify(context.Background(), &tools.Env{NotifyURL: cfg.Notify.URL, HTTP: &http.Client{}}, "report", "first", "info"); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(sent, []string{"ntfy.sh/new", "ntfy.sh/new"}) {
+				t.Errorf("sent to %v", sent)
+			}
+		}
+		id := int64(-1)
+		withBotState(state, func(s *botState) error { id = s.UserID; return nil })
+		if id != 0 || stops != 1 {
+			t.Errorf("%q: paired with %d, the bot was stopped %d times", in, id, stops)
+		}
 	}
 }
 

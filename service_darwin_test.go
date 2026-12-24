@@ -137,7 +137,18 @@ func TestServiceInstallUninstall(t *testing.T) {
 	if _, err := os.Stat(newsyslogConf); err != nil {
 		t.Errorf("newsyslog removed while the bot is installed: %v", err)
 	}
-	disableBot(ctx)
+	// An answer other than that the service is gone does not count as stopped.
+	prev := launchctl
+	launchctl = func(context.Context, ...string) ([]byte, error) {
+		return []byte("Operation not permitted"), &exec.ExitError{}
+	}
+	if err := disableBot(ctx); err == nil {
+		t.Error("said to be off, but launchd did not say so")
+	}
+	launchctl = prev
+	if err := disableBot(ctx); err != nil {
+		t.Error(err)
+	}
 	left, _ := filepath.Glob(filepath.Join(launchDaemons, "*"))
 	if _, err := os.Stat(newsyslogConf); len(left) != 0 || err == nil || len(f.loaded) != 0 {
 		t.Errorf("left: %v, newsyslog %v, loaded %v", left, err, f.loaded)

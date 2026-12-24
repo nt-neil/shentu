@@ -309,20 +309,23 @@ func botActions(bool) error { return nil }
 // disableBot stops the ShentuBot service and sets it to Disabled, as
 // systemctl disable --now does; restartBot sets it to start with Windows
 // again.
-func disableBot(context.Context) {
+func disableBot(context.Context) error {
 	if _, ok := serviceState(botSpec); !ok {
-		return
+		return nil
 	}
-	withService(botSpec, func(s *mgr.Service) error {
-		if st, err := settled(s); err == nil && st != svc.Stopped {
-			stopService(s)
+	return withService(botSpec, func(s *mgr.Service) error {
+		var stopErr error
+		if st, err := settled(s); err != nil {
+			stopErr = err
+		} else if st != svc.Stopped {
+			stopErr = stopService(s)
 		}
 		c, err := s.Config()
 		if err != nil {
-			return err
+			return errors.Join(stopErr, err)
 		}
 		c.StartType = mgr.StartDisabled
-		return s.UpdateConfig(c)
+		return errors.Join(stopErr, s.UpdateConfig(c))
 	})
 }
 
