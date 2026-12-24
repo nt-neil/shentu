@@ -293,7 +293,7 @@ func repairForUnpair() {
 		err = repairState(uid, gid)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "shentu: could not repair the files in %s: %v\nshentu: removing the paired account all the same.\n", serviceState, err)
+		fmt.Fprintf(os.Stderr, "shentu: could not repair the files in %s: %v\nshentu: still trying to unpair the Telegram account.\n", serviceState, err)
 	}
 }
 
