@@ -267,7 +267,7 @@ jobs:
           # noip6 runs while the kernel has no ip6tables-legacy filter table; the
           # others have it (a container cannot load it itself).
           sudo modprobe -r ip6table_filter || true
-          for c in noip6 guided links; do
+          for c in noip6 guided links switch; do
             [ "$c" = noip6 ] || sudo modprobe ip6table_filter
             echo "=== $c"
             docker run -d --name "orc-$c" --network none --cap-add DAC_READ_SEARCH --cap-add SYS_PTRACE --cap-add NET_ADMIN -v "$PWD/pkg:/pkg:ro" -v "$PWD/src/.github/scripts:/t:ro" orcsetup /sbin/init

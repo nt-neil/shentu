@@ -1,7 +1,7 @@
 #!/bin/sh
 # The guided setup where OpenRC runs the services, in an Alpine container
 # booted with OpenRC (as openrc-cases.sh's), run by oldlinux.yml's openrc
-# job as root: openrc-setup-cases.sh guided|links|noip6. Telegram and the model
+# job as root: openrc-setup-cases.sh guided|links|switch|noip6. Telegram and the model
 # are openrc-fakes.py's, on this machine; the container has no network.
 #   guided  setup from the first question to the first report: nothing in
 #           the state folder is root's after it, and the patrol, the bot
@@ -9,6 +9,10 @@
 #           version left to root are given back by service install
 #   links   links to root's files left in the state folder, as the shentu
 #           account could: setup and service install change none of them
+#   switch  the notification channel changed from Telegram to none, in the
+#           settings files and with setup: the account is unpaired and the
+#           bot off, bot.json stays the shentu account's, and what that
+#           account cannot write is not written by root instead
 #   noip6   a kernel without ip6tables' filter table: IPv4 is blocked and
 #           unblocked, an IPv6 block is refused with nothing left of it, and
 #           service uninstall does all the rest, then says IPv6 was not read
@@ -202,6 +206,63 @@ links)
 	ls -lan "$D" > d2.txt
 	diff d1.txt d2.txt || fail "root wrote in the folder"
 	;;
+switch)
+	python3 /t/openrc-wizard.py "$F" > setup.txt || { cat setup.txt; fail "setup"; }
+	bot() { python3 -c 'import json, sys; print(json.load(open("/var/lib/shentu/bot.json")).get(sys.argv[1]) or 0)' "$1"; }
+	mine() { [ "$(stat -c '%U %a' "$1")" = "shentu 600" ] || { ls -la "$D"; fail "$1 is not the account's, 0600"; }; }
+	[ "$(bot user_id)" = 1001 ] || fail "not paired: this case shows nothing"
+	mkdir /root/save
+	cp -p "$D/bot.json" /etc/shentu/setup.toml /etc/shentu/env /root/save/
+	restore() { cp -p /root/save/bot.json "$D/"; cp -p /root/save/setup.toml /root/save/env /etc/shentu/; }
+
+	echo "=== no channel in the settings files: the patrol unpairs, the daily report says how to turn the bot off"
+	sed -i '/^\[notify\]/,/^url/d' /etc/shentu/setup.toml
+	sed -i '/^NOTIFY_URL=/d' /etc/shentu/env
+	$S --confine patrol --daily > p.txt 2>&1 || { cat p.txt; fail "patrol"; }
+	cat p.txt
+	[ "$(bot user_id)" = 0 ] || fail "still paired"
+	mine "$D/bot.json"
+	mine "$D/bot-off-at"
+	grep -q "shentu service uninstall --bot" p.txt || fail "the command is not said"
+	grep "systemctl" p.txt && fail "systemctl is named"
+
+	echo "=== a bot with nothing to do waits: OpenRC would start one that ended again"
+	rc-service shentu-bot stop
+	rc-service shentu-bot start || fail "start"
+	sleep 5
+	p=$(pidof shentu)
+	[ -n "$p" ] || fail "the bot ended"
+	sleep 35
+	[ "$(pidof shentu)" = "$p" ] || fail "another bot: $p, then $(pidof shentu)"
+	rc-service shentu-bot stop
+	$S service install > i.txt || fail "service install"
+	grep Repaired i.txt && fail "bot-off-at is not known as Shentu's"
+
+	echo "=== setup, where the account cannot write bot.lock: said, and not done as root"
+	restore
+	rc-service shentu-bot start || fail "start"
+	chown root:root "$D/bot.lock"
+	chmod 600 "$D/bot.lock"
+	cp "$D/bot.json" /root/save/now.json
+	python3 /t/openrc-wizard.py "$F" skip > o.txt && { cat o.txt; fail "setup ended as done"; }
+	cat o.txt
+	grep -q "still paired" o.txt || fail "setup does not say that the account is still paired"
+	[ "$(bot user_id)" = 1001 ] && [ "$(stat -c %U "$D/bot.json")" = shentu ] || { ls -la "$D"; fail "root wrote bot.json"; }
+
+	echo "=== setup: the bot is off and the account unpaired"
+	restore
+	$S service install > /dev/null || fail "service install"
+	$S service install --bot || fail "service install --bot"
+	python3 /t/openrc-wizard.py "$F" skip > o.txt || { cat o.txt; fail "setup"; }
+	cat o.txt
+	grep -q "The Telegram bot was stopped; the account paired with it can no longer operate this server" o.txt || fail "not said"
+	sleep 2
+	[ -z "$(pidof shentu)" ] && [ ! -e /etc/init.d/shentu-bot ] || fail "the bot is still there"
+	[ "$(bot user_id)" = 0 ] && [ "$(bot totp_secret)" = 0 ] || fail "still paired"
+	mine "$D/bot.json"
+	grep '"tool":"bot_unpair"' "$D/log.jsonl" | grep -q '"actor":"setup"' || fail "the unpairing is not in log.jsonl"
+	[ -z "$(notshentu)" ] || { notshentu; fail "state files not the account's"; }
+	;;
 noip6)
 	ip6tables -V | grep -q legacy || fail "not ip6tables-legacy"
 	ip6tables -S 2>&1 && fail "ip6tables has a filter table: this case shows nothing"
@@ -236,6 +297,6 @@ noip6)
 	iptables -S | grep SHENTU && fail "the IPv4 chain or jump is there"
 	ipset list -n | grep shentu && fail "a set is there"
 	;;
-*) fail "usage: openrc-setup-cases.sh guided|links|noip6" ;;
+*) fail "usage: openrc-setup-cases.sh guided|links|switch|noip6" ;;
 esac
 echo "all passed"

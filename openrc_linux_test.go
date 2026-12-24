@@ -246,6 +246,12 @@ func TestOpenRCService(t *testing.T) {
 	if err := svc("uninstall", "--bot"); err == nil || !strings.Contains(err.Error(), "failed to stop") {
 		t.Errorf("a bot that did not stop: %v", err)
 	}
+	if err := disableBot(context.Background()); err == nil || !strings.Contains(err.Error(), "failed to stop") {
+		t.Errorf("setup does not learn that the bot did not stop: %v", err)
+	}
+	if c := botStopCmd(); !strings.Contains(c, "shentu service uninstall --bot") {
+		t.Errorf("the command that stops the bot: %q", c)
+	}
 	if _, err := os.Lstat(openrcScript); err != nil || !slices.Contains(calls, "rc-update del shentu-bot default") {
 		t.Errorf("a bot that did not stop: script %v, %q", err, calls)
 	}
@@ -376,7 +382,7 @@ func TestServiceAccountCheck(t *testing.T) {
 func TestServiceStateName(t *testing.T) {
 	for n, want := range map[string]bool{
 		"log.jsonl": true, "state.json.tmp": true, "surface.json.123.tmp": true, "attacks.json.bad-17": true, "alas-0a.xml.gz": true,
-		"codecalls-0a.walk": true, "reports": true, "tmp": true, "bot.json": true,
+		"codecalls-0a.walk": true, "reports": true, "tmp": true, "bot.json": true, "bot-off-at": true,
 		"notes.txt": false, "log.jsonl.old": false, "state.jsonx": false, ".ssh": false, "tmpx": false,
 	} {
 		if serviceStateName(n) != want {
@@ -400,6 +406,9 @@ func TestSetupWritesAsService(t *testing.T) {
 		case "bot":
 			if args[1] == "pair-confirmed" {
 				in, _ = io.ReadAll(stdin)
+			}
+			if args[1] == "unpair-setup" {
+				io.WriteString(stdout, "\"@a (id 7)\"\n")
 			}
 		case "survey":
 			io.WriteString(stdout, `{"risks":[{"severity":"high","key":"k","summary":"from the account"}]}`)
@@ -430,6 +439,19 @@ func TestSetupWritesAsService(t *testing.T) {
 	if err := setupTOTP(ctx, cfg, nil); err != nil {
 		t.Error(err)
 	}
+	if who, err := setupUnpair(ctx, cfg); err != nil || who != "" {
+		t.Errorf("unpair where no bot ran: %q %v", who, err)
+	}
+	bot := filepath.Join(serviceState, "bot.json")
+	const was = `{"user_id":7}`
+	orcWrite(t, bot, was)
+	if who, err := setupUnpair(ctx, cfg); err != nil || who != "@a (id 7)" {
+		t.Errorf("unpair: %q %v", who, err)
+	}
+	if b, _ := os.ReadFile(bot); string(b) != was {
+		t.Errorf("setup wrote bot.json itself: %s", b)
+	}
+	os.Remove(bot)
 	p, err := setupSurvey(ctx, cfg, nil)
 	if err != nil || len(p.Risks) != 1 || p.Risks[0].Summary != "from the account" {
 		t.Errorf("survey: %+v %v", p, err)
@@ -437,7 +459,7 @@ func TestSetupWritesAsService(t *testing.T) {
 	if err := setupReport(ctx, cfg, nil); err != nil {
 		t.Error(err)
 	}
-	if got := strings.Join(ran, ", "); got != "bot pair-confirmed, bot totp, survey, patrol --daily" {
+	if got := strings.Join(ran, ", "); got != "bot pair-confirmed, bot totp, bot unpair-setup, survey, patrol --daily" {
 		t.Errorf("ran %q", got)
 	}
 	if es, _ := os.ReadDir(serviceState); len(es) != 0 {
@@ -446,6 +468,62 @@ func TestSetupWritesAsService(t *testing.T) {
 	runAsService = func(context.Context, io.Reader, io.Writer, ...string) error { return errors.New("exit status 1") }
 	if _, err := setupSurvey(ctx, cfg, nil); err == nil {
 		t.Error("a failed survey was taken")
+	}
+	// The account could not unpair: said, and setup does not do it as root instead.
+	orcWrite(t, bot, was)
+	if _, err := setupUnpair(ctx, cfg); err == nil {
+		t.Error("an account that was not unpaired is not said")
+	}
+	if b, _ := os.ReadFile(bot); string(b) != was {
+		t.Errorf("setup wrote bot.json itself: %s", b)
+	}
+	if es, _ := os.ReadDir(serviceState); len(es) != 1 {
+		t.Errorf("setup wrote %v itself", es)
+	}
+}
+
+// The process of the services' account unpairs: bot.json stays that
+// account's and closed to others, and says no account.
+func TestUnpairAsService(t *testing.T) {
+	withOpenRCFiles(t)
+	orcWrite(t, pid1Comm, "openrc-init\n")
+	if os.Geteuid() == 0 {
+		t.Skip("run as root: the folder is root's")
+	}
+	cfg := &Config{StateDir: serviceState}
+	if err := withBotState(serviceState, func(s *botState) error {
+		s.UserID, s.ChatID, s.UserName, s.TOTPSecret = 7, 7, "@a", "x"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	prev := runAsService
+	t.Cleanup(func() { runAsService = prev })
+	hostenv.Confined = true // as that process is
+	runAsService = func(ctx context.Context, _ io.Reader, stdout io.Writer, args ...string) error {
+		out := stdoutOf(t, func() {
+			if err := botCommand(ctx, cfg, nil, args[1:]); err != nil {
+				t.Error(err)
+			}
+		})
+		io.WriteString(stdout, out)
+		return nil
+	}
+	if who, err := setupUnpair(context.Background(), cfg); err != nil || who != "@a (id 7)" {
+		t.Errorf("whose pairing it was: %q %v", who, err)
+	}
+	uid, _, err := lookupServiceUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Lstat(filepath.Join(serviceState, "bot.json"))
+	if err != nil || fi.Mode() != 0o600 || int(fi.Sys().(*syscall.Stat_t).Uid) != uid {
+		t.Errorf("bot.json: %v %v, want the services' account's, 0600", fi, err)
+	}
+	var st botState
+	withBotState(serviceState, func(s *botState) error { st = *s; return nil })
+	if st.UserID != 0 || st.ChatID != 0 || st.TOTPSecret != "" {
+		t.Errorf("still paired with %d in chat %d, code app kept %v", st.UserID, st.ChatID, st.TOTPSecret != "")
 	}
 }
 

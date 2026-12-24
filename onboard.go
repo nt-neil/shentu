@@ -16,7 +16,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -228,7 +227,7 @@ func (w *wiz) problem(text string) {
 // be cut off at a question.
 func (w *wiz) newTelegram(ctx context.Context, in *bufio.Reader) string {
 	if cfg, err := loadConfig(configPath()); err == nil {
-		if w.was, err = unpairBot(cfg, "setup"); err != nil {
+		if w.was, err = setupUnpair(ctx, cfg); err != nil {
 			w.botOff(ctx, true)
 		}
 	}
@@ -268,7 +267,7 @@ func (w *wiz) botOff(ctx context.Context, chosen bool) bool {
 		if _, serr := os.Lstat(filepath.Join(cfg.StateDir, "bot.json")); !chosen && (cfg.Bot.TelegramToken != "" || errors.Is(serr, fs.ErrNotExist)) {
 			return false
 		}
-		if who, err = unpairBot(cfg, "setup"); who == "" {
+		if who, err = setupUnpair(ctx, cfg); who == "" {
 			who = w.was
 		}
 	}
@@ -281,6 +280,9 @@ func (w *wiz) botOff(ctx context.Context, chosen bool) bool {
 	}
 	stop, unpair := botStopCmd(), asAdmin("shentu bot unpair")
 	switch {
+	case cfg == nil && stop == "":
+		w.problem(fmt.Sprintf(w.t("the settings could not be read (%v). If you run a Telegram bot here yourself, stop it, then run:\n    %s",
+			"無法讀取設定（%v）。如果你自己在這裡執行了 Telegram bot，請先停止它，再執行：\n    %s"), w.why(err), unpair))
 	case cfg == nil: // whether a bot is paired is not known
 		w.problem(fmt.Sprintf(w.t("the settings could not be read (%v). If a Telegram bot is set up here, turn it off with these two commands:\n    %s\n    %s",
 			"無法讀取設定（%v）。如果這裡設定過 Telegram bot，請執行下面兩個指令停用：\n    %s\n    %s"), w.why(err), stop, unpair))
@@ -324,14 +326,6 @@ func (w *wiz) why(errs ...error) string {
 		}
 	}
 	return strings.Join(s, "; ")
-}
-
-// botStopCmd is the command that stops the bot and keeps it off.
-func botStopCmd() string {
-	if runtime.GOOS == "linux" {
-		return "sudo systemctl disable --now shentu-bot"
-	}
-	return asAdmin("shentu service uninstall --bot")
 }
 
 // chooseNotify sets up one channel, sends a test message, and returns the URL it
@@ -678,6 +672,25 @@ func setupPair(ctx context.Context, cfg *Config, p confirmedPair) error {
 		return err
 	}
 	return runAsService(ctx, bytes.NewReader(b), os.Stdout, "bot", "pair-confirmed")
+}
+
+// setupUnpair is unpairBot for setup; the other process says on stdout whose
+// pairing it was.
+func setupUnpair(ctx context.Context, cfg *Config) (who string, err error) {
+	if !servicesOwn(cfg.StateDir) {
+		return unpairBot(cfg, "setup")
+	}
+	if _, err := os.Lstat(filepath.Join(cfg.StateDir, "bot.json")); errors.Is(err, fs.ErrNotExist) {
+		return "", nil // no bot ran here
+	}
+	var out bytes.Buffer
+	if err := runAsService(ctx, nil, &out, "bot", "unpair-setup"); err != nil {
+		return "", err
+	}
+	if err := json.Unmarshal(out.Bytes(), &who); err != nil {
+		return "", fmt.Errorf("whose pairing it was: %w", err)
+	}
+	return who, nil
 }
 
 // setupTOTP: the wizard's stdin is a terminal, read a line at a time, so

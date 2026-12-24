@@ -1,13 +1,17 @@
 # Runs the guided setup (shentu setup) on a terminal of its own and answers
-# it, as a person would: openrc-wizard.py <openrc-fakes.py's folder>. Its
-# output goes to stdout; the exit code is setup's.
+# it, as a person would: openrc-wizard.py <openrc-fakes.py's folder> [skip].
+# skip: the notification channel set before is changed to none. Its output
+# goes to stdout; the exit code is setup's.
 import base64, hashlib, hmac, os, pty, re, select, struct, sys, time
 
 DIR = sys.argv[1]
 # The numbered questions in order: the channel (Telegram), interaction 3,
 # answers, confirm (2: a one-time code), protection.
 choices = ["1", "3", "", "", ""]
-buf, key = "", ""
+skip = sys.argv[2:] == ["skip"]
+if skip:
+    choices = ["5"]
+buf, key, step = "", "", ""
 
 
 def totp(secret):
@@ -25,6 +29,8 @@ def answer(tail):
     if re.search(r"code it shows: $", tail):
         return totp(key)
     if re.search(r"(Is this you|every morning)\? \[[yYnN/]+\] $", tail) or re.search(r"up to a minute\) \[Y/n\] $", tail):
+        return "y"
+    if skip and step == "3" and re.search(r"Change it\? \[[yYnN/]+\] $", tail):
         return "y"
     if re.search(r" \[[yYnN]/[yYnN]\] $", tail):
         return "n"
@@ -48,6 +54,8 @@ while time.time() < end:
     sys.stdout.write(s)
     sys.stdout.flush()
     buf += s
+    for m in re.finditer(r"\[(\d)/5\]", buf):
+        step = m.group(1)
     m = re.search(r"\n    ([0-9A-Z]{4}-[0-9A-Z]{4})\n", buf)
     if m and not os.path.exists(DIR + "/code"):
         with open(DIR + "/code.new", "w") as f:

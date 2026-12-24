@@ -250,7 +250,7 @@ func serviceStateDir(cfg *Config) error {
 // (<name>.bad-*) aside; serviceStatePrefixes are the names that vary.
 var (
 	serviceStateNames = []string{
-		"state.json", "bot.json", "bot.lock", "log.jsonl", "budget.json", reservationsFile, reservationsLock,
+		"state.json", "bot.json", "bot.lock", botOffFile, "log.jsonl", "budget.json", reservationsFile, reservationsLock,
 		"attacks.json", "attacks.lock", "baselines.json", "logcursor.json", surfaceFile, surfaceNoticeFile, detectLastFile,
 		autoIncidentFile, autoIncidentLock, "loginindex.json", "blockrate.json", "blockrate.lock", "codeindex.json", "audit.lock",
 		reportsDir, dispatchDir, "cache", "tmp",

@@ -178,7 +178,8 @@ func botToken(cfg *Config) string {
 }
 
 // respawned: what runs the bot's service there starts it again also after it
-// ended without an error (daemon(8); cron). systemd, launchd and Windows do not.
+// ended without an error (daemon(8); cron; OpenRC's supervise-daemon:
+// systemd_linux.go). systemd, launchd and Windows do not.
 var respawned = runtime.GOOS == "freebsd" || runtime.GOOS == "openbsd"
 
 // respawnCheck is how often a bot that waits there reads the settings.
@@ -229,7 +230,11 @@ func botUnpairedSection(cfg *Config, now time.Time) string {
 	if at, err := time.Parse(time.RFC3339, string(b)); err != nil || now.Sub(at) > 25*time.Hour {
 		return ""
 	}
-	return fmt.Sprintf(dt(isZh(cfg), "bot_unpaired"), botStopCmd())
+	stop := botStopCmd()
+	if stop == "" {
+		return dt(isZh(cfg), "bot_unpaired_own")
+	}
+	return fmt.Sprintf(dt(isZh(cfg), "bot_unpaired"), stop)
 }
 
 // botWithoutToken ends a bot that has no token: without an error, so that it
@@ -405,6 +410,12 @@ func botCommand(ctx context.Context, cfg *Config, env *tools.Env, args []string)
 			return errors.New("shentu bot pair-confirmed is run by shentu setup; to pair, run shentu bot pair")
 		}
 		return pairConfirmed(cfg, p)
+	case "unpair-setup": // setup's, as the services' account: whose pairing it was goes to stdout
+		who, err := unpairBot(cfg, "setup")
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(who)
 	case "totp":
 		return botTOTP(cfg, bufio.NewReader(os.Stdin), os.Stdout)
 	case "resume":

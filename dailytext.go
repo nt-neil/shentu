@@ -99,6 +99,10 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"bot_unpair_failed": {"\nTelegram bot: the notification channel is no longer Telegram, but the paired account could not be removed (%s). Run: `%s`, then `%s`\n", "\nTelegram bot：通知管道已經不是 Telegram，但是無法解除原本帳號的配對（%s）。請執行：`%s`，再執行 `%s`\n"},
 	"bot_unpaired":      {"\nTelegram bot: the notification channel is no longer Telegram, so the paired account was removed. The bot's service may still be on; to turn it off: `%s`\n", "\nTelegram bot：通知管道已經不是 Telegram，所以已解除原本帳號的配對。bot 服務可能還開著，要停用請執行：`%s`\n"},
 
+	// Where no service manager runs the bot.
+	"bot_unpair_failed_own": {"\nTelegram bot: the notification channel is no longer Telegram, but the paired account could not be removed (%s). If you run the bot yourself, stop it, then run: `%s`\n", "\nTelegram bot：通知管道已經不是 Telegram，但是無法解除原本帳號的配對（%s）。如果你自己執行了 bot，請先停止它，再執行：`%s`\n"},
+	"bot_unpaired_own":      {"\nTelegram bot: the notification channel is no longer Telegram, so the paired account was removed. If you run the bot yourself, stop it.\n", "\nTelegram bot：通知管道已經不是 Telegram，所以已解除原本帳號的配對。如果你自己執行了 bot，請停止它。\n"},
+
 	"auto_head":       {"\nAutomatic incident checks (L3 alerts, read-only, last day):\n", "\n自動事件調查（L3 警報，只讀不改，過去一天）：\n"},
 	"auto_nobudget":   {"- none are made: no monthly token budget is set ([budget] monthly_tokens; monthly_cost alone does not stop a local model, which reports no cost)\n", "- 一次都不會做：沒有設定每月 token 預算（[budget] monthly_tokens；只設 monthly_cost 擋不住本機模型，因為本機模型不回報費用）\n"},
 	"auto_longlines":  {"- log.jsonl lines longer than %d KiB skipped when adding up the month's AI use: %d\n", "- 加總本月 AI 用量時，略過超過 %d KiB 的 log.jsonl 行：%d 行\n"},
