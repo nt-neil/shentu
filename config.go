@@ -167,14 +167,20 @@ func readConfigFiles(path string, c *Config) error {
 	}
 	// Files written by `shentu setup` override shentu.toml: llm.toml ([llm]) and
 	// setup.toml (language, [notify], [bot]) and budget.toml ([budget]).
-	for _, name := range []string{"llm.toml", "setup.toml", "budget.toml"} {
-		if lb, err := os.ReadFile(filepath.Join(filepath.Dir(path), name)); err == nil {
+	for _, p := range setupFiles(filepath.Dir(path)) {
+		if lb, err := os.ReadFile(p); err == nil {
 			if _, err := toml.Decode(expandEnv(string(lb)), c); err != nil {
-				return fmt.Errorf("%s: %w", name, err)
+				return fmt.Errorf("%s: %w", filepath.Base(p), err)
 			}
 		}
 	}
 	return nil
+}
+
+// setupFiles are the files `shentu setup` writes in dir, in the order they
+// are read, after shentu.toml.
+func setupFiles(dir string) []string {
+	return []string{filepath.Join(dir, "llm.toml"), filepath.Join(dir, "setup.toml"), filepath.Join(dir, "budget.toml")}
 }
 
 func (c *Config) apiKey() string {
@@ -203,10 +209,20 @@ func loadEnvFile(p string) {
 	if err != nil {
 		return
 	}
-	for _, l := range strings.Split(string(b), "\n") {
-		k, v, ok := strings.Cut(strings.TrimSpace(l), "=")
-		if ok && k != "" && !strings.HasPrefix(k, "#") && os.Getenv(k) == "" {
-			os.Setenv(k, strings.Trim(v, `"'`))
+	for _, l := range envLines(string(b)) {
+		if os.Getenv(l[0]) == "" {
+			os.Setenv(l[0], l[1])
 		}
 	}
+}
+
+// envLines are the env file's KEY=value lines, quotes around a value off.
+func envLines(s string) (out [][2]string) {
+	for _, l := range strings.Split(s, "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(l), "=")
+		if ok && k != "" && !strings.HasPrefix(k, "#") {
+			out = append(out, [2]string{k, strings.Trim(v, `"'`)})
+		}
+	}
+	return out
 }

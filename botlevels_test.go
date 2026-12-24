@@ -182,6 +182,7 @@ func TestBotAnswerCap(t *testing.T) {
 // /lockdown works for the paired user only, unpairs and pauses.
 func TestBotLockdown(t *testing.T) {
 	b, _ := levelBot(t, &hostileModel{replies: []string{done}}, [4]int{2, 2, 2, 2})
+	withBotState(b.cfg.StateDir, func(s *botState) error { s.TOTPSecret = "OLD"; return nil })
 	b.handle(context.Background(), msg(2002, 2002, "private", "/lockdown"))
 	var st botState
 	withBotState(b.cfg.StateDir, func(s *botState) error { st = *s; return nil })
@@ -190,7 +191,7 @@ func TestBotLockdown(t *testing.T) {
 	}
 	b.handle(context.Background(), msg(pairedUser, pairedChat, "private", "/lockdown"))
 	withBotState(b.cfg.StateDir, func(s *botState) error { st = *s; return nil })
-	if st.Paused == "" || st.UserID != 0 {
+	if st.Paused == "" || st.UserID != 0 || st.TOTPSecret != "" {
 		t.Errorf("lockdown did not unpair and pause: %+v", st)
 	}
 }

@@ -5,7 +5,9 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
 
 ## v0.6.0 (unreleased)
 
-- package-lock.json 裡的 npm 別名（"old-minimist": "npm:minimist@1.2.5"）現在會用真正的套件名和版本去查。之前是拿別名去問 OSV，所以有漏洞也可能不會回報。結果也會列出別名，這樣就能在 lock 檔裡找到它；同一個版本也用本名安裝時，兩個都會寫明。範圍只有 package-lock.json（lockfileVersion 1 到 3），yarn.lock 和 pnpm-lock.yaml 還不支援。
+- package-lock.json 裡的 npm 別名（"old-minimist": "npm:minimist@1.2.5"）現在會用真正的套件名和版本去查。之前是拿別名去問 OSV，所以有漏洞也可能不會回報。結果也會列出別名，這樣就能在 lock 檔裡找到它；同一個版本也用本名安裝時，兩個都會寫明。範圍是 package-lock.json 和 npm-shrinkwrap.json（lockfileVersion 1 到 3），yarn.lock 和 pnpm-lock.yaml 還不支援。
+- lock 檔裡沒有檢查的部分現在會寫明。requirements.txt 和 Pipfile.lock 裡沒有固定版本的項目（requirements.txt 裡沒有用 `==` 的行，還有 git、網址、本機路徑和 editable 的安裝）會計數；整份都沒有固定版本的檔案會列為沒有檢查，以前會當成沒有漏洞。requirements.txt 用 `-r` 或 `-c` 引用的檔案，除非檔名也是 requirements.txt，否則還是不會讀。找 lock 檔時讀不到的路徑會列出來；最多只看 6 層資料夾，超過 6 層沒有檢查的路徑也會寫明。
+- npm-shrinkwrap.json 現在和 package-lock.json 一樣會檢查；兩個在同一個資料夾時都會檢查，兩個檔裡版本相同的套件只回報一次，列在 package-lock.json。Pipfile.lock 除了 `default` 和 `develop`，自訂的分類現在也會檢查。
 - 用 OSV 檢查漏洞時，一筆格式不對的資料不會再影響其他套件。名稱或版本不符合該套件系統格式的（空的名稱、git 網址、dev-master 這類分支），會跳過、計數，並寫明沒有檢查。之前空的或過長的名稱會讓整組查詢失敗，分支或網址則會對到不相關的公告。OSV 拒絕整組查詢時，會找出是哪些套件並列出名稱，其他套件照樣檢查；回覆的結果有缺時會當成錯誤，不會當成沒有漏洞。應用程式套件的公告超過一頁時，現在也會讀完。帶平台的 gem（nokogiri 1.15.0-x86_64-linux）會用版本去查，沒有路徑的 Go 模組（go4.org）也不會再漏掉。lock 檔是空的、壞掉、超過 20 MiB 或讀不到時，會列出是哪個檔案沒有檢查，之前看起來會以為沒有任何套件。目前還不支援的 yarn.lock、pnpm-lock.yaml、bun.lock、bun.lockb、uv.lock、pdm.lock、Cargo.lock 也會這樣列出，之前完全沒有提。lock 檔最多檢查 100 個，到上限時會寫明哪些路徑還有沒看的。
 - PHP：`printf` 或 `sprintf` 只用數字格式（`%d`、`%u`、`%f`、`%x`、`%e` 等，前面可以加補位等任何寫法）寫出的值，在整個格式字串都寫在程式裡時，不再算成輸入。格式也可以用 `__()`、`_x()`、`esc_html__()`、`esc_attr__()`、`_n()`、`_nx()` 包住，條件是各個字串的格式相同，而且其他參數都是寫死的值（`_n()` 和 `_nx()` 的數量不限）；也可以是函式裡的變數，條件是沒有用引用（`&`）、`global` 或 `extract()` 改寫。`printf('%d items', $_POST['n'])` 和 `mysqli_query($c, sprintf('... WHERE p > %05.2f', $_GET['p']))` 不再回報。同一個值也用 `%s` 或 `%c` 寫出、格式字串含有輸入或有沒寫在程式裡的部分、包住格式的函式另外帶了值（Laravel 的 `__('%d :name', ['name' => $x])`）、`...$a`，或 PHP 不接受的格式，仍然照原本的方式算。
 - `python-ldapi-filter`：Flask 的 `request.authorization`（用戶端送來的 Basic auth 帳號和密碼）現在算成輸入，LDAP 查詢條件裡的 `'(uid=' + request.authorization.username + ')'` 會回報。另外，python-ldap 的 `search`、`search_s`、`search_st`、`search_ext`、`search_ext_s` 用 `filterstr=` 指定查詢條件，以及 `search(base, ldap.SCOPE_..., 條件)`，現在也會回報。`escape_rdn()` 不再算成查詢條件的轉義：它是給 DN 用的，不處理 `*`、`(`、`)`。
@@ -171,9 +173,18 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
   Windows Server 2025 的 hotpatch（KB5134633）也算已修補。已列在 CISA KEV 的修補，只會以正在被利用的
   漏洞告警一次。
 - Windows：每次巡邏都會檢查登入失敗，和 Linux 檢查 SSH 登入一樣。讀 Security 紀錄裡最近一小時的登入失敗，同一個來源位址達到 `[patrol] ssh_threshold`（預設 10）次就告警一次，每個位址分開計算，別的位址告警過也不影響；告警會寫出是怎麼登入的（RDP、檔案共用這類網路登入），以及這個位址有幾次登入成功。沒有遠端位址的登入失敗（在主機上登入，或位址是 loopback）不算攻擊來源，報告會寫出次數。Security 紀錄讀不到時，報告寫「沒檢查到」；一小時內被清除過時寫「沒有全部檢查到」，都不會當成沒有登入失敗。每天的 24 小時統計（`auth.bruteforce`）照舊；同一輪已經依位址告警的位址會從裡面拿掉，其他超過 24 小時次數的位址照樣推送（例如一個位址每小時都在試、另一個慢慢試）。這個統計現在用和每小時檢查相同的方式讀位址，`::ffff:203.0.113.9` 和 `203.0.113.9` 算同一個位址，不再分成兩個。
+- 重新執行 `shentu setup` 更換通知管道時，現在會完全停用舊的管道；之前沒有完全停用。Telegram bot 改選「只收通知」時也一樣；之後要再用 bot 問問題，請重新執行設定並重新配對。做不到時，會寫明原因和要執行的指令，不會顯示完成；FreeBSD 和 OpenBSD 會提供移除 bot 服務的指令。新的管道設定失敗而且不重試時，會保留原本的管道。換成另一個 Telegram bot 後，新的 bot 現在會回答；之前可能沒有回應。
+- Telegram bot：解除配對（由你、`/lockdown`、設定或巡邏解除都一樣）和換成另一個帳號配對時，驗證器設定會一併重設。配對後請用管理員權限執行 `shentu bot totp`，配對前已經執行過也一樣；在那之前，用動態密碼確認的動作一律拒絕，其他確認方式不受影響。`shentu bot pair` 完成時會提示。
 
 ### 升級說明
 
+- 如果你以前把通知管道從 Telegram 換成其他管道、改成不設定，或把 Telegram bot 改成只收通知：這一版之前，舊的設定沒有完全停用。如果不再用 Telegram bot 問問題，更新後請執行下面兩個指令（只重新啟動 bot 不夠）：
+  - Linux：`sudo shentu bot unpair`，再執行 `sudo systemctl disable --now shentu-bot`
+  - Windows（以系統管理員執行）：`shentu bot unpair`，再執行 `shentu service uninstall --bot`
+
+  有開啟巡邏的主機，設定裡確定沒有 Telegram 管道和 bot token 時，下一次巡邏也會自動解除配對，並寫在日報裡；bot 服務要由你停用。改成「只收通知」的主機，巡邏不會自動處理，請執行上面兩個指令。
+
+  通知也可能還會送到舊的 Telegram。執行 `shentu setup` 時如果仍顯示已經設定 telegram，請移除 `shentu.toml` 裡的 Telegram 網址。
 - 設定資料夾（`/etc/shentu`，或 `SHENTU_CONFIG` 所在的資料夾）是連結、不是 root 的、或群組和其他人可以寫入時，`shentu setup` 現在會停止，不做任何修改；其中的 `env`、`llm.toml`、`setup.toml` 是連結時也一樣。修法：`sudo chown root /etc/shentu && sudo chmod go-w /etc/shentu`；連結改成實際的資料夾或檔案。Windows 上的 `%ProgramData%\Shentu` 必須只有 SYSTEM 和 Administrators 能存取，和服務原本的要求相同。巡邏和 bot 讀設定的方式不變。
 
 ### 已知問題

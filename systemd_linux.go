@@ -109,12 +109,28 @@ func writeActionDropIn(enable bool) error {
 }
 
 // disableBot stops the bot service and keeps it off.
-func disableBot(ctx context.Context) {
-	if openrcHost() {
-		uninstallOpenRCBot(ctx)
-		return
+func disableBot(ctx context.Context) error {
+	switch linuxInit() {
+	case initOpenRC:
+		return uninstallOpenRCBot(ctx)
+	case initUnknown: // a container, or another init
+		return errBotNoService
 	}
-	exec.CommandContext(ctx, "systemctl", "disable", "--now", "shentu-bot").Run()
+	out, err := exec.CommandContext(ctx, "systemctl", "disable", "--now", "shentu-bot").CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	// No unit file: not installed, or deleted while the bot runs on.
+	exec.CommandContext(ctx, "systemctl", "stop", "shentu-bot").Run()
+	if b, serr := exec.CommandContext(ctx, "systemctl", "show", "-p", "LoadState", "-p", "ActiveState", "shentu-bot").Output(); serr == nil {
+		if st := string(b); strings.Contains(st, "LoadState=not-found") && (strings.Contains(st, "ActiveState=inactive") || strings.Contains(st, "ActiveState=failed")) {
+			return nil
+		}
+	}
+	if s := strings.TrimSpace(string(out)); s != "" {
+		return errors.New(s)
+	}
+	return err
 }
 
 // restartBot (re)starts the bot service so it reads the levels just saved.
@@ -123,7 +139,7 @@ func restartBot(ctx context.Context, cfg *Config) error {
 	case initOpenRC:
 		return installOpenRCBot(ctx, cfg)
 	case initUnknown:
-		return errNoInit
+		return platformNote{"systemd does not run here, so the bot was not started. Run it with: sudo shentu bot", "這裡沒有執行 systemd，所以沒有啟動 bot。請自行執行：sudo shentu bot"}
 	}
 	exec.CommandContext(ctx, "systemctl", "daemon-reload").Run()
 	exec.CommandContext(ctx, "systemctl", "enable", "shentu-bot").Run()
@@ -131,6 +147,18 @@ func restartBot(ctx context.Context, cfg *Config) error {
 		return errors.New(strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// botStopCmd is the command that stops the bot and keeps it off, "" where no
+// service manager runs it: whoever started it stops it.
+func botStopCmd() string {
+	switch linuxInit() {
+	case initOpenRC:
+		return asAdmin("shentu service uninstall --bot")
+	case initUnknown:
+		return ""
+	}
+	return "sudo systemctl disable --now shentu-bot"
 }
 
 // How the bot is (re)started: the shentu-bot systemd service, or OpenRC's.
@@ -143,7 +171,9 @@ var (
 func systemdHost() bool { return linuxInit() == initSystemd }
 
 func init() {
-	if openrcHost() { // the bot gets CAP_NET_ADMIN from shentu --confine, when it starts
+	if openrcHost() {
+		respawned = true // supervise-daemon
+		// The bot gets CAP_NET_ADMIN from shentu --confine, when it starts.
 		netAdminFix = "run `sudo shentu setup` with [bot] interaction 3 or 4, then restart the bot (sudo shentu service stop --bot, then sudo shentu service start --bot)"
 	}
 }

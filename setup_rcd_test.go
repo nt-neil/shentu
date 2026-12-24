@@ -51,7 +51,9 @@ func TestRcdSetupNoSystemctl(t *testing.T) {
 	if err := botActions(false); err != nil {
 		t.Errorf("actions off: %v", err)
 	}
-	disableBot(ctx)
+	if err := disableBot(ctx); err != nil {
+		t.Error(err)
+	}
 	notes["bot off"] = botOffNote
 	notes["restart"] = restartBot(ctx, nil)
 
