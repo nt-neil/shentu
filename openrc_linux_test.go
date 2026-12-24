@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -185,10 +186,13 @@ func TestOpenRCService(t *testing.T) {
 	orcWrite(t, filepath.Join(openrcInitDir, "crond"), "")
 	crontab := "# min hour day month weekday command\n*/15 * * * * run-parts /etc/periodic/15min\n"
 	var calls []string
+	stop := func() ([]byte, error) { return nil, nil }
 	run := func(_ context.Context, stdin, name string, args ...string) ([]byte, error) {
 		line := filepath.Base(name) + " " + strings.Join(args, " ")
 		calls = append(calls, line)
 		switch line {
+		case "rc-service shentu-bot stop":
+			return stop()
 		case "crontab -l -u root":
 			return []byte(crontab), nil
 		case "crontab -u root -":
@@ -233,6 +237,20 @@ func TestOpenRCService(t *testing.T) {
 	}
 	if out := stdout(t, func() error { return svc("uninstall") }); !strings.Contains(out, "bot is still installed") || !strings.Contains(out, "service uninstall --bot") {
 		t.Errorf("uninstall with the bot there does not say so: %q", out)
+	}
+	// Not stopped: said, off at the next boot, and the script stays for another try.
+	stop = func() ([]byte, error) {
+		return []byte(" * ERROR: shentu-bot failed to stop"), errors.New("exit status 1")
+	}
+	calls = nil
+	if err := svc("uninstall", "--bot"); err == nil || !strings.Contains(err.Error(), "failed to stop") {
+		t.Errorf("a bot that did not stop: %v", err)
+	}
+	if _, err := os.Lstat(openrcScript); err != nil || !slices.Contains(calls, "rc-update del shentu-bot default") {
+		t.Errorf("a bot that did not stop: script %v, %q", err, calls)
+	}
+	stop = func() ([]byte, error) {
+		return []byte(" * WARNING: shentu-bot is already stopped"), errors.New("exit status 1")
 	}
 	if err := svc("uninstall", "--bot"); err != nil {
 		t.Fatal(err)

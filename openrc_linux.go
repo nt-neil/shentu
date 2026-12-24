@@ -452,12 +452,21 @@ func openrcStartBot(ctx context.Context, cfg *Config) error {
 	return nil
 }
 
+// uninstallOpenRCBot stops the bot, keeps it off and removes its script. The
+// script stays when the bot could not be stopped: OpenRC stops it by that
+// script, so this can be run again.
 func uninstallOpenRCBot(ctx context.Context) error {
 	var errs []error
 	if _, err := os.Lstat(openrcScript); err == nil {
-		openrcRun(ctx, "", "/sbin/rc-service", "shentu-bot", "stop")
+		stopErr := openrcCmd(ctx, "/sbin/rc-service", "shentu-bot", "stop")
+		if stopErr != nil && strings.Contains(stopErr.Error(), "is already stopped") {
+			stopErr = nil
+		}
 		if err := openrcCmd(ctx, "/sbin/rc-update", "del", "shentu-bot", "default"); err != nil && !strings.Contains(err.Error(), "not in the runlevel") {
 			errs = append(errs, err)
+		}
+		if stopErr != nil {
+			return errors.Join(append([]error{stopErr}, errs...)...)
 		}
 	}
 	if err := os.Remove(openrcScript); err != nil && !errors.Is(err, fs.ErrNotExist) {
