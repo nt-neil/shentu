@@ -164,13 +164,42 @@ Chinese for the zh-TW pages; keep the two in step.
   kernel's IPv6 filter module is not loaded. A block longer than ipset allows (about 596 hours) is
   refused, not cut short. Hosts with the bot: `shentu setup`
   (interaction 3 or 4) now also gives the bot service `CAP_NET_RAW`, which legacy iptables and
-  iptables' set match need; run `sudo shentu setup` again to get it. Hosts with nftables installed
+  iptables' set match need; run `sudo shentu setup` again to get it. The installer no longer says
+  `block_ip` will not work where iptables and ipset are installed. Hosts with nftables installed
   are unchanged.
-- Linux without systemd running (Alpine, a system with runit or SysV init, a container): the
-  installer now stops before installing anything and says so. Before, it installed the program and
+- Linux with OpenRC (Alpine): Shentu's services can now be installed. The guided setup, or
+  `sudo shentu service install` (and `--bot`), puts the patrol and the daily report in root's
+  crontab and the bot in `/etc/init.d/shentu-bot`, which is started again 30 seconds after it ends;
+  `sudo shentu service uninstall` takes them out again, and with them `block_ip`'s ipset chain and
+  sets (the blocks still in place end then, and it says how many). They run as a new `shentu`
+  account with only the permissions the systemd services have, and check that before they run;
+  commands typed as root run as that account too. Installing the services stops and says why where
+  a `shentu` account that can log in is there already, or `state_dir` is another folder. Wider than with systemd: the network families
+  are not limited and `/tmp` is not private. SSH logins there are taken as unverified by `block_ip`
+  (they come from the system log file). From Alpine 3.25 the default kernel works only with iptables'
+  nf_tables build (Alpine's own `iptables` package); legacy iptables was tested in a container only.
+  Tested in an Alpine 3.20 container booted with OpenRC; a real Alpine host and a restart are not
+  tested yet. Other inits (SysV, runit) are still refused.
+- Linux without systemd: after a patrol removed the pairing of a Telegram bot that is no longer the
+  notification channel, the daily report gives the command that turns the bot off with OpenRC, or, where
+  no service runs it, says to stop the bot if you run it yourself.
+- Telegram bot: when it is stopped while Telegram cannot be reached, it ends at once.
+- When Shentu's action log (`log.jsonl`, which also counts AI usage) cannot be written, the patrol's
+  report and `shentu usage` now say so. Before, nothing said it, and the monthly AI budget did not
+  count what was used. When it cannot be read, `shentu budget` now says that and why; before, it
+  showed only what it had read, as 100% used.
+- Linux with OpenRC, if you run `shentu patrol` as root from a schedule of your own: when
+  `/var/lib/shentu` is a link or is not root's, the patrol now stops, and says why and what to do on
+  its output and in the system log (`shentu patrol did not run`). Before, it ran and wrote there. A
+  `state_dir` elsewhere is not affected.
+- Linux with neither systemd nor OpenRC running (a system with runit or SysV init, a container):
+  the installer now stops before installing anything and says so. Before, it installed the program and
   its settings and then failed at the services, leaving a half-made install (tested on Alpine 3.20
   and Debian 12). `SHENTU_NO_SERVICE=1` now installs Shentu without its services, for you to run
-  `shentu patrol` and `shentu patrol --daily` from your own scheduler.
+  `shentu patrol` and `shentu patrol --daily` from your own scheduler. `yes` and `true` work as `1`
+  does; any other value (`on`, for example) stops the installer before it installs anything. Where
+  Shentu's services were installed before, they are left as they are, and the installer says that
+  a running bot keeps the old program until it is restarted.
 - When the model's answer is cut off mid-way (the connection reset), the error now says the
   connection failed (`LLM answer cut off`) instead of calling it an unexpected answer. For a model
   on this host it no longer quotes the part of the answer that arrived.

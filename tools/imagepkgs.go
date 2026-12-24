@@ -172,7 +172,7 @@ func scanImages(ctx context.Context, src hostenv.Source) imageScan {
 		s.partial = append(s.partial, "Docker 映像庫 "+root+" 存在但讀不到（"+errText(err)+"），裡面的映像沒有檢查")
 		return s
 	}
-	if imageEuid() != 0 {
+	if imageEuid() != 0 && !hostenv.Confined { // as Shentu's account it reads as root does
 		s.partial = append(s.partial, "Docker 映像庫 "+root+" 要 root 才能讀，這次不是以 root 執行，裡面的映像沒有檢查")
 		return s
 	}

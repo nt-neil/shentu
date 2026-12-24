@@ -803,7 +803,12 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 		// In doubt (kind "") nothing is changed, and most hosts have no bot: nothing to say.
 		if kind, _, err := unpairNotTelegram(cfg, "patrol"); kind != "" && err != nil {
 			fmt.Fprintln(os.Stderr, "shentu patrol:", err)
-			botUnchecked = fmt.Sprintf(dt(isZh(cfg), "bot_unpair_failed"), cutLine(mask(err.Error())), botStopCmd(), asAdmin("shentu bot unpair"))
+			why, unpair := cutLine(mask(err.Error())), asAdmin("shentu bot unpair")
+			if stop := botStopCmd(); stop != "" {
+				botUnchecked = fmt.Sprintf(dt(isZh(cfg), "bot_unpair_failed"), why, stop, unpair)
+			} else {
+				botUnchecked = fmt.Sprintf(dt(isZh(cfg), "bot_unpair_failed_own"), why, unpair)
+			}
 		}
 	}
 	st := loadState(cfg.StateDir)
@@ -830,6 +835,10 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 	// removed here (block_ip, pffirewall.go).
 	if _, err := tools.SweepPfBlocks(ctx, time.Now()); err != nil {
 		sshUnchecked += fmt.Sprintf(dt(zh, "pfblock_sweep"), cutLine(mask(err.Error())))
+	}
+	if err := auditLogCheck(cfg.StateDir); err != nil {
+		fmt.Fprintln(os.Stderr, "shentu: warning: actions and model usage are not being recorded:", err)
+		sshUnchecked += fmt.Sprintf(dt(zh, "log_unwritten"), cutLine(mask(err.Error())))
 	}
 	unchecked := uncheckedSection(st.Profile.Risks, zh) + notYetSection(st.Profile.Risks, zh) + sshUnchecked // listed in every report, never pushed
 	eus := ""

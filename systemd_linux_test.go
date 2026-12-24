@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Linux: interaction 3 and 4 write the bot unit's drop-in, which grants
@@ -28,11 +29,41 @@ func TestBotActionsLinux(t *testing.T) {
 	}
 }
 
+// Only where OpenRC runs the bot does a bot with nothing to do wait instead of
+// ending: systemd does not start it again after it ended without an error.
+func TestRespawnedLinux(t *testing.T) {
+	if respawned != openrcHost() {
+		t.Errorf("respawned %v, OpenRC %v", respawned, openrcHost())
+	}
+}
+
+// Where no service manager runs the bot, the daily report names no command of
+// one: whoever runs the bot stops it.
+func TestDailyReportWithoutService(t *testing.T) {
+	prev, prevComm := systemdMarker, pid1Comm
+	t.Cleanup(func() { systemdMarker, pid1Comm = prev, prevComm })
+	none := filepath.Join(t.TempDir(), "none")
+	pid1Comm = none
+	state := t.TempDir()
+	os.WriteFile(filepath.Join(state, "bot.json"), []byte("{}"), 0o600)
+	os.WriteFile(filepath.Join(state, botOffFile), []byte(time.Now().Format(time.RFC3339)), 0o600)
+	for _, c := range []struct{ marker, want, not string }{
+		{none, "If you run the bot yourself, stop it", "systemctl"},
+		{state, "`sudo systemctl disable --now shentu-bot`", "yourself"},
+	} {
+		systemdMarker = c.marker
+		if s := botUnpairedSection(&Config{StateDir: state}, time.Now()); !strings.Contains(s, c.want) || strings.Contains(s, c.not) {
+			t.Errorf("%q", s)
+		}
+	}
+}
+
 // The bot counts as off only when systemd says so: with no unit file it may
 // still run (the file was deleted). Without systemd there is no service.
 func TestDisableBotLinux(t *testing.T) {
-	prev := systemdDir
-	t.Cleanup(func() { systemdDir = prev })
+	prev, prevComm := systemdMarker, pid1Comm
+	t.Cleanup(func() { systemdMarker, pid1Comm = prev, prevComm })
+	pid1Comm = filepath.Join(t.TempDir(), "none")
 	for _, c := range []struct {
 		name, show string
 		none, ok   bool
@@ -44,15 +75,18 @@ func TestDisableBotLinux(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
-			systemdDir = dir
+			systemdMarker = dir
 			if c.none {
-				systemdDir = filepath.Join(dir, "none")
+				systemdMarker = filepath.Join(dir, "none")
 			}
 			script := "#!/bin/sh\n[ \"$1\" = show ] || { echo refused >&2; exit 1; }\ncat <<'E'\n" + c.show + "\nE\n"
 			if err := os.WriteFile(filepath.Join(dir, "systemctl"), []byte(script), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+			if stop := botStopCmd(); (stop == "") != c.none || !c.none && !strings.Contains(stop, "systemctl disable --now shentu-bot") {
+				t.Errorf("the command that stops it: %q", stop)
+			}
 			err := disableBot(context.Background())
 			if c.none {
 				if err != errBotNoService {

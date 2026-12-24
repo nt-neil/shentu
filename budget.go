@@ -12,8 +12,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/nt-neil/shentu/internal/osutil"
 	"github.com/nt-neil/shentu/tools"
 )
 
@@ -68,25 +70,39 @@ func budgetStop(cfg *Config, now time.Time, self string) error {
 	return errBudgetReserved{tokens: n, cost: c, byCost: !byTokens}
 }
 
-// monthUsage adds up model cost and tokens since the start of this month.
-func monthUsage(stateDir string, now time.Time) (cost float64, tokens int) {
-	cost, tokens, _, _ = monthUsageStrict(stateDir, now)
-	return cost, tokens
-}
-
 // maxLogLine is the longest log.jsonl line monthUsageStrict reads; a model
 // call's line is far shorter, so a longer one is skipped and counted.
 const maxLogLine = 1 << 20
 
 var errLongLLMLine = errors.New("log.jsonl: a model call's line is longer than 1 MiB")
 
-// monthUsageStrict is monthUsage that also says when log.jsonl could not
-// be read to its end (no log yet is no use, not an error): what stops on
+// monthUsageStrict adds up model cost and tokens since the start of this
+// month, and says when log.jsonl could not be read to its end (no log yet is no use, not an error): what stops on
 // it must not take a part for the whole. long counts the lines past
 // maxLogLine, skipped without stopping the count.
 func monthUsageStrict(stateDir string, now time.Time) (cost float64, tokens, long int, err error) {
 	cost, tokens, long, _, err = monthScan(stateDir, now, nil)
 	return cost, tokens, long, err
+}
+
+// maxRootLog is the largest log.jsonl root reads in a folder the services'
+// account owns.
+const maxRootLog = 1 << 30
+
+// openLog opens log.jsonl. Root in a folder that is the services'
+// account's (`shentu budget` where OpenRC runs them) opens only a regular
+// file of a bounded size, not through a link: a FIFO left for it would
+// hold root there.
+func openLog(stateDir string) (*os.File, error) {
+	p := filepath.Join(stateDir, "log.jsonl")
+	if rootAtServices(stateDir) {
+		f, err := osutil.OpenRegular(p, maxRootLog)
+		if err != nil {
+			return nil, fmt.Errorf("%w (root reads it here only as a regular file of a bounded size; shentu usage reads it as the services' account)", err)
+		}
+		return f, nil
+	}
+	return os.Open(p)
 }
 
 // monthScan is monthUsageStrict that, in the same read of log.jsonl, also
@@ -95,7 +111,7 @@ func monthUsageStrict(stateDir string, now time.Time) (cost float64, tokens, lon
 // is taken off a reservation is always use the month's sum saw.
 func monthScan(stateDir string, now time.Time, started map[string]time.Time) (cost float64, tokens, long int, spent map[string]spentUse, err error) {
 	spent = map[string]spentUse{}
-	f, err := os.Open(filepath.Join(stateDir, "log.jsonl"))
+	f, err := openLog(stateDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, 0, 0, spent, nil
 	}
@@ -229,7 +245,20 @@ func budgetLine(cfg *Config, now time.Time, zh bool) string {
 	if cfg.Budget.MonthlyCost <= 0 && cfg.Budget.MonthlyTokens <= 0 {
 		return ""
 	}
-	cost, tokens := monthUsage(cfg.StateDir, now)
+	cost, tokens, _, err := monthUsageStrict(cfg.StateDir, now)
+	if err != nil {
+		var limits []string
+		if cfg.Budget.MonthlyCost > 0 {
+			limits = append(limits, fmt.Sprintf("$%.2f", cfg.Budget.MonthlyCost))
+		}
+		if cfg.Budget.MonthlyTokens > 0 {
+			limits = append(limits, kTokens(cfg.Budget.MonthlyTokens)+" tokens")
+		}
+		if zh {
+			return fmt.Sprintf("本月 AI 預算：上限 %s；讀不到 log.jsonl（%q），沒有算出用量", strings.Join(limits, "，"), err)
+		}
+		return fmt.Sprintf("This month's AI budget: the limit is %s; what was used is not known, log.jsonl cannot be read (%q)", strings.Join(limits, ", "), err)
+	}
 	s := map[bool]string{false: "This month's AI budget: ", true: "本月 AI 預算："}[zh]
 	if cfg.Budget.MonthlyCost > 0 {
 		s += fmt.Sprintf("$%.4f / $%.2f", cost, cfg.Budget.MonthlyCost)

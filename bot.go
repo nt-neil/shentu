@@ -178,7 +178,8 @@ func botToken(cfg *Config) string {
 }
 
 // respawned: what runs the bot's service there starts it again also after it
-// ended without an error (daemon(8); cron). systemd, launchd and Windows do not.
+// ended without an error (daemon(8); cron; OpenRC's supervise-daemon:
+// systemd_linux.go). systemd, launchd and Windows do not.
 var respawned = runtime.GOOS == "freebsd" || runtime.GOOS == "openbsd"
 
 // respawnCheck is how often a bot that waits there reads the settings.
@@ -229,7 +230,11 @@ func botUnpairedSection(cfg *Config, now time.Time) string {
 	if at, err := time.Parse(time.RFC3339, string(b)); err != nil || now.Sub(at) > 25*time.Hour {
 		return ""
 	}
-	return fmt.Sprintf(dt(isZh(cfg), "bot_unpaired"), botStopCmd())
+	stop := botStopCmd()
+	if stop == "" {
+		return dt(isZh(cfg), "bot_unpaired_own")
+	}
+	return fmt.Sprintf(dt(isZh(cfg), "bot_unpaired"), stop)
 }
 
 // botWithoutToken ends a bot that has no token: without an error, so that it
@@ -399,6 +404,18 @@ func botCommand(ctx context.Context, cfg *Config, env *tools.Env, args []string)
 		})
 	case "approve":
 		return botApprove(cfg, bufio.NewReader(os.Stdin), os.Stdout)
+	case "pair-confirmed": // setup's, as the services' account: who it is comes on stdin
+		var p confirmedPair
+		if err := json.NewDecoder(io.LimitReader(os.Stdin, 64<<10)).Decode(&p); err != nil || p.Chat == 0 {
+			return errors.New("shentu bot pair-confirmed is run by shentu setup; to pair, run shentu bot pair")
+		}
+		return pairConfirmed(cfg, p)
+	case "unpair-setup": // setup's, as the services' account: whose pairing it was goes to stdout
+		who, err := unpairBot(cfg, "setup")
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(who)
 	case "totp":
 		return botTOTP(cfg, bufio.NewReader(os.Stdin), os.Stdout)
 	case "resume":
@@ -410,6 +427,25 @@ func botCommand(ctx context.Context, cfg *Config, env *tools.Env, args []string)
 		return err
 	}
 	return errors.New("usage: shentu bot [pair|unpair|status|approve|totp|resume]")
+}
+
+// confirmedPair is the Telegram user setup paired: they sent its code and
+// the administrator said it is them.
+type confirmedPair struct {
+	Chat int64  `json:"chat"`
+	Who  string `json:"who"`
+}
+
+func pairConfirmed(cfg *Config, p confirmedPair) error {
+	err := withBotState(cfg.StateDir, func(s *botState) error {
+		s.ChatID, s.UserID, s.UserName, s.PairedAt, s.Pending, s.CodeHash, s.Paused = p.Chat, p.Chat, p.Who, time.Now(), nil, "", ""
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	newAuditLog(cfg.StateDir).write(logEntry{Actor: "setup", Tool: "bot_pair", Args: fmt.Sprintf("%s (id %d)", p.Who, p.Chat), Confirmed: true, OK: true})
+	return nil
 }
 
 // botPair writes a new code, waits for the bot service to receive it, then asks root.
@@ -672,7 +708,10 @@ func (b *bot) run(ctx context.Context) error {
 					}
 				}
 			}
-			time.Sleep(backoff)
+			select { // up to 5 minutes: a stop does not wait for it
+			case <-ctx.Done():
+			case <-time.After(backoff):
+			}
 			backoff = min(backoff*2, 5*time.Minute)
 			continue
 		}

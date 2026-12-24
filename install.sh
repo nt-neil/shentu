@@ -19,16 +19,31 @@ main() {
 		aarch64|arm64) ARCH=arm64 ;;
 		*) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
 	esac
-	# Linux: Shentu's services are systemd units. Where systemd is not running
-	# (Alpine's OpenRC, runit, SysV init, a container), stop here, before
+	# Linux: Shentu's services are systemd units, or where OpenRC runs the
+	# services (Alpine, Gentoo), root's crontab and /etc/init.d/shentu-bot,
+	# which `shentu service install` (or the guided setup) puts in. Where
+	# neither runs (runit, SysV init, a container), stop here, before
 	# anything is installed, unless SHENTU_NO_SERVICE=1 asks for Shentu
 	# without its services.
 	NO_SERVICE=""
+	INIT=""
 	if [ "$OS" = linux ]; then
-		if [ "${SHENTU_NO_SERVICE:-}" = 1 ]; then
-			NO_SERVICE=1
-		elif [ ! -d /run/systemd/system ]; then
-			echo "This system does not run systemd, so Shentu's services (its patrols and its bot) cannot be installed here. Nothing was installed." >&2
+		case "${SHENTU_NO_SERVICE:-}" in
+			"" | 0 | [Nn][Oo] | [Ff][Aa][Ll][Ss][Ee]) ;;
+			1 | [Yy][Ee][Ss] | [Tt][Rr][Uu][Ee]) NO_SERVICE=1 ;;
+			*)
+				echo "SHENTU_NO_SERVICE is \"$SHENTU_NO_SERVICE\": set it to 1, yes or true to install Shentu without its services, or leave it unset. Nothing was installed." >&2
+				exit 1
+				;;
+		esac
+		PID1=$(cat /proc/1/comm 2> /dev/null || true)
+		if [ -d /run/systemd/system ]; then
+			INIT=systemd
+		elif [ "$PID1" = openrc-init ] || { [ "$PID1" = init ] && [ -d /run/openrc ]; }; then
+			INIT=openrc
+		fi
+		if [ -z "$NO_SERVICE" ] && [ -z "$INIT" ]; then
+			echo "This system runs neither systemd nor OpenRC, so Shentu's services (its patrols and its bot) cannot be installed here. Nothing was installed." >&2
 			echo "To install Shentu without its services, run the installer again with SHENTU_NO_SERVICE=1 (for example: curl -fsSL https://github.com/$REPO/releases/latest/download/install.sh | sudo SHENTU_NO_SERVICE=1 sh), then have your own scheduler run /usr/local/bin/shentu patrol every 30 minutes and /usr/local/bin/shentu patrol --daily once a day, as root." >&2
 			exit 1
 		fi
@@ -75,15 +90,33 @@ main() {
 	[ -f /etc/shentu/env ] || install -m 0600 /dev/null /etc/shentu/env
 	if [ -n "$NO_SERVICE" ]; then
 		echo "Shentu installed without its services (SHENTU_NO_SERVICE=1)."
+		# Its services from an earlier install are left as they are (S-515-2).
+		if [ -e /etc/systemd/system/shentu-patrol.service ] || [ -e /etc/systemd/system/shentu-bot.service ]; then
+			echo "Shentu's services were already installed here and are left as they are: the patrols run the new binary from their next run, but a bot that is running keeps the old one until it is restarted: sudo systemctl restart shentu-bot"
+			return
+		fi
+		if [ -e /etc/init.d/shentu-bot ] || grep -q "^# BEGIN shentu patrol" /etc/crontabs/root 2> /dev/null; then
+			echo "Shentu's services were already installed here and are left as they are: the patrols run the new binary from their next run, but a bot that is running keeps the old one until it is restarted: sudo shentu service install --bot"
+			return
+		fi
 		echo "Next: have your own scheduler run /usr/local/bin/shentu patrol every 30 minutes and /usr/local/bin/shentu patrol --daily once a day, as root; settings are in /etc/shentu/shentu.toml."
 		return
 	fi
-	for u in shentu-patrol.service shentu-patrol.timer shentu-daily.service shentu-daily.timer shentu-bot.service; do
-		install -m 0644 "$SRC/packaging/$u" "/etc/systemd/system/$u"
-	done
-	systemctl daemon-reload
-	[ -x /usr/sbin/nft ] ||
-		echo "Note: nftables is not installed (/usr/sbin/nft), so block_ip will not work. Install it: sudo apt install nftables (Debian, Ubuntu) or sudo dnf install nftables (Rocky, Alma, RHEL)."
+	if [ "$INIT" = openrc ]; then
+		echo "OpenRC runs Shentu's services here: the guided setup turns them on (or: sudo shentu service install, and sudo shentu service install --bot); they run as the shentu account."
+		if [ -e /etc/init.d/shentu-bot ]; then
+			echo "The bot runs the old binary until it is restarted: sudo shentu service install --bot"
+		fi
+	else
+		for u in shentu-patrol.service shentu-patrol.timer shentu-daily.service shentu-daily.timer shentu-bot.service; do
+			install -m 0644 "$SRC/packaging/$u" "/etc/systemd/system/$u"
+		done
+		systemctl daemon-reload
+	fi
+	# block_ip uses nftables, or iptables with ipset where nftables is not installed.
+	if [ ! -x /usr/sbin/nft ] && ! { command -v iptables && command -v ipset; } > /dev/null 2>&1; then
+		echo "Note: block_ip will not work here: it needs nftables, or iptables with ipset. Install nftables: sudo apt install nftables (Debian, Ubuntu) or sudo dnf install nftables (Rocky, Alma, RHEL)."
+	fi
 
 	echo "Shentu installed."
 	# Piped into sh, stdin is the script itself; the guided setup reads the terminal instead.

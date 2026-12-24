@@ -16,7 +16,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -105,7 +104,7 @@ notify:
 	tools.SetWebUsers(cfg.Tools.WebUsers)
 	env := &tools.Env{LogPaths: cfg.Tools.LogPaths, WatchPaths: cfg.Tools.WatchPaths, CertTargets: cfg.Tools.CertTargets,
 		AppPaths: cfg.Tools.AppPaths, NotifyURL: cfg.Notify.URL, HTTP: &http.Client{Timeout: 30 * time.Second}}
-	p, err := survey(ctx, cfg, env)
+	p, err := setupSurvey(ctx, cfg, env)
 	if err != nil {
 		return err
 	}
@@ -123,7 +122,7 @@ notify:
 	w.step(5, "Turn on patrols", "開啟自動巡邏")
 	w.patrolStep(ctx, in, cfg)
 	if cfg.Notify.URL != "" && w.yesNo(in, w.t("Send the first report now? (takes up to a minute)", "現在就發第一份報告？（最多約一分鐘）"), true) {
-		if err := patrol(ctx, cfg, env, true, false, false); err != nil {
+		if err := setupReport(ctx, cfg, env); err != nil {
 			fmt.Println(w.t("The report could not be sent: ", "報告發送失敗：") + err.Error())
 		}
 	}
@@ -228,7 +227,7 @@ func (w *wiz) problem(text string) {
 // be cut off at a question.
 func (w *wiz) newTelegram(ctx context.Context, in *bufio.Reader) string {
 	if cfg, err := loadConfig(configPath()); err == nil {
-		if w.was, err = unpairBot(cfg, "setup"); err != nil {
+		if w.was, err = setupUnpair(ctx, cfg); err != nil {
 			w.botOff(ctx, true)
 		}
 	}
@@ -268,7 +267,7 @@ func (w *wiz) botOff(ctx context.Context, chosen bool) bool {
 		if _, serr := os.Lstat(filepath.Join(cfg.StateDir, "bot.json")); !chosen && (cfg.Bot.TelegramToken != "" || errors.Is(serr, fs.ErrNotExist)) {
 			return false
 		}
-		if who, err = unpairBot(cfg, "setup"); who == "" {
+		if who, err = setupUnpair(ctx, cfg); who == "" {
 			who = w.was
 		}
 	}
@@ -281,6 +280,9 @@ func (w *wiz) botOff(ctx context.Context, chosen bool) bool {
 	}
 	stop, unpair := botStopCmd(), asAdmin("shentu bot unpair")
 	switch {
+	case cfg == nil && stop == "":
+		w.problem(fmt.Sprintf(w.t("the settings could not be read (%v). If you run a Telegram bot here yourself, stop it, then run:\n    %s",
+			"無法讀取設定（%v）。如果你自己在這裡執行了 Telegram bot，請先停止它，再執行：\n    %s"), w.why(err), unpair))
 	case cfg == nil: // whether a bot is paired is not known
 		w.problem(fmt.Sprintf(w.t("the settings could not be read (%v). If a Telegram bot is set up here, turn it off with these two commands:\n    %s\n    %s",
 			"無法讀取設定（%v）。如果這裡設定過 Telegram bot，請執行下面兩個指令停用：\n    %s\n    %s"), w.why(err), stop, unpair))
@@ -324,14 +326,6 @@ func (w *wiz) why(errs ...error) string {
 		}
 	}
 	return strings.Join(s, "; ")
-}
-
-// botStopCmd is the command that stops the bot and keeps it off.
-func botStopCmd() string {
-	if runtime.GOOS == "linux" {
-		return "sudo systemctl disable --now shentu-bot"
-	}
-	return asAdmin("shentu service uninstall --bot")
 }
 
 // chooseNotify sets up one channel, sends a test message, and returns the URL it
@@ -640,20 +634,16 @@ func (w *wiz) chooseInteraction(ctx context.Context, in *bufio.Reader) string {
 	}
 	cfg, err := loadConfig(configPath())
 	if err == nil {
-		err = withBotState(cfg.StateDir, func(s *botState) error {
-			s.ChatID, s.UserID, s.UserName, s.PairedAt, s.Pending, s.CodeHash, s.Paused = w.tgChat, w.tgChat, w.tgWho, time.Now(), nil, "", ""
-			return nil
-		})
+		err = setupPair(ctx, cfg, confirmedPair{Chat: w.tgChat, Who: w.tgWho})
 	}
 	if err != nil {
 		w.botOff(ctx, true)
 		w.problem(w.t("Could not pair: ", "無法配對：") + err.Error())
 		return block
 	}
-	newAuditLog(cfg.StateDir).write(logEntry{Actor: "setup", Tool: "bot_pair", Args: fmt.Sprintf("%s (id %d)", w.tgWho, w.tgChat), Confirmed: true, OK: true})
 	if l[0] >= 3 && l[2] == 2 {
 		fmt.Println(w.t("\nSet up the one-time code app now:", "\n現在設定動態密碼 App："))
-		for botTOTP(cfg, in, os.Stdout) != nil {
+		for setupTOTP(ctx, cfg, in) != nil {
 			if !w.yesNo(in, w.t("Try again?", "要重試嗎？"), true) {
 				fmt.Println(w.t("Later: "+asAdmin("shentu bot totp")+". Until then actions are refused.", "之後可執行："+asAdmin("shentu bot totp")+"。在那之前，動作一律拒絕。"))
 				break
@@ -665,6 +655,74 @@ func (w *wiz) chooseInteraction(ctx context.Context, in *bufio.Reader) string {
 	}
 	w.startBot = true
 	return block
+}
+
+// What setup writes in the state folder. Setup runs as root; where the
+// folder is the services' account's (OpenRC, once they are installed),
+// each is done by a process of that account: root writing there would
+// follow a link the account left, and leave files the services cannot
+// write.
+
+func setupPair(ctx context.Context, cfg *Config, p confirmedPair) error {
+	if !servicesOwn(cfg.StateDir) {
+		return pairConfirmed(cfg, p)
+	}
+	b, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return runAsService(ctx, bytes.NewReader(b), os.Stdout, "bot", "pair-confirmed")
+}
+
+// setupUnpair is unpairBot for setup; the other process says on stdout whose
+// pairing it was.
+func setupUnpair(ctx context.Context, cfg *Config) (who string, err error) {
+	if !servicesOwn(cfg.StateDir) {
+		return unpairBot(cfg, "setup")
+	}
+	if _, err := os.Lstat(filepath.Join(cfg.StateDir, "bot.json")); errors.Is(err, fs.ErrNotExist) {
+		return "", nil // no bot ran here
+	}
+	var out bytes.Buffer
+	if err := runAsService(ctx, nil, &out, "bot", "unpair-setup"); err != nil {
+		return "", err
+	}
+	if err := json.Unmarshal(out.Bytes(), &who); err != nil {
+		return "", fmt.Errorf("whose pairing it was: %w", err)
+	}
+	return who, nil
+}
+
+// setupTOTP: the wizard's stdin is a terminal, read a line at a time, so
+// nothing the other process should read is left in in.
+func setupTOTP(ctx context.Context, cfg *Config, in *bufio.Reader) error {
+	if !servicesOwn(cfg.StateDir) {
+		return botTOTP(cfg, in, os.Stdout)
+	}
+	return runAsService(ctx, os.Stdin, os.Stdout, "bot", "totp")
+}
+
+func setupSurvey(ctx context.Context, cfg *Config, env *tools.Env) (tools.SiteProfile, error) {
+	if !servicesOwn(cfg.StateDir) {
+		return survey(ctx, cfg, env)
+	}
+	var out bytes.Buffer
+	var p tools.SiteProfile
+	err := runAsService(ctx, nil, &out, "survey")
+	if err == nil {
+		err = json.Unmarshal(out.Bytes(), &p)
+	}
+	if err != nil {
+		return p, fmt.Errorf("the survey: %w", err)
+	}
+	return p, nil
+}
+
+func setupReport(ctx context.Context, cfg *Config, env *tools.Env) error {
+	if !servicesOwn(cfg.StateDir) {
+		return patrol(ctx, cfg, env, true, false, false)
+	}
+	return runAsService(ctx, nil, os.Stdout, "patrol", "--daily")
 }
 
 // patrolStep turns the patrols on, or says they are on; where this
@@ -717,6 +775,16 @@ func (w *wiz) note(err error) bool {
 	return true
 }
 
+// botNotStopped: the bot running before could not be stopped, so no other
+// was started. An error as it is; the wizard says it in its language.
+type botNotStopped struct{ why error }
+
+func (e botNotStopped) Error() string {
+	return fmt.Sprintf("the bot already running could not be stopped, so it still runs with its earlier settings (%v). Try again: %s", e.why, asAdmin("shentu service install --bot"))
+}
+
+func (e botNotStopped) Unwrap() error { return e.why }
+
 // startBotService (re)starts shentu-bot so it reads the levels just saved.
 func (w *wiz) startBotService(ctx context.Context) {
 	cfg, err := loadConfig(configPath())
@@ -724,6 +792,11 @@ func (w *wiz) startBotService(ctx context.Context) {
 		err = startBot(ctx, cfg)
 	}
 	if w.note(err) {
+		return
+	}
+	var old botNotStopped
+	if errors.As(err, &old) {
+		w.problem(w.t(old.Error(), fmt.Sprintf("原本的 bot 停不下來，仍照之前的設定執行（%v）。請再試一次：%s", old.why, asAdmin("shentu service install --bot"))))
 		return
 	}
 	if err != nil {

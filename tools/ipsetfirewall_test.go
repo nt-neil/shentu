@@ -116,7 +116,7 @@ func (f *fakeFw) run(_ context.Context, bin string, args ...string) ([]byte, err
 		switch op {
 		case "-S":
 			if !ok {
-				return nil, no
+				return []byte(b + ": No chain/target/match by that name."), no
 			}
 			if k, err := strconv.Atoi(r); err == nil {
 				if f.onRead != nil {
@@ -153,6 +153,11 @@ func (f *fakeFw) run(_ context.Context, bin string, args ...string) ([]byte, err
 				return nil, no
 			}
 			delete(f.chains, key)
+		case "-F":
+			if !ok {
+				return nil, no
+			}
+			f.chains[key] = []string{}
 		case "-A":
 			f.chains[key] = append(rules, r)
 		case "-I":
@@ -471,6 +476,58 @@ func TestIPSetForeignAndUnread(t *testing.T) {
 	}
 	if _, err := ipsetBlock(context.Background(), net.ParseIP("203.0.113.9").To4(), time.Hour); err == nil || !strings.Contains(err.Error(), "Operation not permitted") || len(f.sets) != 0 {
 		t.Errorf("unread block: %v %v", err, f.sets)
+	}
+}
+
+// shentu service uninstall: the jumps, the chain and the sets go, for
+// both families, and the blocks still in the sets are counted (they end
+// now); another's rule in the chain, or a set of another kind, is left
+// and said; a host where nothing was made is no error.
+func TestIPSetRemove(t *testing.T) {
+	ctx := context.Background()
+	f := withFakeFw(t)
+	if n, err := IPSetRemove(ctx); n != 0 || err != nil {
+		t.Fatalf("nothing made: %d %v", n, err)
+	}
+	for _, ip := range []string{"203.0.113.9", "2001:db8::9"} {
+		if _, err := ipsetBlock(ctx, net.ParseIP(ip), time.Hour); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.chains["iptables:INPUT"] = append(f.chains["iptables:INPUT"], "-p tcp --dport 22 -j ACCEPT", "-j SHENTU")
+	n, err := IPSetRemove(ctx)
+	if n != 2 || err != nil {
+		t.Fatalf("removed: %d %v", n, err)
+	}
+	if len(f.sets) != 0 || f.chains["iptables:SHENTU"] != nil || f.chains["ip6tables:SHENTU"] != nil || len(f.chains["ip6tables:INPUT"]) != 0 {
+		t.Errorf("left: sets %v chains %v", f.sets, f.chains)
+	}
+	if got := strings.Join(f.chains["iptables:INPUT"], ","); got != "-p tcp --dport 22 -j ACCEPT" {
+		t.Errorf("INPUT is %s", got)
+	}
+
+	g := withFakeFw(t)
+	if _, err := ipsetBlock(ctx, net.ParseIP("203.0.113.9"), time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	g.chains["iptables:SHENTU"] = append(g.chains["iptables:SHENTU"], "-j RETURN")
+	g.sets[ipset6] = map[string]int{}
+	g.family[ipset6] = "inet"
+	n, err = IPSetRemove(ctx)
+	if err == nil || !strings.Contains(err.Error(), "-j RETURN") || !strings.Contains(err.Error(), "not of family inet6") || n != 0 {
+		t.Errorf("another's: %d %v", n, err)
+	}
+	if len(g.chains["iptables:SHENTU"]) != 2 || len(g.chains["iptables:INPUT"]) != 1 || g.sets[ipset4] == nil || g.sets[ipset6] == nil {
+		t.Errorf("another's taken: sets %v chains %v", g.sets, g.chains)
+	}
+
+	h := withFakeFw(t)
+	if _, err := ipsetBlock(ctx, net.ParseIP("203.0.113.9"), time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	h.fail = "ipset list shentu4"
+	if _, err := IPSetRemove(ctx); err == nil || h.sets[ipset4] == nil {
+		t.Errorf("unread: %v %v", err, h.sets)
 	}
 }
 

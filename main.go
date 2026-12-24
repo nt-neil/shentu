@@ -112,10 +112,18 @@ func main() {
 	if len(os.Args) < 2 {
 		os.Exit(printUsage("", os.Stdout, os.Stderr))
 	}
+	// shentu --confine, and commands typed as root where OpenRC runs the
+	// services as Shentu's account (confine_linux.go): before anything, the
+	// signals too. It runs this binary again, which knows nothing of a
+	// SIGTERM caught here before that: the bot would go on after a stop.
+	all, err := confineFirst(os.Args[1:])
+	if err != nil {
+		fatal(err)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	cmd, args := os.Args[1], os.Args[2:]
+	cmd, args := all[0], all[1:]
 	// Before the config: help and a mistyped command need none.
 	if cmd == "help" || cmd == "--help" || cmd == "-h" || !knownCommand(cmd) {
 		os.Exit(printUsage(cmd, os.Stdout, os.Stderr))
@@ -173,6 +181,11 @@ func main() {
 	case "budget":
 		err = budgetCommand(cfg, args)
 	case "usage":
+		if privileged() {
+			if err := auditLogCheck(cfg.StateDir); err != nil {
+				fmt.Fprintln(os.Stderr, "shentu: warning: actions and model usage are not being recorded:", err)
+			}
+		}
 		fmt.Println(usageReport(cfg.StateDir, time.Now(), strings.Contains(cfg.Language, "中文") || strings.HasPrefix(strings.ToLower(cfg.Language), "zh")))
 	case "patrol":
 		fs := flag.NewFlagSet("patrol", flag.ExitOnError)

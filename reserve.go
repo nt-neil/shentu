@@ -162,7 +162,7 @@ func reserveFor(cfg *Config, tokens int, cost float64, dispatch string, now time
 // not create the lock file.
 func peekReserved(cfg *Config, now time.Time) (int, float64, error) {
 	p := filepath.Join(cfg.StateDir, reservationsFile)
-	f, err := osutil.OpenNoFollow(p, os.O_RDONLY, 0, true)
+	f, err := osutil.OpenRegular(p, 1<<20)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, 0, nil
 	}

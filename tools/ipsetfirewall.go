@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -522,4 +523,89 @@ var hasNetRaw = func() bool {
 		}
 	}
 	return true
+}
+
+// IPSetRemove takes away what block_ip made with ipset, for `shentu
+// service uninstall`: the jumps to SHENTU in INPUT, the chain, and the
+// sets, for IPv4 and IPv6. lifted is how many blocks the sets still held:
+// they end now. What is not Shentu's alone is left as it is and said: a
+// chain holding another rule, or a set of that name of another kind.
+func IPSetRemove(ctx context.Context) (lifted int, err error) {
+	ips := firstFile(ipsetPaths)
+	var errs []error
+	for _, v := range []struct {
+		paths       []string
+		set, family string
+	}{
+		{iptablesPaths, ipset4, "inet"}, {ip6tablesPaths, ipset6, "inet6"},
+	} {
+		if ipt := firstFile(v.paths); ipt != "" {
+			if err := iptRemove(ctx, ipt, v.set); err != nil {
+				errs = append(errs, err) // the set stays: the chain may still name it
+				continue
+			}
+		}
+		if ips == "" {
+			continue
+		}
+		out, err := fwRun(ctx, ips, "list", v.set)
+		if err != nil {
+			if !ipsetMissing(out) {
+				errs = append(errs, fwErr(ips, []string{"list", v.set}, out, err))
+			}
+			continue
+		}
+		if why := ipsetNotOurs(string(out), v.family); why != "" {
+			errs = append(errs, fmt.Errorf("the ipset set %s %s, so it is not shentu's: left as it is", v.set, why))
+			continue
+		}
+		n, members := 0, false
+		for _, l := range strings.Split(string(out), "\n") {
+			if strings.HasPrefix(l, "Members:") {
+				members = true
+			} else if members && strings.TrimSpace(l) != "" {
+				n++
+			}
+		}
+		if out, err := fwRun(ctx, ips, "destroy", v.set); err != nil {
+			errs = append(errs, fwErr(ips, []string{"destroy", v.set}, out, err))
+			continue
+		}
+		lifted += n
+	}
+	return lifted, errors.Join(errs...)
+}
+
+// iptRemove takes Shentu's jumps out of INPUT, then its chain, which must
+// hold Shentu's rule alone.
+func iptRemove(ctx context.Context, ipt, set string) error {
+	out, err := fwRun(ctx, ipt, "-w", "-S", iptChain)
+	if err != nil {
+		if strings.Contains(string(out), "No chain/target/match by that name") {
+			return nil
+		}
+		return fwErr(ipt, []string{"-w", "-S", iptChain}, out, err)
+	}
+	want := "-A " + iptChain + " -m set --match-set " + set + " src -j DROP"
+	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if l = strings.TrimSpace(l); l != "" && l != "-N "+iptChain && l != want {
+			return fmt.Errorf("%s's chain %s holds a rule shentu did not make (%s): it and its jumps are left as they are", filepath.Base(ipt), iptChain, firstLine(l, 200))
+		}
+	}
+	_, n, err := inputJumps(ctx, ipt)
+	if err != nil {
+		return err
+	}
+	for i := 0; i < n; i++ {
+		del := []string{"-w", "-D", "INPUT", "-j", iptChain}
+		if out, err := fwRun(ctx, ipt, del...); err != nil {
+			return fwErr(ipt, del, out, err)
+		}
+	}
+	for _, a := range [][]string{{"-w", "-F", iptChain}, {"-w", "-X", iptChain}} {
+		if out, err := fwRun(ctx, ipt, a...); err != nil {
+			return fwErr(ipt, a, out, err)
+		}
+	}
+	return nil
 }
