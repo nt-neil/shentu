@@ -255,8 +255,20 @@ func TestOpenRCService(t *testing.T) {
 	if _, err := os.Lstat(openrcScript); err != nil || !slices.Contains(calls, "rc-update del shentu-bot default") {
 		t.Errorf("a bot that did not stop: script %v, %q", err, calls)
 	}
+	// Installed again, the same: said, and not started, which OpenRC would
+	// answer with 0 for the old one still there.
+	withToken := &Config{}
+	withToken.Bot.TelegramToken = "1:x"
+	calls = nil
+	if err := restartBot(ctx, withToken); err == nil || !strings.Contains(err.Error(), "failed to stop") || slices.Contains(calls, "rc-service shentu-bot start") {
+		t.Errorf("the old bot runs on: %v %q", err, calls)
+	}
 	stop = func() ([]byte, error) {
 		return []byte(" * WARNING: shentu-bot is already stopped"), errors.New("exit status 1")
+	}
+	calls = nil
+	if err := restartBot(ctx, withToken); err != nil || !slices.Contains(calls, "rc-service shentu-bot start") {
+		t.Errorf("a stopped bot is not started: %v %q", err, calls)
 	}
 	if err := svc("uninstall", "--bot"); err != nil {
 		t.Fatal(err)
@@ -479,6 +491,49 @@ func TestSetupWritesAsService(t *testing.T) {
 	}
 	if es, _ := os.ReadDir(serviceState); len(es) != 1 {
 		t.Errorf("setup wrote %v itself", es)
+	}
+}
+
+// The command given when the account could not unpair works: the files the
+// account cannot write are given back first.
+func TestBotUnpairCmd(t *testing.T) {
+	withOpenRCFiles(t)
+	if os.Geteuid() == 0 {
+		t.Skip("run as root: the folder is root's")
+	}
+	cfg := &Config{StateDir: serviceState}
+	orcWrite(t, pid1Comm, "systemd\n")
+	if c := botUnpairCmd(cfg); c != "sudo shentu bot unpair" {
+		t.Errorf("without an account of the services': %q", c)
+	}
+	orcWrite(t, pid1Comm, "openrc-init\n")
+	const want = "sudo shentu service install && sudo shentu bot unpair"
+	if c := botUnpairCmd(cfg); c != want {
+		t.Errorf("%q", c)
+	}
+	if s := botUnpairFailedSection(cfg, errors.New("x")); !strings.Contains(s, "`"+want+"`") {
+		t.Errorf("daily report: %q", s)
+	}
+
+	dir := filepath.Join(t.TempDir(), "etc")
+	settingsDir(t, dir)
+	t.Setenv("SHENTU_CONFIG", filepath.Join(dir, "shentu.toml"))
+	orcWrite(t, filepath.Join(dir, "shentu.toml"), "state_dir = '"+serviceState+"'\n")
+	orcWrite(t, filepath.Join(serviceState, "bot.json"), `{"user_id":7}`)
+	if err := os.Mkdir(filepath.Join(serviceState, "bot.lock"), 0o700); err != nil { // cannot be opened to write
+		t.Fatal(err)
+	}
+	if _, _, err := unpairNotTelegram(cfg, "patrol"); err == nil || !strings.Contains(err.Error(), "run: "+want) {
+		t.Errorf("the patrol: %v", err)
+	}
+	prevRun, prevStop := runAsService, stopBot
+	t.Cleanup(func() { runAsService, stopBot = prevRun, prevStop })
+	runAsService = func(context.Context, io.Reader, io.Writer, ...string) error { return errors.New("exit status 1") }
+	stopBot = func(context.Context) error { return nil }
+	w := &wiz{}
+	stdoutOf(t, func() { w.botOff(context.Background(), true) })
+	if got := strings.Join(w.unfinished, "\n"); !strings.Contains(got, "still paired") || !strings.HasSuffix(got, "\n    "+want) {
+		t.Errorf("setup: %q", got)
 	}
 }
 

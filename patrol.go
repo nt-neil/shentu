@@ -793,12 +793,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 		// In doubt (kind "") nothing is changed, and most hosts have no bot: nothing to say.
 		if kind, _, err := unpairNotTelegram(cfg, "patrol"); kind != "" && err != nil {
 			fmt.Fprintln(os.Stderr, "shentu patrol:", err)
-			why, unpair := cutLine(mask(err.Error())), asAdmin("shentu bot unpair")
-			if stop := botStopCmd(); stop != "" {
-				botUnchecked = fmt.Sprintf(dt(isZh(cfg), "bot_unpair_failed"), why, stop, unpair)
-			} else {
-				botUnchecked = fmt.Sprintf(dt(isZh(cfg), "bot_unpair_failed_own"), why, unpair)
-			}
+			botUnchecked = botUnpairFailedSection(cfg, err)
 		}
 	}
 	st := loadState(cfg.StateDir)

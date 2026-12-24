@@ -278,7 +278,7 @@ func (w *wiz) botOff(ctx context.Context, chosen bool) bool {
 			off = errBotNoService
 		}
 	}
-	stop, unpair := botStopCmd(), asAdmin("shentu bot unpair")
+	stop, unpair := botStopCmd(), botUnpairCmd(cfg)
 	switch {
 	case cfg == nil && stop == "":
 		w.problem(fmt.Sprintf(w.t("the settings could not be read (%v). If you run a Telegram bot here yourself, stop it, then run:\n    %s",

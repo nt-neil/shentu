@@ -227,6 +227,7 @@ switch)
 	grep "systemctl" p.txt && fail "systemctl is named"
 
 	echo "=== a bot with nothing to do waits: OpenRC would start one that ended again"
+	rc-service crond stop # a patrol at the half hour would be one more shentu
 	rc-service shentu-bot stop
 	rc-service shentu-bot start || fail "start"
 	sleep 5
@@ -235,8 +236,9 @@ switch)
 	sleep 35
 	[ "$(pidof shentu)" = "$p" ] || fail "another bot: $p, then $(pidof shentu)"
 	rc-service shentu-bot stop
+	chown root:root "$D/bot-off-at"
 	$S service install > i.txt || fail "service install"
-	grep Repaired i.txt && fail "bot-off-at is not known as Shentu's"
+	mine "$D/bot-off-at"
 
 	echo "=== setup, where the account cannot write bot.lock: said, and not done as root"
 	restore
@@ -248,6 +250,46 @@ switch)
 	cat o.txt
 	grep -q "still paired" o.txt || fail "setup does not say that the account is still paired"
 	[ "$(bot user_id)" = 1001 ] && [ "$(stat -c %U "$D/bot.json")" = shentu ] || { ls -la "$D"; fail "root wrote bot.json"; }
+	$S --confine patrol --daily > p.txt 2>&1
+	cat p.txt
+	grep -qF '`sudo shentu service install && sudo shentu bot unpair`' p.txt || fail "the daily report does not give the command"
+	[ "$(bot user_id)" = 1001 ] || fail "unpaired: the command below shows nothing"
+	sudo() { "$@"; }
+	c=$(sed -n 's/^    \(sudo .*shentu bot unpair\)$/\1/p' o.txt | tail -n 1)
+	echo "the command setup gave: $c"
+	eval "$c" || fail "the command setup gave ended with $?"
+	[ "$(bot user_id)" = 0 ] || fail "still paired after the command setup gave"
+
+	echo "=== a bot that cannot be stopped: said, by install and by uninstall, and the new one is not said to run"
+	rc-service crond stop
+	restore
+	$S service install --bot || fail "service install --bot"
+	sleep 2
+	p=$(pidof shentu)
+	[ -n "$p" ] || fail "no bot"
+	# OpenRC's own lock on the service, held by another
+	python3 -c 'import fcntl, time; f = open("/run/openrc/exclusive/shentu-bot", "w"); fcntl.flock(f, fcntl.LOCK_EX); time.sleep(60)' &
+	l=$!
+	sleep 1
+	$S service install --bot > o.txt 2>&1 && { cat o.txt; fail "installed over a bot that runs on"; }
+	cat o.txt
+	grep -q "could not be stopped, and goes on with its earlier settings" o.txt || fail "not said"
+	$S service uninstall --bot > o.txt 2>&1 && { cat o.txt; fail "uninstalled a bot that runs on"; }
+	cat o.txt
+	[ "$(pidof shentu)" = "$p" ] && [ -e /etc/init.d/shentu-bot ] || fail "the bot or its script is gone: this case shows nothing"
+	kill "$l"
+	wait "$l"
+
+	echo "=== a lower level: another process, without the capability to change the firewall"
+	grep -q '^interaction = 3' /etc/shentu/setup.toml || fail "interaction is not 3"
+	caps() { sed -n 's/^CapEff:.*\(.....\)$/\1/p' "/proc/$1/status"; }
+	[ "$(caps "$p")" = 83004 ] || fail "at interaction 3: $(caps "$p")"
+	sed -i 's/^interaction = 3/interaction = 2/' /etc/shentu/setup.toml
+	$S service install --bot || fail "service install --bot"
+	sleep 2
+	n=$(pidof shentu)
+	[ -n "$n" ] && [ "$n" != "$p" ] || fail "the same bot: $p, then $n"
+	[ "$(caps "$n")" = 80004 ] || fail "at interaction 2: $(caps "$n")"
 
 	echo "=== setup: the bot is off and the account unpaired"
 	restore

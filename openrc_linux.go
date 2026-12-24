@@ -435,8 +435,21 @@ func installOpenRCBot(ctx context.Context, cfg *Config) error {
 	if err := openrcCmd(ctx, "/sbin/rc-update", "add", "shentu-bot", "default"); err != nil {
 		return err
 	}
-	openrcRun(ctx, "", "/sbin/rc-service", "shentu-bot", "stop") // a reinstall runs the binary now in place
+	// A reinstall runs the binary and the levels now in place. OpenRC's start
+	// answers 0 for a service still started, so a failed stop ends it here.
+	if err := openrcStopBot(ctx); err != nil {
+		return fmt.Errorf("the bot already running could not be stopped, and goes on with its earlier settings: %w", err)
+	}
 	return openrcStartBot(ctx, cfg)
+}
+
+// openrcStopBot stops the bot; one already stopped is no error.
+func openrcStopBot(ctx context.Context) error {
+	err := openrcCmd(ctx, "/sbin/rc-service", "shentu-bot", "stop")
+	if err != nil && strings.Contains(err.Error(), "is already stopped") {
+		return nil
+	}
+	return err
 }
 
 func openrcStartBot(ctx context.Context, cfg *Config) error {
@@ -458,10 +471,7 @@ func openrcStartBot(ctx context.Context, cfg *Config) error {
 func uninstallOpenRCBot(ctx context.Context) error {
 	var errs []error
 	if _, err := os.Lstat(openrcScript); err == nil {
-		stopErr := openrcCmd(ctx, "/sbin/rc-service", "shentu-bot", "stop")
-		if stopErr != nil && strings.Contains(stopErr.Error(), "is already stopped") {
-			stopErr = nil
-		}
+		stopErr := openrcStopBot(ctx)
 		if err := openrcCmd(ctx, "/sbin/rc-update", "del", "shentu-bot", "default"); err != nil && !strings.Contains(err.Error(), "not in the runlevel") {
 			errs = append(errs, err)
 		}
