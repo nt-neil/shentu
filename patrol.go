@@ -356,6 +356,16 @@ func appErrors(apps []tools.AppResult) (failed map[string]bool, partial []string
 	return failed, partial
 }
 
+// eusNote is the daily report's line on RHEL 10 with vulnerabilities, after
+// the findings: extended support's fixes are not looked up. The check itself
+// is complete, so it is not under uncheckedVulns' heading.
+func eusNote(r map[string]any, zh bool) string {
+	if n, _ := r["total_vulns"].(int); n == 0 || r["ecosystems_note"] != hostenv.RHEL10EUSNote {
+		return ""
+	}
+	return dt(zh, "vuln_eus")
+}
+
 // uncheckedVulns says, for the daily report, when the vulnerability check of
 // what failed (an advisory feed offline: ALAS, OSV) or covered only part
 // ("partial"): "no known vulnerabilities" must not stand for "not checked".
@@ -421,9 +431,6 @@ func uncheckedVulns(what string, r map[string]any, err error, zh bool) string {
 			lines = append(lines, fmt.Sprintf(dt(zh, "vuln_nokev"), cutLine(mask(k))))
 		} else if u, _ := r["kev_unchecked"].(int); u > 0 {
 			lines = append(lines, fmt.Sprintf(dt(zh, "vuln_kevleft"), u))
-		}
-		if r["ecosystems_note"] == hostenv.RHEL10EUSNote {
-			lines = append(lines, dt(zh, "vuln_eus"))
 		}
 	}
 	if files, ok := r["files"].([]tools.AppResult); ok {
@@ -817,6 +824,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 		sshUnchecked += fmt.Sprintf(dt(zh, "pfblock_sweep"), cutLine(mask(err.Error())))
 	}
 	unchecked := uncheckedSection(st.Profile.Risks, zh) + notYetSection(st.Profile.Risks, zh) + sshUnchecked // listed in every report, never pushed
+	eus := ""
 	if daily {
 		// Once a day: installed packages with vulnerabilities that are being exploited now.
 		r, osSurface, err := tools.PackageVulnsSurface(ctx, env.HTTP)
@@ -834,6 +842,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 			partial = append(partial, e+" 的套件版本沒有比較器：簽章對到的 CVE 一律列為版本未知（VersionUnknown），不會依版本排除")
 		}
 		unchecked += uncheckedVulns(dt(zh, "vuln_os"), r, err, zh)
+		eus = eusNote(r, zh)
 		if err == nil {
 			all = append(all, osKEVFindings(r)...)
 			all = append(all, roleCVEFindings(r)...)
@@ -938,7 +947,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 	if err != nil {
 		answer = fmt.Sprintf(dt(zh, "llm_down"), err)
 	}
-	answer += dt(zh, "findings_head") + shown.String()
+	answer += dt(zh, "findings_head") + shown.String() + eus
 	answer += unchecked
 	if daily {
 		answer += "\n" + usageBrief(cfg.StateDir, time.Now(), zh)
