@@ -302,8 +302,8 @@ func fstatSockType(w string) bool {
 // missing), then the type, protocol, the TCP control block's address (TCP
 // only), the local address and, for a connected socket, an arrow and the
 // peer; then "rtable" and its number unless it is the default one, and for a
-// relayed connection a double arrow and the other socket. A connected socket
-// comes back with no protocol.
+// relayed socket (SO_SPLICE) a double arrow and the other socket. A connected
+// socket comes back with no protocol.
 func fstatSocket(f []string, at int) (bsdSocket, bool) {
 	var s bsdSocket
 	if at < 2 {
@@ -355,8 +355,7 @@ func fstatSocket(f []string, at int) (bsdSocket, bool) {
 		rest = rest[2:]
 	}
 	if len(rest) > 0 && (rest[0] == "==>" || rest[0] == "<==" || rest[0] == "<==>") {
-		s.Proto = "" // relayed, so connected
-		rest = nil
+		rest = nil // the other socket's; a relayed UDP socket need not be connected
 	}
 	return s, len(rest) == 0
 }

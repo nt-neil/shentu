@@ -124,7 +124,11 @@ func notUnderstood(bad int, lines string, unowned int) string {
 		why = append(why, strconv.Itoa(bad)+" "+lines+" not understood")
 	}
 	if unowned > 0 {
-		why = append(why, "the program of "+strconv.Itoa(unowned)+" listening sockets not known")
+		n := strconv.Itoa(unowned) + " listening sockets"
+		if unowned == 1 {
+			n = "1 listening socket"
+		}
+		why = append(why, n+" without a known program")
 	}
 	return strings.Join(why, "; ")
 }

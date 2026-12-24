@@ -84,6 +84,27 @@ func TestOpenBSDLongIPv6(t *testing.T) {
 	if n != 1 || got.Status != StatusOK {
 		t.Errorf("listed %d times: %s %q %+v", n, got.Status, got.Detail, got.Value)
 	}
+
+	// Two addresses netstat's could be: both are listed, whole.
+	const two = "root     redis-server  901    6* internet6 stream tcp 0xffff800000c0e000 [2001:db8:1234:5678::10]:6379\n" +
+		"root     redis-server  901    7* internet6 stream tcp 0xffff800000c0e100 [2001:db8:1234:5678::11]:6379\n"
+	const cut = "tcp6         0      0  2001:db8:1234:56.6379  *.*                    LISTEN\n"
+	got = bsdListeners("openbsd", two, cut, ps)
+	var addrs []string
+	for _, l := range got.Value {
+		if l.Proto == "tcp6" && l.Port == 6379 {
+			addrs = append(addrs, l.Addr)
+		}
+	}
+	if got.Status != StatusOK || !slices.Equal(addrs, []string{"2001:db8:1234:5678::10", "2001:db8:1234:5678::11"}) {
+		t.Errorf("two addresses: %s %q %v", got.Status, got.Detail, addrs)
+	}
+
+	// None of fstat's: listed as netstat has it, and said.
+	got = bsdListeners("openbsd", "", cut, ps)
+	if !slices.ContainsFunc(got.Value, func(l Listener) bool { return l.Addr == "2001:db8:1234:56" && l.Port == 6379 }) || got.Status != StatusPartial || !strings.Contains(got.Detail, "1 IPv6 addresses may be cut short") {
+		t.Errorf("an address cut short: %s %q %+v", got.Status, got.Detail, got.Value)
+	}
 }
 
 // A port is given to the program ps knows by that pid and name.
@@ -118,7 +139,7 @@ func TestBSDPortOwner(t *testing.T) {
 
 	// a program ps knows by another name: the port, without it
 	got = bsdListeners("openbsd", "user     other         700    3* internet dgram udp *:7000\n", "", ps)
-	if i := slices.IndexFunc(got.Value, func(l Listener) bool { return l.Port == 7000 }); got.Status != StatusPartial || i < 0 || got.Value[i].PID != 0 || got.Value[i].UID != "" {
+	if i := slices.IndexFunc(got.Value, func(l Listener) bool { return l.Port == 7000 }); got.Status != StatusPartial || i < 0 || got.Value[i].PID != 0 || got.Value[i].UID != "" || got.Detail != "1 listening socket without a known program" {
 		t.Errorf("another name: %s %q %+v", got.Status, got.Detail, got.Value)
 	}
 
@@ -133,21 +154,24 @@ func TestBSDPortOwner(t *testing.T) {
 }
 
 // fstat ends a socket's line with its routing table when that is not the
-// default one, and a relayed connection's with the socket it goes to.
+// default one, and a relayed socket's with the one it goes to or comes
+// from. A UDP socket that is relayed may have no peer: it listens.
 func TestOpenBSDLineEnds(t *testing.T) {
 	const ps = "  800     1     0 root       01:00 relayd\n"
 	got := bsdListeners("openbsd", "root     relayd        800    3* internet stream tcp 0xffff800000c0e000 *:22\n"+
 		"root     relayd        800    4* internet dgram udp *:7000 rtable 1\n"+
 		"root     relayd        800    5* internet stream tcp 0xffff800000c0e100 *:7001 rtable 2\n"+
 		"root     relayd        800    6* internet stream tcp 0xffff800000c0e200 192.0.2.1:22 <-- 192.0.2.2:4000 ==> 0xffff800000c0e300 192.0.2.1:4001 --> 192.0.2.3:22\n"+
-		"root     relayd        800    7* internet stream tcp 0xffff800000c0e300 192.0.2.1:4001 --> 192.0.2.3:22 rtable 1 <== 0xffff800000c0e200 192.0.2.1:22 <-- 192.0.2.2:4000\n", "", ps)
+		"root     relayd        800    7* internet stream tcp 0xffff800000c0e300 192.0.2.1:4001 --> 192.0.2.3:22 rtable 1 <== 0xffff800000c0e200 192.0.2.1:22 <-- 192.0.2.2:4000\n"+
+		"root     relayd        800    8* internet dgram udp *:7002 ==> 0xffff800000c0e400 192.0.2.1:4001 <-> 192.0.2.3:53\n"+
+		"root     relayd        800    9* internet dgram udp 192.0.2.1:4001 <-> 192.0.2.3:53 <== 0xffff800000c0e500 *:7002\n", "", ps)
 	var ports []int
 	for _, l := range got.Value {
 		if l.PID == 800 {
 			ports = append(ports, l.Port)
 		}
 	}
-	if got.Status != StatusOK || !slices.Equal(ports, []int{22, 7000, 7001}) {
+	if got.Status != StatusOK || !slices.Equal(ports, []int{22, 7000, 7001, 7002}) {
 		t.Errorf("%s %q %v %+v", got.Status, got.Detail, ports, got.Value)
 	}
 }
