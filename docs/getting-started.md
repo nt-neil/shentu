@@ -20,7 +20,7 @@ From a fresh server to daily reports in about ten minutes. [繁體中文版](get
 ## 1. Install
 
 ```sh
-curl -fsSL https://github.com/nt-neil/shentu/releases/latest/download/install.sh | sudo sh
+curl -fsSL https://github.com/twlucker/shentu/releases/latest/download/install.sh | sudo sh
 ```
 
 The script:

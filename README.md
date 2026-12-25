@@ -83,7 +83,7 @@ To add your own, put it in `/etc/shentu/skills/<name>/SKILL.md`.
 ## Install
 
 ```sh
-curl -fsSL https://github.com/nt-neil/shentu/releases/latest/download/install.sh | sudo sh
+curl -fsSL https://github.com/twlucker/shentu/releases/latest/download/install.sh | sudo sh
 ```
 
 That one command installs Shentu and starts a guided setup with five questions:
@@ -101,9 +101,10 @@ Step by step, with notify setup and troubleshooting: [Getting started](docs/gett
 ([繁體中文](docs/getting-started.zh-TW.md)).
 
 To read the script before running it, download it first:
-`curl -fsSLO https://github.com/nt-neil/shentu/releases/latest/download/install.sh`, then
-`sudo sh install.sh`. The script checks the archive against `checksums.txt`. Every release file
-also carries a signed build provenance, which you can check with the GitHub CLI.
+`curl -fsSLO https://github.com/twlucker/shentu/releases/latest/download/install.sh`, then
+`sudo sh install.sh`. The script checks the archive against `checksums.txt`. The `.tar.gz`,
+`.zip`, `.deb` and `.rpm` files and `checksums.txt` also carry a signed build provenance, which you can
+check with the GitHub CLI.
 For v0.5.10 and earlier:
 `gh attestation verify shentu_linux_amd64.tar.gz --owner nt-neil --signer-workflow nt-neil/shentu/.github/workflows/release.yml`.
 For later releases:
@@ -137,7 +138,7 @@ For later releases:
 ### macOS
 
 macOS 15 and later (Apple silicon and Intel), checked on GitHub-hosted macos-15 runners:
-`curl -fsSL https://github.com/nt-neil/shentu/releases/latest/download/install.sh | sudo sh`, or
+`curl -fsSL https://github.com/twlucker/shentu/releases/latest/download/install.sh | sudo sh`, or
 `sudo ./install.sh` in the unpacked `shentu_darwin_arm64.tar.gz` (or `_amd64`). It puts `shentu` in
 `/usr/local/shentu/bin` and starts `sudo /usr/local/shentu/bin/shentu setup`, which turns on the
 patrol, the daily report and the bot as LaunchDaemons. Run it with sudo by that full path:
@@ -150,7 +151,7 @@ Step by step: [packaging/macos/INSTALL.md](packaging/macos/INSTALL.md).
 ### FreeBSD and OpenBSD
 
 FreeBSD 14 and OpenBSD 7.8 and 7.9 (amd64 and arm64), checked in throwaway VMs on GitHub-hosted runners.
-FreeBSD: `fetch -o - https://github.com/nt-neil/shentu/releases/latest/download/install.sh | sudo sh`; OpenBSD: `ftp -o - https://github.com/nt-neil/shentu/releases/latest/download/install.sh | doas sh`;
+FreeBSD: `fetch -o - https://github.com/twlucker/shentu/releases/latest/download/install.sh | sudo sh`; OpenBSD: `ftp -o - https://github.com/twlucker/shentu/releases/latest/download/install.sh | doas sh`;
 or `./install.sh` as root in the unpacked `shentu_freebsd_amd64.tar.gz` (or `shentu_openbsd_amd64.tar.gz`,
 or `_arm64`). It puts `shentu` in `/usr/local/shentu/bin`. Then run, by that full path,
 `shentu setup` and `shentu service install` (the patrol every 30 minutes and the daily report, from

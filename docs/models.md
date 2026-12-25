@@ -279,7 +279,7 @@ to run unless `SHENTU_EVAL_DISPOSABLE_VM=1` is set. The VM needs systemd, openss
 (writing `/var/log/auth.log`), nftables, iproute2, python3, `bc` and Go 1.26 (go.mod).
 
 ```sh
-git clone https://github.com/nt-neil/shentu && cd shentu && git checkout 29d68f2
+git clone https://github.com/twlucker/shentu && cd shentu && git checkout 29d68f2
 CGO_ENABLED=0 go build -o shentu . && sudo ./install.sh     # installs this build, not the latest release
 sudo shentu setup --local --model qwen2.5:3b                # only needed for the "local" model
 export SHENTU_EVAL_DISPOSABLE_VM=1

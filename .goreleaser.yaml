@@ -77,7 +77,7 @@ sboms:
 nfpms:
   - ids: [shentu]
     package_name: shentu
-    homepage: https://github.com/nt-neil/shentu
+    homepage: https://github.com/twlucker/shentu
     description: Security assistant for Linux servers, powered by an LLM.
     license: Apache-2.0
     formats: [deb, rpm]

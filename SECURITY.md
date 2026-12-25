@@ -5,7 +5,7 @@ Shentu runs with elevated privileges on servers, so we take reports seriously.
 ## Reporting a vulnerability
 
 Please **do not** open a public issue. Report privately through GitHub:
-[Report a vulnerability](https://github.com/nt-neil/shentu/security/advisories/new)
+[Report a vulnerability](https://github.com/twlucker/shentu/security/advisories/new)
 (the repository's Security tab → "Report a vulnerability").
 
 Include the version (`shentu version`), the distribution, and steps to reproduce.

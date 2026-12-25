@@ -38,7 +38,7 @@ From the unpacked archive:
 sudo ./install.sh
 ```
 
-or `curl -fsSL https://github.com/nt-neil/shentu/releases/latest/download/install.sh | sudo sh`.
+or `curl -fsSL https://github.com/twlucker/shentu/releases/latest/download/install.sh | sudo sh`.
 
 It puts `shentu` in `/usr/local/shentu/bin` (root's alone: launchd runs it as
 root, and Homebrew may own `/usr/local/bin`), links `/usr/local/bin/shentu`
@@ -146,7 +146,7 @@ macOS 上能做的事：唯讀的盤點和巡邏（帳號、程序、對外開�
 sudo ./install.sh
 ```
 
-或 `curl -fsSL https://github.com/nt-neil/shentu/releases/latest/download/install.sh | sudo sh`。
+或 `curl -fsSL https://github.com/twlucker/shentu/releases/latest/download/install.sh | sudo sh`。
 
 它會把 `shentu` 放在 `/usr/local/shentu/bin`（只有 root 能改：launchd 用 root 執行它，而 `/usr/local/bin` 可能屬於 Homebrew 的使用者），在 `/usr/local/bin/shentu` 建一個連結，建立 `/etc/shentu`（設定；機密在 `/etc/shentu/env`，只有 root 能讀）和 `/var/db/shentu`（狀態，只有 root 能讀），再開始 `sudo /usr/local/shentu/bin/shentu setup`。
 
