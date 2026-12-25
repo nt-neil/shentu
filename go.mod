@@ -6,4 +6,4 @@ toolchain go1.27.3
 
 require github.com/BurntSushi/toml v1.4.0
 
-require golang.org/x/sys v0.50.0
+require golang.org/x/sys v0.51.0
