@@ -58,6 +58,24 @@ func TestPortBaselineEmptyAfterRead(t *testing.T) {
 	}
 }
 
+// FreeBSD's and OpenBSD's ps gives a program's name without its path: a new
+// port there names the process.
+func TestPortFindingBSD(t *testing.T) {
+	old := hostGOOS
+	t.Cleanup(func() { hostGOOS = old })
+	for goos, want := range map[string]string{
+		"freebsd": "new listening port tcp:4444 by nc (pid 77)",
+		"openbsd": "new listening port tcp:4444 by nc (pid 77)",
+		"linux":   "new listening port tcp:4444 by nc ()",
+	} {
+		hostGOOS = goos
+		st := &state{Ports: map[string]bool{"tcp:22": true}, PortsV: portsBaselineV}
+		if f := portFindings(st, []tools.Port{{Proto: "tcp", Addr: "0.0.0.0", Port: 4444, PID: 77, Process: "nc"}}); len(f) != 1 || f[0].Summary != want {
+			t.Errorf("%s: %+v", goos, f)
+		}
+	}
+}
+
 // N-180-1: accounts or authorized_keys that could not be read are in the
 // patrol's "not checked"; sudoers alone (no root) is not a patrol check.
 func TestAccountsUnchecked(t *testing.T) {
@@ -119,5 +137,18 @@ func TestSSHFindingsMacUnifiedLog(t *testing.T) {
 		"error": "permission denied: log show: only root and members of the admin group can read the unified log"}
 	if f, why = sshFindings(r, nil, 10, false); len(f) != 0 || !strings.Contains(why, "Not checked in full: SSH logins") || !strings.Contains(why, "admin group") {
 		t.Errorf("not admin: %+v %q", f, why)
+	}
+}
+
+// A list read only in part is compared with the baseline, and makes none.
+func TestPartPortFindings(t *testing.T) {
+	ports := []tools.Port{{Proto: "tcp", Addr: "0.0.0.0", Port: 22, Process: "sshd"}, {Proto: "tcp", Addr: "0.0.0.0", Port: 4444, Process: "nc"}}
+	st := &state{}
+	if f := partPortFindings(st, ports); len(f) != 0 || st.Ports != nil {
+		t.Errorf("a baseline from a part: %v %v", f, st.Ports)
+	}
+	st = &state{Ports: map[string]bool{"tcp:22": true}, PortsV: portsBaselineV}
+	if f := partPortFindings(st, ports); len(f) != 1 || f[0].Key != "port:tcp:4444" {
+		t.Errorf("a new port in a part: %v", f)
 	}
 }

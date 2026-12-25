@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -117,6 +118,29 @@ func TestOpenBSDCollector(t *testing.T) {
 	}
 	if f.Patches.Reason != ReasonNotCollected || f.Firewall.Reason != ReasonNotCollected || f.Web.Reason != ReasonNotCollected {
 		t.Errorf("later steps: %+v %+v %+v", f.Patches, f.Firewall, f.Web)
+	}
+}
+
+// A command name may hold any word: a program named after fstat's own
+// columns is listed with its port, and hides no other's.
+func TestOpenBSDCommandNames(t *testing.T) {
+	h := openbsdHost()
+	h.cmds[argvKey(fstatArgv)] = CmdResult{Stdout: []byte(openbsdFstat +
+		"mal      a 1 x internet  4300    3* internet dgram udp *:4100\n" +
+		"mal      a 1 3* internet raw  4301    3* internet dgram udp *:4101\n" +
+		"mal      internet dgram udp *:1  4302    3* internet6 dgram udp *:4102\n" +
+		"mal      x internet  4303   wd /          52096  drwxr-xr-x     r      512\n")}
+	got := OpenBSDCollector{}.Listeners(context.Background(), h, nil)
+	if got.Status != StatusOK {
+		t.Errorf("%s %q", got.Status, got.Detail)
+	}
+	for port, pid := range map[int]int{4100: 4300, 4101: 4301, 4102: 4302} {
+		if !slices.ContainsFunc(got.Value, func(l Listener) bool { return l.Port == port && l.PID == pid }) {
+			t.Errorf("no port %d of pid %d in %+v", port, pid, got.Value)
+		}
+	}
+	if slices.ContainsFunc(got.Value, func(l Listener) bool { return l.Port == 1 }) {
+		t.Errorf("a port only a command names: %+v", got.Value)
 	}
 }
 

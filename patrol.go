@@ -688,9 +688,12 @@ func checks(ctx context.Context, cfg *Config, env *tools.Env, st *state, daily b
 	r, err := tools.SSHSummary(ctx, env, time.Now().Add(-1*time.Hour), "")
 	out, sshUnchecked = loginRound(out, runtime.GOOS, r, err, cfg.Patrol.SSHThreshold, isZh(cfg))
 
-	if ports, err := tools.ListeningPorts(); err == nil {
+	// Not read, or in part: the survey's services:unreadable says so (N-177-1).
+	if ports, inPart, err := tools.PatrolPorts(); err == nil && inPart {
+		out = append(out, partPortFindings(st, ports)...)
+	} else if err == nil {
 		out = append(out, portFindings(st, ports)...)
-	} // else the survey's services:unreadable says it is not checked (N-177-1)
+	}
 
 	pf, why := procFindings(patrolProcesses(false))
 	out = append(out, pf...)
@@ -1013,6 +1016,15 @@ var patrolProcesses = tools.ProcessesErr
 // portsBaselineV marks a baseline made from a read (see state.PortsV).
 const portsBaselineV = 1
 
+// partPortFindings is portFindings of a list read only in part: it makes no
+// baseline.
+func partPortFindings(st *state, ports []tools.Port) []finding {
+	if st.Ports == nil || st.PortsV < portsBaselineV {
+		return nil
+	}
+	return portFindings(st, ports)
+}
+
 // portFindings is the new listening ports against the baseline in st,
 // which it updates. The first read makes the baseline and warns of
 // nothing: no baseline, or an empty one from before PortsV (N-177-2: a
@@ -1040,7 +1052,11 @@ func portFindings(st *state, ports []tools.Port) (out []finding) {
 		}
 		k := fmt.Sprintf("%s:%d", p.Proto, p.Port)
 		if !st.Ports[k] && !first {
-			out = append(out, newFinding("port:"+k, "warning", p, "f_port", k, p.Process, p.Exe))
+			exe := p.Exe
+			if exe == "" && p.PID != 0 && (hostGOOS == "freebsd" || hostGOOS == "openbsd") { // ps gives no path there
+				exe = fmt.Sprintf("pid %d", p.PID)
+			}
+			out = append(out, newFinding("port:"+k, "warning", p, "f_port", k, p.Process, exe))
 		}
 		st.Ports[k] = true
 	}

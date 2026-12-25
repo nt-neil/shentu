@@ -50,6 +50,8 @@ type Port struct {
 	Process string `json:"process,omitempty"`
 	Exe     string `json:"exe,omitempty"`
 	UID     string `json:"uid"`
+
+	unconfirmed bool // hostenv.Listener's
 }
 
 // ListeningPorts lists TCP and UDP listening sockets from hostenv's
@@ -73,21 +75,55 @@ func ListeningPorts() ([]Port, error) {
 	return ports, nil
 }
 
-// linuxPorts is ListeningPorts from /proc/net, with the tables that were
+// PatrolPorts is ListeningPorts for the patrol. On FreeBSD and OpenBSD a
+// list read only in part comes back too: any user can start a program whose
+// line is not understood, and that must not stop the check. inPart says that
+// too much may be missing to make the first baseline of it (not root, or
+// sockets not known to listen, which are left out): only compare it.
+func PatrolPorts() (ports []Port, inPart bool, err error) {
+	if !onBSD() {
+		ports, err = ListeningPorts()
+		return ports, false, err
+	}
+	all, partial, _, err := linuxPorts()
+	if err != nil || partial == "" {
+		return all, false, err
+	}
+	for _, p := range all {
+		if !p.unconfirmed {
+			ports = append(ports, p)
+		}
+	}
+	return ports, !bsdBaseline(all), nil
+}
+
+// bsdBaseline is whether a list read only in part may make the patrol's
+// first baseline: as root, with every socket in it known to listen.
+func bsdBaseline(ports []Port) bool {
+	return hostSource().Info().Elevated && !slices.ContainsFunc(ports, func(p Port) bool { return p.unconfirmed })
+}
+
+// linuxPorts is ListeningPorts from /proc/net, or on FreeBSD and OpenBSD
+// from their own tools (sockstat; fstat and netstat), with the tables that were
 // read when another was not: partial then names the ones missing. kernel
 // says that a socket without a process is the kernel's own (as root, with
 // every process read), not one whose owner could not be seen.
 func linuxPorts() (ports []Port, partial string, kernel bool, err error) {
-	if why := portsNotYet(); why != "" {
-		return nil, "", false, errors.New(why)
-	}
 	src := hostSource()
-	procs, owners := linux.Processes(src, nil)
-	ls := linux.Listeners(src, owners)
+	var procs hostenv.Obs[[]hostenv.Process]
+	var ls hostenv.Obs[[]hostenv.Listener]
+	if onBSD() {
+		names, _ := linux.Accounts(src)
+		procs, ls = hostenv.BSDSockets(context.Background(), src, names)
+	} else {
+		var owners map[string]int
+		procs, owners = linux.Processes(src, nil)
+		ls = linux.Listeners(src, owners)
+	}
 	if !ls.Known() {
 		return nil, "", false, errors.New("the listening sockets could not be read: " + ls.Detail)
 	}
-	if strings.HasPrefix(ls.Detail, hostenv.ProcNetUnread) {
+	if strings.HasPrefix(ls.Detail, hostenv.ProcNetUnread) || onBSD() && ls.Status == hostenv.StatusPartial {
 		partial = ls.Detail
 	}
 	byPID := map[int]hostenv.Process{}
@@ -97,29 +133,30 @@ func linuxPorts() (ports []Port, partial string, kernel bool, err error) {
 	seen := map[string]bool{}
 	for _, l := range ls.Value {
 		key := fmt.Sprintf("%s/%s/%d", l.Proto, l.Addr, l.Port)
+		if onBSD() { // programs of other names there are each shown
+			key += "/" + l.Process
+		}
 		if seen[key] { // the tool shows one owner per port, as before 1c
 			continue
 		}
 		seen[key] = true
-		p := Port{Proto: l.Proto, Addr: l.Addr, Port: l.Port, UID: l.UID}
+		p := Port{Proto: l.Proto, Addr: l.Addr, Port: l.Port, UID: l.UID, unconfirmed: l.Unconfirmed}
 		if l.PID != 0 {
 			pr := byPID[l.PID]
+			if onBSD() && pr.Name != l.Process { // ps's name, checked by BSDSockets
+				pr = hostenv.Process{}
+			}
 			p.PID, p.Process, p.Exe = l.PID, pr.Name, rawExe(pr)
+			if p.Process == "" { // not in ps's list: sockstat's or fstat's name
+				p.Process = l.Process
+			}
 		}
 		ports = append(ports, p)
 	}
 	sort.Slice(ports, func(i, j int) bool { return ports[i].Port < ports[j].Port })
-	return ports, partial, src.Info().Elevated && len(procs.Value) > 0 && procs.Status == hostenv.StatusOK, nil
-}
-
-// portsNotYet says that this release does not read the listening ports of
-// this host's system ("" when it does): not a file missing or refused.
-func portsNotYet() string {
-	name := map[string]string{"freebsd": "FreeBSD", "openbsd": "OpenBSD"}[hostSource().Info().GOOS]
-	if name == "" {
-		return ""
-	}
-	return "listening ports are not checked on " + name + " yet: this release does not support reading them there, so which services are open to the network is not known"
+	// On FreeBSD and OpenBSD a line not understood may be the owner's.
+	kernel = src.Info().Elevated && len(procs.Value) > 0 && procs.Status == hostenv.StatusOK && (!onBSD() || partial == "")
+	return ports, partial, kernel, nil
 }
 
 // rawExe is the executable as /proc/PID/exe reads, " (deleted)" included.

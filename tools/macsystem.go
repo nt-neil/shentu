@@ -24,6 +24,12 @@ import (
 // so a replayed macOS fixture is judged as macOS wherever it runs.
 func onMac() bool { return hostSource().Info().GOOS == "darwin" }
 
+// onBSD reports whether the host source is FreeBSD or OpenBSD.
+func onBSD() bool {
+	goos := hostSource().Info().GOOS
+	return goos == "freebsd" || goos == "openbsd"
+}
+
 // onWindows is whether the host the tools read is Windows, as onMac: a
 // replayed Linux or macOS fixture is read as that OS on a Windows machine,
 // and a Windows one as Windows anywhere.

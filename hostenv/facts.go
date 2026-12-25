@@ -251,6 +251,9 @@ type Listener struct {
 	PID     int    `json:"pid,omitempty"` // 0 when the owner could not be seen
 	Process string `json:"process,omitempty"`
 	UID     string `json:"uid,omitempty"` // socket owner (uid or SID)
+	// Unconfirmed: a bound TCP socket not known to listen (OpenBSD without
+	// netstat's answer for its family).
+	Unconfirmed bool `json:"unconfirmed,omitempty"`
 }
 
 // PersistenceItem is anything that makes code run again without a person

@@ -128,9 +128,7 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 
 	by := map[string]*Service{}
 	ports, portsUnread := surveyPorts()
-	if why := portsNotYet(); why != "" {
-		p.Risks = append(p.Risks, Risk{notYetPrefix + "services", "info", why})
-	} else if portsUnread != "" {
+	if portsUnread != "" {
 		// Not an empty, quiet-looking host (N-177-1): said once, for every
 		// check of what listens, in the survey and in the patrol's "not
 		// checked".
@@ -198,6 +196,8 @@ func Survey(ctx context.Context, env *Env) SiteProfile {
 		what := "no host firewall detected (nftables, ufw, firewalld); fine only if a cloud firewall covers this server"
 		if HostGOOS == "darwin" {
 			what = "no host firewall detected (the application firewall and pf are off); fine only if another firewall covers this Mac"
+		} else if onBSD() { // OpenBSD: see hostenv.BSDFirewall
+			what = "no host firewall detected (pf is off); fine only if a cloud firewall covers this server"
 		}
 		p.Risks = append(p.Risks, Risk{"firewall:none", "info", what})
 	}
@@ -249,7 +249,11 @@ func surveyPorts() (ports []Port, unread string) {
 	}
 	var said []string
 	if partial != "" {
-		said = append(said, "cannot tell all the listening services, so what is open to the network is checked only in part, and new listening ports are not checked: "+Cut(partial, 200))
+		if onBSD() && bsdBaseline(ports) {
+			said = append(said, "cannot tell all the listening services, so what is open to the network and new listening ports are checked only in part: "+Cut(partial, 200))
+		} else {
+			said = append(said, "cannot tell all the listening services, so what is open to the network is checked only in part, and new listening ports are not checked: "+Cut(partial, 200))
+		}
 	}
 	unowned := 0
 	for _, p := range ports {
@@ -282,7 +286,12 @@ func cmdlines() (look func(pid int) string, kernel bool) {
 		return func(pid int) string { return by[pid] }, true
 	}
 	src := hostSource()
-	procs, _ := linux.Processes(src, nil)
+	var procs hostenv.Obs[[]hostenv.Process]
+	if onBSD() {
+		procs = hostenv.BSDProcesses(context.Background(), src)
+	} else {
+		procs, _ = linux.Processes(src, nil)
+	}
 	by := serverCmdlines(procs.Value)
 	return func(pid int) string { return by[pid] }, src.Info().Elevated && len(procs.Value) > 0 && procs.Status == hostenv.StatusOK
 }
@@ -321,7 +330,7 @@ func serverCmdlines(procs []hostenv.Process) map[int]string {
 }
 
 // procEnviron is a process's environment, for checks that look whether a
-// variable is set; it is never output. Only Linux has the file: on macOS
+// variable is set; it is never output. Only Linux has the file: elsewhere
 // this is an error, and whether a variable is set is said to be unknown.
 func procEnviron(pid int) ([]byte, error) {
 	return hostenv.ReadFileMax(hostSource(), fmt.Sprintf("/proc/%d/environ", pid), 256<<10)
@@ -348,6 +357,9 @@ func dedupe(s []string) []string {
 
 func firewall(ctx context.Context) string {
 	src := hostSource()
+	if onBSD() {
+		return hostenv.BSDFirewall(ctx, src)
+	}
 	procs, _ := linux.Processes(src, nil)
 	return linux.Firewall(ctx, src, procs.Value).Value.Extra["summary"]
 }
