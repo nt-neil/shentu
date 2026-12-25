@@ -2,12 +2,19 @@
 <feed xmlns="http://www.w3.org/2005/Atom">
   <title>Shentu releases</title>
   <id>https://nt-neil.github.io/shentu/feed.xml</id>
-  <updated>2026-11-30T00:00:00Z</updated>
+  <updated>2026-12-25T00:00:00Z</updated>
   <link href="https://nt-neil.github.io/shentu/feed.xml" rel="self"></link>
   <link href="https://nt-neil.github.io/shentu/releases.html"></link>
   <author>
     <name>Shentu</name>
   </author>
+  <entry>
+    <title>Shentu v0.5.10</title>
+    <id>https://nt-neil.github.io/shentu/releases.html#v0.5.10</id>
+    <updated>2026-12-25T00:00:00Z</updated>
+    <link href="https://nt-neil.github.io/shentu/releases.html#v0.5.10"></link>
+    <content type="html">&lt;ul&gt;&lt;li&gt;&lt;code&gt;shentu setup&lt;/code&gt;, run again to change the notification channel or to set the Telegram bot to notifications only, fully turns off the previous channel. To ask the bot questions again later, run setup again and pair the account again. Where the bot cannot be turned off, setup says so with the commands to run, and does not end as done. When the new channel cannot be set up and you do not try again, the previous one is kept. A Telegram bot set up in place of another one answers.&lt;/li&gt;&lt;li&gt;Telegram bot: unpairing (by you, by &lt;code&gt;/lockdown&lt;/code&gt;, by setup or by a patrol) and pairing another account reset the one-time code app. After pairing, run &lt;code&gt;sudo shentu bot totp&lt;/code&gt;, also when you ran it before pairing; until then, where actions are confirmed with a one-time code, they are refused. &lt;code&gt;shentu bot pair&lt;/code&gt; says so.&lt;/li&gt;&lt;li&gt;&lt;code&gt;shentu setup&lt;/code&gt;: when the notification channel is changed, the first report it offers to send goes to the new channel, as the patrols&amp;#39; own reports and alerts do.&lt;/li&gt;&lt;li&gt;If you have ever changed the notification channel from Telegram to another one, or to none, or set the Telegram bot to notifications only, and you no longer ask the Telegram bot questions, run these two commands after updating (restarting the bot is not enough): - Linux: &lt;code&gt;sudo shentu bot unpair&lt;/code&gt;, then &lt;code&gt;sudo systemctl disable --now shentu-bot&lt;/code&gt; - Windows (as an administrator): &lt;code&gt;shentu bot unpair&lt;/code&gt;, then &lt;code&gt;shentu service uninstall --bot&lt;/code&gt; Where patrols run, the next one also removes the pairing by itself when the settings clearly have no Telegram channel and no bot token, and the daily report says so; the bot&amp;#39;s service is left for you to turn off. It does not do this for a bot set to notifications only: run the two commands. If the earlier Telegram chat still gets notifications, or &lt;code&gt;shentu setup&lt;/code&gt; still says that telegram is already set, remove the Telegram url from &lt;code&gt;shentu.toml&lt;/code&gt;.&lt;/li&gt;&lt;/ul&gt;</content>
+  </entry>
   <entry>
     <title>Shentu v0.5.9</title>
     <id>https://nt-neil.github.io/shentu/releases.html#v0.5.9</id>

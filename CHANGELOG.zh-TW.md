@@ -3,6 +3,22 @@
 CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本與日期必須一致，
 每個版本都要有內容（`go test ./cmd/sitegen` 會檢查）。
 
+## v0.5.10 — 2026-12-25
+
+- 重新執行 `shentu setup` 更換通知管道，或把 Telegram bot 改成「只收通知」時，會完全停用原本的管道；之後要再用 bot 問問題，請重新執行設定並重新配對。做不到時，會寫明原因和要執行的指令，不會顯示完成。新的管道設定失敗而且不重試時，會保留原本的管道。換成另一個 Telegram bot 後，由新的 bot 回答。
+- Telegram bot：解除配對（由你、`/lockdown`、設定或巡邏解除都一樣）和換成另一個帳號配對時，驗證器設定會一併重設。配對後請執行 `sudo shentu bot totp`，配對前已經執行過也一樣；在那之前，用動態密碼確認的動作一律拒絕，其他確認方式不受影響。`shentu bot pair` 完成時會提示。
+- `shentu setup`：更換通知管道時，設定最後發送的第一份報告會送到新的管道，和巡邏的報告、告警一樣。
+
+### 升級說明
+
+- 如果你以前把通知管道從 Telegram 換成其他管道、改成不設定，或把 Telegram bot 改成只收通知，而且不再用 Telegram bot 問問題，更新後請執行下面兩個指令（只重新啟動 bot 不夠）：
+  - Linux：`sudo shentu bot unpair`，再執行 `sudo systemctl disable --now shentu-bot`
+  - Windows（以系統管理員執行）：`shentu bot unpair`，再執行 `shentu service uninstall --bot`
+
+  有開啟巡邏的主機，設定裡確定沒有 Telegram 管道和 bot token 時，下一次巡邏也會自動解除配對，並寫在日報裡；bot 服務要由你停用。改成「只收通知」的主機，巡邏不會自動處理，請執行上面兩個指令。
+
+  如果舊的 Telegram 仍收到通知，或執行 `shentu setup` 時仍顯示已經設定 telegram，請移除 `shentu.toml` 裡的 Telegram 網址。
+
 ## v0.5.9 — 2026-11-30
 
 - PHP：在 `crlf` 規則裡，把兩種換行字元都拿掉的呼叫，結果在這類規則的 sink 不再算輸入，前提是之後只經過指派、串接、放進 `"..."` 字串，而且是函式裡一般的變數（不是物件的屬性），不會被 reference（`&`）、`extract()` 或 `global` 改寫（經過任何函式，包含 `implode()` 和 `urldecode` 這類解碼函式，就再次算輸入）：`str_replace` 或 `str_ireplace` 的 search 清單是字面值，裡面有 `"\r"` 和 `"\n"`（位置不限，也可以和其他字串放在一起），而且每個 replacement 都是不含這兩個字元的字面值；`strtr` 的 key 和 value 都是字面值，或者 `from`、`to` 都是字面值，條件相同；`preg_replace` 用單一的字面值 pattern 拿掉每個 `\r` 和 `\n`，沒有 `e` modifier，replacement 是字面值，也沒有 limit。只認這幾種寫明的寫法，而且只對這一類規則有效；只拿掉其中一種、單引號的 `'\r'`、heredoc，或任何不是字面值的寫法，輸入仍然照報；檔案有 namespace 宣告時沒有加 `\` 的 `str_replace(`，或有 `use function` 指到這個名稱時，也照報。
