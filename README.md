@@ -103,8 +103,11 @@ Step by step, with notify setup and troubleshooting: [Getting started](docs/gett
 To read the script before running it, download it first:
 `curl -fsSLO https://github.com/nt-neil/shentu/releases/latest/download/install.sh`, then
 `sudo sh install.sh`. The script checks the archive against `checksums.txt`. Every release file
-also carries a signed build provenance, which you can check with the GitHub CLI:
-`gh attestation verify shentu_linux_amd64.tar.gz --repo nt-neil/shentu`.
+also carries a signed build provenance, which you can check with the GitHub CLI.
+For v0.5.10 and earlier:
+`gh attestation verify shentu_linux_amd64.tar.gz --owner nt-neil --signer-workflow nt-neil/shentu/.github/workflows/release.yml`.
+For later releases:
+`gh attestation verify shentu_linux_amd64.tar.gz --repo twlucker/shentu`.
 
 `.deb` and `.rpm` packages are also attached to each release. Supported systems
 (systemd is required for the patrol timers): Ubuntu 22.04 and 24.04, Debian 12, Rocky and Alma 9,
@@ -125,8 +128,11 @@ Limits on Windows: `block_ip` and `unblock_ip` use Windows Firewall rules in the
 attack detection reads IIS's W3C logs and proposes blocks as on Linux; `shentu setup`
 does not install Ollama; there is no MSI, and the binary is not code-signed: SmartScreen may warn and Microsoft Defender or another antivirus may
 flag it, because it reads the event log, autostart keys and WMI subscriptions as malware
-scanners do. Check the zip against `checksums.txt` and with
-`gh attestation verify shentu_windows_amd64.zip --repo nt-neil/shentu`.
+scanners do. Check the zip against `checksums.txt` and with the GitHub CLI.
+For v0.5.10 and earlier:
+`gh attestation verify shentu_windows_amd64.zip --owner nt-neil --signer-workflow nt-neil/shentu/.github/workflows/release.yml`.
+For later releases:
+`gh attestation verify shentu_windows_amd64.zip --repo twlucker/shentu`.
 
 ### macOS
 

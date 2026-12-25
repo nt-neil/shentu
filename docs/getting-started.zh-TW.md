@@ -222,8 +222,11 @@ sudo shentu bot pair
 
 支援 Windows Server 2022 與 2025（amd64；arm64 也有建置），已在 GitHub 提供的 Windows Server 2022/2025 測試機上驗證。Windows Server 2019 為 best effort：預期可用（相同的 Windows API，build 17763），但沒有在 GitHub 提供的測試機上驗證。
 
-1. 下載 `shentu_windows_amd64.zip`，用 `checksums.txt` 或
-   `gh attestation verify shentu_windows_amd64.zip --repo nt-neil/shentu` 核對。
+1. 下載 `shentu_windows_amd64.zip`，用 `checksums.txt` 或 GitHub CLI 核對。
+   v0.5.10 和更早的版本：
+   `gh attestation verify shentu_windows_amd64.zip --owner nt-neil --signer-workflow nt-neil/shentu/.github/workflows/release.yml`。
+   之後的版本：
+   `gh attestation verify shentu_windows_amd64.zip --repo twlucker/shentu`。
 2. 以系統管理員身分開啟命令列，把 `shentu.exe` 複製到 `%ProgramFiles%\Shentu`，在那裡執行
    `shentu setup`。它和 Linux 一樣依序詢問模型、通知管道和 bot，把設定寫進
    `%ProgramData%\Shentu`，只有 SYSTEM 與 Administrators 能存取（金鑰寫在其中的 `env`）。
