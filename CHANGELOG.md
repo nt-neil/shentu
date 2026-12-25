@@ -81,6 +81,12 @@ Chinese for the zh-TW pages; keep the two in step.
   root), and what runs in the containers whose ports Docker publishes. On macOS a process's
   environment cannot be read, so whether G4F_API_KEY is set there is said to be unknown, and the
   containers of Docker Desktop are not seen. Windows is not covered.
+- mcp-memory-service (and mcp-memory-service-lite) is checked too, when it listens beyond 127.0.0.1.
+  These serve without authentication even with a key set: `mcp-memory-server` before 11.15.0
+  (CVE-2026-157279), SSE mode before 11.11.0 (CVE-2026-157276) and, in the HTTP API before 10.67.1,
+  `/api/documents` (CVE-2026-50027). Streamable HTTP before 11.11.0 with no key, and
+  MCP_ALLOW_ANONYMOUS_ACCESS, are reported too. Restart it after an upgrade: the version is read from
+  the installed package. Its `.env` file is not looked at.
 - VNC: a VNC server (Xvnc, Xtigervnc, x11vnc, wayvnc, KasmVNC, krfb, gnome-remote-desktop's VNC, QEMU
   with `-vnc` and others) or a container's VNC port (5900 to 5999) that Docker publishes is now reported
   when it listens on more than 127.0.0.1. All interfaces or a public address is a warning; a local
