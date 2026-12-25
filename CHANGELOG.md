@@ -1011,6 +1011,9 @@ Chinese for the zh-TW pages; keep the two in step.
   reported as not checked, and so is Windows Server 2012 or 2012 R2 with the role, for which Microsoft
   no longer provides fix data. Known issue: a later non-security .NET Framework update, which carries
   the fix too, is not in MSRC's lists, so a server with only that is still alerted.
+- The website is https://shentu.app/ and the repository is https://github.com/twlucker/shentu; the
+  install commands and the links in the documentation use them. The old feed address no longer works:
+  subscribe to https://shentu.app/feed.xml instead. A feed reader may list earlier releases once more.
 - Windows: a Windows fix that matters only on a server running one role is alerted in the daily
   patrol where that role is installed. The first is CVE-2026-122851 (Windows DNS Server, December
   2026): a Windows Server 2022 with the DNS Server role at build 20348.5773, short of KB5133464, gets

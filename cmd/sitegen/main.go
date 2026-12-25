@@ -22,7 +22,7 @@ import (
 func main() {
 	root := flag.String("root", ".", "the repository root")
 	out := flag.String("out", "", "output directory (default <root>/docs/site)")
-	base := flag.String("base", "https://nt-neil.github.io/shentu/", "the site's address, for the feed and canonical links")
+	base := flag.String("base", "https://shentu.app/", "the site's address, for the feed and canonical links")
 	snapshot := flag.String("snapshot", "", "write the rule snapshot of this release (X.Y.Z) and exit")
 	importVer := flag.String("import-bench", "", "keep cvebench results for this release (X.Y.Z) and exit")
 	commit := flag.String("commit", "", "with -import-bench: the commit the results were measured at")

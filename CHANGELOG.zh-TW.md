@@ -163,6 +163,8 @@ CHANGELOG.md 的繁體中文版，網站的繁中頁讀這份。兩份的版本�
   未檢查；有這個角色的 Windows Server 2012 和 2012 R2 也列為未檢查，因為 Microsoft 已不再提供這兩版的
   修補資料。已知問題：之後非安全性的 .NET Framework 更新也包含這個修補，但不在 MSRC 的清單裡，只裝了
   這種更新的伺服器仍會收到告警。
+- 網站是 https://shentu.app/，repo 是 https://github.com/twlucker/shentu，安裝指令和文件的連結都用這兩個位置。
+  舊的訂閱網址已失效，請改訂 https://shentu.app/feed.xml。閱讀器可能會把以前的版本再列一次。
 - Windows：只影響特定角色的 Windows 修補，裝了那個角色的伺服器會在每日巡檢收到告警。第一個是
   CVE-2026-122851（Windows DNS Server，12 月公布）：有 DNS Server 角色、版本 20348.5773、還沒裝
   KB5133464 的 Windows Server 2022，會收到告警並寫明要安裝的 KB；以前這個修補只算進缺少的更新數，
