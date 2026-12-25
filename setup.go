@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -131,7 +132,6 @@ func setupHosted(ctx context.Context, in *bufio.Reader, name, model string) erro
 	if err := setEnv(p.keyVar, key); err != nil {
 		return err
 	}
-	os.Setenv(p.keyVar, key)
 	if err := writeLLM(p.baseURL, model, p.keyVar); err != nil {
 		return err
 	}
@@ -244,7 +244,10 @@ func writeLLM(baseURL, model, keyVar string) error {
 	return nil
 }
 
-// setEnv writes or replaces KEY=value in the env file that the systemd units load.
+// setEnv writes or replaces KEY=value in the env file that the systemd units
+// load, and sets it in this process too: loadEnvFile leaves a variable that
+// is set as it is, so the rest of setup, and what it runs, would go on with
+// the value read from the file before.
 func setEnv(key, value string) error {
 	if strings.ContainsAny(value, "\r\n") {
 		return errors.New("the value must be a single line")
@@ -258,17 +261,45 @@ func setEnv(key, value string) error {
 		}
 	}
 	lines = append(lines, key+"="+value)
-	// Write a new root-only file and rename it, so the key is never in a file with looser permissions.
-	tmp := p + ".tmp"
-	os.Remove(tmp)
-	if err := os.WriteFile(tmp, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+	if err := writeEnvFile(p, strings.Join(lines, "\n")+"\n"); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, p); err != nil {
-		return err
-	}
+	os.Setenv(key, value)
 	fmt.Println("Saved the key to", p, "(root only)")
 	return nil
+}
+
+// dropEnv takes KEY out of the env file, and out of this process.
+func dropEnv(key string) error {
+	os.Unsetenv(key)
+	p := filepath.Join(configDir(), "env")
+	old, err := os.ReadFile(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var kept []string
+	for _, l := range strings.SplitAfter(string(old), "\n") {
+		if !strings.HasPrefix(l, key+"=") {
+			kept = append(kept, l)
+		}
+	}
+	if s := strings.Join(kept, ""); s != string(old) {
+		return writeEnvFile(p, s)
+	}
+	return nil
+}
+
+// writeEnvFile writes a new root-only file and renames it, so a key is never in a file with looser permissions.
+func writeEnvFile(p, text string) error {
+	tmp := p + ".tmp"
+	os.Remove(tmp)
+	if err := os.WriteFile(tmp, []byte(text), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
 }
 
 func testLLM(ctx context.Context) error {
