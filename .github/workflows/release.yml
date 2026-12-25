@@ -1,6 +1,9 @@
 # Runs only when a version tag (v*) is pushed: builds the release with GoReleaser and
 # attaches signed build provenance, so anyone can check that a file came from this repo:
-#   gh attestation verify shentu_linux_amd64.tar.gz --repo nt-neil/shentu
+# For v0.5.10 and earlier:
+#   gh attestation verify shentu_linux_amd64.tar.gz --owner nt-neil --signer-workflow nt-neil/shentu/.github/workflows/release.yml
+# For later releases:
+#   gh attestation verify shentu_linux_amd64.tar.gz --repo twlucker/shentu
 name: release
 on:
   push:

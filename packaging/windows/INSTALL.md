@@ -64,8 +64,10 @@ from an elevated prompt; unelevated, some checks report "unknown".
   and Microsoft Defender or another antivirus may flag it (it reads the
   event log, the registry's autostart keys and WMI subscriptions, as
   malware scanners do). Check the download against `checksums.txt` and the
-  release attestation:
-  `gh attestation verify shentu_windows_amd64.zip --repo nt-neil/shentu`.
+  release attestation. For v0.5.10 and earlier:
+  `gh attestation verify shentu_windows_amd64.zip --owner nt-neil --signer-workflow nt-neil/shentu/.github/workflows/release.yml`.
+  For later releases:
+  `gh attestation verify shentu_windows_amd64.zip --repo twlucker/shentu`.
 - No MSI installer yet, and `shentu setup` does not run on Windows yet:
   the configuration is written by hand (see Install).
 
@@ -126,7 +128,10 @@ shentu.exe service start --bot
 - Windows Server 2019 為 best effort：預期可用（build 17763，相同的 API），但沒有在 GitHub 提供的測試機上驗證。
 - 執行檔沒有程式碼簽章。啟動時 SmartScreen 可能出現警告，Microsoft Defender
   或其他防毒也可能誤判（Shentu 會讀取事件記錄、登錄檔的自動啟動機碼與 WMI
-  訂閱，行為與惡意程式掃描工具相似）。請用 `checksums.txt` 與發布證明核對下載檔：
-  `gh attestation verify shentu_windows_amd64.zip --repo nt-neil/shentu`。
+  訂閱，行為與惡意程式掃描工具相似）。請用 `checksums.txt` 與發布證明核對下載檔。
+  v0.5.10 和更早的版本：
+  `gh attestation verify shentu_windows_amd64.zip --owner nt-neil --signer-workflow nt-neil/shentu/.github/workflows/release.yml`。
+  之後的版本：
+  `gh attestation verify shentu_windows_amd64.zip --repo twlucker/shentu`。
 - 目前沒有 MSI 安裝檔；`shentu setup` 也還不能在 Windows 上執行，設定需要手動
   撰寫（見「安裝」）。
