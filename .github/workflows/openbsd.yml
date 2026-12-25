@@ -81,6 +81,8 @@ jobs:
             ./hostfacts -record fixture < /dev/null > live.json
             grep -q 203.0.113.9 /var/log/authlog || { echo "FAIL: authlog was turned over after the failed login was written (newsyslog?): the record has no line to count"; exit 1; }
             ./hostfacts -replay fixture < /dev/null > replayed.json
+            # the tools' view: the ports with their programs, and pf's state
+            env SHENTU_BSD_PORTS=1 ./tools.test -test.run '^TestBSDPortsLive$' -test.count=1 -test.v
             kill "$p1" "$p2" "$p3"
             # O2b: the kernel errata changed after the boot need a reboot;
             # syspatch refuses while boot's own kernel relink runs

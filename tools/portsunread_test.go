@@ -161,20 +161,19 @@ type bsdHost struct {
 
 func (h bsdHost) Info() hostenv.SourceInfo { return hostenv.SourceInfo{GOOS: h.goos, Elevated: true} }
 
-// On FreeBSD and OpenBSD the ports are said not to be supported yet, once,
-// under the report's own heading for that: not as a file that could not be
-// read. An info line, it is never pushed.
-func TestPortsNotYetBSD(t *testing.T) {
-	for goos, name := range map[string]string{"freebsd": "FreeBSD", "openbsd": "OpenBSD"} {
+// On FreeBSD and OpenBSD ports that cannot be read (sockstat, fstat failing)
+// are said once, as on Linux, and the patrol makes no baseline.
+func TestPortsUnreadBSD(t *testing.T) {
+	for _, goos := range []string{"freebsd", "openbsd"} {
 		withHost(t, bsdHost{scriptHost{memHost: memHost{}}, goos})
 		said := 0
 		for _, r := range Survey(context.Background(), &Env{}).Risks {
-			if r.Key == "services:unreadable" || strings.Contains(r.Summary, "/proc/net") {
+			if strings.Contains(r.Summary, "/proc/net") {
 				t.Errorf("%s: %+v", goos, r)
 			}
-			if r.Key == notYetPrefix+"services" {
+			if r.Key == "services:unreadable" {
 				said++
-				if !NotYet(r) || r.Severity != "info" || !strings.HasPrefix(r.Summary, "listening ports are not checked on "+name+" yet") {
+				if NotYet(r) || r.Severity != "info" || !strings.HasPrefix(r.Summary, "cannot tell the listening services") {
 					t.Errorf("%s: %+v", goos, r)
 				}
 			}
@@ -182,8 +181,11 @@ func TestPortsNotYetBSD(t *testing.T) {
 		if said != 1 {
 			t.Errorf("%s: said %d times", goos, said)
 		}
-		if _, err := ListeningPorts(); err == nil || !strings.Contains(err.Error(), name) {
-			t.Errorf("%s: the patrol's baseline: %v", goos, err)
+		if _, err := ListeningPorts(); err == nil {
+			t.Errorf("%s: a baseline of ports not read", goos)
+		}
+		if out, err := listeningPorts.Run(context.Background(), &Env{}, nil); err == nil {
+			t.Errorf("%s: listening_ports: %v, no error", goos, out)
 		}
 	}
 }

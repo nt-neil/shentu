@@ -80,7 +80,7 @@ Web server logs have reasons of their own, listed under [Web server logs](#web-s
 | `services` | `[]{name, exe, start_mode, state, run_as}` | OpenRC: `/etc/init.d` and `/usr/local/etc/init.d` scripts, `start_mode` `auto` when linked from any `/etc/runlevels` folder, else `manual`; systemd not collected yet | SCM (`svc/mgr`) |
 | `processes` | `[]{pid, ppid, name, exe, exe_known, exe_exists, in_temp, cmdline, user, uid, started, start_ticks}` | `/proc/<pid>/{comm,status,cmdline,exe,stat}`, mtime of `/proc/<pid>` | Toolhelp32 + `QueryFullProcessImageName`; `NtQueryInformationProcess` (ProcessCommandLineInformation) for command lines |
 | `accounts` | `[]{name, uid, home, shell, can_login, is_admin, disabled}` | `/etc/passwd`, `/etc/group` (sudo, wheel, admin) | `NetUserEnum`, Administrators (S-1-5-32-544) members |
-| `listeners` | `[]{proto, addr, port, pid, process, uid}` (one row per owner: a second process on a port stays visible) | `/proc/net/{tcp,udp}{,6}` + `/proc/*/fd` | `GetExtendedTcpTable` / `GetExtendedUdpTable` |
+| `listeners` | `[]{proto, addr, port, pid, process, uid}` (one row per owner: a second process on a port stays visible); `unconfirmed` on OpenBSD when netstat did not say whether a bound TCP socket listens | `/proc/net/{tcp,udp}{,6}` + `/proc/*/fd` | `GetExtendedTcpTable` / `GetExtendedUdpTable` |
 | `persistence` | `[]{kind, location, command, detail}` | cron and cron files (`/etc/crontabs` and `/etc/periodic/*` for busybox crond), `ld.so.preload`, `rc.local`, `/etc/systemd/system`, enabled OpenRC scripts, `/etc/local.d`, `/etc/inittab`, `authorized_keys`, sudo rules, PAM modules no package installed | Run keys, services, scheduled tasks, WMI subscriptions, startup folders, IFEO |
 | `ssh_keys` | `[]{user, path, modified, keys[{line, type, fingerprint, options, cloud_init_refusal}], unparsed_lines, unread}` | `~/.ssh/authorized_keys{,2}` of every account, read without following a final symlink; a home that is not a folder (`/dev/null`) has none | not collected yet |
 | `firewall` | `backend`, `enabled`, `default_inbound`, `profiles`, `extra` | ufw config, firewalld running, `nft list ruleset`, nftables at boot, `iptables -S` (`/sbin/iptables` too); `extra.summary` is survey's line | `INetFwPolicy2` / registry `FirewallPolicy` |
@@ -123,10 +123,10 @@ agent, the folder, and whether it runs at load or is kept alive), `cron` (also p
 `version_fmt` `vr` means OSV spells rpm versions without a `0:` epoch. `alas` is matched against
 the release's public `updateinfo.xml` (cdn.amazonlinux.com), streamed. An unknown distribution has
 no `feed`; neither has Amazon Linux 1 (2018.03), past its end of life, so `package_vulns` answers
-cannot tell. RHEL 7 and 10, CentOS and Oracle Linux (`rhel`, `centos`, `ol`) have no feed yet either:
-`package_vulns` answers "cannot tell: … has no security data source here, so its packages are not
-checked (Red Hat Enterprise Linux 8 and 9, Rocky Linux and AlmaLinux are)", never that nothing was
-found. On RHEL, a package's module stream (rpm's `MODULARITYLABEL`, `module` in `items`) decides
+cannot tell. CentOS has no feed either: `package_vulns` answers "cannot tell: … has no security data
+source here, so its packages are not checked", with the distributions that are, never that nothing was
+found. RHEL 10's advisories are in OSV by minor release (`Red Hat:enterprise_linux:10.2`): all ten and
+10.0 are asked, the host's own first. On RHEL, a package's module stream (rpm's `MODULARITYLABEL`, `module` in `items`) decides
 which advisories are its: OSV lists a module's advisory (nodejs:22) for every older nodejs, so one
 of another stream, or of a module for a package not from one, is dropped by its OSV record.
 

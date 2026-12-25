@@ -356,6 +356,16 @@ func appErrors(apps []tools.AppResult) (failed map[string]bool, partial []string
 	return failed, partial
 }
 
+// eusNote is the daily report's line on RHEL 10 with vulnerabilities, after
+// the findings: extended support's fixes are not looked up. The check itself
+// is complete, so it is not under uncheckedVulns' heading.
+func eusNote(r map[string]any, zh bool) string {
+	if n, _ := r["total_vulns"].(int); n == 0 || r["ecosystems_note"] != hostenv.RHEL10EUSNote {
+		return ""
+	}
+	return dt(zh, "vuln_eus")
+}
+
 // uncheckedVulns says, for the daily report, when the vulnerability check of
 // what failed (an advisory feed offline: ALAS, OSV) or covered only part
 // ("partial"): "no known vulnerabilities" must not stand for "not checked".
@@ -678,9 +688,12 @@ func checks(ctx context.Context, cfg *Config, env *tools.Env, st *state, daily b
 	r, err := tools.SSHSummary(ctx, env, time.Now().Add(-1*time.Hour), "")
 	out, sshUnchecked = loginRound(out, runtime.GOOS, r, err, cfg.Patrol.SSHThreshold, isZh(cfg))
 
-	if ports, err := tools.ListeningPorts(); err == nil {
+	// Not read, or in part: the survey's services:unreadable says so (N-177-1).
+	if ports, inPart, err := tools.PatrolPorts(); err == nil && inPart {
+		out = append(out, partPortFindings(st, ports)...)
+	} else if err == nil {
 		out = append(out, portFindings(st, ports)...)
-	} // else the survey's services:unreadable says it is not checked (N-177-1)
+	}
 
 	pf, why := procFindings(patrolProcesses(false))
 	out = append(out, pf...)
@@ -788,6 +801,14 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 	if err := ensureStateDir(cfg.StateDir); err != nil {
 		return err
 	}
+	botUnchecked := ""
+	if !dryRun && botToken(cfg) == "" {
+		// In doubt (kind "") nothing is changed, and most hosts have no bot: nothing to say.
+		if kind, _, err := unpairNotTelegram(cfg, "patrol"); kind != "" && err != nil {
+			fmt.Fprintln(os.Stderr, "shentu patrol:", err)
+			botUnchecked = fmt.Sprintf(dt(isZh(cfg), "bot_unpair_failed"), cutLine(mask(err.Error())), botStopCmd(), asAdmin("shentu bot unpair"))
+		}
+	}
 	st := loadState(cfg.StateDir)
 	// block_ip's login index is caught up last, after the checks, their
 	// report and the detector's alerts (deferred before finishDetect, so it
@@ -814,6 +835,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 		sshUnchecked += fmt.Sprintf(dt(zh, "pfblock_sweep"), cutLine(mask(err.Error())))
 	}
 	unchecked := uncheckedSection(st.Profile.Risks, zh) + notYetSection(st.Profile.Risks, zh) + sshUnchecked // listed in every report, never pushed
+	eus := ""
 	if daily {
 		// Once a day: installed packages with vulnerabilities that are being exploited now.
 		r, osSurface, err := tools.PackageVulnsSurface(ctx, env.HTTP)
@@ -831,6 +853,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 			partial = append(partial, e+" 的套件版本沒有比較器：簽章對到的 CVE 一律列為版本未知（VersionUnknown），不會依版本排除")
 		}
 		unchecked += uncheckedVulns(dt(zh, "vuln_os"), r, err, zh)
+		eus = eusNote(r, zh)
 		if err == nil {
 			all = append(all, osKEVFindings(r)...)
 			all = append(all, roleCVEFindings(r)...)
@@ -880,13 +903,14 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 	// summary); its alerts go out on their own, as the detector's words,
 	// after this patrol's report (deferred: whatever path it ends on).
 	carry := detectCarryOver(cfg.StateDir, zh) // what the last patrol's sends could not do
-	unchecked = carry + unchecked
+	unchecked = carry + unchecked + botUnchecked
 	dr := detectJudge(ctx, cfg, time.Now(), daily, dryRun)
 	defer finishDetect(ctx, env, dr)
 	if daily {
 		unchecked += detectSection(dr.sum, zh)
 		unchecked += dispatchDaily(cfg, time.Now())
 		unchecked += autoIncidentSection(cfg, time.Now())
+		unchecked += botUnpairedSection(cfg, time.Now())
 	} else if dr.sum.Err != "" {
 		unchecked += fmt.Sprintf(dt(zh, "det_err"), dr.sum.Err)
 	}
@@ -935,7 +959,7 @@ func patrol(ctx context.Context, cfg *Config, env *tools.Env, daily, dryRun, sho
 	if err != nil {
 		answer = fmt.Sprintf(dt(zh, "llm_down"), err)
 	}
-	answer += dt(zh, "findings_head") + shown.String()
+	answer += dt(zh, "findings_head") + shown.String() + eus
 	answer += unchecked
 	if daily {
 		answer += "\n" + usageBrief(cfg.StateDir, time.Now(), zh)
@@ -992,6 +1016,15 @@ var patrolProcesses = tools.ProcessesErr
 // portsBaselineV marks a baseline made from a read (see state.PortsV).
 const portsBaselineV = 1
 
+// partPortFindings is portFindings of a list read only in part: it makes no
+// baseline.
+func partPortFindings(st *state, ports []tools.Port) []finding {
+	if st.Ports == nil || st.PortsV < portsBaselineV {
+		return nil
+	}
+	return portFindings(st, ports)
+}
+
 // portFindings is the new listening ports against the baseline in st,
 // which it updates. The first read makes the baseline and warns of
 // nothing: no baseline, or an empty one from before PortsV (N-177-2: a
@@ -1019,7 +1052,11 @@ func portFindings(st *state, ports []tools.Port) (out []finding) {
 		}
 		k := fmt.Sprintf("%s:%d", p.Proto, p.Port)
 		if !st.Ports[k] && !first {
-			out = append(out, newFinding("port:"+k, "warning", p, "f_port", k, p.Process, p.Exe))
+			exe := p.Exe
+			if exe == "" && p.PID != 0 && (hostGOOS == "freebsd" || hostGOOS == "openbsd") { // ps gives no path there
+				exe = fmt.Sprintf("pid %d", p.PID)
+			}
+			out = append(out, newFinding("port:"+k, "warning", p, "f_port", k, p.Process, exe))
 		}
 		st.Ports[k] = true
 	}

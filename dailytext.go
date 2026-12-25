@@ -54,6 +54,7 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"vuln_eol_ext":      {"- %s is past its maintenance support (ended %s, %s): some fixes since come only with Red Hat's extended support", "- %s 已過一般維護期（%s 結束，%s）：之後的部分修正只在 Red Hat 延伸支援提供"},
 	"vuln_ol7_ended":    {"- Oracle Linux 7's public fixes are no longer updated: fixes since come only with Oracle's extended support", "- Oracle Linux 7 的公開修正已停止更新：之後的修正只在 Oracle 延伸支援提供"},
 	"vuln_els":          {"- %d of these vulnerabilities have their fix only in Red Hat's extended support", "- 其中 %d 個漏洞的修正只在 Red Hat 延伸支援提供"},
+	"vuln_eus":          {"\nIf this host stays on an earlier minor release with Red Hat's extended support (EUS), packages already fixed may still be listed, and updating will not remove them.\n", "\n這台主機若使用 Red Hat 延伸支援（EUS）停留在較舊的小版本，已經修好的套件仍可能列出，更新後也不會消失。\n"},
 	"vuln_partly":       {"- partly checked: %q", "- 只查了一部分：%q"},
 	"vuln_nokev":        {"- not checked against the CISA KEV list, so exploited ones are not marked: %q", "- 沒有比對 CISA KEV 清單，所以正在被利用的漏洞沒有標出來：%q"},
 	"vuln_kevleft":      {"- %d vulnerabilities not checked against the CISA KEV list (lookups failed or over the cap)", "- 有 %d 個漏洞沒有比對 CISA KEV 清單（查詢失敗或超過上限）"},
@@ -93,6 +94,9 @@ var dailyText = map[string][2]string{ // English, Chinese
 	"disp_bad":      {"- %d archive lines could not be read and were skipped\n", "- 有 %d 行派遣紀錄讀不到，已跳過\n"},
 	"disp_extra":    {"- archive lines with fields this version does not know: %d (read; those fields are ignored)\n", "- 派遣紀錄裡有這個版本不認得的欄位：%d 行（照常讀入，不認得的欄位略過）\n"},
 	"disp_repaired": {"- `shentu dispatch repair` ran %d times: %d unreadable archive lines moved out (%d of them new to *.jsonl.bad), %d empty lines dropped (%s)\n", "- `shentu dispatch repair` 執行了 %d 次：移出 %d 行讀不到的派遣紀錄（其中 %d 行是新放進 *.jsonl.bad 的），刪掉 %d 行空白行（%s）\n"},
+
+	"bot_unpair_failed": {"\nTelegram bot: the notification channel is no longer Telegram, but the paired account could not be removed (%s). Run: `%s`, then `%s`\n", "\nTelegram bot：通知管道已經不是 Telegram，但是無法解除原本帳號的配對（%s）。請執行：`%s`，再執行 `%s`\n"},
+	"bot_unpaired":      {"\nTelegram bot: the notification channel is no longer Telegram, so the paired account was removed. The bot's service may still be on; to turn it off: `%s`\n", "\nTelegram bot：通知管道已經不是 Telegram，所以已解除原本帳號的配對。bot 服務可能還開著，要停用請執行：`%s`\n"},
 
 	"auto_head":       {"\nAutomatic incident checks (L3 alerts, read-only, last day):\n", "\n自動事件調查（L3 警報，只讀不改，過去一天）：\n"},
 	"auto_nobudget":   {"- none are made: no monthly token budget is set ([budget] monthly_tokens; monthly_cost alone does not stop a local model, which reports no cost)\n", "- 一次都不會做：沒有設定每月 token 預算（[budget] monthly_tokens；只設 monthly_cost 擋不住本機模型，因為本機模型不回報費用）\n"},

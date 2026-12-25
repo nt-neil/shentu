@@ -80,7 +80,7 @@ Chinese for the zh-TW pages; keep the two in step.
   read out. Not checked, and said so in an info line: listeners whose program cannot be read (without
   root), and what runs in the containers whose ports Docker publishes. On macOS a process's
   environment cannot be read, so whether G4F_API_KEY is set there is said to be unknown, and the
-  containers of Docker Desktop are not seen. Windows, FreeBSD and OpenBSD are not covered.
+  containers of Docker Desktop are not seen. Windows is not covered.
 - mcp-memory-service (and mcp-memory-service-lite) is checked too, when it listens beyond 127.0.0.1.
   These serve without authentication even with a key set: `mcp-memory-server` before 11.15.0
   (CVE-2026-157279), SSE mode before 11.11.0 (CVE-2026-157276) and, in the HTTP API before 10.67.1,
@@ -95,7 +95,7 @@ Chinese for the zh-TW pages; keep the two in step.
   says so instead of saying it can be reached; for Docker it adds that ufw's rules do not filter
   published ports. When the program on such a port cannot be read, as without root, the line says it was
   not checked. Not seen: containers' ports when Docker runs with `userland-proxy: false`, macOS's own
-  Screen Sharing, and Docker Desktop's containers. Windows, FreeBSD and OpenBSD are not covered. The advice is
+  Screen Sharing, and Docker Desktop's containers. Windows is not covered. The advice is
   to listen on 127.0.0.1 and use an SSH tunnel; Khoj's computer container before 2.0.0 (CVE-2026-156964)
   is named as one that publishes VNC with a fixed password.
 - LXD (snap): the Critical and High advisories of 2026-12-01 and 2026-12-18 (27 CVEs, CVSS up to
@@ -130,9 +130,14 @@ Chinese for the zh-TW pages; keep the two in step.
   but not IPv6's), the survey and the daily report now say once that what is open to the network was
   not checked, or only in part, and the patrol leaves its list of known ports as it was. Before, the
   host looked as if nothing listened. What can be read is still checked. Without root, ports whose
-  program cannot be seen are said too, and `listening_ports` names the tables that are missing. On
-  FreeBSD and OpenBSD, the survey, the daily report and `listening_ports` now say that this release
-  does not support checking the listening ports there yet; before, they showed none.
+  program cannot be seen are said too, and `listening_ports` names the tables that are missing.
+- FreeBSD and OpenBSD: the listening ports are now checked, with the program behind each one, in
+  `listening_ports`, the survey and the patrol: a database, VNC server or AI tool open to the network
+  is reported, and so is a port opened since the last patrol. The first patrol after the update only
+  records the ports already open. The survey's firewall line now says whether pf is on. Limits: on
+  FreeBSD, run as root to see every user's ports, a TCP port bound but not listening is listed too,
+  SCTP and UDP-Lite ports are not, and ipfw and ipfilter are not checked; on both, whether an AI tool
+  was given a key in its environment cannot be read, which is said.
 - nginx: CVE-2026-137663 and CVE-2026-141135 (both fixed in 1.31.11 and 1.30.9) are now judged by the
   configuration. They are a warning when it makes subrequests (ssi, add_before_body or add_after_body,
   auth_request, mirror, slice, or a cache's background update such as proxy_cache_background_update)
@@ -214,6 +219,11 @@ Chinese for the zh-TW pages; keep the two in step.
   variable not set, gets "cannot tell" with the reason, never "no vulnerabilities". Oracle Linux 7's
   public advisories have had no new ones since 2024-12, so the daily report says its public fixes have
   stopped and later fixes come only with Oracle's extended support.
+- Red Hat Enterprise Linux 10: `package_vulns` checks installed packages against Red Hat's advisories
+  in OSV, those of every minor release of RHEL 10, so a fix that comes with a later minor release than
+  the host's is reported too. Limit: a host kept on an earlier minor release with Extended Update
+  Support (EUS) is checked the same way, so a package already fixed through EUS may still be reported;
+  the answer and the daily report say so.
 - Red Hat Enterprise Linux 7: `package_vulns` now checks installed packages, against Red Hat's
   advisories for the host's product (Server, Workstation, Client or Compute Node, from os-release) and
   those of Red Hat's Extended Life Cycle Support (ELS). Before, RHEL 7 said "cannot tell" and checked
@@ -287,8 +297,8 @@ Chinese for the zh-TW pages; keep the two in step.
   three). A package from a module stream (nodejs:18) is reported only its own stream's advisories,
   and one not from a module only the advisories not of a module: OSV lists a stream's advisory for
   every older version of the package, whatever its stream. An advisory whose stream could not be
-  told is kept and said (partial). Before, RHEL's packages were not checked ("cannot tell"). RHEL 7
-  and 10, CentOS and Oracle Linux are still not checked.
+  told is kept and said (partial). Before, RHEL's packages were not checked ("cannot tell"). CentOS is
+  still not checked.
 - Windows: when CISA lists CVE-2026-142748 (ASP.NET on the .NET Framework under IIS) as actively
   exploited, as it has since 2026-12-09, the patrol's finding for a server lacking its fix says so
   (it said only that exploit code is public), and `msrc_vulns`'s `role_cves` entry has
@@ -1026,9 +1036,32 @@ Chinese for the zh-TW pages; keep the two in step.
   address it leaves that address out, and is still pushed for the other addresses over the 24-hour
   count (one trying slowly while another is alerted by the hour). Its addresses are now read as the
   hourly check reads them, so `::ffff:203.0.113.9` and `203.0.113.9` are one address there too, not two.
+- `shentu setup`, run again to change the notification channel, now fully turns off the previous
+  channel; before this release it stayed partly on. The same goes for choosing notifications only for
+  the Telegram bot: to ask it questions again later, run setup again and pair the account again.
+  Where the bot cannot be turned off, setup says so with the commands to run, and does not end as
+  done; on FreeBSD and OpenBSD it gives the command that removes the bot's service. When the new
+  channel cannot be set up and you do not try again, the previous one is kept. A Telegram bot set up in place of another one now answers; it could stay silent before.
+- Telegram bot: unpairing (by you, by `/lockdown`, by setup or by a patrol) and pairing another account
+  reset the one-time code app. After pairing, run `shentu bot totp` as an administrator, also
+  when you ran it before pairing; until then, where actions are confirmed with a one-time code, they
+  are refused. `shentu bot pair` says so.
 
 ### Upgrade notes
 
+- If you ever changed the notification channel from Telegram to another one, or to none, or set the
+  Telegram bot to notifications only: before this release that was not fully turned off. If you no
+  longer ask the Telegram bot questions, run
+  these two commands after updating (restarting the bot is not enough):
+  - Linux: `sudo shentu bot unpair`, then `sudo systemctl disable --now shentu-bot`
+  - Windows (as an administrator): `shentu bot unpair`, then `shentu service uninstall --bot`
+
+  Where patrols run, the next one also removes the pairing by itself when the settings clearly have no
+  Telegram channel and no bot token, and the daily report says so; the bot's service is left for you to
+  turn off. It does not do this for a bot set to notifications only: run the two commands.
+
+  Notifications may also still go to the earlier Telegram chat. If `shentu setup` still says that
+  telegram is already set, remove the Telegram url from `shentu.toml`.
 - `shentu setup` now stops, changing nothing, where the configuration folder (`/etc/shentu`, or the
   folder of `SHENTU_CONFIG`) is a link, is not root's, or group or others may write to it, and where
   `env`, `llm.toml` or `setup.toml` in it is a link. Fix: `sudo chown root /etc/shentu && sudo chmod

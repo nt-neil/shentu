@@ -43,7 +43,7 @@ var reOpenBSDRelease = regexp.MustCompile(`^\d+\.\d+$`)
 func (OpenBSDCollector) Allowlist() [][]string {
 	return [][]string{openbsdSysctlArgv, fstatArgv, netstatInet4Argv, netstatInet6Argv, pkgInfoArgv, openbsdPsArgv, openbsdPsArgsArgv,
 		syspatchListArgv, syspatchCheckArgv, pkgUpdateArgv, kernOSVersionArgv,
-		bsdRouteDefault4Argv, bsdRouteDefault6Argv, fstatRootArgv, bsdIfconfigArgv, openbsdRoutes4Argv, openbsdRoutes6Argv} // O3c, S-447-2: block_ip's lockout guards
+		bsdRouteDefault4Argv, bsdRouteDefault6Argv, fstatRootArgv, bsdIfconfigArgv, openbsdRoutes4Argv, openbsdRoutes6Argv, pfInfoArgv} // O3c, S-447-2: block_ip's lockout guards
 }
 
 func (c OpenBSDCollector) Collect(ctx context.Context, src Source) *Facts {
@@ -59,21 +59,7 @@ func (c OpenBSDCollector) Collect(ctx context.Context, src Source) *Facts {
 	f.Packages = c.Packages(ctx, src)
 	names, accounts := LinuxCollector{}.Accounts(src) // /etc/passwd and /etc/group as on Linux
 	f.Accounts = accounts
-	// Every user sees every process and socket (no see_other_uids): run
-	// as root or not, ps and fstat list them all.
-	f.Processes = bsdProcesses(ctx, src, info.RecordedAt, openbsdPsArgv, openbsdPsArgsArgv)
-	f.Listeners = c.Listeners(ctx, src, names)
-	if f.Processes.Known() { // ps names in full and gives the uid; fstat cuts both short
-		byPID := map[int]Process{}
-		for _, p := range f.Processes.Value {
-			byPID[p.PID] = p
-		}
-		for i, l := range f.Listeners.Value {
-			if p, ok := byPID[l.PID]; ok && l.PID != 0 {
-				f.Listeners.Value[i].Process, f.Listeners.Value[i].UID = p.Name, p.UID
-			}
-		}
-	}
+	f.Processes, f.Listeners = BSDSockets(ctx, src, names)
 	f.RemoteAccess.SSH = sshdWith(src, SSHDConfigPath, OpenBSDSSHDDefaults())
 	f.SSHKeys = Unknown[[]AuthorizedKeyFile](f.Accounts.Reason, "accounts unknown")
 	if f.Accounts.Known() {
@@ -163,13 +149,22 @@ func splitOpenBSDPkg(s string) (name, version string, ok bool) {
 //	root     my daemon  42243    3* internet stream tcp 0xffff800000c0f420 *:4446
 //	_ntp     ntpd       15859    6* internet dgram udp 192.168.122.10:21509 <-> 162.159.200.123:123
 //
-// read from "internet", as a command name may hold spaces and the columns
-// do not keep their width. fstat cannot tell a TCP socket in LISTEN from
+// read from the last "internet" a socket's type follows: a command name may
+// hold spaces and any word, "internet" too, and nothing after a socket's own
+// is the user's to choose. The columns do not keep their width. fstat cannot tell a TCP socket in LISTEN from
 // one bound and never listened on: netstat -an, which says LISTEN but not
 // whose, decides, and a listening port no process holds is kept without
 // one. A UDP socket bound to a port and connected to no peer listens.
-// A socket line not understood is counted, never taken as nothing there.
-func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[string]string) Obs[[]Listener] {
+// netstat tells its own routing table's sockets only: one bound in another
+// is listed as if it listens. A socket line not understood is counted, never
+// taken as nothing there.
+func (c OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[string]string) Obs[[]Listener] {
+	return c.listeners(ctx, src, names, nil)
+}
+
+// listeners is Listeners with ps's processes (nil: not known), which each
+// socket's program is checked against.
+func (OpenBSDCollector) listeners(ctx context.Context, src Source, names map[string]string, ps bsdProcs) Obs[[]Listener] {
 	r, err := RunUnmasked(ctx, src, fstatArgv)
 	if err != nil || r.ExitCode != 0 {
 		return unknownFrom[[]Listener]("fstat", cmdErr(err, r))
@@ -179,20 +174,17 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 		uids[n] = uid
 	}
 	listen, lwhy, lerr := netstatListen(ctx, src)
-	var socks []Listener // bound, unconnected sockets, in fstat's order
-	bad, header := 0, false
-	for _, l := range strings.Split(string(r.Stdout), "\n") {
+	head, lines, _ := strings.Cut(string(r.Stdout), "\n")
+	if strings.Join(strings.Fields(head), " ") != "USER CMD PID FD DEV INUM MODE R/W SZ|DV" { // fstat always prints its header
+		return Unknown[[]Listener](ReasonParse, "fstat's answer not understood (no header)")
+	}
+	var socks []bsdSocket // bound, unconnected sockets, in fstat's order
+	bad := 0
+	for _, l := range strings.Split(lines, "\n") {
 		f := strings.Fields(l)
-		if len(f) == 0 {
-			continue
-		}
-		if f[0] == "USER" && len(f) > 2 && f[1] == "CMD" {
-			header = true
-			continue
-		}
 		at := -1
-		for i, w := range f {
-			if w == "internet" || w == "internet6" {
+		for i := len(f) - 2; i >= 0; i-- {
+			if (f[i] == "internet" || f[i] == "internet6") && fstatSockType(f[i+1]) {
 				at = i
 				break
 			}
@@ -200,24 +192,28 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 		if at < 0 {
 			continue // files, pipes, unix and route sockets
 		}
-		li, ok := fstatSocket(f, at)
+		s, ok := fstatSocket(f, at)
 		if !ok {
 			bad++
 			continue
 		}
-		if li.Port == 0 || li.Proto == "" { // unbound, or connected to a peer
+		if s.Port == 0 || s.Proto == "" { // unbound, or connected to a peer
 			continue
 		}
-		li.UID = uids[f[0]]
-		socks = append(socks, li)
+		if at < 4 { // the line's start is missing: its port is still there
+			bad++
+		} else {
+			s.UID = uids[f[0]]
+		}
+		socks = append(socks, s)
 	}
-	if !header { // fstat always prints its header
-		return Unknown[[]Listener](ReasonParse, "fstat's answer not understood (no header)")
-	}
+	socks, unowned := ps.owners(socks, true)
 	// N-401-1: netstat naming no TCP socket in LISTEN while fstat holds
 	// bound ones is not taken as nothing listening; S-401-2: judged for
 	// IPv4 and IPv6 apart, as each is its own netstat answer.
-	if lerr == nil {
+	read := lerr == nil
+	unsure := map[string]bool{"tcp": !read, "tcp6": !read} // families netstat did not tell
+	if read {
 		var none []string // S-403-2: every family missing its LISTEN, named
 		for _, p := range []string{"tcp", "tcp6"} {
 			listed := false
@@ -227,8 +223,9 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 					break
 				}
 			}
-			if !listed && slices.ContainsFunc(socks, func(l Listener) bool { return l.Proto == p }) {
+			if !listed && slices.ContainsFunc(socks, func(s bsdSocket) bool { return s.Proto == p && !s.otherTable }) {
 				none = append(none, "netstat lists no "+p+" socket in LISTEN")
+				unsure[p] = true
 			}
 		}
 		if len(none) > 0 {
@@ -236,21 +233,28 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 		}
 	}
 	out := []Listener{}
-	held := map[string]bool{}
-	for _, li := range socks {
-		k := li.Proto + " " + li.Addr + " " + strconv.Itoa(li.Port)
-		if strings.HasPrefix(li.Proto, "tcp") {
-			if lerr == nil && !listen[k] {
+	held, seen := map[string]bool{}, map[string]bool{}
+	for _, s := range socks {
+		if strings.HasPrefix(s.Proto, "tcp") {
+			k := s.key()
+			if !listen[k] && s.Proto == "tcp6" && len(s.Addr) > netstatAddrLen {
+				k = s.Proto + " " + s.Addr[:netstatAddrLen] + " " + strconv.Itoa(s.Port)
+			}
+			s.Unconfirmed = unsure[s.Proto] && !s.otherTable
+			if !s.Unconfirmed && !s.otherTable && !listen[k] {
 				continue // bound, not listening
 			}
-			if held[k] { // one listening socket, held by more processes
+			held[k] = true
+			o := s.key() + " " + s.Process
+			if seen[o] { // one listening socket, held by more processes
 				continue
 			}
-			held[k] = true
+			seen[o] = true
 		}
-		out = append(out, li)
+		out = append(out, s.Listener)
 	}
-	if lerr == nil {
+	cut := 0
+	if read {
 		keys := make([]string, 0, len(listen))
 		for k := range listen {
 			keys = append(keys, k)
@@ -260,71 +264,100 @@ func (OpenBSDCollector) Listeners(ctx context.Context, src Source, names map[str
 			if !held[k] {
 				f := strings.Fields(k)
 				port, _ := strconv.Atoi(f[2])
+				if f[0] == "tcp6" && len(f[1]) == netstatAddrLen {
+					cut++
+				}
 				out = append(out, Listener{Proto: f[0], Addr: f[1], Port: port})
 			}
 		}
 	}
+	why := notUnderstood(bad, "fstat socket lines", unowned)
+	if cut > 0 {
+		why = strings.TrimPrefix(why+"; "+"IPv6 addresses that may be cut short: "+strconv.Itoa(cut), "; ")
+	}
 	switch {
-	case bad > 0:
-		return Partial(out, ReasonParse, strconv.Itoa(bad)+" fstat socket lines not understood")
 	case lerr != nil:
-		return Partial(out, lwhy, "netstat not read ("+lerr.Error()+"): TCP sockets bound but not listening may be listed")
+		return Partial(out, lwhy, strings.TrimSuffix("netstat not read ("+lerr.Error()+"): TCP sockets bound but not listening may be listed; "+why, "; "))
+	case why != "":
+		return Partial(out, ReasonParse, why)
 	}
 	return OK(out)
 }
 
+// netstatAddrLen is where netstat cuts an IPv6 address (inet6.c, without -v).
+const netstatAddrLen = 16
+
+// fstatSockType is one of the socket types fstat prints (its stypename, or
+// "?" and the number).
+func fstatSockType(w string) bool {
+	switch w {
+	case "stream", "dgram", "raw", "rdm", "seqpak", "unused":
+		return true
+	}
+	return strings.HasPrefix(w, "?")
+}
+
 // fstatSocket reads one fstat socket line from its "internet" word at:
-// the PID and command before it, then the type, protocol, the TCP
-// control block's address (TCP only), the local address and, for a
-// connected socket, an arrow and the peer. A connected socket comes back
-// with no protocol.
-func fstatSocket(f []string, at int) (Listener, bool) {
-	var li Listener
-	if at < 4 {
-		return li, false
+// the PID and command before it (no command when the line's start is
+// missing), then the type, protocol, the TCP control block's address (TCP
+// only), the local address and, for a connected socket, an arrow and the
+// peer; then "rtable" and its number unless it is the default one, and for a
+// relayed socket (SO_SPLICE) a double arrow and the other socket. A connected
+// socket comes back with no protocol.
+func fstatSocket(f []string, at int) (bsdSocket, bool) {
+	var s bsdSocket
+	if at < 2 {
+		return s, false
 	}
 	pid, err := strconv.Atoi(f[at-2])
 	if err != nil || pid <= 0 || strings.TrimSuffix(f[at-1], "*") == "" {
-		return li, false
+		return s, false
 	}
-	li.PID, li.Process = pid, strings.Join(f[1:at-2], " ")
+	if at >= 4 {
+		s.PID, s.Process = pid, strings.Join(f[1:at-2], " ")
+	}
 	rest := f[at+1:]
 	if len(rest) < 3 {
-		return li, false
+		return s, false
 	}
 	v6 := f[at] == "internet6"
 	switch {
 	case rest[0] == "stream" && rest[1] == "tcp":
-		li.Proto = "tcp"
+		s.Proto = "tcp"
 		if len(rest) < 4 || !strings.HasPrefix(rest[2], "0x") {
-			return li, false
+			return s, false
 		}
 		rest = rest[3:]
 	case rest[0] == "dgram" && rest[1] == "udp":
-		li.Proto = "udp"
+		s.Proto = "udp"
 		rest = rest[2:]
 	default:
-		return Listener{}, true // raw and other sockets: not a listener
+		return bsdSocket{}, true // raw and other sockets: not a listener
 	}
 	if v6 {
-		li.Proto += "6"
+		s.Proto += "6"
 	}
 	addr, port, ok := splitHostPort(rest[0], v6)
 	if !ok {
-		return li, false
+		return s, false
 	}
-	li.Addr, li.Port = addr, port
-	switch len(rest) {
-	case 1:
-	case 3:
-		if rest[1] != "<--" && rest[1] != "-->" && rest[1] != "<->" {
-			return li, false
+	s.Addr, s.Port = addr, port
+	rest = rest[1:]
+	if len(rest) >= 2 && (rest[0] == "<--" || rest[0] == "-->" || rest[0] == "<->") {
+		s.Proto = "" // connected
+		rest = rest[2:]
+	}
+	if len(rest) >= 2 && rest[0] == "rtable" {
+		if _, err := strconv.ParseUint(rest[1], 10, 32); err != nil {
+			return s, false
 		}
-		li.Proto = "" // connected
-	default:
-		return li, false
+		s.otherTable = true
+		rest = rest[2:]
 	}
-	return li, true
+	if len(rest) > 0 && (rest[0] == "==>" || rest[0] == "<==" || rest[0] == "<==>") {
+		rest = nil // the other socket's; a relayed UDP socket need not be connected
+	}
+	return s, len(rest) == 0
 }
 
 // splitHostPort reads fstat's "*:22", "127.0.0.1:25", "[::1]:25" and

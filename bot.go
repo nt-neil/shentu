@@ -25,16 +25,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math/big"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/BurntSushi/toml"
 	"github.com/nt-neil/shentu/internal/netfail"
 	"github.com/nt-neil/shentu/internal/osutil"
 	"github.com/nt-neil/shentu/tools"
@@ -67,6 +70,7 @@ type botState struct {
 	CodeTries   int          `json:"code_tries,omitempty"`
 	Pending     *pendingPair `json:"pending,omitempty"`
 	Offset      int64        `json:"offset,omitempty"`
+	OffsetBot   string       `json:"offset_bot,omitempty"` // the bot (id) Offset is of: each counts its own updates
 
 	Levels     [4]int                  `json:"levels"`                // what the service last ran with
 	TOTPSecret string                  `json:"totp_secret,omitempty"` // confirm = 2
@@ -81,6 +85,18 @@ type botState struct {
 	Buttons    map[string]*buttonSet   `json:"buttons,omitempty"`  // proposal buttons offered, by dispatch id
 	Feedback   map[string]*feedbackSet `json:"feedback,omitempty"` // feedback buttons offered, by dispatch id
 }
+
+// unpair forgets the paired account, any pairing under way, its one-time
+// code app and an action waiting for approval.
+func (s *botState) unpair() {
+	s.ChatID, s.UserID, s.UserName, s.Pending, s.CodeHash = 0, 0, "", nil, ""
+	s.TOTPSecret, s.TOTPLast, s.Action = "", 0, nil
+}
+
+// botOffFile holds when Shentu itself last removed the pairing
+// (unpairNotTelegram). Not in bot.json: a bot of an older version that still
+// runs after an update writes that file again without fields it does not know.
+const botOffFile = "bot-off-at"
 
 type pendingAction struct {
 	Nonce    string    `json:"nonce"`
@@ -161,6 +177,176 @@ func botToken(cfg *Config) string {
 	return ""
 }
 
+// respawned: what runs the bot's service there starts it again also after it
+// ended without an error (daemon(8); cron). systemd, launchd and Windows do not.
+var respawned = runtime.GOOS == "freebsd" || runtime.GOOS == "openbsd"
+
+// respawnCheck is how often a bot that waits there reads the settings.
+var respawnCheck = 30 * time.Second
+
+// unpairNotTelegram removes the bot's pairing where the settings say for
+// certain that the channel is not Telegram and that the bot has no token of
+// its own; in doubt (kind "" and an error) nothing is changed. The bot does
+// this when it starts, and every patrol.
+func unpairNotTelegram(cfg *Config, actor string) (kind, who string, err error) {
+	if kind, err = channelNotTelegram(configPath(), cfg.StateDir); err != nil {
+		return "", "", err
+	}
+	var st botState // read without its lock: most often there is nothing to do
+	if b, err := os.ReadFile(filepath.Join(cfg.StateDir, "bot.json")); err != nil {
+		return "", "", err
+	} else if json.Unmarshal(b, &st) == nil && st.UserID == 0 && st.ChatID == 0 && st.Pending == nil && st.CodeHash == "" {
+		return kind, "", nil
+	}
+	why := "the notification channel is " + kind + ", not Telegram, and [bot] telegram_token is not set"
+	fmt.Println("shentu " + actor + ": " + why + ". Removing the paired account.")
+	who, err = unpairBot(cfg, actor)
+	if err == nil && who != "" {
+		if werr := os.WriteFile(filepath.Join(cfg.StateDir, botOffFile), []byte(time.Now().Format(time.RFC3339)), 0o600); werr != nil {
+			fmt.Fprintln(os.Stderr, "shentu "+actor+": the daily report will not say so:", werr)
+			newAuditLog(cfg.StateDir).write(logEntry{Actor: actor, Tool: "bot_off", Args: "the notice for the daily report", Error: "the daily report will not say so: " + werr.Error()})
+		}
+	}
+	e := logEntry{Actor: actor, Tool: "bot_off", Args: why, OK: err == nil}
+	if err != nil {
+		e.Error = err.Error()
+		err = fmt.Errorf("could not remove the paired account: %w; run: %s", err, asAdmin("shentu bot unpair"))
+	} else if who != "" {
+		fmt.Println("shentu " + actor + ": removed the paired account " + who + ".")
+	}
+	newAuditLog(cfg.StateDir).write(e)
+	return kind, who, err
+}
+
+// botUnpairedSection says in the daily report that the pairing was removed
+// in the last day.
+func botUnpairedSection(cfg *Config, now time.Time) string {
+	var st botState
+	if b, err := os.ReadFile(filepath.Join(cfg.StateDir, "bot.json")); err != nil || json.Unmarshal(b, &st) != nil || st.UserID != 0 {
+		return ""
+	}
+	b, _ := os.ReadFile(filepath.Join(cfg.StateDir, botOffFile))
+	if at, err := time.Parse(time.RFC3339, string(b)); err != nil || now.Sub(at) > 25*time.Hour {
+		return ""
+	}
+	return fmt.Sprintf(dt(isZh(cfg), "bot_unpaired"), botStopCmd())
+}
+
+// botWithoutToken ends a bot that has no token: without an error, so that it
+// is not started again, where it is certain that it is to have none.
+func botWithoutToken(ctx context.Context, cfg *Config) error {
+	noToken := errors.New("no Telegram bot token: set [bot] telegram_token or a telegram:// notify url")
+	if _, err := os.Lstat(filepath.Join(cfg.StateDir, "bot.json")); errors.Is(err, fs.ErrNotExist) {
+		return noToken // no bot ran here
+	}
+	if _, _, err := unpairNotTelegram(cfg, "bot"); err != nil {
+		return fmt.Errorf("%w (%v)", noToken, err)
+	}
+	fmt.Println("shentu bot: stopped. To use it again, choose Telegram in: " + asAdmin("shentu setup"))
+	for respawned { // ending would start it again: wait until the settings change instead
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(respawnCheck):
+		}
+		// Not loadConfig: this process keeps the variables it started with.
+		// The next one reads them anew.
+		if _, err := channelNotTelegram(configPath(), cfg.StateDir); err != nil {
+			return nil
+		}
+	}
+	return nil
+}
+
+// channelNotTelegram names the notification channel ("none" without one), or
+// says why it is not certain that it is not Telegram and that the bot has no
+// token of its own. Everything is read from the files now: a service may
+// have loaded its settings long ago. A ${VAR} counts only when the env file
+// and this process have the same value for it.
+func channelNotTelegram(path, stateDir string) (string, error) {
+	if load, err := trustConfig(path); err != nil {
+		return "", err
+	} else if !load {
+		return "", errors.New("the configuration is not read")
+	}
+	var f struct {
+		StateDir *string `toml:"state_dir"`
+		Notify   struct {
+			URL *string `toml:"url"`
+		} `toml:"notify"`
+		Bot struct {
+			TelegramToken *string `toml:"telegram_token"`
+		} `toml:"bot"`
+	}
+	dir := filepath.Dir(path)
+	read := false
+	for _, p := range append([]string{path}, setupFiles(dir)...) {
+		b, err := os.ReadFile(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err == nil {
+			_, err = toml.Decode(string(b), &f)
+		}
+		if err != nil {
+			return "", fmt.Errorf("cannot read %s: %w", p, err)
+		}
+		read = true
+	}
+	if !read {
+		return "", errors.New("no configuration file at " + path)
+	}
+	inFile := map[string]string{}
+	b, err := os.ReadFile(filepath.Join(dir, "env"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	for _, l := range envLines(string(b)) {
+		if v, ok := inFile[l[0]]; ok && v != l[1] {
+			return "", errors.New("the env file sets " + l[0] + " twice")
+		}
+		inFile[l[0]] = l[1]
+	}
+	expand := func(what, s string) (string, error) {
+		for _, m := range envRef.FindAllStringSubmatch(s, -1) {
+			if v := inFile[m[1]]; v == "" {
+				return "", errors.New(what + " uses " + m[1] + ", which is not set in the env file")
+			} else if v != os.Getenv(m[1]) {
+				return "", errors.New(what + " uses " + m[1] + ", which changed in the env file since this program started")
+			}
+		}
+		return expandEnv(s), nil
+	}
+	// The pairing is in the state folder of these settings, not of older ones.
+	def := &Config{StateDir: "/var/lib/shentu"}
+	osDefaults(def)
+	if f.StateDir != nil {
+		if def.StateDir, err = expand("state_dir", *f.StateDir); err != nil {
+			return "", err
+		}
+	}
+	if def.StateDir != stateDir {
+		return "", errors.New("state_dir changed since this program started")
+	}
+	if f.Bot.TelegramToken != nil {
+		return "", errors.New("[bot] telegram_token is there")
+	}
+	if f.Notify.URL == nil || *f.Notify.URL == "" {
+		return "none", nil
+	}
+	now, err := expand("[notify] url", *f.Notify.URL)
+	if err != nil {
+		return "", err
+	}
+	if u, err := url.Parse(now); err == nil {
+		switch u.Scheme {
+		case "ntfy", "http", "https":
+			return u.Scheme, nil
+		}
+	}
+	return "", errors.New("[notify] url is Telegram's, or not one Shentu knows")
+}
+
 // botCommand runs `shentu bot`, `shentu bot pair`, `shentu bot unpair` or `shentu bot status`.
 func botCommand(ctx context.Context, cfg *Config, env *tools.Env, args []string) error {
 	sub := ""
@@ -175,7 +361,7 @@ func botCommand(ctx context.Context, cfg *Config, env *tools.Env, args []string)
 	case "":
 		token := botToken(cfg)
 		if token == "" {
-			return errors.New("no Telegram bot token: set [bot] telegram_token or a telegram:// notify url")
+			return botWithoutToken(ctx, cfg)
 		}
 		b := &bot{cfg: cfg, env: env, token: token, api: telegramBotAPI, hc: &http.Client{Timeout: 70 * time.Second}, log: audit, archive: newDispatchStore(cfg)}
 		return b.run(ctx)
@@ -185,7 +371,7 @@ func botCommand(ctx context.Context, cfg *Config, env *tools.Env, args []string)
 		var who string
 		err := withBotState(cfg.StateDir, func(s *botState) error {
 			who = fmt.Sprintf("%s (id %d)", s.UserName, s.UserID)
-			s.ChatID, s.UserID, s.UserName, s.Pending, s.CodeHash = 0, 0, "", nil, ""
+			s.unpair()
 			return nil
 		})
 		if err != nil {
@@ -245,12 +431,16 @@ func botPair(ctx context.Context, cfg *Config, env *tools.Env, audit *auditLog, 
 		if p != nil {
 			fmt.Fprintf(out, "\nTelegram user %q (user id %d) wants to pair. Allow? [y/N] ", p.UserName, p.UserID)
 			line, _ := in.ReadString('\n')
-			ok := answeredYes(line)
+			ok, noApp := answeredYes(line), false
 			withBotState(cfg.StateDir, func(s *botState) error {
 				if ok && s.Pending != nil && s.Pending.UserID == p.UserID {
+					if p.UserID != s.UserID { // another account sets up its own code app
+						s.unpair()
+					}
 					s.ChatID, s.UserID, s.UserName, s.PairedAt = p.ChatID, p.UserID, p.UserName, time.Now()
 				}
 				s.Pending, s.CodeHash = nil, ""
+				noApp = s.TOTPSecret == ""
 				return nil
 			})
 			who := fmt.Sprintf("%s (id %d)", p.UserName, p.UserID)
@@ -262,6 +452,9 @@ func botPair(ctx context.Context, cfg *Config, env *tools.Env, audit *auditLog, 
 			audit.write(logEntry{Actor: "bot", Tool: "bot_pair", Args: who, Confirmed: true, OK: true})
 			tools.Notify(ctx, env, nt(isZh(cfg), "paired_title"), fmt.Sprintf(nt(isZh(cfg), "paired_body"), who), "warning")
 			fmt.Fprintln(out, "Paired.")
+			if noApp && cfg.Bot.Interaction >= 3 && cfg.Bot.Confirm == 2 {
+				fmt.Fprintln(out, "Now set up the one-time code app: "+asAdmin("shentu bot totp")+". Until then actions are refused.")
+			}
 			// Tell the user in Telegram too; their last message there was "code accepted".
 			if token := botToken(cfg); token != "" {
 				b := &bot{cfg: cfg, token: token, api: telegramBotAPI, hc: &http.Client{Timeout: 30 * time.Second}}
@@ -444,10 +637,21 @@ func (b *bot) run(ctx context.Context) error {
 	fmt.Println(onServer("shentu bot: listening (pair with `sudo shentu bot pair`)"))
 	backoff := time.Second
 	lastLeakAlert := time.Time{}
+	me, _, _ := strings.Cut(b.token, ":") // the bot's id
 	for ctx.Err() == nil {
 		b.deleteDue(ctx)
-		var offset int64
-		withBotState(b.cfg.StateDir, func(s *botState) error { offset = s.Offset; return nil })
+		var offset, handled int64
+		withBotState(b.cfg.StateDir, func(s *botState) error {
+			// Another bot's offset may be past all of this one's updates: it
+			// would answer nothing. From 0, Telegram gives those not confirmed.
+			switch s.OffsetBot {
+			case me:
+				offset = s.Offset
+			case "": // no bot named with it: this bot's or another's
+				handled = s.Offset
+			}
+			return nil
+		})
 		var ups []tgUpdate
 		err := b.call(ctx, "getUpdates", map[string]any{"offset": offset, "timeout": 50, "allowed_updates": []string{"message", "callback_query"}}, &ups)
 		if err != nil {
@@ -474,8 +678,12 @@ func (b *bot) run(ctx context.Context) error {
 		}
 		backoff = time.Second
 		for _, u := range ups {
-			b.handle(ctx, u)
-			withBotState(b.cfg.StateDir, func(s *botState) error { s.Offset = u.UpdateID + 1; return nil })
+			// Close below the old offset it was this bot's: Telegram gives the
+			// last answer (100 updates at most) again, handled before.
+			if u.UpdateID >= handled || u.UpdateID < handled-100 {
+				b.handle(ctx, u)
+			}
+			withBotState(b.cfg.StateDir, func(s *botState) error { s.Offset, s.OffsetBot = u.UpdateID+1, me; return nil })
 		}
 	}
 	return nil
@@ -553,7 +761,7 @@ func (b *bot) handle(ctx context.Context, u tgUpdate) {
 	}
 	if text == "/lockdown" {
 		b.send(ctx, m.Chat.ID, b.t("lockdown"), nil)
-		withBotState(b.cfg.StateDir, func(s *botState) error { s.UserID, s.ChatID = 0, 0; return nil })
+		withBotState(b.cfg.StateDir, func(s *botState) error { s.unpair(); return nil })
 		b.pause(ctx, "locked down from Telegram by the paired user")
 		return
 	}
