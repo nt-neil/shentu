@@ -62,7 +62,7 @@ type page struct {
 }
 
 // repo is where Shentu's source, issues and releases are.
-const repo = "https://github.com/nt-neil/shentu"
+const repo = "https://github.com/twlucker/shentu"
 
 var langNames = map[string]string{"php": "PHP", "python": "Python", "js": "JavaScript / TypeScript"}
 

@@ -20,7 +20,7 @@
 ## 1. 一行安裝
 
 ```sh
-curl -fsSL https://github.com/nt-neil/shentu/releases/latest/download/install.sh | sudo sh
+curl -fsSL https://github.com/twlucker/shentu/releases/latest/download/install.sh | sudo sh
 ```
 
 安裝程式會做這些事：
